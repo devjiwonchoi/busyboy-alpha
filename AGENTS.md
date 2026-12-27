@@ -1,0 +1,65 @@
+# BusyBoy alpha
+
+BusyBoy turns chat into aligned end states. Main classifies each message, new goals become structured tasks, and nothing executes until the server sees `approved`.
+
+## Architecture
+
+- UI: Next.js App Router, React 19, Tailwind v4 layout utilities, Vercel Labs UI SDK (`@ui-sdk/react`, `@ui-sdk/core`).
+- Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay.
+- `POST /api/messages` persists the user message, schedules Main, returns `202`.
+- Main classifies `new_task | supplement_active_task | confirm_response | chat`.
+- Tasks store `{ intention, end_state, steps[], priority, projectId? }` in the flat `tasks` table.
+- Confirmation cards call `POST /api/tasks/[id]/confirm` with `approve | edit | hold`.
+- Workers run only after approval, through the Workflow SDK (`workflows/run-task.ts`) with an in-process fallback.
+- Model access goes through `AgentProvider` so Gateway, subscriptions, or BYOK can swap later.
+- Memory scopes: `global`, `project`, `temp`. Concurrent project workers write findings and pull `created_at > last_seen_at` at each step boundary.
+- Every app query goes through `createScopedDb(userId)`.
+- Auth: Better Auth (Neon Auth / Managed Better Auth compatible) plus `ALLOWED_EMAILS`. Test auth is impossible in production.
+
+## UI SDK
+
+Before using ui-sdk, read `node_modules/@ui-sdk/react/docs/llms.txt`. Import components from their own entries (`@ui-sdk/react/button`, `@ui-sdk/react/drawer`, `@ui-sdk/react/textarea`). Global CSS order:
+
+```css
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+```
+
+Use `@ui-sdk/react/agent` (`src/lib/ui-agent.ts`) when verifying UI state from an agent.
+
+Do not add shadcn/ui or a custom theme stylesheet.
+
+## Guardrails
+
+Every PR must keep these green:
+
+- `pnpm typecheck`
+- `pnpm lint`
+- `pnpm test` (Vitest security + unit)
+- `pnpm test:e2e` (Playwright, 390x844)
+- `pnpm build`
+
+Security regressions that must stay covered: unauthenticated `401` on API/SSE, cross-user isolation, rejection of unapproved execution, worker tool/budget caps, and project memory sharing between concurrent tasks.
+
+## Env
+
+See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, and auth secrets.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

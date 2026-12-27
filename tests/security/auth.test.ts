@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import "../helpers";
+import { GET as getEvents } from "@/app/api/events/route";
+import { GET as getMessages, POST as postMessages } from "@/app/api/messages/route";
+import { GET as getTasks } from "@/app/api/tasks/route";
+import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
+import { GET as getSession } from "@/app/api/session/route";
+import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
+import { GET as compactCron } from "@/app/api/cron/compact-main/route";
+import { resetDbForTests } from "@/lib/db/client";
+import { isTestAuthEnabled } from "@/lib/env";
+import { authedRequest } from "../helpers";
+
+describe("unauthenticated API and SSE routes", () => {
+  beforeEach(async () => {
+    await resetDbForTests();
+  });
+
+  const routes: Array<[string, (request: Request) => Promise<Response>]> = [
+    ["GET /api/messages", (request) => getMessages(request)],
+    ["POST /api/messages", (request) => postMessages(request)],
+    ["GET /api/events", (request) => getEvents(request)],
+    ["GET /api/tasks", (request) => getTasks(request)],
+    ["GET /api/session", (request) => getSession(request)],
+  ];
+
+  for (const [name, handler] of routes) {
+    it(`returns 401 for ${name}`, async () => {
+      const response = await handler(new Request(`http://localhost${name.split(" ")[1]}`));
+      expect(response.status).toBe(401);
+    });
+  }
+
+  it("returns 401 for confirm", async () => {
+    const response = await confirmTask(new Request("http://localhost/api/tasks/abc/confirm", { method: "POST" }), {
+      params: Promise.resolve({ id: "abc" }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for cron without secret", async () => {
+    expect((await cleanupCron(new Request("http://localhost/api/cron/cleanup-temp-memory"))).status).toBe(401);
+    expect((await compactCron(new Request("http://localhost/api/cron/compact-main"))).status).toBe(401);
+  });
+
+  it("cannot enable test auth in production", () => {
+    const previousNode = process.env.NODE_ENV;
+    const previousVercel = process.env.VERCEL_ENV;
+    process.env.BUSYBOY_TEST_AUTH = "1";
+    const env = process.env as Record<string, string | undefined>;
+    env.NODE_ENV = "production";
+    expect(isTestAuthEnabled()).toBe(false);
+    env.NODE_ENV = previousNode;
+    process.env.VERCEL_ENV = "production";
+    env.NODE_ENV = "development";
+    expect(isTestAuthEnabled()).toBe(false);
+    env.NODE_ENV = previousNode;
+    process.env.VERCEL_ENV = previousVercel;
+  });
+});
+
+describe("authenticated access", () => {
+  it("allows messages when test auth headers are present", async () => {
+    await resetDbForTests();
+    const response = await postMessages(
+      authedRequest("http://localhost/api/messages", {
+        method: "POST",
+        body: JSON.stringify({ content: "hello" }),
+      }),
+    );
+    expect(response.status).toBe(202);
+  });
+});

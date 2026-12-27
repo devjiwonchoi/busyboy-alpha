@@ -1,0 +1,292 @@
+"use client";
+
+import { Button } from "@ui-sdk/react/button";
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@ui-sdk/react/drawer";
+import { Textarea } from "@ui-sdk/react/textarea";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+type ChatMessage = {
+  id: string;
+  seq?: number;
+  role: string;
+  kind: string;
+  content: string;
+  taskId?: string | null;
+  payload?: Record<string, unknown> | null;
+  pending?: boolean;
+};
+
+type TaskRow = {
+  id: string;
+  intention: string;
+  endState: string;
+  status: string;
+  steps: string[];
+};
+
+export function ChatApp({ testAuth }: { testAuth: boolean }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [draft, setDraft] = useState("");
+  const [active, setActive] = useState(0);
+  const [awaiting, setAwaiting] = useState(0);
+  const lastSeq = useRef(0);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const headers = useMemo(() => {
+    const next: Record<string, string> = { "Content-Type": "application/json" };
+    if (testAuth) next["x-test-user-id"] = "tester";
+    return next;
+  }, [testAuth]);
+
+  useEffect(() => {
+    if (testAuth) {
+      document.cookie = "busyboy_test_user=tester; path=/";
+    }
+  }, [testAuth]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      const [messageRes, taskRes] = await Promise.all([
+        fetch("/api/messages", { headers }),
+        fetch("/api/tasks", { headers }),
+      ]).catch(() => [null, null] as const);
+      if (!messageRes || !taskRes) return;
+      if (cancelled) return;
+      if (messageRes.ok) {
+        const data = (await messageRes.json()) as { messages: ChatMessage[] };
+        setMessages(data.messages);
+        lastSeq.current = data.messages.reduce(
+          (max, row) => Math.max(max, row.seq ?? 0),
+          0,
+        );
+      }
+      if (taskRes.ok) {
+        const data = (await taskRes.json()) as {
+          tasks: TaskRow[];
+          active: number;
+          awaiting: number;
+        };
+        setTasks(data.tasks);
+        setActive(data.active);
+        setAwaiting(data.awaiting);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers]);
+
+  useEffect(() => {
+    let source: EventSource | null = null;
+    let stopped = false;
+    let retry: number | undefined;
+
+    const connect = () => {
+      if (stopped) return;
+      const url = `/api/events?lastEventId=${lastSeq.current}`;
+      source = new EventSource(url);
+      source.addEventListener("message", (event) => {
+        const data = JSON.parse((event as MessageEvent).data) as ChatMessage;
+        lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || data.seq || 0));
+        setMessages((current) => {
+          if (current.some((row) => row.id === data.id)) return current;
+          const withoutPending = current.filter(
+            (row) => !(row.pending && row.content === data.content && data.role === "user"),
+          );
+          return [...withoutPending, data];
+        });
+      });
+      source.addEventListener("task_event", (event) => {
+        lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || 0));
+        void refreshTasks();
+      });
+      source.onerror = () => {
+        source?.close();
+        retry = window.setTimeout(connect, 800);
+      };
+    };
+
+    async function refreshTasks() {
+      const taskRes = await fetch("/api/tasks", { headers }).catch(() => null);
+      if (!taskRes?.ok) return;
+      const data = (await taskRes.json()) as {
+        tasks: TaskRow[];
+        active: number;
+        awaiting: number;
+      };
+      setTasks(data.tasks);
+      setActive(data.active);
+      setAwaiting(data.awaiting);
+    }
+
+    connect();
+    return () => {
+      stopped = true;
+      source?.close();
+      if (retry) window.clearTimeout(retry);
+    };
+  }, [headers]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
+
+  async function send(content: string) {
+    const text = content.trim();
+    if (!text) return;
+    const optimistic: ChatMessage = {
+      id: `optimistic-${crypto.randomUUID()}`,
+      role: "user",
+      kind: "user",
+      content: text,
+      pending: true,
+    };
+    setMessages((current) => [...current, optimistic]);
+    setDraft("");
+    await fetch("/api/messages", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ content: text }),
+    });
+  }
+
+  async function confirm(taskId: string, action: "approve" | "edit" | "hold") {
+    await fetch(`/api/tasks/${taskId}/confirm`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action }),
+    });
+  }
+
+  return (
+    <div
+      className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-x-hidden"
+      style={{ height: "100dvh" }}
+    >
+      <header className="flex items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+        <Drawer>
+          <DrawerTrigger className="min-h-11 min-w-11 px-3" style={{ minHeight: 44, minWidth: 44 }}>
+            Active {active} · Confirm {awaiting}
+          </DrawerTrigger>
+          <DrawerBackdrop />
+          <DrawerContent>
+            <DrawerTitle>Tasks</DrawerTitle>
+            <ul className="flex max-h-[60dvh] flex-col gap-2 overflow-y-auto p-3">
+              {tasks.length === 0 ? <li>No tasks yet.</li> : null}
+              {tasks.map((task) => (
+                <li key={task.id} className="flex flex-col gap-1">
+                  <strong>{task.status}</strong>
+                  <span>{task.endState}</span>
+                </li>
+              ))}
+            </ul>
+          </DrawerContent>
+        </Drawer>
+        <span>BusyBoy</span>
+      </header>
+
+      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3">
+        {messages.map((message) => (
+          <article key={message.id} className="flex flex-col gap-2">
+            {message.kind === "confirmation" && message.taskId ? (
+              <ConfirmationCard message={message} onConfirm={confirm} />
+            ) : message.kind === "result" ? (
+              <section data-testid="result-card">
+                <strong>Result</strong>
+                <p className="whitespace-pre-wrap break-words">{message.content}</p>
+              </section>
+            ) : (
+              <p className="whitespace-pre-wrap break-words">{message.content}</p>
+            )}
+          </article>
+        ))}
+        <div ref={bottomRef} />
+      </main>
+
+      <form
+        className="mt-auto flex items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send(draft);
+        }}
+      >
+        <Textarea
+          aria-label="Message"
+          className="min-h-11 flex-1"
+          style={{ minHeight: 44 }}
+          value={draft}
+          onValueChange={setDraft}
+          submitShortcut="enter"
+          placeholder="Send a goal or a note"
+        />
+        <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
+          Send
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function ConfirmationCard({
+  message,
+  onConfirm,
+}: {
+  message: ChatMessage;
+  onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
+}) {
+  const steps = Array.isArray(message.payload?.steps)
+    ? (message.payload?.steps as string[])
+    : [];
+  const endState =
+    typeof message.payload?.end_state === "string"
+      ? message.payload.end_state
+      : message.content;
+  const taskId = message.taskId ?? "";
+
+  return (
+    <section className="flex flex-col gap-2" data-testid="confirmation-card">
+      <strong>Confirm end state</strong>
+      <p>{endState}</p>
+      <ol className="list-decimal pl-5">
+        {steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          className="min-h-11 min-w-11 px-3"
+          style={{ minHeight: 44, minWidth: 44 }}
+          data-testid="confirm-approve"
+          onClick={() => onConfirm(taskId, "approve")}
+        >
+          Approve
+        </Button>
+        <Button
+          className="min-h-11 min-w-11 px-3"
+          style={{ minHeight: 44, minWidth: 44 }}
+          data-testid="confirm-edit"
+          onClick={() => onConfirm(taskId, "edit")}
+        >
+          Request Edit
+        </Button>
+        <Button
+          className="min-h-11 min-w-11 px-3"
+          style={{ minHeight: 44, minWidth: 44 }}
+          data-testid="confirm-hold"
+          onClick={() => onConfirm(taskId, "hold")}
+        >
+          Hold
+        </Button>
+      </div>
+    </section>
+  );
+}

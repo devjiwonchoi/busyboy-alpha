@@ -1,0 +1,116 @@
+import "server-only";
+
+import { createScopedDb } from "../db/scoped";
+import { getAgentProvider } from "./get-provider";
+import { assertWithinBudget, WORKER_CAPS } from "./caps";
+import { runAllowedTool } from "./tools";
+import { syncProjectMemoryAtStepBoundary } from "../memory";
+
+export class UnapprovedTaskError extends Error {
+  constructor(taskId: string, status: string) {
+    super(`Task ${taskId} cannot execute while status is ${status}`);
+    this.name = "UnapprovedTaskError";
+  }
+}
+
+export async function executeApprovedTask(userId: string, taskId: string) {
+  const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
+  if (!task) {
+    throw new Error("Task not found");
+  }
+  if (task.status !== "approved" && task.status !== "running") {
+    throw new UnapprovedTaskError(taskId, task.status);
+  }
+  if (task.status === "approved") {
+    const started = await db.updateTask(taskId, { status: "running" });
+    if (!started) throw new Error("Failed to start task");
+  }
+
+  const provider = getAgentProvider();
+  const startedAt = Date.now();
+  let tokens = task.tokensUsed;
+  const steps = task.steps.slice(0, WORKER_CAPS.maxSteps);
+
+  await db.insertTaskEvent({
+    taskId,
+    type: "started",
+    payload: { steps: steps.length },
+  });
+
+  try {
+    for (let index = task.currentStep; index < steps.length; index += 1) {
+      const current = await db.getTask(taskId);
+      if (!current || current.status !== "running") {
+        throw new UnapprovedTaskError(taskId, current?.status ?? "missing");
+      }
+
+      assertWithinBudget({ steps: index + 1, tokens, startedAt });
+
+      const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
+      await db.insertTaskEvent({
+        taskId,
+        type: "step_boundary",
+        payload: { index, sharedMemories: shared },
+      });
+
+      const globalMemories = (await db.listMemories("global")).map((row) => row.content);
+      const result = await provider.runStep({
+        intention: current.intention,
+        endState: current.endState,
+        step: steps[index] ?? "",
+        stepIndex: index,
+        totalSteps: steps.length,
+        memories: [...globalMemories, ...shared],
+      });
+      tokens += result.tokens;
+      assertWithinBudget({ steps: index + 1, tokens, startedAt });
+
+      if (result.finding) {
+        await runAllowedTool(db, "record_finding", {
+          projectId: current.projectId,
+          content: result.finding,
+        });
+      }
+
+      await db.updateTask(taskId, {
+        currentStep: index + 1,
+        tokensUsed: tokens,
+      });
+      await db.insertTaskEvent({
+        taskId,
+        type: "step_completed",
+        payload: { index, summary: result.summary },
+      });
+    }
+
+    const finished = await db.getTask(taskId);
+    const summary = `Done. ${finished?.endState ?? ""}`.trim();
+    await db.updateTask(taskId, { status: "completed", result: summary });
+    await db.insertTaskEvent({
+      taskId,
+      type: "completed",
+      payload: { result: summary },
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "result",
+      content: summary,
+      taskId,
+      payload: {
+        end_state: finished?.endState,
+        result: summary,
+      },
+    });
+    return summary;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Worker failed";
+    await db.updateTask(taskId, { status: "failed", result: message });
+    await db.insertTaskEvent({
+      taskId,
+      type: "failed",
+      payload: { error: message },
+    });
+    throw error;
+  }
+}

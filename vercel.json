@@ -1,0 +1,12 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/cleanup-temp-memory",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/compact-main",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}
