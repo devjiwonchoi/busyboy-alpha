@@ -41,6 +41,10 @@ describe("OpenAI strict structured output schemas", () => {
     expectOpenAiStrictObject(schema);
     expect(allowsNull(schema.properties?.confirmAction)).toBe(true);
     expect(allowsNull(schema.properties?.reply)).toBe(true);
+    expect(allowsNull(schema.properties?.targetTaskId)).toBe(true);
+    expect(schema.properties?.kind?.enum).toEqual(
+      expect.arrayContaining(["revise_task"]),
+    );
   });
 
   it("requires every decomposition property and allows null projectName", async () => {

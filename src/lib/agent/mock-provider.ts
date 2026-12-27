@@ -1,7 +1,13 @@
 import "server-only";
 
 import { containsHangul } from "./language";
-import type { AgentProvider, Classification } from "./provider";
+import type {
+  AgentProvider,
+  Classification,
+  RecentMessage,
+  TaskRevision,
+  TaskSummary,
+} from "./provider";
 
 const ACTIONABLE =
   /\b(draft|write|create|make|build|plan|research|organize|prepare|generate|compile|summarize|schedule|implement|design|list|checklist|todo|to-do)\b|만들어|작성해|정리해|계획해|조사해|찾아줘|해줘|해주세요|해줄래|부탁|리스트|목록|체크리스트|준비해|짜줘|뽑아/i;
@@ -9,54 +15,155 @@ const ACTIONABLE =
 const GREETING_OR_CASUAL =
   /^(안녕|하이|ㅎㅇ|반가워|뭐해|누구|고마워|감사|ㅋㅋ|ㅎㅎ|잘\s*지내|hi|hello|hey|thanks|thank you|yo|sup|how are|what's up|whats up|good morning|good night)\b|[?？]$|뭐해|누구야|뭐야/i;
 
-function classifyHeuristic(
-  message: string,
-  awaitingCount: number,
-  activeCount: number,
-): Classification {
-  const trimmed = message.trim();
-  const text = trimmed.toLowerCase();
+const STOPWORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "to",
+  "for",
+  "and",
+  "or",
+  "of",
+  "on",
+  "in",
+  "it",
+  "this",
+  "that",
+  "please",
+  "just",
+  "with",
+  "from",
+  "task",
+  "goal",
+]);
 
-  if (awaitingCount > 0) {
-    if (
-      /^(approve|approved|yes|ok|okay|go|confirm|응+|어+|좋아|진행|승인|그래|오케이|ㅇㅇ)\b/.test(
-        text,
-      ) ||
-      /^(응|좋아|진행해|진행해줘|승인해|ㅇㅇ)$/.test(trimmed)
-    ) {
-      return { kind: "confirm_response", confirmAction: "approve" };
-    }
-    if (/^(hold|wait|pause|보류|잠깐|대기)\b/.test(text) || /^(보류|보류해)$/.test(trimmed)) {
-      return { kind: "confirm_response", confirmAction: "hold" };
-    }
-    if (
-      /^(edit|change|revise|수정|바꿔|고쳐)\b/.test(text) ||
-      /^(수정|수정해|바꿔줘)$/.test(trimmed)
-    ) {
-      return { kind: "confirm_response", confirmAction: "edit" };
+function tokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2 && !STOPWORDS.has(token));
+}
+
+function overlapScore(message: string, task: TaskSummary): number {
+  const haystack = `${task.intention} ${task.endState}`.toLowerCase();
+  return tokens(message).filter((token) => haystack.includes(token)).length;
+}
+
+function bestTaskMatch(message: string, tasks: TaskSummary[]): TaskSummary | null {
+  let best: TaskSummary | null = null;
+  let bestScore = 0;
+  for (const task of tasks) {
+    const score = overlapScore(message, task);
+    if (score > bestScore) {
+      best = task;
+      bestScore = score;
     }
   }
+  return bestScore > 0 ? best : null;
+}
 
+function confirmActionOf(
+  message: string,
+): "approve" | "edit" | "hold" | null {
+  const trimmed = message.trim();
+  const text = trimmed.toLowerCase();
   if (
-    (activeCount > 0 || awaitingCount > 0) &&
-    /^(also|add |plus |note |and |more |그리고 |추가로 |참고로 )/i.test(trimmed)
+    /^(approve|approved|yes|ok|okay|go|confirm|응+|어+|좋아|진행|승인|그래|오케이|ㅇㅇ)\b/.test(
+      text,
+    ) ||
+    /^(응|좋아|진행해|진행해줘|승인해|ㅇㅇ)$/.test(trimmed) ||
+    /\b(approve|approved|승인)\b/.test(text)
   ) {
-    return { kind: "supplement_active_task" };
+    return "approve";
+  }
+  if (
+    /^(hold|wait|pause|보류|잠깐|대기)\b/.test(text) ||
+    /^(보류|보류해)$/.test(trimmed) ||
+    /\b(hold|보류)\b/.test(text)
+  ) {
+    return "hold";
+  }
+  if (
+    /^(edit|change|revise|수정|바꿔|고쳐)\b/.test(text) ||
+    /^(수정|수정해|바꿔줘)$/.test(trimmed)
+  ) {
+    return "edit";
+  }
+  return null;
+}
+
+function isBareEditRequest(message: string): boolean {
+  const trimmed = message.trim();
+  if (/^(수정|수정해|바꿔줘)$/.test(trimmed)) return true;
+  return (
+    /^(edit|change|revise|수정|바꿔|고쳐)\b/.test(trimmed.toLowerCase()) &&
+    trimmed.split(/\s+/).length <= 3
+  );
+}
+
+function isRevisionRequest(message: string): boolean {
+  return /바꿔|수정|고쳐|말고|빼고|revise|instead|change|update|make it|이메일만|email[- ]only|carry-on/i.test(
+    message,
+  );
+}
+
+function isSupplement(message: string): boolean {
+  return /^(also|add |plus |note |and |more |그리고 |추가로 |참고로 )/i.test(
+    message.trim(),
+  );
+}
+
+function classifyHeuristic(input: {
+  message: string;
+  activeTasks: TaskSummary[];
+  awaiting: TaskSummary[];
+  editingTasks: TaskSummary[];
+}): Classification {
+  const { message, activeTasks, awaiting, editingTasks } = input;
+  const trimmed = message.trim();
+  const text = trimmed.toLowerCase();
+  const confirmPool = [...awaiting, ...editingTasks];
+  const matchedConfirm = bestTaskMatch(trimmed, confirmPool);
+  const confirmAction = confirmActionOf(trimmed);
+
+  if (confirmAction && (confirmPool.length > 0 || matchedConfirm)) {
+    if (confirmAction === "edit" && !isBareEditRequest(trimmed) && isRevisionRequest(trimmed)) {
+      return {
+        kind: "revise_task",
+        targetTaskId: matchedConfirm?.id ?? editingTasks[0]?.id ?? awaiting[0]?.id,
+      };
+    }
+    return {
+      kind: "confirm_response",
+      confirmAction,
+      targetTaskId: matchedConfirm?.id,
+    };
+  }
+
+  if (editingTasks.length > 0 && !GREETING_OR_CASUAL.test(trimmed) && !GREETING_OR_CASUAL.test(text)) {
+    const matchedEdit = bestTaskMatch(trimmed, editingTasks) ?? editingTasks[0];
+    return { kind: "revise_task", targetTaskId: matchedEdit?.id };
+  }
+
+  if (isRevisionRequest(trimmed) && (awaiting.length > 0 || editingTasks.length > 0)) {
+    const matched = bestTaskMatch(trimmed, [...editingTasks, ...awaiting]);
+    return {
+      kind: "revise_task",
+      targetTaskId: matched?.id ?? editingTasks[0]?.id ?? awaiting[0]?.id,
+    };
+  }
+
+  if ((activeTasks.length > 0 || awaiting.length > 0 || editingTasks.length > 0) && isSupplement(trimmed)) {
+    const matched = bestTaskMatch(trimmed, [...activeTasks, ...awaiting, ...editingTasks]);
+    return { kind: "supplement_active_task", targetTaskId: matched?.id };
   }
 
   if (ACTIONABLE.test(trimmed)) {
     return { kind: "new_task" };
   }
 
-  if (
-    GREETING_OR_CASUAL.test(trimmed) ||
-    GREETING_OR_CASUAL.test(text) ||
-    trimmed.length <= 24
-  ) {
-    return { kind: "chat", reply: chatReply(trimmed) };
-  }
-
-  return { kind: "chat", reply: chatReply(trimmed) };
+  return { kind: "chat" };
 }
 
 function chatReply(message: string): string {
@@ -66,11 +173,54 @@ function chatReply(message: string): string {
   return "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
 }
 
+function decomposeGoal(message: string, revision?: TaskRevision | null) {
+  const intention = revision
+    ? `${revision.intention}\n${message.trim()}`
+    : message.trim();
+  if (containsHangul(intention) || containsHangul(message)) {
+    const core = (revision ? `${revision.endState} (${message.trim()})` : intention).replace(
+      /[.?!？]+$/g,
+      "",
+    );
+    return {
+      intention,
+      end_state: revision
+        ? `${revision.endState} — ${message.trim()}가 반영되어 있어야 함`
+        : `${core}가 완료되어 있어야 함`,
+      steps: revision
+        ? [...revision.steps, `수정 반영: ${message.trim()}`]
+        : ["목표 상태 맞추기", "작업 진행하기", "결과를 목표와 대조하기"],
+      priority: revision?.priority ?? 2,
+      projectName: "default",
+    };
+  }
+
+  const source = revision ? message.trim() : intention;
+  const end = source.replace(/^[.]+|[.]+$/g, "");
+  return {
+    intention,
+    end_state: revision
+      ? `It should reflect this revision: ${end}`
+      : end.toLowerCase().startsWith("it should")
+        ? end
+        : `It should ${end.charAt(0).toLowerCase()}${end.slice(1)}`,
+    steps: revision
+      ? [...revision.steps, `Apply revision: ${message.trim()}`]
+      : [
+          "Align the end state",
+          "Carry out the work",
+          "Verify the result against the end state",
+        ],
+    priority: revision?.priority ?? 2,
+    projectName: "default",
+  };
+}
+
 export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
 export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 
 export const mockProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting }) {
+  async classify({ message, activeTasks, awaiting, editingTasks }) {
     if (message.trim() === FORCE_ROUTER_ERROR_MESSAGE) {
       const error = new Error(
         "Forced router failure: gateway auth missing Bearer test-secret-token sk-testsecretvalue",
@@ -79,39 +229,15 @@ export const mockProvider: AgentProvider = {
       (error as Error & { statusCode: number }).statusCode = 401;
       throw error;
     }
-    return classifyHeuristic(message, awaiting.length, activeTasks.length);
+    return classifyHeuristic({ message, activeTasks, awaiting, editingTasks });
   },
 
-  async decompose({ message }) {
-    const intention = message.trim();
-    if (containsHangul(intention)) {
-      const core = intention.replace(/[.?!？]+$/g, "");
-      return {
-        intention,
-        end_state: `${core}가 완료되어 있어야 함`,
-        steps: ["목표 상태 맞추기", "작업 진행하기", "결과를 목표와 대조하기"],
-        priority: 2,
-        projectName: "default",
-      };
-    }
-
-    const end = intention.replace(/^[.]+|[.]+$/g, "");
-    return {
-      intention,
-      end_state: end.toLowerCase().startsWith("it should")
-        ? end
-        : `It should ${end.charAt(0).toLowerCase()}${end.slice(1)}`,
-      steps: [
-        "Align the end state",
-        "Carry out the work",
-        "Verify the result against the end state",
-      ],
-      priority: 2,
-      projectName: "default",
-    };
+  async decompose({ message, revision }) {
+    return decomposeGoal(message, revision);
   },
 
-  async chat({ message }) {
+  async chat({ message, recentMessages }: { message: string; recentMessages: RecentMessage[] }) {
+    void recentMessages;
     return chatReply(message);
   },
 
