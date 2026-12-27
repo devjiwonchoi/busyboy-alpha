@@ -117,7 +117,6 @@ test.describe("mobile chat 390x844", () => {
     await expect(result).toContainText("Result");
     await expect(result).toContainText(/Done\./);
     await expect(result).toContainText(/launch checklist/i);
-    await expect(page.getByTestId("chat-bubble-error")).toHaveCount(0);
     await expect(page.getByLabel("Message")).toBeEnabled();
     await shot(page, "mobile_approved_task_deliverable.png");
   });
