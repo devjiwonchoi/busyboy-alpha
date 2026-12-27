@@ -30,6 +30,10 @@ type TaskRow = {
   steps: string[];
 };
 
+function isUserMessage(message: ChatMessage) {
+  return message.role === "user" || message.kind === "user";
+}
+
 export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -37,6 +41,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [active, setActive] = useState(0);
   const [awaiting, setAwaiting] = useState(0);
   const lastSeq = useRef(0);
+  const streamRef = useRef<HTMLElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const headers = useMemo(() => {
@@ -137,8 +142,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [headers]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
+    const stream = streamRef.current;
+    if (!stream) return;
+    stream.scrollTo({ top: stream.scrollHeight, behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages]);
 
   async function send(content: string) {
     const text = content.trim();
@@ -169,10 +177,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   return (
     <div
-      className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-x-hidden"
+      className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-x-hidden bg-[var(--ui-background)] text-[var(--ui-foreground)]"
       style={{ height: "100dvh" }}
     >
-      <header className="flex items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
         <Drawer>
           <DrawerTrigger className="min-h-11 min-w-11 px-3" style={{ minHeight: 44, minWidth: 44 }}>
             Active {active} · Confirm {awaiting}
@@ -191,29 +199,22 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             </ul>
           </DrawerContent>
         </Drawer>
-        <span>BusyBoy</span>
+        <span className="font-medium">BusyBoy</span>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3">
+      <main
+        ref={streamRef}
+        data-testid="chat-stream"
+        className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
+      >
         {messages.map((message) => (
-          <article key={message.id} className="flex flex-col gap-2">
-            {message.kind === "confirmation" && message.taskId ? (
-              <ConfirmationCard message={message} onConfirm={confirm} />
-            ) : message.kind === "result" ? (
-              <section data-testid="result-card">
-                <strong>Result</strong>
-                <p className="whitespace-pre-wrap break-words">{message.content}</p>
-              </section>
-            ) : (
-              <p className="whitespace-pre-wrap break-words">{message.content}</p>
-            )}
-          </article>
+          <ChatRow key={message.id} message={message} onConfirm={confirm} />
         ))}
         <div ref={bottomRef} />
       </main>
 
       <form
-        className="mt-auto flex items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        className="mt-auto flex shrink-0 items-end gap-2 border-t border-[var(--ui-border)] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);
@@ -236,6 +237,59 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   );
 }
 
+function ChatRow({
+  message,
+  onConfirm,
+}: {
+  message: ChatMessage;
+  onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
+}) {
+  if (isUserMessage(message)) {
+    return (
+      <article className="flex w-full justify-end">
+        <div
+          data-testid="chat-bubble-user"
+          className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--ui-primary)] px-3.5 py-2.5 text-[var(--ui-primary-foreground)] ${
+            message.pending ? "opacity-80" : ""
+          }`}
+        >
+          <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+            {message.content}
+          </p>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article className="flex w-full flex-col items-start gap-1">
+      <span className="px-1 text-xs text-[var(--ui-muted-foreground)]">BusyBoy</span>
+      {message.kind === "confirmation" && message.taskId ? (
+        <ConfirmationCard message={message} onConfirm={onConfirm} />
+      ) : message.kind === "result" ? (
+        <section
+          data-testid="result-card"
+          className="max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+        >
+          <strong className="text-sm">Result</strong>
+          <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+            {message.content}
+          </p>
+        </section>
+      ) : (
+        <div
+          data-testid="chat-bubble-agent"
+          className="max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+        >
+          <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+            {message.content}
+          </p>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function ConfirmationCard({
   message,
   onConfirm,
@@ -253,9 +307,14 @@ function ConfirmationCard({
   const taskId = message.taskId ?? "";
 
   return (
-    <section className="flex flex-col gap-2" data-testid="confirmation-card">
+    <section
+      className="flex max-w-[90%] flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      data-testid="confirmation-card"
+    >
       <strong>Confirm end state</strong>
-      <p>{endState}</p>
+      <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+        {endState}
+      </p>
       <ol className="list-decimal pl-5">
         {steps.map((step) => (
           <li key={step}>{step}</li>
