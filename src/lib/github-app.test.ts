@@ -365,7 +365,7 @@ describe("sandbox token resolution", () => {
       accountType: "Organization",
     });
 
-    const fetchFn = (async (url, init) => {
+    const fetchFn = (async (url) => {
       if (String(url).includes("/access_tokens")) {
         return new Response(JSON.stringify({ token: "ghs_metadata" }), { status: 201 });
       }
