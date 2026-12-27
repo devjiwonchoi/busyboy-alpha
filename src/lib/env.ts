@@ -33,10 +33,15 @@ export function cronSecret(): string {
 export function agentProviderName(): "mock" | "gateway" {
   if (process.env.BUSYBOY_AGENT_PROVIDER === "mock") return "mock";
   if (isTestAuthEnabled()) return "mock";
-  if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN) {
-    return "mock";
+  if (
+    process.env.AI_GATEWAY_API_KEY ||
+    process.env.VERCEL_OIDC_TOKEN ||
+    process.env.VERCEL === "1" ||
+    isProductionRuntime()
+  ) {
+    return "gateway";
   }
-  return "gateway";
+  return "mock";
 }
 
 export function gatewayModel(): string {

@@ -2,6 +2,7 @@ import "server-only";
 
 import { createScopedDb } from "../db/scoped";
 import { getAgentProvider } from "./get-provider";
+import { mainErrorReply, normalizeEndState } from "./language";
 import { startApprovedTask } from "./start-task";
 
 export async function runMainRouter(userId: string, messageId: string) {
@@ -10,13 +11,31 @@ export async function runMainRouter(userId: string, messageId: string) {
   const message = history.find((row) => row.id === messageId);
   if (!message) return;
 
+  try {
+    await routeMainMessage(userId, message.content);
+  } catch (error) {
+    console.error("[busyboy] Main router failed", error);
+    try {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: mainErrorReply(message.content),
+      });
+    } catch (insertError) {
+      console.error("[busyboy] Failed to write Main error reply", insertError);
+    }
+  }
+}
+
+async function routeMainMessage(userId: string, content: string) {
+  const db = createScopedDb(userId);
   const [activeTasks, awaiting] = await Promise.all([
     db.listActiveTasks(),
     db.listAwaitingConfirmation(),
   ]);
   const provider = getAgentProvider();
   const classification = await provider.classify({
-    message: message.content,
+    message: content,
     activeTasks: activeTasks.map((task) => ({
       id: task.id,
       intention: task.intention,
@@ -29,7 +48,7 @@ export async function runMainRouter(userId: string, messageId: string) {
     const memories = (await db.listMemories("global")).map((row) => row.content);
     const reply =
       classification.reply ??
-      (await provider.chat({ message: message.content, memories }));
+      (await provider.chat({ message: content, memories }));
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
@@ -55,15 +74,15 @@ export async function runMainRouter(userId: string, messageId: string) {
   if (classification.kind === "supplement_active_task") {
     const target = activeTasks[0] ?? awaiting[0];
     if (!target) {
-      await createPendingTask(userId, message.content);
+      await createPendingTask(userId, content);
       return;
     }
-    const nextIntention = `${target.intention}\n${message.content}`;
+    const nextIntention = `${target.intention}\n${content}`;
     await db.updateTask(target.id, { intention: nextIntention });
     await db.insertTaskEvent({
       taskId: target.id,
       type: "supplemented",
-      payload: { message: message.content },
+      payload: { message: content },
     });
     await db.insertMessage({
       role: "assistant",
@@ -74,7 +93,7 @@ export async function runMainRouter(userId: string, messageId: string) {
     return;
   }
 
-  await createPendingTask(userId, message.content);
+  await createPendingTask(userId, content);
 }
 
 async function createPendingTask(userId: string, content: string) {
@@ -86,9 +105,7 @@ async function createPendingTask(userId: string, content: string) {
   const task = await db.insertTask({
     projectId: project.id,
     intention: decomposition.intention,
-    endState: decomposition.end_state.startsWith("It should")
-      ? decomposition.end_state
-      : `It should ${decomposition.end_state}`,
+    endState: normalizeEndState(decomposition.end_state, content),
     steps: decomposition.steps,
     priority: decomposition.priority,
     status: "pending_confirmation",

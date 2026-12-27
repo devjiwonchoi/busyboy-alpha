@@ -20,6 +20,24 @@ async function shot(
 test.describe("mobile chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test("안녕? gets a natural chat reply and no confirmation card", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Message").fill("안녕?");
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const userBubble = page.getByTestId("chat-bubble-user").filter({ hasText: "안녕?" });
+    await expect(userBubble).toBeVisible();
+    const agentBubble = page.getByTestId("chat-bubble-agent").last();
+    await expect(agentBubble).toBeVisible();
+    await expect(agentBubble).not.toHaveText("");
+    await expect(agentBubble).toContainText(/[가-힣]/);
+    await expect(page.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(page.getByTestId("confirmation-card")).toHaveCount(0);
+    await shot(page, "mobile_korean_greeting_chat.png", { fullPage: false, scale: "css" });
+  });
+
   test("sends five messages without locking the input and stays within width", async ({
     page,
   }) => {
@@ -86,7 +104,7 @@ test.describe("mobile chat 390x844", () => {
     await page.goto("/");
     const hello = `hello bubbles ${Date.now()}`;
     const agentReply =
-      "I am here. Send a goal and I will turn it into an end state for you to confirm.";
+      "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
     await page.getByLabel("Message").fill(hello);
     await page.getByRole("button", { name: "Send" }).click();
 
