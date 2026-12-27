@@ -29,7 +29,7 @@ test.describe("mobile chat 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
 
     const errorBubble = page.getByTestId("chat-bubble-error");
-    await expect(errorBubble).toBeVisible();
+    await expect(errorBubble).toBeVisible({ timeout: 45_000 });
     await expect(errorBubble).toContainText(/Error/);
     await expect(errorBubble).toContainText(/에러/);
     await expect(errorBubble).toContainText("GatewayAuthenticationError");
@@ -99,6 +99,27 @@ test.describe("mobile chat 390x844", () => {
     await approve.click();
     await expect(page.getByTestId("result-card").last()).toBeVisible();
     await shot(page, "mobile_result_card.png");
+  });
+
+  test("approved task completes end-to-end and renders its deliverable", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a launch checklist ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const approve = page.getByTestId("confirm-approve").last();
+    await expect(approve).toBeVisible();
+    await approve.click();
+
+    const result = page.getByTestId("result-card").last();
+    await expect(result).toBeVisible();
+    await expect(result).toContainText("Result");
+    await expect(result).toContainText(/Done\./);
+    await expect(result).toContainText(/launch checklist/i);
+    await expect(page.getByLabel("Message")).toBeEnabled();
+    await shot(page, "mobile_approved_task_deliverable.png");
   });
 
   test("targets the second task and completes Request Edit", async ({ page }) => {

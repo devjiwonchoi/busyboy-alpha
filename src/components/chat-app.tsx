@@ -211,6 +211,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     taskId: string,
     patch: { status?: TaskStatus; priority?: TaskPriority },
   ) {
+    setTasks((current) =>
+      current.map((task) => (task.id === taskId ? { ...task, ...patch } : task)),
+    );
     await fetch(`/api/tasks/${taskId}`, {
       method: "PATCH",
       headers,
