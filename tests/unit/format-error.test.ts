@@ -26,6 +26,7 @@ describe("formatErrorForUser", () => {
         "gateway vck_liveSecretValue123",
         "jwt eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature",
         "db postgres://user:password@db.example.com:5432/busyboy",
+        "github ghp_secretvalue123",
       ].join(" | "),
     );
     error.name = "APICallError";
@@ -39,6 +40,7 @@ describe("formatErrorForUser", () => {
     expect(formatted.content).not.toContain("Bearer abc.def.ghi");
     expect(formatted.content).not.toContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
     expect(formatted.content).not.toContain("postgres://user:password@");
+    expect(formatted.content).not.toContain("ghp_secretvalue123");
     expect(formatted.message).not.toContain("sk-liveSecretValue123");
   });
 });

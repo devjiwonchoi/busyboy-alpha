@@ -17,7 +17,7 @@ import {
   type TaskSummary,
 } from "./provider";
 
-function languageModel() {
+export function getGatewayModel(oidcToken?: string) {
   const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
   if (apiKey) {
     return gateway(gatewayModel());
@@ -25,12 +25,16 @@ function languageModel() {
 
   // @ai-sdk/gateway v4 resolves OIDC from request context / getVercelOidcToken().
   // after() can lose that context, so prefer a token captured before background work.
-  const oidcToken = getCapturedGatewayOidcToken();
-  if (oidcToken) {
-    return createGateway({ apiKey: oidcToken })(gatewayModel());
+  const token = oidcToken?.trim() || getCapturedGatewayOidcToken();
+  if (token) {
+    return createGateway({ apiKey: token })(gatewayModel());
   }
 
   return gateway(gatewayModel());
+}
+
+function languageModel() {
+  return getGatewayModel();
 }
 
 function formatRecentMessages(recentMessages: RecentMessage[]): string {

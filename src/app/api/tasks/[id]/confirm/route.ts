@@ -1,3 +1,5 @@
+export const maxDuration = 300;
+
 import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { applyConfirmation } from "@/lib/agent/main";
 import { executeApprovedTask } from "@/lib/agent/worker";

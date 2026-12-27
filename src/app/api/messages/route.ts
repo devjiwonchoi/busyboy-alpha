@@ -1,3 +1,5 @@
+export const maxDuration = 300;
+
 import { captureGatewayOidcToken, runWithCapturedGatewayAuth } from "@/lib/agent/gateway-auth";
 import { runMainRouter } from "@/lib/agent/main";
 import { createScopedDb } from "@/lib/db/scoped";

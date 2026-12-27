@@ -47,3 +47,45 @@ export function agentProviderName(): "mock" | "gateway" {
 export function gatewayModel(): string {
   return process.env.BUSYBOY_MODEL ?? "openai/gpt-4.1-mini";
 }
+
+function parseClampedInt(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const parsed = Number.parseInt(raw ?? "", 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+export function isSandboxEnabled(): boolean {
+  if (process.env.BUSYBOY_SANDBOX_ENABLED === "1") return true;
+  if (process.env.BUSYBOY_SANDBOX_ENABLED === "0") return false;
+  if (agentProviderName() === "mock") return false;
+  return process.env.VERCEL === "1";
+}
+
+export function getSandboxMaxSteps(): number {
+  return parseClampedInt(process.env.BUSYBOY_SANDBOX_MAX_STEPS, 8, 1, 20);
+}
+
+export function getSandboxTimeoutMs(): number {
+  return parseClampedInt(
+    process.env.BUSYBOY_SANDBOX_TIMEOUT_MS,
+    300_000,
+    30_000,
+    900_000,
+  );
+}
+
+export function getDefaultRepoUrl(): string {
+  return (
+    process.env.BUSYBOY_DEFAULT_REPO ??
+    "https://github.com/devjiwonchoi/busyboy-alpha.git"
+  );
+}
+
+export function getGithubToken(): string | null {
+  return process.env.GITHUB_TOKEN?.trim() || null;
+}
