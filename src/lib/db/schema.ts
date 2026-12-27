@@ -202,6 +202,15 @@ export const usageLogs = pgTable(
   ],
 );
 
+export const userSettings = pgTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  mainModel: text("main_model"),
+  workerModel: text("worker_model"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type UsageRole = "main" | "worker" | "sandbox";
 
 export type { TaskPriority, TaskStatus } from "../task-model";

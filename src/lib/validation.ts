@@ -12,6 +12,26 @@ export const confirmSchema = z.object({
   intention: z.string().trim().min(1).max(4000).optional(),
 });
 
+export const MODEL_ID_PATTERN = /^[a-z0-9._-]+\/[a-z0-9._:-]+$/;
+export const MODEL_ID_MAX_CHARS = 120;
+
+export const modelIdSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(MODEL_ID_MAX_CHARS)
+  .regex(MODEL_ID_PATTERN);
+
+export const patchSettingsSchema = z
+  .object({
+    mainModel: z.union([modelIdSchema, z.null()]).optional(),
+    workerModel: z.union([modelIdSchema, z.null()]).optional(),
+  })
+  .refine(
+    (value) => value.mainModel !== undefined || value.workerModel !== undefined,
+    { message: "No updates provided" },
+  );
+
 export const patchTaskSchema = z
   .object({
     status: z.enum(TASK_STATUSES).optional(),

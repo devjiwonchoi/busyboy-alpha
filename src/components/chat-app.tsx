@@ -2,6 +2,7 @@
 
 import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
+import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { TasksList } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
@@ -24,7 +25,7 @@ type TaskRow = TaskDetailModel & {
   createdAt?: string | Date | null;
 };
 
-type View = "chat" | "tasks" | "detail" | "usage";
+type View = "chat" | "tasks" | "detail" | "usage" | "settings";
 
 function isUserMessage(message: ChatMessage) {
   return message.role === "user" || message.kind === "user";
@@ -290,6 +291,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               </button>
               <button
                 type="button"
+                data-testid="settings-link"
+                className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={() => setView("settings")}
+              >
+                설정
+              </button>
+              <button
+                type="button"
                 data-testid="working-link"
                 className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
                 style={{ minHeight: 44 }}
@@ -358,6 +368,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           loading={usageLoading}
           onBack={() => setView("chat")}
         />
+      ) : null}
+
+      {view === "settings" ? (
+        <SettingsView headers={headers} onBack={() => setView("chat")} />
       ) : null}
 
       {view === "detail" && selectedTask ? (

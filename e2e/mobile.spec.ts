@@ -553,4 +553,42 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-ref")).toBeVisible();
     await shot(page, "task_detail_dark.png", { fullPage: false, scale: "css" });
   });
+
+  test("opens settings, saves a model, and keeps it after reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("settings-link")).toHaveText("설정");
+    await page.getByTestId("settings-link").click();
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-back")).toHaveText("‹ 대화");
+    await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
+    await expect(page.getByText("메인 라우터 모델")).toBeVisible();
+    await expect(page.getByText("워커 모델")).toBeVisible();
+
+    const sonnet = page
+      .getByTestId("main-model-option")
+      .filter({ hasText: "anthropic/claude-sonnet-5.6" });
+    await expect(sonnet).toBeVisible({ timeout: 45_000 });
+    await shot(page, "mobile_settings.png", { fullPage: false, scale: "css" });
+    await sonnet.click();
+    await expect(page.getByTestId("settings-saved")).toHaveText("저장됨");
+    await expect(sonnet).toContainText("✓");
+
+    await page.reload();
+    await page.getByTestId("settings-link").click();
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(
+      page
+        .getByTestId("main-model-option")
+        .filter({ hasText: "anthropic/claude-sonnet-5.6" }),
+    ).toContainText("✓");
+
+    const persisted = await page.request.get("/api/settings");
+    expect(persisted.ok()).toBe(true);
+    expect(
+      ((await persisted.json()) as { mainModel: string | null }).mainModel,
+    ).toBe("anthropic/claude-sonnet-5.6");
+    await shot(page, "mobile_settings_persisted.png", { fullPage: false, scale: "css" });
+  });
 });

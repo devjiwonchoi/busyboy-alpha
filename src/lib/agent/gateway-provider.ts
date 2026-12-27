@@ -5,6 +5,7 @@ import { generateText, Output } from "ai";
 import { gatewayModel } from "../env";
 import { recordGenerateTextUsage } from "../usage";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
+import { getActiveGatewayModelId } from "./model-context";
 import {
   classificationSchema,
   decompositionSchema,
@@ -18,20 +19,21 @@ import {
   type TaskSummary,
 } from "./provider";
 
-export function getGatewayModel(oidcToken?: string) {
+export function getGatewayModel(oidcToken?: string, modelId?: string) {
+  const resolvedModel = modelId?.trim() || getActiveGatewayModelId() || gatewayModel();
   const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
   if (apiKey) {
-    return gateway(gatewayModel());
+    return gateway(resolvedModel);
   }
 
   // @ai-sdk/gateway v4 resolves OIDC from request context / getVercelOidcToken().
   // after() can lose that context, so prefer a token captured before background work.
   const token = oidcToken?.trim() || getCapturedGatewayOidcToken();
   if (token) {
-    return createGateway({ apiKey: token })(gatewayModel());
+    return createGateway({ apiKey: token })(resolvedModel);
   }
 
-  return gateway(gatewayModel());
+  return gateway(resolvedModel);
 }
 
 function languageModel() {
@@ -121,7 +123,7 @@ export const gatewayProvider: AgentProvider = {
         `Message: ${message}`,
       ].join("\n"),
     });
-    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return normalizeClassification(classificationSchema.parse(result.output));
   },
 
@@ -137,7 +139,7 @@ export const gatewayProvider: AgentProvider = {
         `Goal: ${message}`,
       ].join("\n"),
     });
-    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return normalizeDecomposition(decompositionSchema.parse(result.output));
   },
 
@@ -151,7 +153,7 @@ export const gatewayProvider: AgentProvider = {
         `Message: ${message}`,
       ].join("\n"),
     });
-    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return result.text;
   },
 
@@ -167,7 +169,7 @@ export const gatewayProvider: AgentProvider = {
         `Project memories: ${memories.join("\n") || "(none)"}`,
       ].join("\n"),
     });
-    await recordGenerateTextUsage(result, { role: "worker", model: gatewayModel() });
+    await recordGenerateTextUsage(result, { role: "worker", model: getActiveGatewayModelId() });
     const parsed = normalizeStepResult(stepResultSchema.parse(result.output));
     const usageTokens =
       (result.usage?.totalTokens ?? 0) ||
@@ -182,7 +184,7 @@ export const gatewayProvider: AgentProvider = {
         "Compact this Main transcript into durable memory. Keep the original language of the conversation.",
       prompt: transcript,
     });
-    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return result.text;
   },
 };
