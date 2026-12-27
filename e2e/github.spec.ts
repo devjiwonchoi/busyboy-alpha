@@ -4,12 +4,15 @@ test.describe("GitHub App API 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("rejects unauthenticated GitHub status and repos requests", async ({
-    request,
+    playwright,
+    baseURL,
   }) => {
-    const status = await request.get("/api/github/status");
-    const repos = await request.get("/api/github/repos");
-    expect(status.status()).toBe(401);
-    expect(repos.status()).toBe(401);
+    for (const path of ["/api/github/status", "/api/github/repos"]) {
+      const request = await playwright.request.newContext({ baseURL });
+      const response = await request.get(path);
+      expect(response.status()).toBe(401);
+      await request.dispose();
+    }
   });
 
   test("returns authenticated GitHub status and repo listing", async ({
