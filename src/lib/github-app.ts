@@ -298,6 +298,77 @@ export async function assertCallerOwnsInstallation(input: {
   }
 }
 
+export function normalizeAllowedRepoFullName(value: string): string | null {
+  try {
+    const parsed = parseGithubRepoFullName(value);
+    return githubRepoFullName(parsed).toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeAllowedRepos(values: unknown): string[] {
+  const raw = Array.isArray(values) ? values : [];
+  const seen = new Set<string>();
+  const allowed: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== "string") continue;
+    const fullName = normalizeAllowedRepoFullName(value);
+    if (!fullName || seen.has(fullName)) continue;
+    seen.add(fullName);
+    allowed.push(fullName);
+  }
+  return allowed;
+}
+
+export function installationAllowsRepo(allowedRepos: unknown, fullName: string): boolean {
+  const allowed = new Set(normalizeAllowedRepos(allowedRepos));
+  if (allowed.size === 0) return false;
+  const normalized = normalizeAllowedRepoFullName(fullName);
+  return Boolean(normalized && allowed.has(normalized));
+}
+
+export async function listUserInstallationRepos(
+  userAccessToken: string,
+  installationId: string,
+  fetchFn: FetchFn = githubAppFetch(),
+): Promise<string[]> {
+  const token = userAccessToken.trim();
+  if (!token) {
+    throw new GithubAppError("GitHub user authorization failed", 403);
+  }
+  const id = assertInstallationId(installationId);
+  const allowed: string[] = [];
+  const seen = new Set<string>();
+
+  for (let page = 1; page <= 10; page += 1) {
+    const { status, body } = await githubJson<{
+      repositories?: Array<{ full_name?: string }>;
+    }>(
+      `${GITHUB_API}/user/installations/${id}/repositories?per_page=100&page=${page}`,
+      {
+        headers: {
+          ...GITHUB_HEADERS,
+          Authorization: `Bearer ${token}`,
+        },
+      },
+      fetchFn,
+    );
+    if (status !== 200) {
+      throw new GithubAppError("GitHub user repositories could not be listed", 403);
+    }
+    const batch = body?.repositories ?? [];
+    for (const entry of batch) {
+      const fullName = normalizeAllowedRepoFullName(entry.full_name?.trim() ?? "");
+      if (!fullName || seen.has(fullName)) continue;
+      seen.add(fullName);
+      allowed.push(fullName);
+    }
+    if (batch.length < 100) break;
+  }
+  return allowed;
+}
+
 async function githubJson<T>(
   url: string,
   init: RequestInit,
@@ -401,6 +472,47 @@ export async function mintRepoInstallationToken(input: {
   });
 }
 
+export async function resolveRepoAccessForUser(input: {
+  userId: string;
+  owner: string;
+  repo: string;
+}): Promise<{
+  installationId: string;
+  owner: string;
+  repo: string;
+  fullName: string;
+}> {
+  const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fullName = githubRepoFullName(parsed);
+  const db = createScopedDb(input.userId);
+  const installations = await db.listGithubInstallations();
+  for (const installation of installations) {
+    if (!installationAllowsRepo(installation.allowedRepos, fullName)) continue;
+    return {
+      installationId: installation.installationId,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      fullName: normalizeAllowedRepoFullName(fullName) ?? fullName.toLowerCase(),
+    };
+  }
+  throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+}
+
+export async function mintInstallationTokenForRepo(input: {
+  userId: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const access = await resolveRepoAccessForUser(input);
+  return mintRepoInstallationToken({
+    installationId: access.installationId,
+    owner: access.owner,
+    repo: access.repo,
+    fetchFn: input.fetchFn,
+  });
+}
+
 export async function listInstallationRepos(
   installationId: string,
   fetchFn: FetchFn = githubAppFetch(),
@@ -466,9 +578,26 @@ export function defaultRepoSummary(): GithubRepoSummary {
   };
 }
 
+function repoSummaryFromAllowedName(
+  fullName: string,
+  installationId: string,
+): GithubRepoSummary | null {
+  try {
+    const parsed = parseGithubRepoFullName(fullName);
+    return {
+      fullName: githubRepoFullName(parsed),
+      owner: parsed.owner,
+      repo: parsed.repo,
+      private: false,
+      installationId,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function listAccessibleGithubRepos(
   userId: string,
-  fetchFn: FetchFn = githubAppFetch(),
 ): Promise<GithubRepoSummary[]> {
   const db = createScopedDb(userId);
   const installations = await db.listGithubInstallations();
@@ -479,11 +608,12 @@ export async function listAccessibleGithubRepos(
   const seen = new Set<string>();
   const repos: GithubRepoSummary[] = [];
   for (const installation of installations) {
-    const listed = await listInstallationRepos(installation.installationId, fetchFn);
-    for (const repo of listed) {
-      if (seen.has(repo.fullName)) continue;
-      seen.add(repo.fullName);
-      repos.push(repo);
+    for (const fullName of normalizeAllowedRepos(installation.allowedRepos)) {
+      if (seen.has(fullName)) continue;
+      const summary = repoSummaryFromAllowedName(fullName, installation.installationId);
+      if (!summary) continue;
+      seen.add(fullName);
+      repos.push(summary);
     }
   }
   return repos;
@@ -503,16 +633,9 @@ export async function resolveSandboxGithubToken(input: {
   if (input.userId && isGitHubAppConfigured()) {
     const db = createScopedDb(input.userId);
     const installations = await db.listGithubInstallations();
-    for (const installation of installations) {
-      let repos: GithubRepoSummary[] = [];
-      try {
-        repos = await listInstallationRepos(installation.installationId, fetchFn);
-      } catch {
-        continue;
-      }
-      if (!repos.some((repo) => repo.fullName === fullName)) continue;
-      return mintRepoInstallationToken({
-        installationId: installation.installationId,
+    if (installations.length > 0) {
+      return mintInstallationTokenForRepo({
+        userId: input.userId,
         owner: parsed.owner,
         repo: parsed.repo,
         fetchFn,

@@ -8,6 +8,7 @@ import {
   exchangeGithubUserCode,
   fetchGithubInstallation,
   githubAppCallbackUrl,
+  listUserInstallationRepos,
   readCookie,
   verifyGithubInstallState,
 } from "@/lib/github-app";
@@ -71,9 +72,16 @@ export async function GET(request: Request) {
         installationId,
         userAccessToken,
       });
+      const allowedRepos = await listUserInstallationRepos(
+        userAccessToken,
+        installationId,
+      );
       const installation = await fetchGithubInstallation(installationId);
       const db = createScopedDb(user.id);
-      await db.upsertGithubInstallation(installation);
+      await db.upsertGithubInstallation({
+        ...installation,
+        allowedRepos,
+      });
       return redirectHome(request);
     } catch (error) {
       const status = error instanceof GithubAppError ? error.status : 403;

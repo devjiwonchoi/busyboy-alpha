@@ -8,8 +8,11 @@ import {
   createGithubAppJwt,
   createGithubInstallState,
   listInstallationRepos,
+  listUserInstallationRepos,
+  mintInstallationTokenForRepo,
   mintRepoInstallationToken,
   normalizeGithubAppPrivateKey,
+  resolveRepoAccessForUser,
   resolveSandboxGithubToken,
   verifyGithubInstallState,
 } from "@/lib/github-app";
@@ -324,6 +327,7 @@ describe("sandbox token resolution", () => {
       installationId: "42",
       accountLogin: "acme",
       accountType: "Organization",
+      allowedRepos: ["acme/sensitive-app"],
     });
 
     const mintedBodies: unknown[] = [];
@@ -334,15 +338,9 @@ describe("sandbox token resolution", () => {
           permissions?: Record<string, string>;
         };
         mintedBodies.push(body);
-        const token = body.repositories ? "ghs_repo_scoped" : "ghs_metadata";
-        return new Response(JSON.stringify({ token }), { status: 201 });
+        return new Response(JSON.stringify({ token: "ghs_repo_scoped" }), { status: 201 });
       }
-      return new Response(
-        JSON.stringify({
-          repositories: [{ full_name: "acme/sensitive-app", private: true }],
-        }),
-        { status: 200 },
-      );
+      throw new Error(`unexpected fetch ${String(url)}`);
     }) as typeof fetch;
 
     await expect(
@@ -355,7 +353,6 @@ describe("sandbox token resolution", () => {
     ).resolves.toBe("ghs_repo_scoped");
 
     expect(mintedBodies).toEqual([
-      { permissions: { metadata: "read" } },
       {
         repositories: ["sensitive-app"],
         permissions: { contents: "write", pull_requests: "write" },
@@ -363,35 +360,66 @@ describe("sandbox token resolution", () => {
     ]);
   });
 
-  it("does not use a PAT for a non-default repo missing from installations", async () => {
+  it("rejects minting a write token for a repo outside the user's allowlist", async () => {
     process.env.GITHUB_TOKEN = "ghp_default_repo_pat";
     const db = createScopedDb("tester");
     await db.upsertGithubInstallation({
       installationId: "42",
-      accountLogin: "acme",
+      accountLogin: "org",
       accountType: "Organization",
+      allowedRepos: ["org/allowed-repo"],
     });
 
     const fetchFn = (async (url) => {
-      if (String(url).includes("/access_tokens")) {
-        return new Response(JSON.stringify({ token: "ghs_metadata" }), { status: 201 });
-      }
-      return new Response(
-        JSON.stringify({
-          repositories: [{ full_name: "acme/other-app", private: true }],
-        }),
-        { status: 200 },
-      );
+      throw new Error(`write token must not be minted for unauthorized repos: ${String(url)}`);
     }) as typeof fetch;
+
+    await expect(
+      resolveRepoAccessForUser({
+        userId: "tester",
+        owner: "org",
+        repo: "secret-repo",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "secret-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
 
     await expect(
       resolveSandboxGithubToken({
         userId: "tester",
-        owner: "acme",
-        repo: "sensitive-app",
+        owner: "org",
+        repo: "secret-repo",
         fetchFn,
       }),
-    ).resolves.toBeNull();
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("treats an empty allowed_repos list as zero authorized repositories", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: [],
+    });
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "allowed-repo",
+        fetchFn: (async () => {
+          throw new Error("empty allowlist must not mint");
+        }) as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
   it("rejects owner/repo values that fail the allowlist", async () => {
@@ -576,6 +604,9 @@ describe("GitHub callback installation ownership", () => {
           status: 200,
         });
       }
+      if (href.includes("/user/installations/") && href.includes("/repositories")) {
+        throw new Error("unauthorized installation must not enumerate repositories");
+      }
       if (href.startsWith("https://api.github.com/user/installations")) {
         return new Response(JSON.stringify({ installations: [{ id: 7 }] }), {
           status: 200,
@@ -619,6 +650,15 @@ describe("GitHub callback installation ownership", () => {
           status: 200,
         });
       }
+      if (href.includes("/user/installations/99/repositories")) {
+        expect(authorization).toBe("Bearer ghu_user_token_value");
+        return new Response(
+          JSON.stringify({
+            repositories: [{ full_name: "Org/Allowed-Repo", private: true }],
+          }),
+          { status: 200 },
+        );
+      }
       if (href.startsWith("https://api.github.com/user/installations")) {
         expect(authorization).toBe("Bearer ghu_user_token_value");
         return new Response(JSON.stringify({ installations: [{ id: 99 }] }), {
@@ -629,10 +669,13 @@ describe("GitHub callback installation ownership", () => {
         return new Response(
           JSON.stringify({
             id: 99,
-            account: { login: "acme", type: "Organization" },
+            account: { login: "org", type: "Organization" },
           }),
           { status: 200 },
         );
+      }
+      if (href.includes("/installation/repositories") || href.includes("/access_tokens")) {
+        throw new Error("callback must not use an installation-wide repository listing");
       }
       throw new Error(`unexpected fetch ${href}`);
     }) as typeof fetch;
@@ -650,9 +693,154 @@ describe("GitHub callback installation ownership", () => {
     const saved = await createScopedDb("tester").getGithubInstallation("99");
     expect(saved).toMatchObject({
       installationId: "99",
-      accountLogin: "acme",
+      accountLogin: "org",
       accountType: "Organization",
+      allowedRepos: ["org/allowed-repo"],
     });
+    expect(saved?.allowedRepos).not.toContain("org/secret-repo");
     expect(response.headers.get("set-cookie") ?? "").not.toContain("ghu_user_token_value");
+  });
+
+  it("persists only repositories the GitHub user can access in the installation", async () => {
+    const { state, cookie } = await startInstall();
+    const requested: string[] = [];
+    globalThis.fetch = (async (url, init) => {
+      const href = String(url);
+      const authorization = new Headers(init?.headers).get("authorization") ?? "";
+      requested.push(href);
+      if (href === "https://github.com/login/oauth/access_token") {
+        return new Response(JSON.stringify({ access_token: "ghu_user_token_value" }), {
+          status: 200,
+        });
+      }
+      if (href.includes("/user/installations/99/repositories")) {
+        expect(authorization).toBe("Bearer ghu_user_token_value");
+        return new Response(
+          JSON.stringify({
+            repositories: [{ full_name: "org/allowed-repo", private: true }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (href.startsWith("https://api.github.com/user/installations")) {
+        return new Response(JSON.stringify({ installations: [{ id: 99 }] }), {
+          status: 200,
+        });
+      }
+      if (href === "https://api.github.com/app/installations/99") {
+        return new Response(
+          JSON.stringify({
+            id: 99,
+            account: { login: "org", type: "Organization" },
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    const response = await getCallback(
+      callbackRequest({
+        state,
+        cookie,
+        installationId: "99",
+        code: "oauth-code",
+      }),
+    );
+    expect(response.status).toBe(302);
+    expect(requested.some((href) => href.includes("/user/installations/99/repositories"))).toBe(
+      true,
+    );
+    const saved = await createScopedDb("tester").getGithubInstallation("99");
+    expect(saved?.allowedRepos).toEqual(["org/allowed-repo"]);
+    expect(saved?.allowedRepos).not.toContain("org/secret-repo");
+  });
+});
+
+describe("per-user GitHub repository scope", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(async () => {
+    restoreEnv();
+    configureGithubApp();
+    await resetDbForTests();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  });
+
+  it("lists only the caller's persisted repositories and never other installation repos", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/allowed-repo"],
+    });
+
+    globalThis.fetch = (async (url) => {
+      throw new Error(
+        `GET /api/github/repos must not list installation-wide repositories: ${String(url)}`,
+      );
+    }) as typeof fetch;
+
+    const response = await getRepos(authedRequest("http://localhost/api/github/repos"));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      repos: Array<{ fullName: string }>;
+    };
+    expect(body.repos.map((repo) => repo.fullName.toLowerCase())).toEqual(["org/allowed-repo"]);
+    expect(JSON.stringify(body)).not.toContain("org/secret-repo");
+  });
+
+  it("returns no repositories when the persisted allowlist is empty", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: [],
+    });
+
+    globalThis.fetch = (async (url) => {
+      throw new Error(`empty allowlist must not fall back to installation repos: ${String(url)}`);
+    }) as typeof fetch;
+
+    const response = await getRepos(authedRequest("http://localhost/api/github/repos"));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ repos: [] });
+  });
+
+  it("paginates the caller's installation repositories with the user OAuth token", async () => {
+    const pages: string[] = [];
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      pages.push(href);
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer ghu_user_token_value");
+      if (new URL(href).searchParams.get("page") === "1") {
+        return new Response(
+          JSON.stringify({
+            repositories: Array.from({ length: 100 }, (_, index) => ({
+              full_name: `org/repo-${index}`,
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          repositories: [{ full_name: "org/allowed-repo" }],
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const repos = await listUserInstallationRepos("ghu_user_token_value", "99", fetchFn);
+    expect(pages[0]).toContain("/user/installations/99/repositories?per_page=100&page=1");
+    expect(pages[1]).toContain("page=2");
+    expect(repos).toContain("org/allowed-repo");
+    expect(repos).toHaveLength(101);
   });
 });
