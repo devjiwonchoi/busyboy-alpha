@@ -142,8 +142,16 @@ test.describe("mobile chat 390x844", () => {
     await expect(revisedCard).toBeVisible();
     await expect(revisedCard.getByTestId("confirm-approve")).toBeVisible();
     await shot(page, "mobile_revised_confirmation.png");
+    const resultsBefore = await page.getByTestId("result-card").count();
+    const approvedBefore = await page.getByText("Approved. Work is starting.").count();
     await revisedCard.getByTestId("confirm-approve").click();
-    await expect(page.getByTestId("result-card").last()).toBeVisible();
+    await expect(page.getByTestId("result-card")).toHaveCount(resultsBefore + 1);
+    await expect(page.getByText("Approved. Work is starting.")).toHaveCount(
+      approvedBefore + 1,
+    );
+    await expect(
+      page.getByTestId("result-card").last(),
+    ).toContainText(/carry-on only/i);
     await shot(page, "mobile_multitask_edit_loop.png");
   });
 
