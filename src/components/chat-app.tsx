@@ -9,7 +9,7 @@ import {
   DrawerTrigger,
 } from "@ui-sdk/react/drawer";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type ChatMessage = {
   id: string;
@@ -42,7 +42,14 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [awaiting, setAwaiting] = useState(0);
   const lastSeq = useRef(0);
   const streamRef = useRef<HTMLElement>(null);
+  const streamContentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const scrollStreamToBottom = (behavior: ScrollBehavior) => {
+    const stream = streamRef.current;
+    if (!stream) return;
+    stream.scrollTo({ top: stream.scrollHeight, behavior });
+  };
 
   const headers = useMemo(() => {
     const next: Record<string, string> = { "Content-Type": "application/json" };
@@ -141,11 +148,27 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     };
   }, [headers]);
 
+  useLayoutEffect(() => {
+    scrollStreamToBottom("auto");
+  }, [messages]);
+
   useEffect(() => {
     const stream = streamRef.current;
-    if (!stream) return;
-    stream.scrollTo({ top: stream.scrollHeight, behavior: "smooth" });
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const content = streamContentRef.current;
+    if (!stream || !content) return;
+
+    const stickIfNeeded = () => {
+      const distanceFromBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+      if (distanceFromBottom < 96) {
+        scrollStreamToBottom("smooth");
+      }
+    };
+
+    scrollStreamToBottom("smooth");
+    const observer = new ResizeObserver(stickIfNeeded);
+    observer.observe(content);
+    observer.observe(stream);
+    return () => observer.disconnect();
   }, [messages]);
 
   async function send(content: string) {
@@ -207,10 +230,12 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         data-testid="chat-stream"
         className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
       >
-        {messages.map((message) => (
-          <ChatRow key={message.id} message={message} onConfirm={confirm} />
-        ))}
-        <div ref={bottomRef} />
+        <div ref={streamContentRef} className="flex flex-col gap-2.5">
+          {messages.map((message) => (
+            <ChatRow key={message.id} message={message} onConfirm={confirm} />
+          ))}
+          <div ref={bottomRef} className="h-px w-full shrink-0" />
+        </div>
       </main>
 
       <form
