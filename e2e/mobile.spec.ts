@@ -409,17 +409,27 @@ test.describe("mobile chat 390x844", () => {
     await card.getByTestId("confirm-hold").click();
     await expect(page.getByText("Held. The task will wait until you resume it.")).toBeVisible();
 
+    const cardsBefore = await page.getByTestId("confirmation-card").count();
+    const tasksBefore = await page.request.get("/api/tasks");
+    expect(tasksBefore.ok()).toBe(true);
+    const beforePayload = (await tasksBefore.json()) as {
+      tasks: Array<{ intention: string; status: string }>;
+    };
+
     await page.getByLabel("Message").fill("안녕?");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByTestId("chat-bubble-user").filter({ hasText: "안녕?" })).toBeVisible();
-    await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible();
-    await expect(page.getByTestId("confirmation-card")).toHaveCount(1);
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: "안녕?" }).last(),
+    ).toBeVisible();
+    await expect(page.getByTestId("chat-bubble-agent").last()).toContainText(/[가-힣]/);
+    await expect(page.getByTestId("confirmation-card")).toHaveCount(cardsBefore);
 
     const listed = await page.request.get("/api/tasks");
     expect(listed.ok()).toBe(true);
     const payload = (await listed.json()) as {
       tasks: Array<{ intention: string; status: string }>;
     };
+    expect(payload.tasks).toHaveLength(beforePayload.tasks.length);
     expect(payload.tasks.filter((task) => task.intention.includes("안녕"))).toHaveLength(0);
     expect(payload.tasks.some((task) => task.intention.includes(`dark${stamp}`))).toBe(true);
 
@@ -444,12 +454,20 @@ test.describe("mobile chat 390x844", () => {
     await expect(row.getByTestId("task-row-chevron")).toHaveText("›");
     const todoPill = row.getByTestId("task-status");
     await expect(todoPill).toHaveText("Todo");
-    const pillColor = await todoPill.evaluate((node) => getComputedStyle(node).backgroundColor);
-    const channels = pillColor.match(/\d+/g)?.map(Number) ?? [];
+    const pillRgb = await todoPill.evaluate((node) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.fillStyle = getComputedStyle(node).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+      return { r, g, b };
+    });
+    expect(pillRgb).toBeTruthy();
     const luminance =
-      channels.length >= 3
-        ? (0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!) / 255
-        : 1;
+      (0.2126 * pillRgb!.r + 0.7152 * pillRgb!.g + 0.0722 * pillRgb!.b) / 255;
     expect(luminance).toBeLessThan(0.45);
     await shot(page, "tasks_list_dark.png", { fullPage: false, scale: "css" });
 
