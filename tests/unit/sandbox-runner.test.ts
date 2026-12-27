@@ -18,6 +18,13 @@ type FakeSession = SandboxSession & {
   stopCount: number;
   commands: string[];
   files: Map<string, string>;
+  pushes: Array<{ owner: string; repo: string; branch: string; token: string }>;
+  runGitPush(input: {
+    owner: string;
+    repo: string;
+    branch: string;
+    token: string;
+  }): Promise<{ exitCode: number; stdout: string; stderr: string }>;
 };
 
 function createFakeSession(options?: {
@@ -27,20 +34,27 @@ function createFakeSession(options?: {
 }): FakeSession {
   const files = new Map<string, string>([["README.md", "hello"]]);
   const commands: string[] = [];
+  const pushes: FakeSession["pushes"] = [];
   const session: FakeSession = {
     stopCount: 0,
     commands,
     files,
+    pushes,
     async runShell(command: string) {
       commands.push(command);
-      if (command.includes("git status --short")) {
+      return { exitCode: 0, stdout: `ran:${command}`, stderr: "" };
+    },
+    async runArgv(cmd: string, args: string[]) {
+      const command = [cmd, ...args].join(" ");
+      commands.push(command);
+      if (command === "git status --short") {
         return {
           exitCode: 0,
           stdout: options?.gitStatus ?? " M README.md\n",
           stderr: "",
         };
       }
-      if (command.includes("git diff --stat")) {
+      if (command === "git diff --stat") {
         return {
           exitCode: 0,
           stdout: options?.gitDiff ?? " README.md | 2 +-\n",
@@ -48,6 +62,11 @@ function createFakeSession(options?: {
         };
       }
       return { exitCode: 0, stdout: `ran:${command}`, stderr: "" };
+    },
+    async runGitPush(input) {
+      pushes.push(input);
+      commands.push(`git push origin ${input.branch}`);
+      return { exitCode: 0, stdout: "pushed", stderr: "" };
     },
     async readFile(path: string) {
       return files.get(path) ?? null;
@@ -256,10 +275,11 @@ describe("runTaskInSandbox", () => {
     expect(modelCalls).toBe(3);
     expect(session.commands).toContain("ls");
     expect(session.files.get("README.md")).toBe("hello");
-    expect(session.files.get("notes.txt")).toBe("from sandbox");
+    expect(session.files.get("/vercel/sandbox/notes.txt")).toBe("from sandbox");
     expect(result.commandsRun).toEqual(
       expect.arrayContaining(["ls", "git status --short", "git diff --stat"]),
     );
+    expect(session.commands.join("\n")).not.toContain("x-access-token");
     expect(result.changedFiles).toContain("README.md");
     expect(result.memoryNote.length).toBeGreaterThan(0);
     expect(result.output).toContain("Set GITHUB_TOKEN to enable automatic PR creation.");

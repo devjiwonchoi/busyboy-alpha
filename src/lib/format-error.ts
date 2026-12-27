@@ -16,7 +16,7 @@ export type FormattedUserError = {
   content: string;
 };
 
-function redactSecrets(value: string): string {
+export function redactSecrets(value: string): string {
   return SECRET_PATTERNS.reduce(
     (text, pattern) => text.replace(pattern, "[redacted]"),
     value,

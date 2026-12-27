@@ -1,0 +1,165 @@
+import path from "node:path";
+import { redactSecrets } from "../format-error";
+
+export const SANDBOX_WORKSPACE_ROOT = "/vercel/sandbox";
+export const MAX_SHELL_COMMAND_CHARS = 4_000;
+export const MAX_FILE_PATH_CHARS = 512;
+export const MAX_FILE_BYTES = 256_000;
+export const MAX_READ_CHARS = 8_000;
+export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
+export const MAX_GIT_TEXT_CHARS = 72;
+export const MAX_PR_BODY_CHARS = 4_000;
+
+const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
+const GITHUB_REPO_URL =
+  /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/;
+const BRANCH_NAME = /^busyboy\/task-[A-Za-z0-9]{1,40}$/;
+const SAFE_ARGV_CMD = /^[A-Za-z0-9._+-]+$/;
+const SAFE_ARGV_ARG = /^[^\0]*$/;
+
+export type GithubRepoRef = {
+  owner: string;
+  repo: string;
+};
+
+export class SandboxSecurityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SandboxSecurityError";
+  }
+}
+
+export function redactSandboxText(value: string): string {
+  return redactSecrets(value);
+}
+
+export function truncateSandboxText(value: string, max = MAX_READ_CHARS): string {
+  const redacted = redactSandboxText(value);
+  if (redacted.length <= max) return redacted;
+  return `${redacted.slice(0, max)}\n…[truncated ${redacted.length - max} chars]`;
+}
+
+export function resolveSandboxPath(input: string): string {
+  if (typeof input !== "string" || !input.trim()) {
+    throw new SandboxSecurityError("File path is required");
+  }
+  if (input.includes("\0")) {
+    throw new SandboxSecurityError("File path contains a null byte");
+  }
+  if (input.length > MAX_FILE_PATH_CHARS) {
+    throw new SandboxSecurityError("File path is too long");
+  }
+  if (input.split(/[\\/]/).includes("..")) {
+    throw new SandboxSecurityError("File path cannot contain '..'");
+  }
+
+  const candidate = input.startsWith("/")
+    ? input
+    : path.posix.join(SANDBOX_WORKSPACE_ROOT, input);
+  const normalized = path.posix.normalize(candidate);
+  if (
+    normalized !== SANDBOX_WORKSPACE_ROOT &&
+    !normalized.startsWith(`${SANDBOX_WORKSPACE_ROOT}/`)
+  ) {
+    throw new SandboxSecurityError("File path must stay inside /vercel/sandbox");
+  }
+  return normalized;
+}
+
+export function assertSafeShellCommand(command: string): string {
+  if (typeof command !== "string" || !command.trim()) {
+    throw new SandboxSecurityError("Shell command is required");
+  }
+  if (command.includes("\0")) {
+    throw new SandboxSecurityError("Shell command contains a null byte");
+  }
+  if (command.length > MAX_SHELL_COMMAND_CHARS) {
+    throw new SandboxSecurityError("Shell command is too long");
+  }
+  return command;
+}
+
+export function assertSafeArgv(cmd: string, args: string[]): void {
+  if (!SAFE_ARGV_CMD.test(cmd)) {
+    throw new SandboxSecurityError("Command name is not allowed");
+  }
+  for (const arg of args) {
+    if (!SAFE_ARGV_ARG.test(arg)) {
+      throw new SandboxSecurityError("Command argument contains a null byte");
+    }
+  }
+}
+
+export function assertSafeFileContent(content: string): string {
+  if (typeof content !== "string") {
+    throw new SandboxSecurityError("File content must be a string");
+  }
+  if (Buffer.byteLength(content, "utf8") > MAX_FILE_BYTES) {
+    throw new SandboxSecurityError("File content exceeds the sandbox write cap");
+  }
+  return content;
+}
+
+export function parseGithubHttpsRepo(url: string): GithubRepoRef {
+  if (typeof url !== "string" || url.includes("\0") || url.includes("@")) {
+    throw new SandboxSecurityError("Repository URL is not allowed");
+  }
+  const match = url.trim().match(GITHUB_REPO_URL);
+  const owner = match?.[1];
+  const repo = match?.[2];
+  if (!owner || !repo || !GITHUB_SEGMENT.test(owner) || !GITHUB_SEGMENT.test(repo)) {
+    throw new SandboxSecurityError(
+      "Repository URL must be https://github.com/<owner>/<repo>",
+    );
+  }
+  return { owner, repo };
+}
+
+export function githubCloneUrl(repo: GithubRepoRef): string {
+  return `https://github.com/${repo.owner}/${repo.repo}.git`;
+}
+
+export function githubPullsApiUrl(repo: GithubRepoRef): string {
+  return `https://api.github.com/repos/${repo.owner}/${repo.repo}/pulls`;
+}
+
+export function isAllowedGithubPullUrl(
+  url: string,
+  repo: GithubRepoRef,
+): boolean {
+  return new RegExp(
+    `^https://github\\.com/${repo.owner}/${repo.repo}/pull/[0-9]+$`,
+  ).test(url);
+}
+
+export function sandboxBranchName(taskId: string): string {
+  const shortId = taskId.replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
+  const branch = `busyboy/task-${shortId || "task"}`;
+  if (!BRANCH_NAME.test(branch)) {
+    throw new SandboxSecurityError("Generated branch name is invalid");
+  }
+  return branch;
+}
+
+export function assertSafeBranchName(branch: string): string {
+  if (!BRANCH_NAME.test(branch)) {
+    throw new SandboxSecurityError("Branch name is invalid");
+  }
+  return branch;
+}
+
+export function sanitizeGitText(value: string, max = MAX_GIT_TEXT_CHARS): string {
+  const cleaned = redactSandboxText(value)
+    .replace(/[\0\r\n\t]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+  if (!cleaned) {
+    throw new SandboxSecurityError("Git text is empty after sanitizing");
+  }
+  return cleaned;
+}
+
+export function sanitizePrBody(value: string): string {
+  return truncateSandboxText(value.replace(/\0/g, ""), MAX_PR_BODY_CHARS);
+}

@@ -80,10 +80,17 @@ export function getSandboxTimeoutMs(): number {
 }
 
 export function getDefaultRepoUrl(): string {
-  return (
-    process.env.BUSYBOY_DEFAULT_REPO ??
-    "https://github.com/devjiwonchoi/busyboy-alpha.git"
-  );
+  const fallback = "https://github.com/devjiwonchoi/busyboy-alpha.git";
+  const configured = process.env.BUSYBOY_DEFAULT_REPO?.trim() || fallback;
+  if (
+    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?(?:\.git)?$/.test(
+      configured,
+    ) ||
+    configured.includes("@")
+  ) {
+    return fallback;
+  }
+  return configured.endsWith(".git") ? configured : `${configured}.git`;
 }
 
 export function getGithubToken(): string | null {

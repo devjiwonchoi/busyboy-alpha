@@ -1,9 +1,17 @@
 import "server-only";
 
 import { Sandbox } from "@vercel/sandbox";
-
-const SANDBOX_CWD = "/vercel/sandbox";
-const MAX_OUTPUT_CHARS = 8_000;
+import {
+  DEFAULT_COMMAND_TIMEOUT_MS,
+  SANDBOX_WORKSPACE_ROOT,
+  assertSafeArgv,
+  assertSafeFileContent,
+  assertSafeShellCommand,
+  githubCloneUrl,
+  parseGithubHttpsRepo,
+  resolveSandboxPath,
+  truncateSandboxText,
+} from "./sandbox-security";
 
 export type SandboxCommandResult = {
   exitCode: number;
@@ -13,6 +21,7 @@ export type SandboxCommandResult = {
 
 export type SandboxSession = {
   runShell(command: string): Promise<SandboxCommandResult>;
+  runArgv(cmd: string, args: string[]): Promise<SandboxCommandResult>;
   readFile(path: string): Promise<string | null>;
   writeFile(path: string, content: string): Promise<void>;
   stop(): Promise<void>;
@@ -25,15 +34,22 @@ export type CreateSandboxSession = (opts: {
 }) => Promise<SandboxSession>;
 
 export type VercelSandboxSession = SandboxSession & {
-  runShellWithEnv(
-    command: string,
-    env: Record<string, string>,
-  ): Promise<SandboxCommandResult>;
+  runGitPush(input: {
+    owner: string;
+    repo: string;
+    branch: string;
+    token: string;
+  }): Promise<SandboxCommandResult>;
 };
 
-function truncateOutput(value: string): string {
-  if (value.length <= MAX_OUTPUT_CHARS) return value;
-  return `${value.slice(0, MAX_OUTPUT_CHARS)}\n…[truncated ${value.length - MAX_OUTPUT_CHARS} chars]`;
+async function collectResult(
+  res: Awaited<ReturnType<Sandbox["runCommand"]>>,
+): Promise<SandboxCommandResult> {
+  return {
+    exitCode: res.exitCode,
+    stdout: truncateSandboxText(await res.stdout()),
+    stderr: truncateSandboxText(await res.stderr()),
+  };
 }
 
 async function runBash(
@@ -41,15 +57,32 @@ async function runBash(
   command: string,
   env?: Record<string, string>,
 ): Promise<SandboxCommandResult> {
+  const safeCommand = assertSafeShellCommand(command);
   const res = await sandbox.runCommand({
     cmd: "bash",
-    args: ["-c", command],
-    cwd: SANDBOX_CWD,
+    args: ["-c", safeCommand],
+    cwd: SANDBOX_WORKSPACE_ROOT,
+    timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
     ...(env ? { env } : {}),
   });
-  const stdout = truncateOutput(await res.stdout());
-  const stderr = truncateOutput(await res.stderr());
-  return { exitCode: res.exitCode, stdout, stderr };
+  return collectResult(res);
+}
+
+async function runArgvCommand(
+  sandbox: Sandbox,
+  cmd: string,
+  args: string[],
+  env?: Record<string, string>,
+): Promise<SandboxCommandResult> {
+  assertSafeArgv(cmd, args);
+  const res = await sandbox.runCommand({
+    cmd,
+    args,
+    cwd: SANDBOX_WORKSPACE_ROOT,
+    timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
+    ...(env ? { env } : {}),
+  });
+  return collectResult(res);
 }
 
 export async function createVercelSandboxSession(opts: {
@@ -57,12 +90,13 @@ export async function createVercelSandboxSession(opts: {
   timeoutMs: number;
   vcpus?: number;
 }): Promise<VercelSandboxSession> {
+  const repo = opts.repoUrl ? parseGithubHttpsRepo(opts.repoUrl) : null;
   const sandbox = await Sandbox.create({
     persistent: false,
     resources: { vcpus: opts.vcpus ?? 2 },
     timeout: opts.timeoutMs,
-    ...(opts.repoUrl
-      ? { source: { type: "git" as const, url: opts.repoUrl, depth: 1 } }
+    ...(repo
+      ? { source: { type: "git" as const, url: githubCloneUrl(repo), depth: 1 } }
       : {}),
   });
 
@@ -72,15 +106,61 @@ export async function createVercelSandboxSession(opts: {
     async runShell(command: string) {
       return runBash(sandbox, command);
     },
-    async runShellWithEnv(command: string, env: Record<string, string>) {
-      return runBash(sandbox, command, env);
+    async runArgv(cmd: string, args: string[]) {
+      return runArgvCommand(sandbox, cmd, args);
     },
-    async readFile(path: string) {
-      const buf = await sandbox.readFileToBuffer({ path });
-      return buf ? buf.toString("utf8") : null;
+    async runGitPush(input) {
+      const remote = githubCloneUrl({ owner: input.owner, repo: input.repo });
+      const askPassPath = `/tmp/busyboy-askpass-${Date.now()}`;
+      await sandbox.writeFiles([
+        {
+          path: askPassPath,
+          content: Buffer.from(
+            [
+              "#!/bin/sh",
+              'case "$1" in',
+              '  *[Uu]sername*) printf "%s\\n" "x-access-token" ;;',
+              '  *) printf "%s\\n" "$GITHUB_TOKEN" ;;',
+              "esac",
+              "",
+            ].join("\n"),
+            "utf8",
+          ),
+          mode: 0o700,
+        },
+      ]);
+      try {
+        return await runArgvCommand(
+          sandbox,
+          "git",
+          ["push", remote, `HEAD:refs/heads/${input.branch}`],
+          {
+            GIT_ASKPASS: askPassPath,
+            GIT_TERMINAL_PROMPT: "0",
+            GITHUB_TOKEN: input.token,
+          },
+        );
+      } finally {
+        await sandbox
+          .runCommand({
+            cmd: "rm",
+            args: ["-f", askPassPath],
+            timeoutMs: 5_000,
+          })
+          .catch(() => undefined);
+      }
     },
-    async writeFile(path: string, content: string) {
-      await sandbox.writeFiles([{ path, content: Buffer.from(content, "utf8") }]);
+    async readFile(filePath: string) {
+      const resolved = resolveSandboxPath(filePath);
+      const buf = await sandbox.readFileToBuffer({ path: resolved });
+      return buf ? truncateSandboxText(buf.toString("utf8")) : null;
+    },
+    async writeFile(filePath: string, content: string) {
+      const resolved = resolveSandboxPath(filePath);
+      const safeContent = assertSafeFileContent(content);
+      await sandbox.writeFiles([
+        { path: resolved, content: Buffer.from(safeContent, "utf8") },
+      ]);
     },
     async stop() {
       if (stopped) return;

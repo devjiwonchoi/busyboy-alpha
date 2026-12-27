@@ -5,6 +5,7 @@ import { applyConfirmation } from "@/lib/agent/main";
 import { executeApprovedTask } from "@/lib/agent/worker";
 import { createScopedDb } from "@/lib/db/scoped";
 import { confirmSchema } from "@/lib/validation";
+import { formatErrorForUser } from "@/lib/format-error";
 import { withAuth } from "@/lib/with-auth";
 
 export async function POST(
@@ -39,8 +40,10 @@ export async function POST(
       );
       return Response.json({ task: updated });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Confirm failed";
-      return Response.json({ error: message }, { status: 409 });
+      return Response.json(
+        { error: formatErrorForUser(error).content },
+        { status: 409 },
+      );
     }
   });
 }
@@ -55,8 +58,10 @@ export async function PUT(
       await runWithGatewayAuth(request, () => executeApprovedTask(user.id, id));
       return Response.json({ ok: true });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Execution rejected";
-      return Response.json({ error: message }, { status: 409 });
+      return Response.json(
+        { error: formatErrorForUser(error).content },
+        { status: 409 },
+      );
     }
   });
 }

@@ -16,6 +16,22 @@ import {
   type SandboxSession,
   type VercelSandboxSession,
 } from "./sandbox";
+import {
+  MAX_FILE_BYTES,
+  MAX_FILE_PATH_CHARS,
+  MAX_SHELL_COMMAND_CHARS,
+  SandboxSecurityError,
+  assertSafeBranchName,
+  githubPullsApiUrl,
+  isAllowedGithubPullUrl,
+  parseGithubHttpsRepo,
+  redactSandboxText,
+  resolveSandboxPath,
+  sandboxBranchName,
+  sanitizeGitText,
+  sanitizePrBody,
+  truncateSandboxText,
+} from "./sandbox-security";
 
 const MEMORY_NOTE_PATTERN = /MEMORY_NOTE:\s*([\s\S]+)$/i;
 
@@ -60,38 +76,37 @@ function parseChangedFiles(status: string): string[] {
     .map((line) => line.trimEnd())
     .filter(Boolean)
     .map((line) => line.slice(3).trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((file) => {
+      try {
+        return resolveSandboxPath(file);
+      } catch {
+        return null;
+      }
+    })
+    .filter((file): file is string => Boolean(file))
+    .map((file) => file.replace(/^\/vercel\/sandbox\/?/, "") || file);
 }
 
 function extractMemoryNote(text: string, fallback: string): string {
   const match = text.match(MEMORY_NOTE_PATTERN);
   const note = match?.[1]?.trim();
-  return note || fallback;
+  return truncateSandboxText(note || fallback, 280);
 }
 
-function parseGithubRepo(url: string): { owner: string; repo: string } | null {
-  const match = url.match(/github\.com[:/]([^/]+)\/([^/.]+)(?:\.git)?$/i);
-  if (!match?.[1] || !match[2]) return null;
-  return { owner: match[1], repo: match[2] };
-}
-
-function shortTaskId(taskId: string): string {
-  return taskId.replace(/-/g, "").slice(0, 8) || "task";
-}
-
-function hasEnvShell(
+function hasGitPush(
   session: SandboxSession,
 ): session is VercelSandboxSession {
-  return typeof (session as VercelSandboxSession).runShellWithEnv === "function";
+  return typeof (session as VercelSandboxSession).runGitPush === "function";
 }
 
 async function runGit(
   session: SandboxSession,
-  command: string,
+  args: string[],
   commandsRun: string[],
 ) {
-  commandsRun.push(command);
-  return session.runShell(command);
+  commandsRun.push(["git", ...args].join(" "));
+  return session.runArgv("git", args);
 }
 
 async function maybeCreatePullRequest(input: {
@@ -115,80 +130,104 @@ async function maybeCreatePullRequest(input: {
     };
   }
 
-  const parsed = parseGithubRepo(input.repoUrl);
-  if (!parsed) {
+  let repo;
+  try {
+    repo = parseGithubHttpsRepo(input.repoUrl);
+  } catch {
     return {
       prUrl: null,
       note: "Skipped PR creation because the repo URL is not a GitHub repository.",
     };
   }
 
-  const branch = `busyboy/task-${shortTaskId(input.taskId)}`;
+  const branch = assertSafeBranchName(sandboxBranchName(input.taskId));
+  const commitMessage = sanitizeGitText(`BusyBoy: ${input.intention}`);
+  const title = sanitizeGitText(`BusyBoy: ${input.intention}`);
+  const body = sanitizePrBody(
+    [
+      input.endState,
+      "",
+      "Changed files:",
+      ...input.changedFiles.map((file) => `- ${file}`),
+    ].join("\n"),
+  );
+
+  await runGit(input.session, ["config", "user.email", "busyboy@users.noreply.github.com"], input.commandsRun);
+  await runGit(input.session, ["config", "user.name", "BusyBoy"], input.commandsRun);
+  const checkout = await runGit(
+    input.session,
+    ["checkout", "-b", branch],
+    input.commandsRun,
+  );
+  if (checkout.exitCode !== 0) {
+    return {
+      prUrl: null,
+      note: truncateSandboxText(`Git checkout failed: ${checkout.stderr || checkout.stdout}`),
+    };
+  }
+  await runGit(input.session, ["add", "-A"], input.commandsRun);
   const commit = await runGit(
     input.session,
-    [
-      "git config user.email 'busyboy@users.noreply.github.com'",
-      "git config user.name 'BusyBoy'",
-      `git checkout -b ${branch}`,
-      "git add -A",
-      `git commit -m ${JSON.stringify(`BusyBoy: ${input.intention}`.slice(0, 72))}`,
-    ].join(" && "),
+    ["commit", "-m", commitMessage],
     input.commandsRun,
   );
   if (commit.exitCode !== 0) {
     return {
       prUrl: null,
-      note: `Git commit failed: ${commit.stderr || commit.stdout}`.trim(),
+      note: truncateSandboxText(`Git commit failed: ${commit.stderr || commit.stdout}`),
     };
   }
 
-  const pushCommand =
-    'git push "https://x-access-token:${GITHUB_TOKEN}@github.com/' +
-    `${parsed.owner}/${parsed.repo}.git" HEAD:${branch}`;
-  input.commandsRun.push("git push origin HEAD");
-  const push = hasEnvShell(input.session)
-    ? await input.session.runShellWithEnv(pushCommand, {
-        GITHUB_TOKEN: input.githubToken,
+  input.commandsRun.push(`git push origin ${branch}`);
+  const push = hasGitPush(input.session)
+    ? await input.session.runGitPush({
+        owner: repo.owner,
+        repo: repo.repo,
+        branch,
+        token: input.githubToken,
       })
-    : await input.session.runShell(pushCommand);
+    : await input.session.runArgv("git", [
+        "push",
+        `https://github.com/${repo.owner}/${repo.repo}.git`,
+        `HEAD:refs/heads/${branch}`,
+      ]);
   if (push.exitCode !== 0) {
     return {
       prUrl: null,
-      note: `Git push failed: ${(push.stderr || push.stdout).replaceAll(input.githubToken, "[redacted]")}`.trim(),
+      note: truncateSandboxText(`Git push failed: ${push.stderr || push.stdout}`),
     };
   }
 
-  const response = await input.fetchFn(
-    `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/pulls`,
-    {
-      method: "POST",
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${input.githubToken}`,
-        "Content-Type": "application/json",
-        "User-Agent": "busyboy-alpha",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-      body: JSON.stringify({
-        title: `BusyBoy: ${input.intention}`.slice(0, 72),
-        head: branch,
-        base: "main",
-        body: [
-          input.endState,
-          "",
-          "Changed files:",
-          ...input.changedFiles.map((file) => `- ${file}`),
-        ].join("\n"),
-      }),
+  const apiUrl = githubPullsApiUrl(repo);
+  const response = await input.fetchFn(apiUrl, {
+    method: "POST",
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${input.githubToken}`,
+      "Content-Type": "application/json",
+      "User-Agent": "busyboy-alpha",
+      "X-GitHub-Api-Version": "2022-11-28",
     },
-  );
+    body: JSON.stringify({
+      title,
+      head: branch,
+      base: "main",
+      body,
+    }),
+  });
   const payload = (await response.json().catch(() => null)) as
     | { html_url?: string; message?: string }
     | null;
-  if (!response.ok || !payload?.html_url) {
+  if (
+    !response.ok ||
+    !payload?.html_url ||
+    !isAllowedGithubPullUrl(payload.html_url, repo)
+  ) {
     return {
       prUrl: null,
-      note: `GitHub PR creation failed (${response.status}): ${payload?.message ?? "unknown error"}`,
+      note: truncateSandboxText(
+        `GitHub PR creation failed (${response.status}): ${payload?.message ?? "unknown error"}`,
+      ),
     };
   }
   return { prUrl: payload.html_url, note: null };
@@ -200,6 +239,7 @@ export async function runTaskInSandbox(
   const timeoutMs = input.timeoutMs ?? getSandboxTimeoutMs();
   const maxSteps = input.maxSteps ?? getSandboxMaxSteps();
   const repoUrl = input.repoUrl ?? getDefaultRepoUrl();
+  parseGithubHttpsRepo(repoUrl);
   const githubToken =
     input.githubToken === undefined ? getGithubToken() : input.githubToken;
   const factory = input.sandboxFactory ?? createVercelSandboxSession;
@@ -224,32 +264,42 @@ export async function runTaskInSandbox(
         description:
           "Run a bash command in /vercel/sandbox. Non-zero exit codes are returned, not thrown.",
         inputSchema: z.object({
-          command: z.string().min(1),
+          command: z.string().min(1).max(MAX_SHELL_COMMAND_CHARS),
         }),
         execute: async ({ command }) => {
-          commandsRun.push(command);
-          return session.runShell(command);
+          commandsRun.push(redactSandboxText(command));
+          const result = await session.runShell(command);
+          return {
+            exitCode: result.exitCode,
+            stdout: truncateSandboxText(result.stdout),
+            stderr: truncateSandboxText(result.stderr),
+          };
         },
       }),
       read_file: tool({
         description: "Read a UTF-8 file from the sandbox workspace.",
         inputSchema: z.object({
-          path: z.string().min(1),
+          path: z.string().min(1).max(MAX_FILE_PATH_CHARS),
         }),
         execute: async ({ path }) => {
-          const content = await session.readFile(path);
-          return { path, content };
+          const resolved = resolveSandboxPath(path);
+          const content = await session.readFile(resolved);
+          return {
+            path: resolved,
+            content: content == null ? null : truncateSandboxText(content),
+          };
         },
       }),
       write_file: tool({
         description: "Write a UTF-8 file in the sandbox workspace.",
         inputSchema: z.object({
-          path: z.string().min(1),
-          content: z.string(),
+          path: z.string().min(1).max(MAX_FILE_PATH_CHARS),
+          content: z.string().max(MAX_FILE_BYTES),
         }),
         execute: async ({ path, content }) => {
-          await session.writeFile(path, content);
-          return { path, bytes: Buffer.byteLength(content, "utf8") };
+          const resolved = resolveSandboxPath(path);
+          await session.writeFile(resolved, content);
+          return { path: resolved, bytes: Buffer.byteLength(content, "utf8") };
         },
       }),
     };
@@ -277,10 +327,10 @@ export async function runTaskInSandbox(
       ].join("\n\n"),
     });
 
-    const status = await runGit(session, "git status --short", commandsRun);
-    const diff = await runGit(session, "git diff --stat", commandsRun);
+    const status = await runGit(session, ["status", "--short"], commandsRun);
+    const diff = await runGit(session, ["diff", "--stat"], commandsRun);
     const changedFiles = parseChangedFiles(status.stdout);
-    const modelText = result.text?.trim() || "Sandbox run finished.";
+    const modelText = truncateSandboxText(result.text?.trim() || "Sandbox run finished.");
     const memoryNote = extractMemoryNote(
       modelText,
       changedFiles.length > 0
@@ -307,16 +357,16 @@ export async function runTaskInSandbox(
         : "Changed files: (none)",
       diff.stdout.trim() ? `Diff stat:\n${diff.stdout.trim()}` : null,
       commandsRun.length > 0
-        ? `Commands run:\n${commandsRun.map((command) => `- ${command}`).join("\n")}`
+        ? `Commands run:\n${commandsRun.map((command) => `- ${redactSandboxText(command)}`).join("\n")}`
         : null,
       pr.prUrl ? `Pull request: ${pr.prUrl}` : pr.note,
     ].filter(Boolean);
 
     return {
-      output: outputParts.join("\n\n"),
+      output: truncateSandboxText(outputParts.join("\n\n"), 8_000),
       memoryNote,
       changedFiles,
-      commandsRun,
+      commandsRun: commandsRun.map((command) => redactSandboxText(command)),
       prUrl: pr.prUrl,
     };
   } finally {
@@ -327,3 +377,5 @@ export async function runTaskInSandbox(
     }
   }
 }
+
+export { SandboxSecurityError };
