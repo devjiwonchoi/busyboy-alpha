@@ -74,12 +74,26 @@ CREATE TABLE IF NOT EXISTS tasks (
   last_seen_memory_at timestamptz,
   tokens_used integer NOT NULL DEFAULT 0,
   cost_usd double precision NOT NULL DEFAULT 0,
+  repo_full_name text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks(user_id);
 CREATE INDEX IF NOT EXISTS tasks_user_status_idx ON tasks(user_id, status);
 CREATE INDEX IF NOT EXISTS tasks_project_id_idx ON tasks(project_id);
+
+CREATE TABLE IF NOT EXISTS github_installations (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  installation_id text NOT NULL,
+  account_login text NOT NULL,
+  account_type text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS github_installations_user_id_idx ON github_installations(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS github_installations_user_installation_idx
+  ON github_installations(user_id, installation_id);
 
 CREATE TABLE IF NOT EXISTS messages (
   id text PRIMARY KEY,
@@ -179,6 +193,7 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ref_number integer`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS edit_requested boolean NOT NULL DEFAULT false`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repo_full_name text`,
 ] as const;
 
 export const TASK_PRIORITY_TO_TEXT_SQL = [

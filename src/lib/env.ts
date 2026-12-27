@@ -96,3 +96,23 @@ export function getDefaultRepoUrl(): string {
 export function getGithubToken(): string | null {
   return process.env.GITHUB_TOKEN?.trim() || null;
 }
+
+export function githubAppId(): string {
+  return process.env.GITHUB_APP_ID?.trim() ?? "";
+}
+
+export function githubAppPrivateKey(): string {
+  return process.env.GITHUB_APP_PRIVATE_KEY ?? "";
+}
+
+export function githubAppSlug(): string {
+  return process.env.GITHUB_APP_SLUG?.trim() ?? "";
+}
+
+export function isGitHubAppConfigured(): boolean {
+  return Boolean(githubAppId() && githubAppPrivateKey().trim() && githubAppSlug());
+}
+
+export function githubInstallStateSecret(): string {
+  return process.env.BETTER_AUTH_SECRET?.trim() ?? "";
+}

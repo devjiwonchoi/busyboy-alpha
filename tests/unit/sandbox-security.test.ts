@@ -5,6 +5,7 @@ import {
   githubPullsApiUrl,
   isAllowedGithubPullUrl,
   parseGithubHttpsRepo,
+  parseGithubRepoFullName,
   resolveSandboxPath,
   sandboxBranchName,
   sanitizeGitText,
@@ -56,6 +57,12 @@ describe("sandbox path and repo guards", () => {
     expect(() =>
       parseGithubHttpsRepo("https://x-access-token:ghp_secret@github.com/devjiwonchoi/busyboy-alpha.git"),
     ).toThrow();
+    expect(parseGithubRepoFullName("acme/sensitive-app")).toEqual({
+      owner: "acme",
+      repo: "sensitive-app",
+    });
+    expect(() => parseGithubRepoFullName("acme/sensitive-app/extra")).toThrow(/owner\/repo/);
+    expect(() => parseGithubRepoFullName("acme/../etc")).toThrow(/owner\/repo/);
   });
 
   it("rejects invalid branch names and sanitizes git text", () => {

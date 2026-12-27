@@ -76,4 +76,26 @@ describe("cross-user isolation", () => {
     expect(body.allTime.calls).toBe(1);
     expect(body.allTime.costUsd).toBeCloseTo(0.002, 10);
   });
+
+  it("never returns another user's GitHub installations", async () => {
+    const alice = createScopedDb("alice");
+    const bob = createScopedDb("bob");
+    await alice.upsertGithubInstallation({
+      installationId: "11",
+      accountLogin: "alice-org",
+      accountType: "Organization",
+    });
+    await bob.upsertGithubInstallation({
+      installationId: "22",
+      accountLogin: "bob-org",
+      accountType: "Organization",
+    });
+
+    expect((await alice.listGithubInstallations()).map((row) => row.installationId)).toEqual([
+      "11",
+    ]);
+    expect(await alice.getGithubInstallation("22")).toBeNull();
+    expect(await bob.deleteGithubInstallation("11")).toBe(false);
+    expect(await alice.getGithubInstallation("11")).not.toBeNull();
+  });
 });

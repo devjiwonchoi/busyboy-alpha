@@ -4,6 +4,7 @@ process.env.VITEST = "true";
 (process.env as Record<string, string | undefined>).NODE_ENV = "test";
 process.env.ALLOWED_EMAILS = "tester@example.com,other@example.com";
 process.env.CRON_SECRET = "test-cron-secret";
+process.env.BETTER_AUTH_SECRET = "test-better-auth-secret-test-better-auth-secret";
 process.env.BUSYBOY_PGLITE_MEMORY = "1";
 
 export function authedRequest(

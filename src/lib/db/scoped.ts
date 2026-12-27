@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
+  githubInstallations,
   memories,
   messages,
   projects,
@@ -152,6 +153,7 @@ export function createScopedDb(userId: string) {
       priority?: TaskPriority | number | string;
       status: TaskStatus | string;
       editRequested?: boolean;
+      repoFullName?: string | null;
     }) {
       const db = await getDb();
       const row = {
@@ -171,6 +173,7 @@ export function createScopedDb(userId: string) {
         lastSeenMemoryAt: null,
         tokensUsed: 0,
         costUsd: 0,
+        repoFullName: input.repoFullName ?? null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -194,6 +197,7 @@ export function createScopedDb(userId: string) {
         lastSeenMemoryAt: Date | null;
         tokensUsed: number;
         costUsd: number;
+        repoFullName: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -400,6 +404,82 @@ export function createScopedDb(userId: string) {
         .from(usageLogs)
         .where(eq(usageLogs.userId, uid))
         .orderBy(asc(usageLogs.createdAt));
+    },
+
+    async listGithubInstallations() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(githubInstallations)
+        .where(eq(githubInstallations.userId, uid))
+        .orderBy(asc(githubInstallations.createdAt));
+    },
+
+    async getGithubInstallation(installationId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(githubInstallations)
+        .where(
+          and(
+            eq(githubInstallations.userId, uid),
+            eq(githubInstallations.installationId, installationId),
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async upsertGithubInstallation(input: {
+      installationId: string;
+      accountLogin: string;
+      accountType: string;
+    }) {
+      const db = await getDb();
+      const existing = await this.getGithubInstallation(input.installationId);
+      const now = new Date();
+      if (existing) {
+        const rows = await db
+          .update(githubInstallations)
+          .set({
+            accountLogin: input.accountLogin,
+            accountType: input.accountType,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(githubInstallations.userId, uid),
+              eq(githubInstallations.installationId, input.installationId),
+            ),
+          )
+          .returning();
+        return rows[0] ?? existing;
+      }
+      const row = {
+        id: newId(),
+        userId: uid,
+        installationId: input.installationId,
+        accountLogin: input.accountLogin,
+        accountType: input.accountType,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(githubInstallations).values(row);
+      return row;
+    },
+
+    async deleteGithubInstallation(installationId: string) {
+      const db = await getDb();
+      const rows = await db
+        .delete(githubInstallations)
+        .where(
+          and(
+            eq(githubInstallations.userId, uid),
+            eq(githubInstallations.installationId, installationId),
+          ),
+        )
+        .returning({ id: githubInstallations.id });
+      return rows.length > 0;
     },
 
     async listProjectMemoriesAfter(projectId: string, lastSeenAt: Date | null) {
