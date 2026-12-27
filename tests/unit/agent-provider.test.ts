@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "../helpers";
-import { agentProviderName } from "@/lib/env";
+import { agentProviderName, gatewayModel } from "@/lib/env";
 
 const ENV_KEYS = [
   "BUSYBOY_AGENT_PROVIDER",
@@ -62,5 +62,27 @@ describe("agentProviderName", () => {
     process.env.BUSYBOY_AGENT_PROVIDER = "mock";
     process.env.VERCEL = "1";
     expect(agentProviderName()).toBe("mock");
+  });
+});
+
+describe("gatewayModel", () => {
+  const originalModel = process.env.BUSYBOY_MODEL;
+
+  afterEach(() => {
+    if (originalModel === undefined) {
+      delete process.env.BUSYBOY_MODEL;
+      return;
+    }
+    process.env.BUSYBOY_MODEL = originalModel;
+  });
+
+  it("defaults to openai/gpt-6.2-sol", () => {
+    delete process.env.BUSYBOY_MODEL;
+    expect(gatewayModel()).toBe("openai/gpt-6.2-sol");
+  });
+
+  it("honors BUSYBOY_MODEL when set", () => {
+    process.env.BUSYBOY_MODEL = "openai/gpt-4.1-mini";
+    expect(gatewayModel()).toBe("openai/gpt-4.1-mini");
   });
 });

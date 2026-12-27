@@ -9,7 +9,8 @@ import {
 } from "../task-model";
 import { getAgentProvider } from "./get-provider";
 import { normalizeEndState, prefersKorean } from "./language";
-import type { RecentMessage, TaskSummary } from "./provider";
+import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
+import type { Classification, RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
 
 const RECENT_MESSAGE_LIMIT = 12;
@@ -69,6 +70,39 @@ function findOwnedTask(
     if (match) return match;
   }
   return allTasks.find((task) => task.id === resolved) ?? null;
+}
+
+function applyPhaticGuard(
+  content: string,
+  classification: Classification,
+  confirmableCount: number,
+): Classification {
+  if (isGreetingOrPhatic(content)) {
+    return {
+      kind: "chat",
+      reply: classification.kind === "chat" ? classification.reply : undefined,
+    };
+  }
+
+  if (!isBareAcknowledgement(content)) {
+    return classification;
+  }
+
+  if (confirmableCount > 0) {
+    if (classification.kind === "confirm_response") {
+      return classification;
+    }
+    return {
+      kind: "confirm_response",
+      confirmAction: classification.confirmAction ?? "approve",
+      targetTaskId: classification.targetTaskId,
+    };
+  }
+
+  return {
+    kind: "chat",
+    reply: classification.kind === "chat" ? classification.reply : undefined,
+  };
 }
 
 function copyFor(korean: boolean) {
@@ -140,13 +174,17 @@ async function routeMainMessage(
     db.listTasks(),
   ]);
   const provider = getAgentProvider();
-  const classification = await provider.classify({
-    message: content,
-    activeTasks: activeTasks.map(toSummary),
-    awaiting: [...awaiting, ...heldTasks].map(toSummary),
-    editingTasks: editingTasks.map(toSummary),
-    recentMessages,
-  });
+  const classification = applyPhaticGuard(
+    content,
+    await provider.classify({
+      message: content,
+      activeTasks: activeTasks.map(toSummary),
+      awaiting: [...awaiting, ...heldTasks].map(toSummary),
+      editingTasks: editingTasks.map(toSummary),
+      recentMessages,
+    }),
+    awaiting.length + editingTasks.length + heldTasks.length,
+  );
   const mentioned = matchTaskByRef(content, allTasks);
   const targetHint = classification.targetTaskId ?? mentioned?.id;
   const korean = prefersKorean(content);

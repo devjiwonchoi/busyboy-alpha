@@ -4,7 +4,7 @@ import { z } from "zod";
 import { TASK_PRIORITIES, type TaskPriority } from "../task-model";
 
 // OpenAI strict structured outputs require every property in `required`.
-// Optional values are expressed as nullable so Gateway + gpt-4.1-mini accept the schema.
+// Optional values are expressed as nullable so Gateway structured outputs accept the schema.
 export const classificationSchema = z.object({
   kind: z.enum([
     "new_task",
