@@ -7,6 +7,8 @@ import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
 import { GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
 import { GET as getSession } from "@/app/api/session/route";
 import { GET as getUsage } from "@/app/api/usage/route";
+import { GET as getModels } from "@/app/api/models/route";
+import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
 import { resetDbForTests } from "@/lib/db/client";
@@ -25,6 +27,8 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/tasks", (request) => getTasks(request)],
     ["GET /api/session", (request) => getSession(request)],
     ["GET /api/usage", (request) => getUsage(request)],
+    ["GET /api/models", (request) => getModels(request)],
+    ["GET /api/settings", (request) => getSettings(request)],
   ];
 
   for (const [name, handler] of routes) {
@@ -33,6 +37,16 @@ describe("unauthenticated API and SSE routes", () => {
       expect(response.status).toBe(401);
     });
   }
+
+  it("returns 401 for PATCH /api/settings", async () => {
+    const response = await patchSettings(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ mainModel: "openai/gpt-5.4" }),
+      }),
+    );
+    expect(response.status).toBe(401);
+  });
 
   it("returns 401 for confirm", async () => {
     const response = await confirmTask(new Request("http://localhost/api/tasks/abc/confirm", { method: "POST" }), {

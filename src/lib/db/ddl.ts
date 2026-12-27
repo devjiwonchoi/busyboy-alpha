@@ -143,6 +143,13 @@ CREATE TABLE IF NOT EXISTS usage_logs (
 CREATE INDEX IF NOT EXISTS usage_logs_user_id_idx ON usage_logs(user_id);
 CREATE INDEX IF NOT EXISTS usage_logs_user_created_idx ON usage_logs(user_id, created_at);
 CREATE INDEX IF NOT EXISTS usage_logs_task_id_idx ON usage_logs(task_id);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+  main_model text,
+  worker_model text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 `;
 
 export const EMAIL_VERIFIED_TYPE_SQL = `

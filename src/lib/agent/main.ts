@@ -10,6 +10,7 @@ import {
 import { getAgentProvider } from "./get-provider";
 import { normalizeEndState, prefersKorean } from "./language";
 import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
+import { runWithUserModels } from "./model-context";
 import type { Classification, RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
 import { runWithUsageContext } from "../usage-context";
@@ -127,7 +128,7 @@ function copyFor(korean: boolean) {
 
 export async function runMainRouter(userId: string, messageId: string) {
   return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
-    runMainRouterInContext(userId, messageId),
+    runWithUserModels(userId, "main", () => runMainRouterInContext(userId, messageId)),
   );
 }
 
@@ -137,26 +138,26 @@ async function runMainRouterInContext(userId: string, messageId: string) {
   const message = history.find((row) => row.id === messageId);
   if (!message) return;
 
-  try {
-    await routeMainMessage(userId, message, history);
-  } catch (error) {
-    console.error("[busyboy] Main router failed", error);
-    const formatted = formatErrorForUser(error);
     try {
-      await db.insertMessage({
-        role: "assistant",
-        kind: "error",
-        content: formatted.content,
-        payload: {
-          errorName: formatted.errorName,
-          statusCode: formatted.statusCode ?? null,
-          message: formatted.message,
-        },
-      });
-    } catch (insertError) {
-      console.error("[busyboy] Failed to write Main error reply", insertError);
+      await routeMainMessage(userId, message, history);
+    } catch (error) {
+      console.error("[busyboy] Main router failed", error);
+      const formatted = formatErrorForUser(error);
+      try {
+        await db.insertMessage({
+          role: "assistant",
+          kind: "error",
+          content: formatted.content,
+          payload: {
+            errorName: formatted.errorName,
+            statusCode: formatted.statusCode ?? null,
+            message: formatted.message,
+          },
+        });
+      } catch (insertError) {
+        console.error("[busyboy] Failed to write Main error reply", insertError);
+      }
     }
-  }
 }
 
 async function routeMainMessage(
@@ -450,13 +451,15 @@ export async function applyConfirmation(
 }
 
 export async function compactMain(userId: string) {
-  return runWithUsageContext({ userId, role: "main", taskId: null }, async () => {
-    const db = createScopedDb(userId);
-    const history = await db.listMessages();
-    if (history.length < 12) return null;
-    const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
-    const summary = await getAgentProvider().compact({ transcript });
-    await db.insertMemory({ scope: "global", content: summary });
-    return summary;
-  });
+  return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
+    runWithUserModels(userId, "main", async () => {
+      const db = createScopedDb(userId);
+      const history = await db.listMessages();
+      if (history.length < 12) return null;
+      const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
+      const summary = await getAgentProvider().compact({ transcript });
+      await db.insertMemory({ scope: "global", content: summary });
+      return summary;
+    }),
+  );
 }

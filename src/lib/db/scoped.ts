@@ -10,6 +10,8 @@ import {
   taskEvents,
   tasks,
   usageLogs,
+  user,
+  userSettings,
   type MemoryScope,
   type MessageKind,
   type TaskPriority,
@@ -415,6 +417,72 @@ export function createScopedDb(userId: string) {
         .from(memories)
         .where(and(...filters))
         .orderBy(asc(memories.createdAt));
+    },
+
+    async getUserSettings() {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(userSettings)
+        .where(eq(userSettings.userId, uid))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async upsertUserSettings(input: {
+      mainModel?: string | null;
+      workerModel?: string | null;
+    }) {
+      const db = await getDb();
+      await db
+        .insert(user)
+        .values({
+          id: uid,
+          name: uid,
+          email: `${uid}@busyboy.invalid`,
+          emailVerified: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .onConflictDoNothing();
+
+      const existing = await db
+        .select()
+        .from(userSettings)
+        .where(eq(userSettings.userId, uid))
+        .limit(1);
+      const current = existing[0];
+      const nextMain =
+        input.mainModel !== undefined ? input.mainModel : (current?.mainModel ?? null);
+      const nextWorker =
+        input.workerModel !== undefined
+          ? input.workerModel
+          : (current?.workerModel ?? null);
+      const updatedAt = new Date();
+
+      await db
+        .insert(userSettings)
+        .values({
+          userId: uid,
+          mainModel: nextMain,
+          workerModel: nextWorker,
+          updatedAt,
+        })
+        .onConflictDoUpdate({
+          target: userSettings.userId,
+          set: {
+            mainModel: nextMain,
+            workerModel: nextWorker,
+            updatedAt,
+          },
+        });
+
+      return {
+        userId: uid,
+        mainModel: nextMain,
+        workerModel: nextWorker,
+        updatedAt,
+      };
     },
   };
 }

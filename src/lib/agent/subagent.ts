@@ -12,6 +12,7 @@ import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory"
 import { completeTaskAndFanOut } from "../task-updates";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
+import { runWithUserModels } from "./model-context";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
@@ -244,30 +245,32 @@ export async function runSubAgent(
   taskId: string,
   options: RunSubAgentOptions = {},
 ) {
-  const db = createScopedDb(userId);
-  const task = await db.getTask(taskId);
-  if (!task) {
-    throw new Error("Task not found");
-  }
-  if (task.status !== "in_progress") {
-    throw new UnapprovedTaskError(taskId, task.status);
-  }
-
-  const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
-
-  try {
-    if (useSandbox) {
-      return await runWithUsageContext(
-        { userId, taskId, role: "sandbox" },
-        () => runSandboxSubAgent(userId, taskId, options),
-      );
+  return runWithUserModels(userId, "worker", async () => {
+    const db = createScopedDb(userId);
+    const task = await db.getTask(taskId);
+    if (!task) {
+      throw new Error("Task not found");
     }
-    return await runWithUsageContext(
-      { userId, taskId, role: "worker" },
-      () => runMockSubAgent(userId, taskId),
-    );
-  } catch (error) {
-    await markTaskFailed(userId, taskId, error);
-    throw error;
-  }
+    if (task.status !== "in_progress") {
+      throw new UnapprovedTaskError(taskId, task.status);
+    }
+
+    const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
+
+    try {
+      if (useSandbox) {
+        return await runWithUsageContext(
+          { userId, taskId, role: "sandbox" },
+          () => runSandboxSubAgent(userId, taskId, options),
+        );
+      }
+      return await runWithUsageContext(
+        { userId, taskId, role: "worker" },
+        () => runMockSubAgent(userId, taskId),
+      );
+    } catch (error) {
+      await markTaskFailed(userId, taskId, error);
+      throw error;
+    }
+  });
 }

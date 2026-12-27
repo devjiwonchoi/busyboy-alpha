@@ -3,7 +3,6 @@ import "server-only";
 import { generateText, stepCountIs, tool } from "ai";
 import { z } from "zod";
 import {
-  gatewayModel,
   getDefaultRepoUrl,
   getGithubToken,
   getSandboxMaxSteps,
@@ -12,6 +11,7 @@ import {
 import { recordGenerateTextUsage } from "../usage";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getGatewayModel } from "./gateway-provider";
+import { getActiveGatewayModelId } from "./model-context";
 import {
   createVercelSandboxSession,
   type CreateSandboxSession,
@@ -321,7 +321,10 @@ export async function runTaskInSandbox(
     const result = await generate({
       model:
         input.model ??
-        getGatewayModel(input.oidcToken ?? getCapturedGatewayOidcToken()),
+        getGatewayModel(
+          input.oidcToken ?? getCapturedGatewayOidcToken(),
+          getActiveGatewayModelId(),
+        ),
       tools,
       stopWhen: stepCountIs(maxSteps),
       instructions: [
@@ -343,7 +346,7 @@ export async function runTaskInSandbox(
 
     await recordGenerateTextUsage(result, {
       role: "sandbox",
-      model: gatewayModel(),
+      model: getActiveGatewayModelId(),
       taskId: input.taskId,
     });
 
