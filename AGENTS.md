@@ -11,6 +11,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 - Tasks store `{ intention, end_state, steps[], priority, projectId? }` in the flat `tasks` table.
 - Confirmation cards call `POST /api/tasks/[id]/confirm` with `approve | edit | hold`.
 - Workers run only after approval, through the Workflow SDK (`workflows/run-task.ts`) with an in-process fallback.
+- When sandbox execution is enabled, approved tasks run in an ephemeral `@vercel/sandbox` Linux VM (`persistent: false`) with shell/file tools. Local/CI mock mode keeps the deterministic `provider.runStep` path.
 - Model access goes through `AgentProvider` so Gateway, subscriptions, or BYOK can swap later.
 - Memory scopes: `global`, `project`, `temp`. Concurrent project workers write findings and pull `created_at > last_seen_at` at each step boundary.
 - Every app query goes through `createScopedDb(userId)`.

@@ -4,7 +4,9 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bvck_[A-Za-z0-9_\-]{8,}/g,
   /\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g,
   /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"'`]+/gi,
-  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|CRON_SECRET)\s*[=:]\s*[^\s"'`]+/gi,
+  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|CRON_SECRET|GITHUB_TOKEN)\s*[=:]\s*[^\s"'`]+/gi,
+  /\bgh[pousr]_[A-Za-z0-9_]{8,}/g,
+  /\bgithub_pat_[A-Za-z0-9_]{8,}/g,
 ];
 
 export type FormattedUserError = {
@@ -14,7 +16,7 @@ export type FormattedUserError = {
   content: string;
 };
 
-function redactSecrets(value: string): string {
+export function redactSecrets(value: string): string {
   return SECRET_PATTERNS.reduce(
     (text, pattern) => text.replace(pattern, "[redacted]"),
     value,
