@@ -111,11 +111,11 @@ describe("sandbox auth and ownership", () => {
       endState: "It should stay private",
       steps: ["do it"],
       priority: 1,
-      status: "approved",
+      status: "in_progress",
     });
 
     await expect(runSubAgent("bob", task.id)).rejects.toThrow(/Task not found/);
-    expect((await alice.getTask(task.id))?.status).toBe("approved");
+    expect((await alice.getTask(task.id))?.status).toBe("in_progress");
   });
 
   it("rejects unauthenticated sandbox execution through the confirm route", async () => {
@@ -133,7 +133,7 @@ describe("sandbox auth and ownership", () => {
       endState: "It should stay with tester",
       steps: ["one"],
       priority: 1,
-      status: "approved",
+      status: "in_progress",
     });
     const response = await executeRoute(
       authedRequest(`http://localhost/api/tasks/${task.id}/confirm`, {
@@ -143,7 +143,7 @@ describe("sandbox auth and ownership", () => {
       { params: Promise.resolve({ id: task.id }) },
     );
     expect(response.status).toBe(409);
-    expect((await alice.getTask(task.id))?.status).toBe("approved");
+    expect((await alice.getTask(task.id))?.status).toBe("in_progress");
   });
 
   it("rejects cron requests with a wrong secret using constant-time comparison", async () => {

@@ -9,6 +9,7 @@ import {
 } from "../env";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
+import { completeTaskAndFanOut } from "../task-updates";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
@@ -37,7 +38,7 @@ async function markTaskFailed(
 ) {
   const db = createScopedDb(userId);
   const formatted = formatErrorForUser(error);
-  await db.updateTask(taskId, { status: "failed", result: formatted.content });
+  await db.updateTask(taskId, { status: "canceled", result: formatted.content });
   await db.insertTaskEvent({
     taskId,
     type: "failed",
@@ -82,8 +83,14 @@ async function runMockSubAgent(userId: string, taskId: string) {
 
   for (let index = task.currentStep; index < steps.length; index += 1) {
     const current = await db.getTask(taskId);
-    if (!current || current.status !== "running") {
-      throw new UnapprovedTaskError(taskId, current?.status ?? "missing");
+    if (!current) {
+      throw new UnapprovedTaskError(taskId, "missing");
+    }
+    if (current.status === "done" || current.status === "canceled") {
+      return current.result ?? "";
+    }
+    if (current.status !== "in_progress") {
+      throw new UnapprovedTaskError(taskId, current.status);
     }
 
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
@@ -127,7 +134,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
 
   const finished = await db.getTask(taskId);
   const summary = `Done. ${finished?.endState ?? ""}`.trim();
-  await db.updateTask(taskId, { status: "completed", result: summary });
+  await completeTaskAndFanOut(userId, taskId, summary);
   await db.insertTaskEvent({
     taskId,
     type: "completed",
@@ -190,9 +197,8 @@ async function runSandboxSubAgent(
 
   await db.updateTask(taskId, {
     currentStep: task.steps.length,
-    status: "completed",
-    result: result.output,
   });
+  await completeTaskAndFanOut(userId, taskId, result.output);
   await db.insertTaskEvent({
     taskId,
     type: "step_completed",
@@ -241,12 +247,8 @@ export async function runSubAgent(
   if (!task) {
     throw new Error("Task not found");
   }
-  if (task.status !== "approved" && task.status !== "running") {
+  if (task.status !== "in_progress") {
     throw new UnapprovedTaskError(taskId, task.status);
-  }
-  if (task.status === "approved") {
-    const started = await db.updateTask(taskId, { status: "running" });
-    if (!started) throw new Error("Failed to start task");
   }
 
   const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();

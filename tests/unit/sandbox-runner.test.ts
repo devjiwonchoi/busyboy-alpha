@@ -301,7 +301,7 @@ describe("runSubAgent sandbox integration", () => {
       endState: "It should update the readme",
       steps: ["edit readme"],
       priority: 1,
-      status: "approved",
+      status: "in_progress",
     });
     const session = createFakeSession();
 
@@ -334,7 +334,7 @@ describe("runSubAgent sandbox integration", () => {
     expect(output).toContain("Updated README.");
     expect(session.stopCount).toBe(1);
     const finished = await db.getTask(task.id);
-    expect(finished?.status).toBe("completed");
+    expect(finished?.status).toBe("done");
     const events = await db.listEventsAfter(0);
     expect(events.some((event) => event.type === "task_event" && event.data.type === "started")).toBe(
       true,
@@ -363,7 +363,7 @@ describe("runSubAgent sandbox integration", () => {
       endState: "It should fail clearly",
       steps: ["boom"],
       priority: 1,
-      status: "approved",
+      status: "in_progress",
     });
     const session = createFakeSession();
 
@@ -378,7 +378,7 @@ describe("runSubAgent sandbox integration", () => {
 
     expect(session.stopCount).toBe(1);
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("failed");
+    expect(failed?.status).toBe("canceled");
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
     expect(error?.content).toContain("sandbox worker failed");

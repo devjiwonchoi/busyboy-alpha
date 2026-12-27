@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
   memories,
@@ -11,9 +11,16 @@ import {
   tasks,
   type MemoryScope,
   type MessageKind,
+  type TaskPriority,
   type TaskStatus,
 } from "./schema";
 import { newId } from "../ids";
+import {
+  DEFAULT_TASK_PRIORITY,
+  normalizePriority,
+  normalizeStatus,
+  sortTasks,
+} from "../task-model";
 
 function requireUserId(userId: string): string {
   const value = userId.trim();
@@ -21,6 +28,14 @@ function requireUserId(userId: string): string {
     throw new Error("userId is required");
   }
   return value;
+}
+
+function hydrateTask<T extends { status: string; priority: unknown }>(row: T) {
+  return {
+    ...row,
+    status: normalizeStatus(row.status),
+    priority: normalizePriority(row.priority),
+  };
 }
 
 export async function nextSeq(): Promise<number> {
@@ -67,13 +82,23 @@ export function createScopedDb(userId: string) {
       return row;
     },
 
+    async nextRefNumber() {
+      const db = await getDb();
+      const rows = await db
+        .select({ refNumber: tasks.refNumber })
+        .from(tasks)
+        .where(eq(tasks.userId, uid));
+      return rows.reduce((max, row) => Math.max(max, row.refNumber ?? 0), 0) + 1;
+    },
+
     async listTasks() {
       const db = await getDb();
-      return db
+      const rows = await db
         .select()
         .from(tasks)
         .where(eq(tasks.userId, uid))
         .orderBy(desc(tasks.createdAt));
+      return sortTasks(rows.map(hydrateTask));
     },
 
     async getTask(taskId: string) {
@@ -83,28 +108,53 @@ export function createScopedDb(userId: string) {
         .from(tasks)
         .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
         .limit(1);
-      return rows[0] ?? null;
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async getTaskByRef(refNumber: number) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.refNumber, refNumber)))
+        .limit(1);
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async listChildTasks(parentTaskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.parentTaskId, parentTaskId)))
+        .orderBy(asc(tasks.createdAt));
+      return sortTasks(rows.map(hydrateTask));
     },
 
     async insertTask(input: {
       id?: string;
       projectId?: string | null;
+      parentTaskId?: string | null;
       intention: string;
       endState: string;
       steps: string[];
-      priority: number;
-      status: TaskStatus;
+      priority?: TaskPriority | number | string;
+      status: TaskStatus | string;
+      editRequested?: boolean;
     }) {
       const db = await getDb();
       const row = {
         id: input.id ?? newId(),
         userId: uid,
         projectId: input.projectId ?? null,
+        parentTaskId: input.parentTaskId ?? null,
+        refNumber: await this.nextRefNumber(),
         intention: input.intention,
         endState: input.endState,
         steps: input.steps,
-        priority: input.priority,
-        status: input.status,
+        priority: normalizePriority(input.priority ?? DEFAULT_TASK_PRIORITY),
+        status: normalizeStatus(input.status),
+        editRequested: input.editRequested ?? false,
         result: null,
         currentStep: 0,
         lastSeenMemoryAt: null,
@@ -120,11 +170,13 @@ export function createScopedDb(userId: string) {
       taskId: string,
       patch: Partial<{
         projectId: string | null;
+        parentTaskId: string | null;
         intention: string;
         endState: string;
         steps: string[];
-        priority: number;
-        status: TaskStatus;
+        priority: TaskPriority | number | string;
+        status: TaskStatus | string;
+        editRequested: boolean;
         result: string | null;
         currentStep: number;
         lastSeenMemoryAt: Date | null;
@@ -132,53 +184,78 @@ export function createScopedDb(userId: string) {
       }>,
     ) {
       const db = await getDb();
+      const nextPatch = {
+        ...patch,
+        ...(patch.priority !== undefined
+          ? { priority: normalizePriority(patch.priority) }
+          : {}),
+        ...(patch.status !== undefined ? { status: normalizeStatus(patch.status) } : {}),
+        updatedAt: new Date(),
+      } as typeof patch & { updatedAt: Date; status?: TaskStatus; priority?: TaskPriority };
       const rows = await db
         .update(tasks)
-        .set({ ...patch, updatedAt: new Date() })
+        .set(nextPatch)
         .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
         .returning();
-      return rows[0] ?? null;
+      return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
     async listActiveTasks() {
       const db = await getDb();
-      return db
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.status, "in_progress")))
+        .orderBy(asc(tasks.createdAt));
+      return sortTasks(rows.map(hydrateTask));
+    },
+
+    async listAwaitingConfirmation() {
+      const db = await getDb();
+      const rows = await db
         .select()
         .from(tasks)
         .where(
           and(
             eq(tasks.userId, uid),
-            inArray(tasks.status, ["approved", "running", "editing"]),
+            eq(tasks.status, "needs_you"),
+            eq(tasks.editRequested, false),
           ),
         )
         .orderBy(asc(tasks.createdAt));
-    },
-
-    async listAwaitingConfirmation() {
-      const db = await getDb();
-      return db
-        .select()
-        .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "pending_confirmation")))
-        .orderBy(asc(tasks.createdAt));
+      return rows.map(hydrateTask);
     },
 
     async listEditingTasks() {
       const db = await getDb();
-      return db
+      const rows = await db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "editing")))
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.status, "needs_you"),
+            eq(tasks.editRequested, true),
+          ),
+        )
         .orderBy(asc(tasks.createdAt));
+      return rows.map(hydrateTask);
     },
 
     async listHeldTasks() {
       const db = await getDb();
-      return db
+      const rows = await db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "held")))
+        .where(and(eq(tasks.userId, uid), eq(tasks.status, "todo")))
         .orderBy(asc(tasks.createdAt));
+      const hydrated = rows.map(hydrateTask);
+      const all = await this.listTasks();
+      return hydrated.filter((task) => {
+        if (!task.parentTaskId) return true;
+        const parent = all.find((row) => row.id === task.parentTaskId);
+        return !parent || parent.status === "done";
+      });
     },
 
     async listTaskEvents(taskId: string) {

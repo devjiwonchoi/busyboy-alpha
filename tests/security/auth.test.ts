@@ -4,6 +4,7 @@ import { GET as getEvents } from "@/app/api/events/route";
 import { GET as getMessages, POST as postMessages } from "@/app/api/messages/route";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
+import { GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
 import { GET as getSession } from "@/app/api/session/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
@@ -36,6 +37,21 @@ describe("unauthenticated API and SSE routes", () => {
       params: Promise.resolve({ id: "abc" }),
     });
     expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for task detail and patch", async () => {
+    const getResponse = await getTask(new Request("http://localhost/api/tasks/abc"), {
+      params: Promise.resolve({ id: "abc" }),
+    });
+    const patchResponse = await patchTask(
+      new Request("http://localhost/api/tasks/abc", {
+        method: "PATCH",
+        body: JSON.stringify({ status: "done" }),
+      }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(getResponse.status).toBe(401);
+    expect(patchResponse.status).toBe(401);
   });
 
   it("returns 401 for cron without secret", async () => {

@@ -21,7 +21,7 @@ describe("approval gate and worker caps", () => {
       endState: "It should ship",
       steps: ["one"],
       priority: 1,
-      status: "pending_confirmation",
+      status: "needs_you",
     });
     await expect(executeApprovedTask("tester", task.id)).rejects.toBeInstanceOf(
       UnapprovedTaskError,
@@ -54,7 +54,7 @@ describe("approval gate and worker caps", () => {
       endState: "It should finish a",
       steps: ["discover", "finish"],
       priority: 1,
-      status: "approved",
+      status: "in_progress",
     });
     const second = await db.insertTask({
       projectId: project.id,
@@ -62,7 +62,7 @@ describe("approval gate and worker caps", () => {
       endState: "It should finish b",
       steps: ["wait", "use discovery"],
       priority: 1,
-      status: "running",
+      status: "in_progress",
     });
 
     await writeProjectFinding(db, project.id, "alpha discovered the API key location");
@@ -76,7 +76,7 @@ describe("approval gate and worker caps", () => {
 
     const doneA = await db.getTask(first.id);
     const doneB = await db.getTask(second.id);
-    expect(doneA?.status).toBe("completed");
-    expect(doneB?.status).toBe("completed");
+    expect(doneA?.status).toBe("done");
+    expect(doneB?.status).toBe("done");
   });
 });

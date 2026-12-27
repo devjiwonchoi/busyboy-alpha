@@ -1,15 +1,11 @@
 "use client";
 
 import { Button } from "@ui-sdk/react/button";
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerContent,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@ui-sdk/react/drawer";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
+import { TasksList } from "@/components/tasks-list";
+import { workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type ChatMessage = {
   id: string;
@@ -22,13 +18,12 @@ type ChatMessage = {
   pending?: boolean;
 };
 
-type TaskRow = {
-  id: string;
-  intention: string;
-  endState: string;
-  status: string;
-  steps: string[];
+type TaskRow = TaskDetailModel & {
+  editRequested?: boolean;
+  createdAt?: string | Date | null;
 };
+
+type View = "chat" | "tasks" | "detail";
 
 function isUserMessage(message: ChatMessage) {
   return message.role === "user" || message.kind === "user";
@@ -38,13 +33,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [draft, setDraft] = useState("");
-  const [active, setActive] = useState(0);
-  const [awaiting, setAwaiting] = useState(0);
+  const [view, setView] = useState<View>("chat");
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const lastSeq = useRef(0);
   const streamRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const pinnedToBottom = useRef(true);
+  const copiedTimer = useRef<number | undefined>(undefined);
 
   const scrollStreamToBottom = (behavior: ScrollBehavior) => {
     const stream = streamRef.current;
@@ -64,6 +62,23 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     if (testAuth) next["x-test-user-id"] = "tester";
     return next;
   }, [testAuth]);
+
+  const working = workingTaskCount(tasks);
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const parentTask =
+    selectedTask?.parentTaskId
+      ? (tasks.find((task) => task.id === selectedTask.parentTaskId) ?? null)
+      : null;
+  const childTasks = selectedTask
+    ? tasks.filter((task) => task.parentTaskId === selectedTask.id)
+    : [];
+
+  const refreshTasks = useCallback(async () => {
+    const taskRes = await fetch("/api/tasks", { headers }).catch(() => null);
+    if (!taskRes?.ok) return;
+    const data = (await taskRes.json()) as { tasks: TaskRow[] };
+    setTasks(data.tasks);
+  }, [headers]);
 
   useEffect(() => {
     if (testAuth) {
@@ -89,14 +104,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         );
       }
       if (taskRes.ok) {
-        const data = (await taskRes.json()) as {
-          tasks: TaskRow[];
-          active: number;
-          awaiting: number;
-        };
+        const data = (await taskRes.json()) as { tasks: TaskRow[] };
         setTasks(data.tasks);
-        setActive(data.active);
-        setAwaiting(data.awaiting);
       }
     }
     void load();
@@ -135,32 +144,21 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       };
     };
 
-    async function refreshTasks() {
-      const taskRes = await fetch("/api/tasks", { headers }).catch(() => null);
-      if (!taskRes?.ok) return;
-      const data = (await taskRes.json()) as {
-        tasks: TaskRow[];
-        active: number;
-        awaiting: number;
-      };
-      setTasks(data.tasks);
-      setActive(data.active);
-      setAwaiting(data.awaiting);
-    }
-
     connect();
     return () => {
       stopped = true;
       source?.close();
       if (retry) window.clearTimeout(retry);
     };
-  }, [headers]);
+  }, [headers, refreshTasks]);
 
   useLayoutEffect(() => {
+    if (view !== "chat") return;
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
-  }, [messages]);
+  }, [messages, view]);
 
   useEffect(() => {
+    if (view !== "chat") return;
     const stream = streamRef.current;
     const content = streamContentRef.current;
     if (!stream || !content) return;
@@ -178,7 +176,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       stream.removeEventListener("scroll", syncPinnedState);
       observer.disconnect();
     };
-  }, []);
+  }, [view]);
 
   async function send(content: string) {
     const text = content.trim();
@@ -206,6 +204,47 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       headers,
       body: JSON.stringify({ action }),
     });
+    await refreshTasks();
+  }
+
+  async function patchTask(
+    taskId: string,
+    patch: { status?: TaskStatus; priority?: TaskPriority },
+  ) {
+    setTasks((current) =>
+      current.map((task) => (task.id === taskId ? { ...task, ...patch } : task)),
+    );
+    await fetch(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(patch),
+    });
+    await refreshTasks();
+  }
+
+  function openTasks() {
+    setView("tasks");
+    setSelectedTaskId(null);
+  }
+
+  function openDetail(taskId: string) {
+    setSelectedTaskId(taskId);
+    setView("detail");
+    setCopiedRef(null);
+  }
+
+  async function referenceTask(task: TaskRow) {
+    const token = `#${task.refNumber} `;
+    setDraft((current) => `${current}${token}`);
+    setView("chat");
+    setCopiedRef(task.refNumber);
+    try {
+      await navigator.clipboard.writeText(`#${task.refNumber}`);
+    } catch {
+      // Clipboard is best-effort.
+    }
+    if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopiedRef(null), 1600);
   }
 
   return (
@@ -213,67 +252,96 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-x-hidden bg-[var(--ui-background)] text-[var(--ui-foreground)]"
       style={{ height: "100dvh" }}
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-        <Drawer>
-          <DrawerTrigger className="min-h-11 min-w-11 px-3" style={{ minHeight: 44, minWidth: 44 }}>
-            Active {active} · Confirm {awaiting}
-          </DrawerTrigger>
-          <DrawerBackdrop />
-          <DrawerContent>
-            <DrawerTitle>Tasks</DrawerTitle>
-            <ul className="flex max-h-[60dvh] flex-col gap-2 overflow-y-auto p-3">
-              {tasks.length === 0 ? <li>No tasks yet.</li> : null}
-              {tasks.map((task) => (
-                <li key={task.id} className="flex flex-col gap-1">
-                  <strong>{task.status}</strong>
-                  <span>{task.endState}</span>
-                </li>
+      {view === "chat" ? (
+        <>
+          <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+            <span className="font-medium">BusyBoy</span>
+            <div className="flex items-center gap-2">
+              {copiedRef ? (
+                <span
+                  data-testid="ref-copied"
+                  className="text-xs text-[var(--ui-muted-foreground)]"
+                >
+                  #{copiedRef} 참조됨 ✓
+                </span>
+              ) : null}
+              <button
+                type="button"
+                data-testid="working-link"
+                className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={openTasks}
+              >
+                {working} working ›
+              </button>
+            </div>
+          </header>
+
+          <main
+            ref={streamRef}
+            data-testid="chat-stream"
+            className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
+          >
+            <div ref={streamContentRef} className="flex flex-col gap-2.5">
+              {messages.map((message) => (
+                <ChatRow
+                  key={message.id}
+                  message={message}
+                  messages={messages}
+                  tasks={tasks}
+                  onConfirm={confirm}
+                />
               ))}
-            </ul>
-          </DrawerContent>
-        </Drawer>
-        <span className="font-medium">BusyBoy</span>
-      </header>
+              <div ref={bottomRef} className="h-px w-full shrink-0" />
+            </div>
+          </main>
 
-      <main
-        ref={streamRef}
-        data-testid="chat-stream"
-        className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
-      >
-        <div ref={streamContentRef} className="flex flex-col gap-2.5">
-          {messages.map((message) => (
-            <ChatRow
-              key={message.id}
-              message={message}
-              messages={messages}
-              tasks={tasks}
-              onConfirm={confirm}
+          <form
+            className="mt-auto flex shrink-0 items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(draft);
+            }}
+          >
+            <Textarea
+              aria-label="Message"
+              className="min-h-11 flex-1"
+              style={{ minHeight: 44 }}
+              value={draft}
+              onValueChange={setDraft}
+              submitShortcut="enter"
+              placeholder="Send a goal or a note"
             />
-          ))}
-          <div ref={bottomRef} className="h-px w-full shrink-0" />
-        </div>
-      </main>
+            <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
+              Send
+            </Button>
+          </form>
+        </>
+      ) : null}
 
-      <form
-        className="mt-auto flex shrink-0 items-end gap-2 border-t border-[var(--ui-border)] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send(draft);
-        }}
-      >
-        <Textarea
-          aria-label="Message"
-          className="min-h-11 flex-1"
-          style={{ minHeight: 44 }}
-          value={draft}
-          onValueChange={setDraft}
-          submitShortcut="enter"
-          placeholder="Send a goal or a note"
+      {view === "tasks" ? (
+        <TasksList
+          tasks={tasks}
+          showClosed={showClosed}
+          onBack={() => setView("chat")}
+          onOpen={openDetail}
+          onToggleClosed={() => setShowClosed((current) => !current)}
         />
-        <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
-          Send
-        </Button>
-      </form>
+      ) : null}
+
+      {view === "detail" && selectedTask ? (
+        <TaskDetail
+          task={selectedTask}
+          parent={parentTask}
+          childTasks={childTasks}
+          copied={copiedRef === selectedTask.refNumber}
+          onBack={() => setView("tasks")}
+          onOpen={openDetail}
+          onReference={() => void referenceTask(selectedTask)}
+          onStatus={(status) => void patchTask(selectedTask.id, { status })}
+          onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
+        />
+      ) : null}
     </div>
   );
 }
@@ -378,7 +446,7 @@ function ConfirmationCard({
     .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
   const showActions =
     latestConfirmationId === message.id &&
-    (task == null || task.status === "pending_confirmation");
+    (task == null || (task.status === "needs_you" && !task.editRequested));
 
   return (
     <section

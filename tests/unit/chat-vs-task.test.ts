@@ -45,7 +45,7 @@ describe("chat versus task routing", () => {
     async (content) => {
       const { tasks, messages } = await route(content);
       expect(tasks).toHaveLength(1);
-      expect(tasks[0]?.status).toBe("pending_confirmation");
+      expect(tasks[0]?.status).toBe("needs_you");
       expect(messages.some((row) => row.kind === "confirmation")).toBe(true);
       if (containsHangul(content)) {
         expect(tasks[0]?.endState.startsWith("It should")).toBe(false);

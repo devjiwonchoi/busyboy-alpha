@@ -1,0 +1,49 @@
+import { createScopedDb } from "@/lib/db/scoped";
+import { TaskUpdateError, updateTaskFields } from "@/lib/task-updates";
+import { patchTaskSchema } from "@/lib/validation";
+import { withAuth } from "@/lib/with-auth";
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withAuth(request, async (user) => {
+    const { id } = await context.params;
+    const db = createScopedDb(user.id);
+    const task = await db.getTask(id);
+    if (!task) {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
+    const parent = task.parentTaskId ? await db.getTask(task.parentTaskId) : null;
+    const children = await db.listChildTasks(task.id);
+    return Response.json({ task, parent, children });
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withAuth(request, async (user) => {
+    const { id } = await context.params;
+    const json = await request.json().catch(() => null);
+    const parsed = patchTaskSchema.safeParse(json);
+    if (!parsed.success) {
+      return Response.json({ error: "Invalid task update" }, { status: 400 });
+    }
+
+    try {
+      const task = await updateTaskFields(user.id, id, parsed.data);
+      const db = createScopedDb(user.id);
+      const parent = task?.parentTaskId ? await db.getTask(task.parentTaskId) : null;
+      const children = task ? await db.listChildTasks(task.id) : [];
+      return Response.json({ task, parent, children });
+    } catch (error) {
+      if (error instanceof TaskUpdateError) {
+        return Response.json({ error: error.message }, { status: error.status });
+      }
+      const message = error instanceof Error ? error.message : "Update failed";
+      return Response.json({ error: message }, { status: 409 });
+    }
+  });
+}

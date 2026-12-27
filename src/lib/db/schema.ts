@@ -9,6 +9,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { TaskPriority, TaskStatus } from "../task-model";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -94,11 +95,14 @@ export const tasks = pgTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     projectId: text("project_id"),
+    parentTaskId: text("parent_task_id"),
+    refNumber: integer("ref_number").notNull(),
     intention: text("intention").notNull(),
     endState: text("end_state").notNull(),
     steps: jsonb("steps").$type<string[]>().notNull(),
-    priority: integer("priority").notNull().default(2),
-    status: text("status").notNull(),
+    priority: text("priority").$type<TaskPriority>().notNull().default("medium"),
+    status: text("status").$type<TaskStatus>().notNull(),
+    editRequested: boolean("edit_requested").notNull().default(false),
     result: text("result"),
     currentStep: integer("current_step").notNull().default(0),
     lastSeenMemoryAt: timestamp("last_seen_memory_at", { withTimezone: true }),
@@ -110,6 +114,8 @@ export const tasks = pgTable(
     index("tasks_user_id_idx").on(table.userId),
     index("tasks_user_status_idx").on(table.userId, table.status),
     index("tasks_project_id_idx").on(table.projectId),
+    index("tasks_parent_task_id_idx").on(table.parentTaskId),
+    uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
   ],
 );
 
@@ -173,14 +179,7 @@ export const streamMeta = pgTable("stream_meta", {
   nextSeq: bigint("next_seq", { mode: "number" }).notNull(),
 });
 
-export type TaskStatus =
-  | "pending_confirmation"
-  | "approved"
-  | "running"
-  | "completed"
-  | "held"
-  | "editing"
-  | "failed";
+export type { TaskPriority, TaskStatus } from "../task-model";
 
 export type MessageKind =
   | "user"

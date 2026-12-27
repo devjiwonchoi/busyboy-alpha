@@ -73,9 +73,11 @@ const CLASSIFY_INSTRUCTIONS = [
   "Choose confirm_response when a task is awaiting confirmation, editing, or held and the user is answering that card. Korean or English both count: 응, 좋아, 진행해, 승인, approve, yes, 보류, hold, 수정, edit.",
   "Set confirmAction to approve, hold, or edit when kind is confirm_response.",
   "Choose supplement_active_task when the user is adding details or constraints to an active, awaiting, or editing task without replacing the whole end state.",
-  "Choose revise_task when a task is in editing status, or the user asks to modify or revise a specific pending_confirmation or editing task, for example \"로그인 건은 OAuth 빼고 이메일만 하게 바꿔줘\".",
-  "Set targetTaskId to the matching task id whenever the user refers to a specific task by topic, keyword, or recent confirmation card. Use null only when no specific task can be identified.",
-  "When several tasks are open, never default to the first task if the message names or clearly refers to another one.",
+  "Choose revise_task when a task is waiting for an edit, or the user asks to modify or revise a specific needs_you task, for example \"로그인 건은 OAuth 빼고 이메일만 하게 바꿔줘\".",
+  "Set targetTaskId to the matching task id whenever the user refers to a specific task by topic, keyword, recent confirmation card, or short reference number such as #8.",
+  "Each task summary includes refNumber. If the user writes #N, match the task whose refNumber is N and set targetTaskId to that task id.",
+  "When several tasks are open, never default to the first task if the message names, numbers, or clearly refers to another one.",
+  "Task statuses are needs_you, in_progress, todo, done, and canceled. Treat needs_you as awaiting the user, in_progress as active work, and todo as waiting or held.",
   "Never convert a greeting or casual question into a task.",
   "Always return targetTaskId, confirmAction, and reply. Use null for unused fields.",
 ].join(" ");
@@ -94,6 +96,7 @@ const DECOMPOSE_INSTRUCTIONS = [
   'If the user wrote English, end_state should start with "It should ".',
   "If the user wrote Korean, write a natural Korean end state such as \"~가 완료되어 있어야 함\" or \"~을 정리해서 ...\". Do not prepend English \"It should\" to Korean text.",
   "Keep steps concrete and in the user's language.",
+  "Set priority to one of urgent, high, medium, low, or none. Default to medium unless the user clearly signals a different urgency.",
   "Use recent conversation for continuity when the current message refers to earlier turns.",
   "If revision context is provided, update the existing intention, end state, and steps to incorporate the user's edit request. Preserve the original language of the task unless the user switched languages.",
 ].join(" ");

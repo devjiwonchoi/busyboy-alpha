@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { TASK_PRIORITIES, type TaskPriority } from "../task-model";
 
 // OpenAI strict structured outputs require every property in `required`.
 // Optional values are expressed as nullable so Gateway + gpt-4.1-mini accept the schema.
@@ -21,7 +22,7 @@ export const decompositionSchema = z.object({
   intention: z.string(),
   end_state: z.string(),
   steps: z.array(z.string()).min(1),
-  priority: z.number().int().min(1).max(5),
+  priority: z.enum(TASK_PRIORITIES),
   projectName: z.string().nullable(),
 });
 
@@ -44,13 +45,14 @@ export type TaskSummary = {
   intention: string;
   endState: string;
   status: string;
+  refNumber?: number;
 };
 
 export type TaskRevision = {
   intention: string;
   endState: string;
   steps: string[];
-  priority: number;
+  priority: TaskPriority;
 };
 
 export type Classification = {
@@ -63,7 +65,7 @@ export type Decomposition = {
   intention: string;
   end_state: string;
   steps: string[];
-  priority: number;
+  priority: TaskPriority;
   projectName?: string;
 };
 export type StepResult = {

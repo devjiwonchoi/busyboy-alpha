@@ -47,7 +47,7 @@ describe("error messages", () => {
       endState: "It should fail clearly",
       steps: ["explode"],
       priority: 1,
-      status: "approved",
+      status: "in_progress",
     });
 
     await expect(executeApprovedTask("tester", task.id)).rejects.toThrow(
@@ -55,7 +55,7 @@ describe("error messages", () => {
     );
 
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("failed");
+    expect(failed?.status).toBe("canceled");
     const messages = await db.listMessages();
     const error = messages.find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { matchTaskByRef } from "../task-model";
 import { containsHangul } from "./language";
 import type {
   AgentProvider,
@@ -124,7 +125,12 @@ function classifyHeuristic(input: {
   const trimmed = message.trim();
   const text = trimmed.toLowerCase();
   const confirmPool = [...awaiting, ...editingTasks];
-  const matchedConfirm = bestTaskMatch(trimmed, confirmPool);
+  const referenced = matchTaskByRef(trimmed, [
+    ...activeTasks,
+    ...awaiting,
+    ...editingTasks,
+  ]);
+  const matchedConfirm = referenced ?? bestTaskMatch(trimmed, confirmPool);
   const confirmAction = confirmActionOf(trimmed);
 
   if (confirmAction && (confirmPool.length > 0 || matchedConfirm)) {
@@ -142,12 +148,12 @@ function classifyHeuristic(input: {
   }
 
   if (editingTasks.length > 0 && !GREETING_OR_CASUAL.test(trimmed) && !GREETING_OR_CASUAL.test(text)) {
-    const matchedEdit = bestTaskMatch(trimmed, editingTasks) ?? editingTasks[0];
+    const matchedEdit = referenced ?? bestTaskMatch(trimmed, editingTasks) ?? editingTasks[0];
     return { kind: "revise_task", targetTaskId: matchedEdit?.id };
   }
 
   if (isRevisionRequest(trimmed) && (awaiting.length > 0 || editingTasks.length > 0)) {
-    const matched = bestTaskMatch(trimmed, [...editingTasks, ...awaiting]);
+    const matched = referenced ?? bestTaskMatch(trimmed, [...editingTasks, ...awaiting]);
     return {
       kind: "revise_task",
       targetTaskId: matched?.id ?? editingTasks[0]?.id ?? awaiting[0]?.id,
@@ -155,8 +161,20 @@ function classifyHeuristic(input: {
   }
 
   if ((activeTasks.length > 0 || awaiting.length > 0 || editingTasks.length > 0) && isSupplement(trimmed)) {
-    const matched = bestTaskMatch(trimmed, [...activeTasks, ...awaiting, ...editingTasks]);
+    const matched =
+      referenced ?? bestTaskMatch(trimmed, [...activeTasks, ...awaiting, ...editingTasks]);
     return { kind: "supplement_active_task", targetTaskId: matched?.id };
+  }
+
+  if (referenced && (activeTasks.length > 0 || awaiting.length > 0 || editingTasks.length > 0)) {
+    if (confirmAction) {
+      return {
+        kind: "confirm_response",
+        confirmAction,
+        targetTaskId: referenced.id,
+      };
+    }
+    return { kind: "supplement_active_task", targetTaskId: referenced.id };
   }
 
   if (ACTIONABLE.test(trimmed)) {
@@ -190,7 +208,7 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
       steps: revision
         ? [...revision.steps, `수정 반영: ${message.trim()}`]
         : ["목표 상태 맞추기", "작업 진행하기", "결과를 목표와 대조하기"],
-      priority: revision?.priority ?? 2,
+      priority: revision?.priority ?? "medium",
       projectName: "default",
     };
   }
@@ -211,13 +229,14 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
           "Carry out the work",
           "Verify the result against the end state",
         ],
-    priority: revision?.priority ?? 2,
+    priority: revision?.priority ?? "medium",
     projectName: "default",
   };
 }
 
 export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
 export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
+export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
 
 export const mockProvider: AgentProvider = {
   async classify({ message, activeTasks, awaiting, editingTasks }) {
@@ -242,6 +261,9 @@ export const mockProvider: AgentProvider = {
   },
 
   async runStep({ intention, endState, step, stepIndex, totalSteps, memories }) {
+    if (intention.includes(FORCE_SLOW_TASK_INTENTION) && stepIndex === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 8_000));
+    }
     if (intention.includes(FORCE_WORKER_ERROR_INTENTION)) {
       const error = new Error("Forced worker failure: postgres://user:s3cret@localhost:5432/busyboy");
       error.name = "GatewayInternalServerError";
