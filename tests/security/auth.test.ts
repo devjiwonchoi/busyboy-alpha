@@ -9,6 +9,11 @@ import { GET as getSession } from "@/app/api/session/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getModels } from "@/app/api/models/route";
 import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/route";
+import { GET as getGithubStatus } from "@/app/api/github/status/route";
+import { GET as getGithubRepos } from "@/app/api/github/repos/route";
+import { GET as getGithubInstall } from "@/app/api/github/install/route";
+import { GET as getGithubCallback } from "@/app/api/github/callback/route";
+import { DELETE as deleteGithubInstallation } from "@/app/api/github/installations/[installationId]/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
 import { resetDbForTests } from "@/lib/db/client";
@@ -29,6 +34,10 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/usage", (request) => getUsage(request)],
     ["GET /api/models", (request) => getModels(request)],
     ["GET /api/settings", (request) => getSettings(request)],
+    ["GET /api/github/status", (request) => getGithubStatus(request)],
+    ["GET /api/github/repos", (request) => getGithubRepos(request)],
+    ["GET /api/github/install", (request) => getGithubInstall(request)],
+    ["GET /api/github/callback", (request) => getGithubCallback(request)],
   ];
 
   for (const [name, handler] of routes) {
@@ -68,6 +77,14 @@ describe("unauthenticated API and SSE routes", () => {
     );
     expect(getResponse.status).toBe(401);
     expect(patchResponse.status).toBe(401);
+  });
+
+  it("returns 401 for GitHub installation unlink", async () => {
+    const response = await deleteGithubInstallation(
+      new Request("http://localhost/api/github/installations/42", { method: "DELETE" }),
+      { params: Promise.resolve({ installationId: "42" }) },
+    );
+    expect(response.status).toBe(401);
   });
 
   it("returns 401 for cron without secret", async () => {

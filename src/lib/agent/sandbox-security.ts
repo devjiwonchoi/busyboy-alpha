@@ -11,6 +11,7 @@ export const MAX_GIT_TEXT_CHARS = 72;
 export const MAX_PR_BODY_CHARS = 4_000;
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
+export const GITHUB_REPO_FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const GITHUB_REPO_URL =
   /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/;
 const BRANCH_NAME = /^busyboy\/task-[A-Za-z0-9]{1,40}$/;
@@ -100,6 +101,38 @@ export function assertSafeFileContent(content: string): string {
   return content;
 }
 
+export function parseGithubRepoFullName(value: string): GithubRepoRef {
+  if (typeof value !== "string" || value.includes("\0") || value.includes("@")) {
+    throw new SandboxSecurityError("Repository name is not allowed");
+  }
+  const trimmed = value.trim();
+  if (!GITHUB_REPO_FULL_NAME.test(trimmed)) {
+    throw new SandboxSecurityError("Repository must be owner/repo");
+  }
+  const [owner, repo] = trimmed.split("/");
+  if (
+    !owner ||
+    !repo ||
+    owner === "." ||
+    owner === ".." ||
+    repo === "." ||
+    repo === ".." ||
+    !GITHUB_SEGMENT.test(owner) ||
+    !GITHUB_SEGMENT.test(repo)
+  ) {
+    throw new SandboxSecurityError("Repository must be owner/repo");
+  }
+  return { owner, repo };
+}
+
+export function githubRepoFullName(repo: GithubRepoRef): string {
+  return `${repo.owner}/${repo.repo}`;
+}
+
+export function githubHttpsRepoUrl(repo: GithubRepoRef): string {
+  return `https://github.com/${repo.owner}/${repo.repo}.git`;
+}
+
 export function parseGithubHttpsRepo(url: string): GithubRepoRef {
   if (typeof url !== "string" || url.includes("\0") || url.includes("@")) {
     throw new SandboxSecurityError("Repository URL is not allowed");
@@ -107,7 +140,16 @@ export function parseGithubHttpsRepo(url: string): GithubRepoRef {
   const match = url.trim().match(GITHUB_REPO_URL);
   const owner = match?.[1];
   const repo = match?.[2];
-  if (!owner || !repo || !GITHUB_SEGMENT.test(owner) || !GITHUB_SEGMENT.test(repo)) {
+  if (
+    !owner ||
+    !repo ||
+    owner === "." ||
+    owner === ".." ||
+    repo === "." ||
+    repo === ".." ||
+    !GITHUB_SEGMENT.test(owner) ||
+    !GITHUB_SEGMENT.test(repo)
+  ) {
     throw new SandboxSecurityError(
       "Repository URL must be https://github.com/<owner>/<repo>",
     );

@@ -4,11 +4,11 @@ import { generateText, stepCountIs, tool } from "ai";
 import { z } from "zod";
 import {
   getDefaultRepoUrl,
-  getGithubToken,
   getSandboxMaxSteps,
   getSandboxTimeoutMs,
 } from "../env";
 import { recordGenerateTextUsage } from "../usage";
+import { resolveSandboxGithubToken } from "../github-app";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getGatewayModel } from "./gateway-provider";
 import { getActiveGatewayModelId } from "./model-context";
@@ -25,8 +25,10 @@ import {
   SandboxSecurityError,
   assertSafeBranchName,
   githubPullsApiUrl,
+  githubRepoFullName,
   isAllowedGithubPullUrl,
   parseGithubHttpsRepo,
+  parseGithubRepoFullName,
   redactSandboxText,
   resolveSandboxPath,
   sandboxBranchName,
@@ -39,11 +41,13 @@ const MEMORY_NOTE_PATTERN = /MEMORY_NOTE:\s*([\s\S]+)$/i;
 
 export type SandboxRunInput = {
   taskId: string;
+  userId?: string;
   intention: string;
   endState: string;
   steps: string[];
   projectMemory: string[];
   repoUrl?: string;
+  repoFullName?: string | null;
   timeoutMs?: number;
   maxSteps?: number;
   session?: SandboxSession;
@@ -246,16 +250,32 @@ export async function runTaskInSandbox(
 ): Promise<SandboxRunResult> {
   const timeoutMs = input.timeoutMs ?? getSandboxTimeoutMs();
   const maxSteps = input.maxSteps ?? getSandboxMaxSteps();
-  const repoUrl = input.repoUrl ?? getDefaultRepoUrl();
-  parseGithubHttpsRepo(repoUrl);
+  const repoFromName = input.repoFullName
+    ? parseGithubRepoFullName(input.repoFullName)
+    : null;
+  const repoUrl =
+    input.repoUrl ??
+    (repoFromName
+      ? `https://github.com/${repoFromName.owner}/${repoFromName.repo}.git`
+      : getDefaultRepoUrl());
+  const repo = parseGithubHttpsRepo(repoUrl);
+  parseGithubRepoFullName(githubRepoFullName(repo));
   const githubToken =
-    input.githubToken === undefined ? getGithubToken() : input.githubToken;
+    input.githubToken === undefined
+      ? await resolveSandboxGithubToken({
+          userId: input.userId,
+          owner: repo.owner,
+          repo: repo.repo,
+          fetchFn: input.fetchFn,
+        })
+      : input.githubToken;
   const factory = input.sandboxFactory ?? createVercelSandboxSession;
   const session =
     input.session ??
     (await factory({
       repoUrl,
       timeoutMs,
+      githubToken,
     }));
   const commandsRun: string[] = [];
   const generate = (input.generateTextFn ?? generateText) as (options: {

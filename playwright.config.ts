@@ -8,7 +8,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: isAuthSuite ? /auth\.spec\.ts/ : /mobile\.spec\.ts/,
+  testMatch: isAuthSuite ? /auth\.spec\.ts/ : /(mobile|github)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -46,6 +46,10 @@ export default defineConfig({
       BETTER_AUTH_SECRET: "test-better-auth-secret-test-better-auth-secret",
       BETTER_AUTH_URL: baseURL,
       NODE_ENV: "development",
+      GITHUB_TOKEN: "",
+      GITHUB_APP_ID: "",
+      GITHUB_APP_PRIVATE_KEY: "",
+      GITHUB_APP_SLUG: "",
     },
   },
 });

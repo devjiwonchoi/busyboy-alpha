@@ -4,7 +4,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bvck_[A-Za-z0-9_\-]{8,}/g,
   /\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g,
   /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"'`]+/gi,
-  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|CRON_SECRET|GITHUB_TOKEN)\s*[=:]\s*[^\s"'`]+/gi,
+  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|CRON_SECRET|GITHUB_TOKEN|GITHUB_APP_PRIVATE_KEY|GITHUB_APP_CLIENT_SECRET)\s*[=:]\s*[^\s"'`]+/gi,
   /\bgh[pousr]_[A-Za-z0-9_]{8,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{8,}/g,
 ];

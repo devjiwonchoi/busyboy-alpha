@@ -31,6 +31,7 @@ export type CreateSandboxSession = (opts: {
   repoUrl?: string;
   timeoutMs: number;
   vcpus?: number;
+  githubToken?: string | null;
 }) => Promise<SandboxSession>;
 
 export type VercelSandboxSession = SandboxSession & {
@@ -89,14 +90,25 @@ export async function createVercelSandboxSession(opts: {
   repoUrl?: string;
   timeoutMs: number;
   vcpus?: number;
+  githubToken?: string | null;
 }): Promise<VercelSandboxSession> {
   const repo = opts.repoUrl ? parseGithubHttpsRepo(opts.repoUrl) : null;
+  const githubToken = opts.githubToken?.trim() || "";
   const sandbox = await Sandbox.create({
     persistent: false,
     resources: { vcpus: opts.vcpus ?? 2 },
     timeout: opts.timeoutMs,
     ...(repo
-      ? { source: { type: "git" as const, url: githubCloneUrl(repo), depth: 1 } }
+      ? {
+          source: {
+            type: "git" as const,
+            url: githubCloneUrl(repo),
+            depth: 1,
+            ...(githubToken
+              ? { username: "x-access-token", password: githubToken }
+              : {}),
+          },
+        }
       : {}),
   });
 

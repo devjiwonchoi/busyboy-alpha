@@ -7,6 +7,10 @@ import {
   getSandboxTimeoutMs,
   isSandboxEnabled,
 } from "../env";
+import {
+  githubHttpsRepoUrl,
+  parseGithubRepoFullName,
+} from "./sandbox-security";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
@@ -179,13 +183,19 @@ async function runSandboxSubAgent(
   });
 
   const runner = options.runTaskInSandbox ?? runTaskInSandbox;
+  const repoFullName = task.repoFullName?.trim() || null;
+  const repoUrl = repoFullName
+    ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
+    : getDefaultRepoUrl();
   const result = await runner({
     taskId,
+    userId,
     intention: task.intention,
     endState: task.endState,
     steps: task.steps,
     projectMemory: shared,
-    repoUrl: getDefaultRepoUrl(),
+    repoUrl,
+    repoFullName,
     timeoutMs: getSandboxTimeoutMs(),
     maxSteps: getSandboxMaxSteps(),
     sandboxFactory: options.sandboxFactory,

@@ -109,6 +109,7 @@ export const tasks = pgTable(
     lastSeenMemoryAt: timestamp("last_seen_memory_at", { withTimezone: true }),
     tokensUsed: integer("tokens_used").notNull().default(0),
     costUsd: doublePrecision("cost_usd").notNull().default(0),
+    repoFullName: text("repo_full_name"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -118,6 +119,30 @@ export const tasks = pgTable(
     index("tasks_project_id_idx").on(table.projectId),
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
     uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
+  ],
+);
+
+export const githubInstallations = pgTable(
+  "github_installations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    installationId: text("installation_id").notNull(),
+    accountLogin: text("account_login").notNull(),
+    accountType: text("account_type").notNull(),
+    allowedRepos: jsonb("allowed_repos").$type<string[]>().notNull().default([]),
+    writableRepos: jsonb("writable_repos").$type<string[]>().notNull().default([]),
+    githubUserId: bigint("github_user_id", { mode: "number" }),
+    githubUserLogin: text("github_user_login"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("github_installations_user_id_idx").on(table.userId),
+    uniqueIndex("github_installations_user_installation_idx").on(
+      table.userId,
+      table.installationId,
+    ),
   ],
 );
 

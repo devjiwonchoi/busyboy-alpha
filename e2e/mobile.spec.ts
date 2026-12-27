@@ -144,7 +144,8 @@ test.describe("mobile chat 390x844", () => {
 
     await page.getByLabel("Message").fill(`hold the login${stamp} plan`);
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByText("Held. The task will wait until you resume it.")).toBeVisible();
+    const heldAfterLogin = page.getByText("Held. The task will wait until you resume it.");
+    await expect(heldAfterLogin.first()).toBeVisible();
     await expect(packingCard.getByTestId("confirm-approve")).toBeVisible();
     await expect(loginCard.getByTestId("confirm-hold")).toHaveCount(0);
 
@@ -481,8 +482,10 @@ test.describe("mobile chat 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const card = page.getByTestId("confirmation-card").filter({ hasText: `dark${stamp}` });
     await expect(card.getByTestId("confirm-hold")).toBeVisible();
+    const heldMessages = page.getByText("Held. The task will wait until you resume it.");
+    const heldBefore = await heldMessages.count();
     await card.getByTestId("confirm-hold").click();
-    await expect(page.getByText("Held. The task will wait until you resume it.")).toBeVisible();
+    await expect(heldMessages).toHaveCount(heldBefore + 1);
 
     const cardsBefore = await page.getByTestId("confirmation-card").count();
     const tasksBefore = await page.request.get("/api/tasks");
