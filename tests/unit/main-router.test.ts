@@ -37,7 +37,7 @@ describe("Main router", () => {
     await runMainRouter("tester", message.id);
     const tasks = await db.listTasks();
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]?.status).toBe("pending_confirmation");
+    expect(tasks[0]?.status).toBe("needs_you");
     expect(tasks[0]?.endState.startsWith("It should")).toBe(true);
     const messages = await db.listMessages();
     expect(messages.some((row) => row.kind === "confirmation")).toBe(true);
@@ -120,8 +120,8 @@ describe("Main router", () => {
     expect(second.intention).toMatch(/login/i);
 
     await send("hold the login plan");
-    expect((await db.getTask(first.id))?.status).toBe("pending_confirmation");
-    expect((await db.getTask(second.id))?.status).toBe("held");
+    expect((await db.getTask(first.id))?.status).toBe("needs_you");
+    expect((await db.getTask(second.id))?.status).toBe("todo");
   });
 
   it("supplements the second task by keyword instead of the first", async () => {
@@ -149,14 +149,15 @@ describe("Main router", () => {
     await send("Write a login implementation plan");
     const db = createScopedDb("tester");
     const original = (await db.listTasks())[0]!;
-    expect(original.status).toBe("pending_confirmation");
+    expect(original.status).toBe("needs_you");
 
     await applyConfirmation("tester", original.id, "edit");
-    expect((await db.getTask(original.id))?.status).toBe("editing");
+    expect((await db.getTask(original.id))?.status).toBe("needs_you");
+    expect((await db.getTask(original.id))?.editRequested).toBe(true);
 
     await send("Make the login plan email only without OAuth");
     const revised = await db.getTask(original.id);
-    expect(revised?.status).toBe("pending_confirmation");
+    expect(revised?.status).toBe("needs_you");
     expect(revised?.endState).not.toBe(original.endState);
     expect(revised?.endState.toLowerCase()).toContain("email only");
     expect(revised?.steps.join(" ")).toMatch(/email only without OAuth/i);
@@ -172,7 +173,7 @@ describe("Main router", () => {
     expect(cards.at(-1)?.content).toBe(revised?.endState);
 
     await applyConfirmation("tester", original.id, "approve");
-    expect((await db.getTask(original.id))?.status).toBe("completed");
+    expect((await db.getTask(original.id))?.status).toBe("done");
   });
 
   it("keeps classificationSchema valid for OpenAI strict structured outputs", async () => {

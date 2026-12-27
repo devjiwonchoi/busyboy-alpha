@@ -8,6 +8,12 @@ import {
   EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL,
   EMAIL_VERIFIED_TYPE_SQL,
   SCHEMA_SQL,
+  TASK_COLUMNS_SQL,
+  TASK_MODEL_ADD_COLUMNS_SQL,
+  TASK_PRIORITY_TO_TEXT_SQL,
+  TASK_REF_BACKFILL_SQL,
+  TASK_REF_CONSTRAINT_SQL,
+  TASK_STATUS_MIGRATION_SQL,
 } from "./ddl";
 import * as schema from "./schema";
 
@@ -39,6 +45,18 @@ function readDataType(rows: unknown): string {
   return String(row.dataType ?? row.data_type ?? "");
 }
 
+function readTaskColumns(rows: unknown): Map<string, string> {
+  const columns = new Map<string, string>();
+  if (!Array.isArray(rows)) return columns;
+  for (const entry of rows) {
+    const row = entry as Record<string, unknown>;
+    const name = String(row.columnName ?? row.column_name ?? "");
+    const dataType = String(row.dataType ?? row.data_type ?? "");
+    if (name) columns.set(name, dataType);
+  }
+  return columns;
+}
+
 async function migrateEmailVerifiedColumn(
   query: (sqlText: string) => Promise<unknown>,
 ): Promise<void> {
@@ -47,6 +65,47 @@ async function migrateEmailVerifiedColumn(
   for (const statement of EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL) {
     await query(statement);
   }
+}
+
+async function migrateTaskModel(
+  query: (sqlText: string) => Promise<unknown>,
+): Promise<void> {
+  for (const statement of TASK_MODEL_ADD_COLUMNS_SQL) {
+    await query(statement);
+  }
+
+  const columns = readTaskColumns(await query(TASK_COLUMNS_SQL));
+  const priorityType = columns.get("priority") ?? "";
+  if (priorityType === "integer" || priorityType === "numeric" || priorityType === "bigint") {
+    for (const statement of TASK_PRIORITY_TO_TEXT_SQL) {
+      await query(statement);
+    }
+  } else {
+    await query(`UPDATE tasks SET priority = CASE priority
+      WHEN '1' THEN 'urgent'
+      WHEN '2' THEN 'high'
+      WHEN '3' THEN 'medium'
+      WHEN '4' THEN 'low'
+      WHEN '5' THEN 'none'
+      ELSE priority
+    END
+    WHERE priority IN ('1', '2', '3', '4', '5')`);
+  }
+
+  for (const statement of TASK_STATUS_MIGRATION_SQL) {
+    await query(statement);
+  }
+  await query(TASK_REF_BACKFILL_SQL);
+  for (const statement of TASK_REF_CONSTRAINT_SQL) {
+    await query(statement);
+  }
+}
+
+async function runMigrations(
+  query: (sqlText: string) => Promise<unknown>,
+): Promise<void> {
+  await migrateEmailVerifiedColumn(query);
+  await migrateTaskModel(query);
 }
 
 export async function applyPendingAuthMigrations(): Promise<void> {
@@ -64,6 +123,21 @@ export async function applyPendingAuthMigrations(): Promise<void> {
   await migrateEmailVerifiedColumn(async (sqlText) => sql.query(sqlText));
 }
 
+export async function applyPendingMigrations(): Promise<void> {
+  const store = getCache();
+  if (store.pglite) {
+    await runMigrations(async (sqlText) => {
+      const result = await store.pglite!.query(sqlText);
+      return result.rows;
+    });
+    return;
+  }
+  const url = process.env.DATABASE_URL?.trim() ?? "";
+  if (!url) return;
+  const sql = neon(url);
+  await runMigrations(async (sqlText) => sql.query(sqlText));
+}
+
 async function createDb(): Promise<AppDb> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (url) {
@@ -72,7 +146,7 @@ async function createDb(): Promise<AppDb> {
     for (const statement of statements(SCHEMA_SQL)) {
       await sql.query(statement);
     }
-    await applyPendingAuthMigrations();
+    await applyPendingMigrations();
     return db;
   }
 
@@ -84,7 +158,7 @@ async function createDb(): Promise<AppDb> {
   const pgliteDir = process.env.BUSYBOY_PGLITE_DIR?.trim() || ".pglite";
   store.pglite ??= inMemory ? new PGlite() : new PGlite(pgliteDir);
   await store.pglite.exec(SCHEMA_SQL);
-  await applyPendingAuthMigrations();
+  await applyPendingMigrations();
   return drizzlePglite(store.pglite, { schema });
 }
 

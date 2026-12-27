@@ -2,6 +2,11 @@ import "server-only";
 
 import { createScopedDb } from "../db/scoped";
 import { formatErrorForUser } from "../format-error";
+import {
+  matchTaskByRef,
+  resolveTargetTaskId,
+  type TaskPriority,
+} from "../task-model";
 import { getAgentProvider } from "./get-provider";
 import { normalizeEndState, prefersKorean } from "./language";
 import type { RecentMessage, TaskSummary } from "./provider";
@@ -15,7 +20,10 @@ type TaskRow = {
   endState: string;
   status: string;
   steps: string[];
-  priority: number;
+  priority: TaskPriority;
+  refNumber: number;
+  parentTaskId?: string | null;
+  editRequested?: boolean;
 };
 
 function toSummary(task: TaskRow): TaskSummary {
@@ -24,6 +32,7 @@ function toSummary(task: TaskRow): TaskSummary {
     intention: task.intention,
     endState: task.endState,
     status: task.status,
+    refNumber: task.refNumber,
   };
 }
 
@@ -48,13 +57,18 @@ function recentHistory(
     }));
 }
 
-function findOwnedTask(taskId: string | undefined, pools: TaskRow[][]): TaskRow | null {
-  if (!taskId) return null;
+function findOwnedTask(
+  taskId: string | undefined,
+  pools: TaskRow[][],
+  allTasks: TaskRow[] = [],
+): TaskRow | null {
+  const resolved = resolveTargetTaskId(taskId, allTasks.length > 0 ? allTasks : pools.flat());
+  if (!resolved) return null;
   for (const pool of pools) {
-    const match = pool.find((task) => task.id === taskId);
+    const match = pool.find((task) => task.id === resolved);
     if (match) return match;
   }
-  return null;
+  return allTasks.find((task) => task.id === resolved) ?? null;
 }
 
 function copyFor(korean: boolean) {
@@ -118,21 +132,23 @@ async function routeMainMessage(
   const db = createScopedDb(userId);
   const content = message.content;
   const recentMessages = recentHistory(history, message.id);
-  const [runningOrEditing, awaiting, editingTasks, heldTasks] = await Promise.all([
+  const [activeTasks, awaiting, editingTasks, heldTasks, allTasks] = await Promise.all([
     db.listActiveTasks(),
     db.listAwaitingConfirmation(),
     db.listEditingTasks(),
     db.listHeldTasks(),
+    db.listTasks(),
   ]);
-  const activeTasks = runningOrEditing.filter((task) => task.status !== "editing");
   const provider = getAgentProvider();
   const classification = await provider.classify({
     message: content,
     activeTasks: activeTasks.map(toSummary),
-    awaiting: awaiting.map(toSummary),
+    awaiting: [...awaiting, ...heldTasks].map(toSummary),
     editingTasks: editingTasks.map(toSummary),
     recentMessages,
   });
+  const mentioned = matchTaskByRef(content, allTasks);
+  const targetHint = classification.targetTaskId ?? mentioned?.id;
   const korean = prefersKorean(content);
 
   if (classification.kind === "chat") {
@@ -150,8 +166,9 @@ async function routeMainMessage(
 
   if (classification.kind === "confirm_response") {
     const target =
-      findOwnedTask(classification.targetTaskId, [awaiting, editingTasks, heldTasks]) ??
+      findOwnedTask(targetHint, [awaiting, editingTasks, heldTasks], allTasks) ??
       awaiting[0] ??
+      heldTasks[0] ??
       null;
     if (!target) {
       await db.insertMessage({
@@ -173,7 +190,7 @@ async function routeMainMessage(
 
   if (classification.kind === "supplement_active_task") {
     const target =
-      findOwnedTask(classification.targetTaskId, [activeTasks, awaiting, editingTasks]) ??
+      findOwnedTask(targetHint, [activeTasks, awaiting, editingTasks, heldTasks], allTasks) ??
       activeTasks[0] ??
       awaiting[0] ??
       null;
@@ -204,7 +221,7 @@ async function routeMainMessage(
     (editingTasks.length > 0 && classification.kind === "new_task")
   ) {
     const target =
-      findOwnedTask(classification.targetTaskId, [editingTasks, awaiting]) ??
+      findOwnedTask(targetHint, [editingTasks, awaiting], allTasks) ??
       editingTasks[0] ??
       awaiting[0] ??
       null;
@@ -237,7 +254,7 @@ async function createPendingTask(
     endState: normalizeEndState(decomposition.end_state, content),
     steps: decomposition.steps,
     priority: decomposition.priority,
-    status: "pending_confirmation",
+    status: "needs_you",
   });
   await db.insertTaskEvent({
     taskId: task.id,
@@ -272,7 +289,8 @@ async function revisePendingTask(
     endState: normalizeEndState(decomposition.end_state, content),
     steps: decomposition.steps,
     priority: decomposition.priority,
-    status: "pending_confirmation",
+    status: "needs_you",
+    editRequested: false,
   });
   if (!updated) {
     throw new Error("Task not found");
@@ -296,7 +314,8 @@ async function insertConfirmationCard(
     intention: string;
     endState: string;
     steps: string[];
-    priority: number;
+    priority: TaskPriority;
+    refNumber?: number;
   },
 ) {
   await db.insertMessage({
@@ -310,6 +329,7 @@ async function insertConfirmationCard(
       end_state: task.endState,
       steps: task.steps,
       priority: task.priority,
+      refNumber: task.refNumber ?? null,
     },
   });
 }
@@ -329,7 +349,7 @@ export async function applyConfirmation(
   const copy = copyFor(prefersKorean(languageSource, task.intention, task.endState));
 
   if (action === "hold") {
-    await db.updateTask(taskId, { status: "held" });
+    await db.updateTask(taskId, { status: "todo", editRequested: false });
     await db.insertTaskEvent({ taskId, type: "held" });
     await db.insertMessage({
       role: "assistant",
@@ -342,7 +362,8 @@ export async function applyConfirmation(
 
   if (action === "edit") {
     await db.updateTask(taskId, {
-      status: "editing",
+      status: "needs_you",
+      editRequested: true,
       intention: edited?.intention ?? task.intention,
       endState: edited?.endState ?? task.endState,
       steps: edited?.steps ?? task.steps,
@@ -357,11 +378,17 @@ export async function applyConfirmation(
     return db.getTask(taskId);
   }
 
-  if (task.status !== "pending_confirmation" && task.status !== "held" && task.status !== "editing") {
+  if (task.status !== "needs_you" && task.status !== "todo") {
     throw new Error(`Cannot approve a task in status ${task.status}`);
   }
+  if (task.parentTaskId) {
+    const parent = await db.getTask(task.parentTaskId);
+    if (parent && parent.status !== "done") {
+      throw new Error("Cannot approve a task whose parent is not done");
+    }
+  }
 
-  await db.updateTask(taskId, { status: "approved" });
+  await db.updateTask(taskId, { status: "in_progress", editRequested: false });
   await db.insertTaskEvent({ taskId, type: "approved" });
   await db.insertMessage({
     role: "assistant",

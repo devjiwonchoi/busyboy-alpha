@@ -2,6 +2,7 @@ import "server-only";
 
 import { createScopedDb } from "../db/scoped";
 import { formatErrorForUser } from "../format-error";
+import { completeTaskAndFanOut } from "../task-updates";
 import { getAgentProvider } from "./get-provider";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { runAllowedTool } from "./tools";
@@ -20,12 +21,8 @@ export async function executeApprovedTask(userId: string, taskId: string) {
   if (!task) {
     throw new Error("Task not found");
   }
-  if (task.status !== "approved" && task.status !== "running") {
+  if (task.status !== "in_progress") {
     throw new UnapprovedTaskError(taskId, task.status);
-  }
-  if (task.status === "approved") {
-    const started = await db.updateTask(taskId, { status: "running" });
-    if (!started) throw new Error("Failed to start task");
   }
 
   const provider = getAgentProvider();
@@ -42,8 +39,14 @@ export async function executeApprovedTask(userId: string, taskId: string) {
   try {
     for (let index = task.currentStep; index < steps.length; index += 1) {
       const current = await db.getTask(taskId);
-      if (!current || current.status !== "running") {
-        throw new UnapprovedTaskError(taskId, current?.status ?? "missing");
+      if (!current) {
+        throw new UnapprovedTaskError(taskId, "missing");
+      }
+      if (current.status === "done" || current.status === "canceled") {
+        return current.result ?? "";
+      }
+      if (current.status !== "in_progress") {
+        throw new UnapprovedTaskError(taskId, current.status);
       }
 
       assertWithinBudget({ steps: index + 1, tokens, startedAt });
@@ -87,7 +90,7 @@ export async function executeApprovedTask(userId: string, taskId: string) {
 
     const finished = await db.getTask(taskId);
     const summary = `Done. ${finished?.endState ?? ""}`.trim();
-    await db.updateTask(taskId, { status: "completed", result: summary });
+    await completeTaskAndFanOut(userId, taskId, summary);
     await db.insertTaskEvent({
       taskId,
       type: "completed",
@@ -106,7 +109,7 @@ export async function executeApprovedTask(userId: string, taskId: string) {
     return summary;
   } catch (error) {
     const formatted = formatErrorForUser(error);
-    await db.updateTask(taskId, { status: "failed", result: formatted.content });
+    await db.updateTask(taskId, { status: "canceled", result: formatted.content });
     await db.insertTaskEvent({
       taskId,
       type: "failed",

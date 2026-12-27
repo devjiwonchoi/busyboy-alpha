@@ -1,0 +1,178 @@
+import "server-only";
+
+import { createScopedDb } from "./db/scoped";
+import { scheduleBackground } from "./schedule";
+import {
+  isTaskPriority,
+  isTaskStatus,
+  normalizePriority,
+  normalizeStatus,
+  sortTasks,
+  type TaskPriority,
+  type TaskStatus,
+} from "./task-model";
+
+export class TaskUpdateError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "TaskUpdateError";
+    this.status = status;
+  }
+}
+
+export async function promoteDependentTodos(userId: string, parentTaskId: string) {
+  const db = createScopedDb(userId);
+  const parent = await db.getTask(parentTaskId);
+  if (!parent || parent.status !== "done") return [];
+
+  const children = sortTasks(
+    (await db.listChildTasks(parentTaskId)).filter((task) => task.status === "todo"),
+  );
+  const promoted: string[] = [];
+  for (const child of children) {
+    const updated = await db.updateTask(child.id, {
+      status: "in_progress",
+      editRequested: false,
+    });
+    if (!updated) continue;
+    await db.insertTaskEvent({
+      taskId: child.id,
+      type: "unblocked",
+      payload: { parentTaskId, status: "in_progress" },
+    });
+    promoted.push(child.id);
+  }
+  return promoted;
+}
+
+export async function startPromotedTasks(userId: string, taskIds: string[]) {
+  if (taskIds.length === 0) return;
+  const { startApprovedTask } = await import("./agent/start-task");
+  const run = () => Promise.all(taskIds.map((taskId) => startApprovedTask(userId, taskId)));
+  if (process.env.VITEST === "true") {
+    await run();
+    return;
+  }
+  scheduleBackground(async () => {
+    await run();
+  });
+}
+
+export async function completeTaskAndFanOut(
+  userId: string,
+  taskId: string,
+  result?: string | null,
+) {
+  const db = createScopedDb(userId);
+  const updated = await db.updateTask(taskId, {
+    status: "done",
+    editRequested: false,
+    ...(result !== undefined ? { result } : {}),
+  });
+  if (!updated) {
+    throw new TaskUpdateError("Task not found", 404);
+  }
+  const promoted = await promoteDependentTodos(userId, taskId);
+  await startPromotedTasks(userId, promoted);
+  return { task: await db.getTask(taskId), promoted };
+}
+
+export async function updateTaskFields(
+  userId: string,
+  taskId: string,
+  patch: {
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    parentTaskId?: string | null;
+  },
+) {
+  const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
+  if (!task) {
+    throw new TaskUpdateError("Not found", 404);
+  }
+
+  if (patch.parentTaskId) {
+    if (patch.parentTaskId === taskId) {
+      throw new TaskUpdateError("A task cannot depend on itself");
+    }
+    const parent = await db.getTask(patch.parentTaskId);
+    if (!parent) {
+      throw new TaskUpdateError("Parent task not found", 404);
+    }
+  }
+
+  const nextStatus = patch.status ? normalizeStatus(patch.status) : task.status;
+  const nextPriority = patch.priority
+    ? normalizePriority(patch.priority)
+    : task.priority;
+
+  if (patch.status && !isTaskStatus(patch.status)) {
+    throw new TaskUpdateError("Invalid status");
+  }
+  if (patch.priority && !isTaskPriority(patch.priority)) {
+    throw new TaskUpdateError("Invalid priority");
+  }
+
+  if (nextStatus === "done" && task.status !== "done") {
+    if (patch.priority || patch.parentTaskId !== undefined) {
+      await db.updateTask(taskId, {
+        ...(patch.priority ? { priority: nextPriority } : {}),
+        ...(patch.parentTaskId !== undefined ? { parentTaskId: patch.parentTaskId } : {}),
+      });
+    }
+    const completed = await completeTaskAndFanOut(userId, taskId, task.result);
+    return completed.task;
+  }
+
+  const parentTaskId =
+    patch.parentTaskId !== undefined ? patch.parentTaskId : task.parentTaskId;
+  let statusToWrite = nextStatus;
+  if (
+    statusToWrite === "todo" &&
+    parentTaskId &&
+    (await db.getTask(parentTaskId))?.status !== "done"
+  ) {
+    statusToWrite = "todo";
+  }
+
+  const shouldStart =
+    statusToWrite === "in_progress" &&
+    task.status !== "in_progress" &&
+    (!parentTaskId || (await db.getTask(parentTaskId))?.status === "done");
+
+  if (statusToWrite === "in_progress" && parentTaskId) {
+    const parent = await db.getTask(parentTaskId);
+    if (parent && parent.status !== "done") {
+      throw new TaskUpdateError("Parent task is not done yet", 409);
+    }
+  }
+
+  const updated = await db.updateTask(taskId, {
+    status: statusToWrite,
+    priority: nextPriority,
+    ...(patch.parentTaskId !== undefined ? { parentTaskId: patch.parentTaskId } : {}),
+    editRequested: statusToWrite === "needs_you" ? task.editRequested : false,
+  });
+  if (!updated) {
+    throw new TaskUpdateError("Not found", 404);
+  }
+
+  await db.insertTaskEvent({
+    taskId,
+    type: "updated",
+    payload: {
+      status: updated.status,
+      priority: updated.priority,
+      parentTaskId: updated.parentTaskId,
+    },
+  });
+
+  if (shouldStart) {
+    await startPromotedTasks(userId, [taskId]);
+    return db.getTask(taskId);
+  }
+
+  return updated;
+}

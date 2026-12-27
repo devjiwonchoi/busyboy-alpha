@@ -61,11 +61,14 @@ CREATE TABLE IF NOT EXISTS tasks (
   id text PRIMARY KEY,
   user_id text NOT NULL,
   project_id text,
+  parent_task_id text,
+  ref_number integer NOT NULL DEFAULT 0,
   intention text NOT NULL,
   end_state text NOT NULL,
   steps jsonb NOT NULL,
-  priority integer NOT NULL DEFAULT 2,
+  priority text NOT NULL DEFAULT 'medium',
   status text NOT NULL,
+  edit_requested boolean NOT NULL DEFAULT false,
   result text,
   current_step integer NOT NULL DEFAULT 0,
   last_seen_memory_at timestamptz,
@@ -138,5 +141,81 @@ export const EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL = [
   `ALTER TABLE "user" ALTER COLUMN email_verified TYPE boolean USING (email_verified <> 0)`,
   `ALTER TABLE "user" ALTER COLUMN email_verified SET DEFAULT false`,
   `ALTER TABLE "user" ALTER COLUMN email_verified SET NOT NULL`,
+] as const;
+
+export const TASK_COLUMNS_SQL = `
+SELECT column_name AS "columnName", data_type AS "dataType"
+FROM information_schema.columns
+WHERE table_schema = current_schema()
+  AND table_name = 'tasks'
+`;
+
+export const TASK_MODEL_ADD_COLUMNS_SQL = [
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS parent_task_id text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ref_number integer`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS edit_requested boolean NOT NULL DEFAULT false`,
+] as const;
+
+export const TASK_PRIORITY_TO_TEXT_SQL = [
+  `ALTER TABLE tasks ALTER COLUMN priority DROP DEFAULT`,
+  `ALTER TABLE tasks ALTER COLUMN priority TYPE text USING (
+    CASE priority::text
+      WHEN '1' THEN 'urgent'
+      WHEN '2' THEN 'high'
+      WHEN '3' THEN 'medium'
+      WHEN '4' THEN 'low'
+      WHEN '5' THEN 'none'
+      WHEN 'urgent' THEN 'urgent'
+      WHEN 'high' THEN 'high'
+      WHEN 'medium' THEN 'medium'
+      WHEN 'low' THEN 'low'
+      WHEN 'none' THEN 'none'
+      ELSE 'medium'
+    END
+  )`,
+  `ALTER TABLE tasks ALTER COLUMN priority SET DEFAULT 'medium'`,
+  `ALTER TABLE tasks ALTER COLUMN priority SET NOT NULL`,
+] as const;
+
+export const TASK_STATUS_MIGRATION_SQL = [
+  `UPDATE tasks SET edit_requested = true WHERE status = 'editing'`,
+  `UPDATE tasks SET status = CASE status
+    WHEN 'pending_confirmation' THEN 'needs_you'
+    WHEN 'editing' THEN 'needs_you'
+    WHEN 'held' THEN 'todo'
+    WHEN 'approved' THEN 'in_progress'
+    WHEN 'running' THEN 'in_progress'
+    WHEN 'completed' THEN 'done'
+    WHEN 'failed' THEN 'canceled'
+    ELSE status
+  END
+  WHERE status IN (
+    'pending_confirmation',
+    'editing',
+    'held',
+    'approved',
+    'running',
+    'completed',
+    'failed'
+  )`,
+] as const;
+
+export const TASK_REF_BACKFILL_SQL = `
+UPDATE tasks AS target
+SET ref_number = numbered.n
+FROM (
+  SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at ASC, id ASC) AS n
+  FROM tasks
+) AS numbered
+WHERE target.id = numbered.id
+  AND (target.ref_number IS NULL OR target.ref_number = 0)
+`;
+
+export const TASK_REF_CONSTRAINT_SQL = [
+  `ALTER TABLE tasks ALTER COLUMN ref_number SET DEFAULT 0`,
+  `UPDATE tasks SET ref_number = 0 WHERE ref_number IS NULL`,
+  `ALTER TABLE tasks ALTER COLUMN ref_number SET NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS tasks_user_ref_idx ON tasks(user_id, ref_number)`,
+  `CREATE INDEX IF NOT EXISTS tasks_parent_task_id_idx ON tasks(parent_task_id)`,
 ] as const;
 

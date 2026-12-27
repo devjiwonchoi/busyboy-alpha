@@ -22,14 +22,14 @@ describe("cross-user isolation", () => {
       endState: "It should finish alice goal",
       steps: ["do it"],
       priority: 1,
-      status: "pending_confirmation",
+      status: "needs_you",
     });
     await bob.insertTask({
       intention: "bob goal",
       endState: "It should finish bob goal",
       steps: ["do it"],
       priority: 1,
-      status: "pending_confirmation",
+      status: "needs_you",
     });
 
     const aliceTasks = await alice.listTasks();
