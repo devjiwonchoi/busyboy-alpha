@@ -1,3 +1,4 @@
+import { captureGatewayOidcToken, runWithCapturedGatewayAuth } from "@/lib/agent/gateway-auth";
 import { runMainRouter } from "@/lib/agent/main";
 import { createScopedDb } from "@/lib/db/scoped";
 import { rateLimit } from "@/lib/rate-limit";
@@ -33,7 +34,12 @@ export async function POST(request: Request) {
       content: parsed.data.content,
     });
 
-    scheduleBackground(() => runMainRouter(user.id, message.id));
+    // Capture OIDC before after(); request context / x-vercel-oidc-token may be
+    // unavailable once the 202 response has been sent.
+    const oidcToken = await captureGatewayOidcToken(request);
+    scheduleBackground(() =>
+      runWithCapturedGatewayAuth(oidcToken, () => runMainRouter(user.id, message.id)),
+    );
 
     return Response.json({ id: message.id, accepted: true }, { status: 202 });
   });

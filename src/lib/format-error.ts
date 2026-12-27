@@ -1,0 +1,73 @@
+const SECRET_PATTERNS: RegExp[] = [
+  /\bBearer\s+[A-Za-z0-9._\-+=\/]+/gi,
+  /\bsk-[A-Za-z0-9_\-]{8,}/g,
+  /\bvck_[A-Za-z0-9_\-]{8,}/g,
+  /\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g,
+  /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"'`]+/gi,
+  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|CRON_SECRET)\s*[=:]\s*[^\s"'`]+/gi,
+];
+
+export type FormattedUserError = {
+  errorName: string;
+  statusCode?: number;
+  message: string;
+  content: string;
+};
+
+function redactSecrets(value: string): string {
+  return SECRET_PATTERNS.reduce(
+    (text, pattern) => text.replace(pattern, "[redacted]"),
+    value,
+  );
+}
+
+function readStatusCode(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const record = error as Record<string, unknown>;
+  for (const key of ["statusCode", "status", "code"] as const) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && /^\d{3}$/.test(value)) return Number(value);
+  }
+  return undefined;
+}
+
+function readCauseMessage(error: unknown): string | undefined {
+  if (!error || typeof error !== "object" || !("cause" in error)) return undefined;
+  const cause = (error as { cause?: unknown }).cause;
+  if (cause instanceof Error && cause.message.trim()) return cause.message;
+  if (typeof cause === "string" && cause.trim()) return cause;
+  if (cause && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return undefined;
+}
+
+export function formatErrorForUser(error: unknown): FormattedUserError {
+  const errorName =
+    error instanceof Error && error.name.trim() ? error.name : "Error";
+  const statusCode = readStatusCode(error);
+  const rawMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "Unknown error";
+  const causeMessage = readCauseMessage(error);
+  const message = redactSecrets(rawMessage.trim() || "Unknown error");
+  const cause = causeMessage ? redactSecrets(causeMessage) : undefined;
+  const status = statusCode != null ? ` (${statusCode})` : "";
+  const causeSuffix =
+    cause && cause !== message ? ` Cause: ${cause}` : "";
+  const content = redactSecrets(
+    `${errorName}${status}: ${message}${causeSuffix}`,
+  );
+
+  return {
+    errorName: redactSecrets(errorName),
+    statusCode,
+    message,
+    content,
+  };
+}

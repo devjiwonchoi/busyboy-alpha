@@ -1,8 +1,9 @@
 import "server-only";
 
 import { createScopedDb } from "../db/scoped";
+import { formatErrorForUser } from "../format-error";
 import { getAgentProvider } from "./get-provider";
-import { mainErrorReply, normalizeEndState } from "./language";
+import { normalizeEndState } from "./language";
 import { startApprovedTask } from "./start-task";
 
 export async function runMainRouter(userId: string, messageId: string) {
@@ -15,11 +16,17 @@ export async function runMainRouter(userId: string, messageId: string) {
     await routeMainMessage(userId, message.content);
   } catch (error) {
     console.error("[busyboy] Main router failed", error);
+    const formatted = formatErrorForUser(error);
     try {
       await db.insertMessage({
         role: "assistant",
-        kind: "assistant",
-        content: mainErrorReply(message.content),
+        kind: "error",
+        content: formatted.content,
+        payload: {
+          errorName: formatted.errorName,
+          statusCode: formatted.statusCode ?? null,
+          message: formatted.message,
+        },
       });
     } catch (insertError) {
       console.error("[busyboy] Failed to write Main error reply", insertError);

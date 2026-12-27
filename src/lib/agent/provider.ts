@@ -2,10 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
+// OpenAI strict structured outputs require every property in `required`.
+// Optional values are expressed as nullable so Gateway + gpt-4.1-mini accept the schema.
 export const classificationSchema = z.object({
   kind: z.enum(["new_task", "supplement_active_task", "confirm_response", "chat"]),
-  confirmAction: z.enum(["approve", "edit", "hold"]).optional(),
-  reply: z.string().optional(),
+  confirmAction: z.enum(["approve", "edit", "hold"]).nullable(),
+  reply: z.string().nullable(),
 });
 
 export const decompositionSchema = z.object({
@@ -13,19 +15,67 @@ export const decompositionSchema = z.object({
   end_state: z.string(),
   steps: z.array(z.string()).min(1),
   priority: z.number().int().min(1).max(5),
-  projectName: z.string().optional(),
+  projectName: z.string().nullable(),
 });
 
 export const stepResultSchema = z.object({
   summary: z.string(),
-  finding: z.string().optional(),
+  finding: z.string().nullable(),
   done: z.boolean(),
-  tokens: z.number().int().nonnegative().default(0),
+  tokens: z.number().int().nonnegative(),
 });
 
-export type Classification = z.infer<typeof classificationSchema>;
-export type Decomposition = z.infer<typeof decompositionSchema>;
-export type StepResult = z.infer<typeof stepResultSchema>;
+export type Classification = {
+  kind: z.infer<typeof classificationSchema>["kind"];
+  confirmAction?: "approve" | "edit" | "hold";
+  reply?: string;
+};
+export type Decomposition = {
+  intention: string;
+  end_state: string;
+  steps: string[];
+  priority: number;
+  projectName?: string;
+};
+export type StepResult = {
+  summary: string;
+  finding?: string;
+  done: boolean;
+  tokens: number;
+};
+
+export function normalizeClassification(
+  value: z.infer<typeof classificationSchema>,
+): Classification {
+  return {
+    kind: value.kind,
+    confirmAction: value.confirmAction ?? undefined,
+    reply: value.reply ?? undefined,
+  };
+}
+
+export function normalizeDecomposition(
+  value: z.infer<typeof decompositionSchema>,
+): Decomposition {
+  return {
+    intention: value.intention,
+    end_state: value.end_state,
+    steps: value.steps,
+    priority: value.priority,
+    projectName: value.projectName ?? undefined,
+  };
+}
+
+export function normalizeStepResult(
+  value: z.infer<typeof stepResultSchema>,
+): StepResult {
+  return {
+    summary: value.summary,
+    finding: value.finding ?? undefined,
+    done: value.done,
+    tokens: value.tokens,
+  };
+}
 
 export type AgentProvider = {
   classify(input: {
