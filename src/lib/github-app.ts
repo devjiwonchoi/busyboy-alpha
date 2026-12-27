@@ -7,6 +7,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import {
+  githubAppClientId,
+  githubAppClientSecret,
   githubAppId,
   githubAppPrivateKey,
   githubAppSlug,
@@ -199,6 +201,101 @@ export function githubAppInstallUrl(state: string): string {
   const url = new URL(`https://github.com/apps/${encodeURIComponent(slug)}/installations/new`);
   url.searchParams.set("state", state);
   return url.toString();
+}
+
+export function githubAppCallbackUrl(request: Request): string {
+  return new URL("/api/github/callback", request.url).toString();
+}
+
+export async function exchangeGithubUserCode(input: {
+  code: string;
+  redirectUri: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const clientId = githubAppClientId();
+  const clientSecret = githubAppClientSecret();
+  const code = input.code.trim();
+  if (!clientId || !clientSecret) {
+    throw new GithubAppError("GitHub App is not configured", 503);
+  }
+  if (!code) {
+    throw new GithubAppError("GitHub OAuth code is required", 400);
+  }
+
+  const fetchFn = input.fetchFn ?? githubAppFetch();
+  const response = await fetchFn("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "busyboy-alpha",
+    },
+    body: JSON.stringify({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      redirect_uri: input.redirectUri,
+    }),
+  });
+  const body = (await response.json().catch(() => null)) as
+    | { access_token?: string; error?: string }
+    | null;
+  const token = body?.access_token?.trim() ?? "";
+  if (!response.ok || !token) {
+    throw new GithubAppError("GitHub user authorization failed", 403);
+  }
+  return token;
+}
+
+export async function listUserInstallations(
+  userAccessToken: string,
+  fetchFn: FetchFn = githubAppFetch(),
+): Promise<string[]> {
+  const token = userAccessToken.trim();
+  if (!token) {
+    throw new GithubAppError("GitHub user authorization failed", 403);
+  }
+
+  const installationIds: string[] = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const { status, body } = await githubJson<{
+      installations?: Array<{ id?: number | string }>;
+    }>(
+      `${GITHUB_API}/user/installations?per_page=100&page=${page}`,
+      {
+        headers: {
+          ...GITHUB_HEADERS,
+          Authorization: `Bearer ${token}`,
+        },
+      },
+      fetchFn,
+    );
+    if (status !== 200) {
+      throw new GithubAppError("GitHub user installations could not be listed", 403);
+    }
+    const batch = body?.installations ?? [];
+    for (const entry of batch) {
+      const id = String(entry.id ?? "").trim();
+      if (/^[0-9]{1,20}$/.test(id)) installationIds.push(id);
+    }
+    if (batch.length < 100) break;
+  }
+  return installationIds;
+}
+
+export async function assertCallerOwnsInstallation(input: {
+  installationId: string;
+  userAccessToken: string;
+  fetchFn?: FetchFn;
+}): Promise<void> {
+  const installationId = assertInstallationId(input.installationId);
+  const owned = await listUserInstallations(
+    input.userAccessToken,
+    input.fetchFn ?? githubAppFetch(),
+  );
+  if (!owned.includes(installationId)) {
+    throw new GithubAppError("GitHub installation is not accessible to this user", 403);
+  }
 }
 
 async function githubJson<T>(

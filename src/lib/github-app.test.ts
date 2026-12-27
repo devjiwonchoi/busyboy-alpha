@@ -31,6 +31,8 @@ const ENV_KEYS = [
   "GITHUB_APP_ID",
   "GITHUB_APP_PRIVATE_KEY",
   "GITHUB_APP_SLUG",
+  "GITHUB_APP_CLIENT_ID",
+  "GITHUB_APP_CLIENT_SECRET",
   "GITHUB_TOKEN",
   "BUSYBOY_DEFAULT_REPO",
   "BETTER_AUTH_SECRET",
@@ -42,6 +44,8 @@ function configureGithubApp(pem = privateKey) {
   process.env.GITHUB_APP_ID = "123456";
   process.env.GITHUB_APP_PRIVATE_KEY = pem;
   process.env.GITHUB_APP_SLUG = "busyboy-alpha";
+  process.env.GITHUB_APP_CLIENT_ID = "Iv1.busyboyclient";
+  process.env.GITHUB_APP_CLIENT_SECRET = "busyboy-client-secret";
 }
 
 function restoreEnv() {
@@ -110,9 +114,12 @@ describe("GitHub App JWT and PEM handling", () => {
     expect(jwt.split(".")).toHaveLength(3);
   });
 
-  it("reports configuration only when id, key, and slug are present", () => {
+  it("reports configuration only when id, key, slug, and OAuth credentials are present", () => {
     expect(isGitHubAppConfigured()).toBe(true);
     delete process.env.GITHUB_APP_SLUG;
+    expect(isGitHubAppConfigured()).toBe(false);
+    configureGithubApp();
+    delete process.env.GITHUB_APP_CLIENT_SECRET;
     expect(isGitHubAppConfigured()).toBe(false);
   });
 });
@@ -506,5 +513,146 @@ describe("GitHub API routes", () => {
     expect(stolen.status).toBe(200);
     expect(await alice.getGithubInstallation("42")).not.toBeNull();
     expect(await bob.getGithubInstallation("42")).toBeNull();
+  });
+});
+
+describe("GitHub callback installation ownership", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(async () => {
+    restoreEnv();
+    configureGithubApp();
+    await resetDbForTests();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  });
+
+  async function startInstall() {
+    const response = await getInstall(authedRequest("http://localhost/api/github/install"));
+    expect(response.status).toBe(302);
+    const location = response.headers.get("location") ?? "";
+    const state = new URL(location).searchParams.get("state") ?? "";
+    const cookie = response.headers.get("set-cookie") ?? "";
+    const match = cookie.match(new RegExp(`${GITHUB_INSTALL_STATE_COOKIE}=([^;]+)`));
+    return {
+      state,
+      cookie: `${GITHUB_INSTALL_STATE_COOKIE}=${match?.[1] ?? ""}`,
+    };
+  }
+
+  function callbackRequest(input: {
+    state: string;
+    cookie: string;
+    installationId?: string;
+    code?: string;
+  }) {
+    const url = new URL("http://localhost/api/github/callback");
+    url.searchParams.set("state", input.state);
+    if (input.installationId) url.searchParams.set("installation_id", input.installationId);
+    if (input.code) url.searchParams.set("code", input.code);
+    return authedRequest(url.toString(), {
+      headers: { cookie: input.cookie },
+    });
+  }
+
+  it("rejects a callback that is missing the OAuth code and does not save", async () => {
+    const { state, cookie } = await startInstall();
+    const response = await getCallback(
+      callbackRequest({ state, cookie, installationId: "99" }),
+    );
+    expect(response.status).toBe(400);
+    expect(await createScopedDb("tester").getGithubInstallation("99")).toBeNull();
+  });
+
+  it("rejects claiming an installation that is not in the caller's GitHub installations", async () => {
+    const { state, cookie } = await startInstall();
+    globalThis.fetch = (async (url) => {
+      const href = String(url);
+      if (href === "https://github.com/login/oauth/access_token") {
+        return new Response(JSON.stringify({ access_token: "ghu_user_token_value" }), {
+          status: 200,
+        });
+      }
+      if (href.startsWith("https://api.github.com/user/installations")) {
+        return new Response(JSON.stringify({ installations: [{ id: 7 }] }), {
+          status: 200,
+        });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    const response = await getCallback(
+      callbackRequest({
+        state,
+        cookie,
+        installationId: "99",
+        code: "oauth-code",
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(await createScopedDb("tester").getGithubInstallation("99")).toBeNull();
+    expect(JSON.stringify(await response.json())).not.toContain("ghu_user_token_value");
+  });
+
+  it("saves the installation when state, code, and caller ownership all match", async () => {
+    const { state, cookie } = await startInstall();
+    globalThis.fetch = (async (url, init) => {
+      const href = String(url);
+      const authorization = new Headers(init?.headers).get("authorization") ?? "";
+      if (href === "https://github.com/login/oauth/access_token") {
+        const body = JSON.parse(String(init?.body)) as {
+          client_id?: string;
+          client_secret?: string;
+          code?: string;
+          redirect_uri?: string;
+        };
+        expect(body).toMatchObject({
+          client_id: "Iv1.busyboyclient",
+          client_secret: "busyboy-client-secret",
+          code: "oauth-code",
+          redirect_uri: "http://localhost/api/github/callback",
+        });
+        return new Response(JSON.stringify({ access_token: "ghu_user_token_value" }), {
+          status: 200,
+        });
+      }
+      if (href.startsWith("https://api.github.com/user/installations")) {
+        expect(authorization).toBe("Bearer ghu_user_token_value");
+        return new Response(JSON.stringify({ installations: [{ id: 99 }] }), {
+          status: 200,
+        });
+      }
+      if (href === "https://api.github.com/app/installations/99") {
+        return new Response(
+          JSON.stringify({
+            id: 99,
+            account: { login: "acme", type: "Organization" },
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    const response = await getCallback(
+      callbackRequest({
+        state,
+        cookie,
+        installationId: "99",
+        code: "oauth-code",
+      }),
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("http://localhost/");
+    const saved = await createScopedDb("tester").getGithubInstallation("99");
+    expect(saved).toMatchObject({
+      installationId: "99",
+      accountLogin: "acme",
+      accountType: "Organization",
+    });
+    expect(response.headers.get("set-cookie") ?? "").not.toContain("ghu_user_token_value");
   });
 });

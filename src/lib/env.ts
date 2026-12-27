@@ -109,8 +109,22 @@ export function githubAppSlug(): string {
   return process.env.GITHUB_APP_SLUG?.trim() ?? "";
 }
 
+export function githubAppClientId(): string {
+  return process.env.GITHUB_APP_CLIENT_ID?.trim() ?? "";
+}
+
+export function githubAppClientSecret(): string {
+  return process.env.GITHUB_APP_CLIENT_SECRET?.trim() ?? "";
+}
+
 export function isGitHubAppConfigured(): boolean {
-  return Boolean(githubAppId() && githubAppPrivateKey().trim() && githubAppSlug());
+  return Boolean(
+    githubAppId() &&
+      githubAppPrivateKey().trim() &&
+      githubAppSlug() &&
+      githubAppClientId() &&
+      githubAppClientSecret(),
+  );
 }
 
 export function githubInstallStateSecret(): string {
