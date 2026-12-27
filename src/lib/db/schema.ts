@@ -1,0 +1,187 @@
+import {
+  bigint,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: integer("email_verified").notNull().default(0),
+  image: text("image"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+  },
+  (table) => [index("session_user_id_idx").on(table.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", {
+      withTimezone: true,
+    }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("account_user_id_idx").on(table.userId)],
+);
+
+export const verification = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("projects_user_id_idx").on(table.userId),
+    uniqueIndex("projects_user_name_idx").on(table.userId, table.name),
+  ],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    projectId: text("project_id"),
+    intention: text("intention").notNull(),
+    endState: text("end_state").notNull(),
+    steps: jsonb("steps").$type<string[]>().notNull(),
+    priority: integer("priority").notNull().default(2),
+    status: text("status").notNull(),
+    result: text("result"),
+    currentStep: integer("current_step").notNull().default(0),
+    lastSeenMemoryAt: timestamp("last_seen_memory_at", { withTimezone: true }),
+    tokensUsed: integer("tokens_used").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tasks_user_id_idx").on(table.userId),
+    index("tasks_user_status_idx").on(table.userId, table.status),
+    index("tasks_project_id_idx").on(table.projectId),
+  ],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    role: text("role").notNull(),
+    kind: text("kind").notNull(),
+    content: text("content").notNull(),
+    taskId: text("task_id"),
+    payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("messages_user_id_idx").on(table.userId),
+    index("messages_user_seq_idx").on(table.userId, table.seq),
+  ],
+);
+
+export const taskEvents = pgTable(
+  "task_events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    taskId: text("task_id").notNull(),
+    type: text("type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_events_user_id_idx").on(table.userId),
+    index("task_events_user_seq_idx").on(table.userId, table.seq),
+    index("task_events_task_id_idx").on(table.taskId),
+  ],
+);
+
+export const memories = pgTable(
+  "memories",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    scope: text("scope").notNull(),
+    projectId: text("project_id"),
+    content: text("content").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("memories_user_id_idx").on(table.userId),
+    index("memories_user_scope_idx").on(table.userId, table.scope),
+    index("memories_project_id_idx").on(table.projectId),
+  ],
+);
+
+export const streamMeta = pgTable("stream_meta", {
+  id: text("id").primaryKey(),
+  nextSeq: bigint("next_seq", { mode: "number" }).notNull(),
+});
+
+export type TaskStatus =
+  | "pending_confirmation"
+  | "approved"
+  | "running"
+  | "completed"
+  | "held"
+  | "editing"
+  | "failed";
+
+export type MessageKind =
+  | "user"
+  | "assistant"
+  | "confirmation"
+  | "result"
+  | "status";
+
+export type MemoryScope = "global" | "project" | "temp";

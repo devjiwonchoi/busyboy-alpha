@@ -1,0 +1,125 @@
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS "user" (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  email text NOT NULL UNIQUE,
+  email_verified integer NOT NULL DEFAULT 0,
+  image text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS session (
+  id text PRIMARY KEY,
+  expires_at timestamptz NOT NULL,
+  token text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  ip_address text,
+  user_agent text,
+  user_id text NOT NULL REFERENCES "user"(id)
+);
+CREATE INDEX IF NOT EXISTS session_user_id_idx ON session(user_id);
+
+CREATE TABLE IF NOT EXISTS account (
+  id text PRIMARY KEY,
+  account_id text NOT NULL,
+  provider_id text NOT NULL,
+  user_id text NOT NULL REFERENCES "user"(id),
+  access_token text,
+  refresh_token text,
+  id_token text,
+  access_token_expires_at timestamptz,
+  refresh_token_expires_at timestamptz,
+  scope text,
+  password text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS account_user_id_idx ON account(user_id);
+
+CREATE TABLE IF NOT EXISTS verification (
+  id text PRIMARY KEY,
+  identifier text NOT NULL,
+  value text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS projects_user_name_idx ON projects(user_id, name);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  project_id text,
+  intention text NOT NULL,
+  end_state text NOT NULL,
+  steps jsonb NOT NULL,
+  priority integer NOT NULL DEFAULT 2,
+  status text NOT NULL,
+  result text,
+  current_step integer NOT NULL DEFAULT 0,
+  last_seen_memory_at timestamptz,
+  tokens_used integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks(user_id);
+CREATE INDEX IF NOT EXISTS tasks_user_status_idx ON tasks(user_id, status);
+CREATE INDEX IF NOT EXISTS tasks_project_id_idx ON tasks(project_id);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  seq bigint NOT NULL,
+  role text NOT NULL,
+  kind text NOT NULL,
+  content text NOT NULL,
+  task_id text,
+  payload jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS messages_user_id_idx ON messages(user_id);
+CREATE INDEX IF NOT EXISTS messages_user_seq_idx ON messages(user_id, seq);
+
+CREATE TABLE IF NOT EXISTS task_events (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  seq bigint NOT NULL,
+  task_id text NOT NULL,
+  type text NOT NULL,
+  payload jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS task_events_user_id_idx ON task_events(user_id);
+CREATE INDEX IF NOT EXISTS task_events_user_seq_idx ON task_events(user_id, seq);
+CREATE INDEX IF NOT EXISTS task_events_task_id_idx ON task_events(task_id);
+
+CREATE TABLE IF NOT EXISTS memories (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  scope text NOT NULL,
+  project_id text,
+  content text NOT NULL,
+  expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS memories_user_id_idx ON memories(user_id);
+CREATE INDEX IF NOT EXISTS memories_user_scope_idx ON memories(user_id, scope);
+CREATE INDEX IF NOT EXISTS memories_project_id_idx ON memories(project_id);
+
+CREATE TABLE IF NOT EXISTS stream_meta (
+  id text PRIMARY KEY,
+  next_seq bigint NOT NULL
+);
+INSERT INTO stream_meta (id, next_seq) VALUES ('global', 1)
+ON CONFLICT (id) DO NOTHING;
+`;

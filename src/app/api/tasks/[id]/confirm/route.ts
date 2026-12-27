@@ -1,0 +1,57 @@
+import { applyConfirmation } from "@/lib/agent/main";
+import { executeApprovedTask } from "@/lib/agent/worker";
+import { createScopedDb } from "@/lib/db/scoped";
+import { confirmSchema } from "@/lib/validation";
+import { withAuth } from "@/lib/with-auth";
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withAuth(request, async (user) => {
+    const { id } = await context.params;
+    const json = await request.json().catch(() => null);
+    const parsed = confirmSchema.safeParse(json);
+    if (!parsed.success) {
+      return Response.json({ error: "Invalid confirmation" }, { status: 400 });
+    }
+
+    const db = createScopedDb(user.id);
+    const task = await db.getTask(id);
+    if (!task) {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
+
+    if (parsed.data.action === "approve" && task.status !== "approved") {
+      // Approval is the only path that may start execution.
+    }
+
+    try {
+      const updated = await applyConfirmation(user.id, id, parsed.data.action, {
+        endState: parsed.data.endState,
+        steps: parsed.data.steps,
+        intention: parsed.data.intention,
+      });
+      return Response.json({ task: updated });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Confirm failed";
+      return Response.json({ error: message }, { status: 409 });
+    }
+  });
+}
+
+export async function PUT(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withAuth(request, async (user) => {
+    const { id } = await context.params;
+    try {
+      await executeApprovedTask(user.id, id);
+      return Response.json({ ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Execution rejected";
+      return Response.json({ error: message }, { status: 409 });
+    }
+  });
+}
