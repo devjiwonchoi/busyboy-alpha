@@ -8,6 +8,20 @@ import { isEmailAllowed } from "./env";
 
 let authPromise: Promise<Awaited<ReturnType<typeof createAuth>>> | null = null;
 
+function authTrustedOrigins(): string[] {
+  const base = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+  const origins = new Set<string>([base, "http://127.0.0.1:3000", "http://localhost:3000"]);
+  try {
+    const url = new URL(base);
+    const port = url.port ? `:${url.port}` : "";
+    origins.add(`${url.protocol}//localhost${port}`);
+    origins.add(`${url.protocol}//127.0.0.1${port}`);
+  } catch {
+    // Keep the default localhost origins when BETTER_AUTH_URL is invalid.
+  }
+  return [...origins];
+}
+
 async function createAuth() {
   const db = await getDb();
   return betterAuth({
@@ -20,10 +34,7 @@ async function createAuth() {
     emailAndPassword: {
       enabled: true,
     },
-    trustedOrigins: [
-      process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
-      "http://127.0.0.1:3000",
-    ],
+    trustedOrigins: authTrustedOrigins(),
     databaseHooks: {
       user: {
         create: {

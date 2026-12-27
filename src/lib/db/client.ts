@@ -81,7 +81,8 @@ async function createDb(): Promise<AppDb> {
     process.env.NODE_ENV === "test" ||
     process.env.VITEST === "true" ||
     process.env.BUSYBOY_PGLITE_MEMORY === "1";
-  store.pglite ??= inMemory ? new PGlite() : new PGlite(".pglite");
+  const pgliteDir = process.env.BUSYBOY_PGLITE_DIR?.trim() || ".pglite";
+  store.pglite ??= inMemory ? new PGlite() : new PGlite(pgliteDir);
   await store.pglite.exec(SCHEMA_SQL);
   await applyPendingAuthMigrations();
   return drizzlePglite(store.pglite, { schema });

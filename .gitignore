@@ -24,6 +24,8 @@
 
 # local db
 .pglite/
+.pglite-e2e-mobile/
+.pglite-e2e-auth/
 
 # misc
 .DS_Store
