@@ -4,9 +4,17 @@ import path from "node:path";
 
 const artifacts = "/opt/cursor/artifacts";
 
-async function shot(page: import("@playwright/test").Page, name: string) {
+async function shot(
+  page: import("@playwright/test").Page,
+  name: string,
+  options?: { fullPage?: boolean; scale?: "css" | "device" },
+) {
   fs.mkdirSync(artifacts, { recursive: true });
-  await page.screenshot({ path: path.join(artifacts, name), fullPage: true });
+  await page.screenshot({
+    path: path.join(artifacts, name),
+    fullPage: options?.fullPage ?? true,
+    scale: options?.scale,
+  });
 }
 
 test.describe("mobile chat 390x844", () => {
@@ -72,5 +80,95 @@ test.describe("mobile chat 390x844", () => {
     await page.context().setOffline(false);
     await expect(page.getByText(missed, { exact: true })).toBeVisible();
     await shot(page, "mobile_sse_reconnect.png");
+  });
+
+  test("renders user and agent bubbles like a messenger chat", async ({ page }) => {
+    await page.goto("/");
+    const hello = `hello bubbles ${Date.now()}`;
+    const agentReply =
+      "I am here. Send a goal and I will turn it into an end state for you to confirm.";
+    await page.getByLabel("Message").fill(hello);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const userBubble = page.getByTestId("chat-bubble-user").filter({ hasText: hello });
+    await expect(userBubble).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          ({ helloText, replyText }) => {
+            const user = [
+              ...document.querySelectorAll('[data-testid="chat-bubble-user"]'),
+            ].find((node) => node.textContent?.includes(helloText));
+            const article = user?.closest("article");
+            const next = article?.nextElementSibling;
+            const agent = next?.querySelector('[data-testid="chat-bubble-agent"]');
+            return Boolean(agent?.textContent?.includes(replyText));
+          },
+          { helloText: hello, replyText: agentReply },
+        ),
+      )
+      .toBe(true);
+    const agentBubble = page.getByTestId("chat-bubble-agent").last();
+    await expect(agentBubble).toBeVisible();
+    await expect(agentBubble).toContainText(agentReply);
+    await expect(page.getByText("Compiling...")).toHaveCount(0);
+
+    const viewport = page.viewportSize();
+    expect(viewport?.width).toBe(390);
+    expect(viewport?.height).toBe(844);
+
+    const userBox = await userBubble.boundingBox();
+    const agentBox = await agentBubble.boundingBox();
+    expect(userBox).toBeTruthy();
+    expect(agentBox).toBeTruthy();
+
+    const userRightGap = viewport!.width - (userBox!.x + userBox!.width);
+    const userLeftGap = userBox!.x;
+    expect(userRightGap).toBeLessThan(userLeftGap);
+
+    const agentLeftGap = agentBox!.x;
+    const agentRightGap = viewport!.width - (agentBox!.x + agentBox!.width);
+    expect(agentLeftGap).toBeLessThan(agentRightGap);
+
+    const backgrounds = await page.evaluate(() => {
+      const user = document.querySelector('[data-testid="chat-bubble-user"]');
+      const agent = document.querySelector('[data-testid="chat-bubble-agent"]');
+      return {
+        user: user ? getComputedStyle(user).backgroundColor : "",
+        agent: agent ? getComputedStyle(agent).backgroundColor : "",
+      };
+    });
+    expect(backgrounds.user).not.toEqual("");
+    expect(backgrounds.agent).not.toEqual("");
+    expect(backgrounds.user).not.toEqual(backgrounds.agent);
+
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth };
+    });
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+
+    await expect(page.getByLabel("Message")).toBeEnabled();
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const stream = document.querySelector('[data-testid="chat-stream"]');
+          const composer = document.querySelector("form");
+          const bubbles = [
+            ...document.querySelectorAll(
+              '[data-testid="chat-bubble-user"], [data-testid="chat-bubble-agent"]',
+            ),
+          ];
+          const last = bubbles.at(-1);
+          if (!stream || !composer || !last) return false;
+          const lastBox = last.getBoundingClientRect();
+          const composerBox = composer.getBoundingClientRect();
+          const atBottom =
+            stream.scrollHeight - stream.scrollTop - stream.clientHeight <= 2;
+          return atBottom && lastBox.bottom <= composerBox.top + 1;
+        }),
+      )
+      .toBe(true);
+    await shot(page, "mobile_chat_bubbles.png", { fullPage: false, scale: "css" });
   });
 });
