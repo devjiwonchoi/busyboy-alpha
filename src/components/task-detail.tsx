@@ -35,6 +35,9 @@ export type TaskDetailModel = {
   costUsd?: number;
 };
 
+const PICKER_CLASS =
+  "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-black/8 bg-white px-2.5 dark:border-white/10 dark:bg-zinc-900";
+
 export function TaskDetail({
   task,
   parent,
@@ -63,9 +66,9 @@ export function TaskDetail({
     <div
       data-testid="task-detail"
       data-task-id={task.id}
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)]"
+      className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-black/8 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 dark:border-white/10">
         <button
           type="button"
           data-testid="detail-back"
@@ -78,7 +81,7 @@ export function TaskDetail({
         <button
           type="button"
           data-testid="task-ref"
-          className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+          className="min-h-11 cursor-pointer rounded-full border border-black/8 bg-white px-3 text-sm text-zinc-600 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
           style={{ minHeight: 44 }}
           onClick={onReference}
         >
@@ -86,13 +89,13 @@ export function TaskDetail({
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <section className="flex flex-col gap-3 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <section className="flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
           {parent ? (
             <button
               type="button"
               data-testid="parent-link"
-              className="min-h-11 self-start text-left text-sm text-[var(--ui-muted-foreground)]"
+              className="min-h-11 self-start text-left text-sm text-zinc-500"
               style={{ minHeight: 44 }}
               onClick={() => onOpen(parent.id)}
             >
@@ -117,8 +120,8 @@ export function TaskDetail({
               <SelectTrigger
                 data-testid="status-picker"
                 aria-label="Status"
-                className="inline-flex min-h-11 w-auto min-w-0 items-center gap-1 border-0 bg-transparent p-0"
-                style={{ minHeight: 44, minWidth: 0, border: "none", background: "transparent" }}
+                className={PICKER_CLASS}
+                style={{ minHeight: 44, minWidth: 0 }}
               >
                 <StatusPill status={status} />
               </SelectTrigger>
@@ -130,7 +133,7 @@ export function TaskDetail({
                 ))}
               </SelectContent>
             </Select>
-            <span className="text-[var(--ui-muted-foreground)]">·</span>
+            <span className="text-zinc-500">·</span>
             <Select
               value={priority}
               onValueChange={(value) => {
@@ -140,8 +143,8 @@ export function TaskDetail({
               <SelectTrigger
                 data-testid="priority-picker"
                 aria-label="Priority"
-                className="inline-flex min-h-11 w-auto min-w-0 items-center gap-1 border-0 bg-transparent p-0"
-                style={{ minHeight: 44, minWidth: 0, border: "none", background: "transparent" }}
+                className={PICKER_CLASS}
+                style={{ minHeight: 44, minWidth: 0 }}
               >
                 <span>{PRIORITY_LABELS[priority]}</span>
               </SelectTrigger>
@@ -167,13 +170,13 @@ export function TaskDetail({
           </p>
         </section>
 
-        <div className="my-3 h-px bg-[var(--ui-border)]" />
-
-        <section className="flex flex-col gap-3 py-1">
+        <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
           <ol data-testid="task-steps" className="flex flex-col gap-2">
             {task.steps.map((step, index) => (
               <li key={`${step}-${index}`} className="flex gap-2 leading-relaxed">
-                <span aria-hidden>{index < task.currentStep ? "✓" : "·"}</span>
+                <span aria-hidden className="text-zinc-500">
+                  {index < task.currentStep ? "✓" : "·"}
+                </span>
                 <span>{step}</span>
               </li>
             ))}
@@ -190,13 +193,13 @@ export function TaskDetail({
 
           {childTasks.length > 0 ? (
             <div data-testid="next-tasks" className="flex flex-col gap-1 pt-2">
-              <h2 className="text-sm text-[var(--ui-muted-foreground)]">다음 작업</h2>
+              <h2 className="text-sm text-zinc-500">다음 작업</h2>
               {childTasks.map((child) => (
                 <button
                   key={child.id}
                   type="button"
                   data-testid="child-link"
-                  className="min-h-11 text-left"
+                  className="min-h-11 cursor-pointer text-left"
                   style={{ minHeight: 44 }}
                   onClick={() => onOpen(child.id)}
                 >

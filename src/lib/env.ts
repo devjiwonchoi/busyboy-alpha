@@ -45,7 +45,7 @@ export function agentProviderName(): "mock" | "gateway" {
 }
 
 export function gatewayModel(): string {
-  return process.env.BUSYBOY_MODEL ?? "openai/gpt-4.1-mini";
+  return process.env.BUSYBOY_MODEL ?? "openai/gpt-6.2-sol";
 }
 
 function parseClampedInt(
