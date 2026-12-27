@@ -22,7 +22,6 @@ jobs:
       - run: pnpm test:e2e
         env:
           CI: "true"
-          BUSYBOY_TEST_AUTH: "1"
           BUSYBOY_AGENT_PROVIDER: "mock"
       - run: pnpm build
         env:
