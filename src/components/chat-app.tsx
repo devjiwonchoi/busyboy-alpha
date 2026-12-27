@@ -44,11 +44,19 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const streamRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const pinnedToBottom = useRef(true);
 
   const scrollStreamToBottom = (behavior: ScrollBehavior) => {
     const stream = streamRef.current;
     if (!stream) return;
     stream.scrollTo({ top: stream.scrollHeight, behavior });
+  };
+
+  const syncPinnedState = () => {
+    const stream = streamRef.current;
+    if (!stream) return;
+    pinnedToBottom.current =
+      stream.scrollHeight - stream.scrollTop - stream.clientHeight < 96;
   };
 
   const headers = useMemo(() => {
@@ -149,7 +157,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [headers]);
 
   useLayoutEffect(() => {
-    scrollStreamToBottom("auto");
+    if (pinnedToBottom.current) scrollStreamToBottom("auto");
   }, [messages]);
 
   useEffect(() => {
@@ -157,19 +165,20 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     const content = streamContentRef.current;
     if (!stream || !content) return;
 
-    const stickIfNeeded = () => {
-      const distanceFromBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight;
-      if (distanceFromBottom < 96) {
-        scrollStreamToBottom("smooth");
-      }
+    const stickIfPinned = () => {
+      if (pinnedToBottom.current) scrollStreamToBottom("smooth");
     };
 
-    scrollStreamToBottom("smooth");
-    const observer = new ResizeObserver(stickIfNeeded);
+    stream.addEventListener("scroll", syncPinnedState, { passive: true });
+    const observer = new ResizeObserver(stickIfPinned);
     observer.observe(content);
     observer.observe(stream);
-    return () => observer.disconnect();
-  }, [messages]);
+    stickIfPinned();
+    return () => {
+      stream.removeEventListener("scroll", syncPinnedState);
+      observer.disconnect();
+    };
+  }, []);
 
   async function send(content: string) {
     const text = content.trim();
@@ -181,6 +190,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       content: text,
       pending: true,
     };
+    pinnedToBottom.current = true;
     setMessages((current) => [...current, optimistic]);
     setDraft("");
     await fetch("/api/messages", {
