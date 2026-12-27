@@ -4,7 +4,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
-import { SCHEMA_SQL } from "./ddl";
+import {
+  EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL,
+  EMAIL_VERIFIED_TYPE_SQL,
+  SCHEMA_SQL,
+} from "./ddl";
 import * as schema from "./schema";
 
 export type AppDb = ReturnType<typeof drizzlePglite<typeof schema>>;
@@ -29,6 +33,37 @@ function statements(sqlText: string): string[] {
     .filter(Boolean);
 }
 
+function readDataType(rows: unknown): string {
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  const row = rows[0] as Record<string, unknown>;
+  return String(row.dataType ?? row.data_type ?? "");
+}
+
+async function migrateEmailVerifiedColumn(
+  query: (sqlText: string) => Promise<unknown>,
+): Promise<void> {
+  const dataType = readDataType(await query(EMAIL_VERIFIED_TYPE_SQL));
+  if (dataType !== "integer") return;
+  for (const statement of EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL) {
+    await query(statement);
+  }
+}
+
+export async function applyPendingAuthMigrations(): Promise<void> {
+  const store = getCache();
+  if (store.pglite) {
+    await migrateEmailVerifiedColumn(async (sqlText) => {
+      const result = await store.pglite!.query(sqlText);
+      return result.rows;
+    });
+    return;
+  }
+  const url = process.env.DATABASE_URL?.trim() ?? "";
+  if (!url) return;
+  const sql = neon(url);
+  await migrateEmailVerifiedColumn(async (sqlText) => sql.query(sqlText));
+}
+
 async function createDb(): Promise<AppDb> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (url) {
@@ -37,6 +72,7 @@ async function createDb(): Promise<AppDb> {
     for (const statement of statements(SCHEMA_SQL)) {
       await sql.query(statement);
     }
+    await applyPendingAuthMigrations();
     return db;
   }
 
@@ -47,6 +83,7 @@ async function createDb(): Promise<AppDb> {
     process.env.BUSYBOY_PGLITE_MEMORY === "1";
   store.pglite ??= inMemory ? new PGlite() : new PGlite(".pglite");
   await store.pglite.exec(SCHEMA_SQL);
+  await applyPendingAuthMigrations();
   return drizzlePglite(store.pglite, { schema });
 }
 

@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS "user" (
   id text PRIMARY KEY,
   name text NOT NULL,
   email text NOT NULL UNIQUE,
-  email_verified integer NOT NULL DEFAULT 0,
+  email_verified boolean NOT NULL DEFAULT false,
   image text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS session (
   updated_at timestamptz NOT NULL DEFAULT now(),
   ip_address text,
   user_agent text,
-  user_id text NOT NULL REFERENCES "user"(id)
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS session_user_id_idx ON session(user_id);
 
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS account (
   id text PRIMARY KEY,
   account_id text NOT NULL,
   provider_id text NOT NULL,
-  user_id text NOT NULL REFERENCES "user"(id),
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   access_token text,
   refresh_token text,
   id_token text,
@@ -43,9 +43,10 @@ CREATE TABLE IF NOT EXISTS verification (
   identifier text NOT NULL,
   value text NOT NULL,
   expires_at timestamptz NOT NULL,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS verification_identifier_idx ON verification(identifier);
 
 CREATE TABLE IF NOT EXISTS projects (
   id text PRIMARY KEY,
@@ -123,3 +124,19 @@ CREATE TABLE IF NOT EXISTS stream_meta (
 INSERT INTO stream_meta (id, next_seq) VALUES ('global', 1)
 ON CONFLICT (id) DO NOTHING;
 `;
+
+export const EMAIL_VERIFIED_TYPE_SQL = `
+SELECT data_type AS "dataType"
+FROM information_schema.columns
+WHERE table_schema = current_schema()
+  AND table_name = 'user'
+  AND column_name = 'email_verified'
+`;
+
+export const EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL = [
+  `ALTER TABLE "user" ALTER COLUMN email_verified DROP DEFAULT`,
+  `ALTER TABLE "user" ALTER COLUMN email_verified TYPE boolean USING (email_verified <> 0)`,
+  `ALTER TABLE "user" ALTER COLUMN email_verified SET DEFAULT false`,
+  `ALTER TABLE "user" ALTER COLUMN email_verified SET NOT NULL`,
+] as const;
+

@@ -43,3 +43,7 @@ export async function getAuth() {
   authPromise ??= createAuth();
   return authPromise;
 }
+
+export function resetAuthForTests() {
+  authPromise = null;
+}
