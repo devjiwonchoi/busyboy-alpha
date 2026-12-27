@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS github_installations (
   account_login text NOT NULL,
   account_type text NOT NULL,
   allowed_repos jsonb NOT NULL DEFAULT '[]'::jsonb,
+  writable_repos jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -199,6 +200,9 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
 
 export const GITHUB_INSTALLATION_ALLOWED_REPOS_SQL =
   `ALTER TABLE github_installations ADD COLUMN IF NOT EXISTS allowed_repos jsonb NOT NULL DEFAULT '[]'::jsonb`;
+
+export const GITHUB_INSTALLATION_WRITABLE_REPOS_SQL =
+  `ALTER TABLE github_installations ADD COLUMN IF NOT EXISTS writable_repos jsonb NOT NULL DEFAULT '[]'::jsonb`;
 
 export const TASK_PRIORITY_TO_TEXT_SQL = [
   `ALTER TABLE tasks ALTER COLUMN priority DROP DEFAULT`,

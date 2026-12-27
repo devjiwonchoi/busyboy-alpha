@@ -8,6 +8,7 @@ import {
   EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL,
   EMAIL_VERIFIED_TYPE_SQL,
   GITHUB_INSTALLATION_ALLOWED_REPOS_SQL,
+  GITHUB_INSTALLATION_WRITABLE_REPOS_SQL,
   SCHEMA_SQL,
   TASK_COLUMNS_SQL,
   TASK_MODEL_ADD_COLUMNS_SQL,
@@ -108,6 +109,7 @@ async function runMigrations(
   await migrateEmailVerifiedColumn(query);
   await migrateTaskModel(query);
   await query(GITHUB_INSTALLATION_ALLOWED_REPOS_SQL);
+  await query(GITHUB_INSTALLATION_WRITABLE_REPOS_SQL);
 }
 
 export async function applyPendingAuthMigrations(): Promise<void> {

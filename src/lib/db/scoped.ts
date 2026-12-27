@@ -435,11 +435,13 @@ export function createScopedDb(userId: string) {
       accountLogin: string;
       accountType: string;
       allowedRepos?: string[];
+      writableRepos?: string[];
     }) {
       const db = await getDb();
       const existing = await this.getGithubInstallation(input.installationId);
       const now = new Date();
       const allowedRepos = input.allowedRepos ?? [];
+      const writableRepos = input.writableRepos ?? [];
       if (existing) {
         const rows = await db
           .update(githubInstallations)
@@ -447,6 +449,7 @@ export function createScopedDb(userId: string) {
             accountLogin: input.accountLogin,
             accountType: input.accountType,
             allowedRepos,
+            writableRepos,
             updatedAt: now,
           })
           .where(
@@ -465,6 +468,7 @@ export function createScopedDb(userId: string) {
         accountLogin: input.accountLogin,
         accountType: input.accountType,
         allowedRepos,
+        writableRepos,
         createdAt: now,
         updatedAt: now,
       };

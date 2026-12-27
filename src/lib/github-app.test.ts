@@ -282,6 +282,7 @@ describe("single-repo token minting", () => {
         repo: "sensitive-app",
         private: true,
         installationId: "99",
+        canPush: false,
       },
     ]);
   });
@@ -328,6 +329,7 @@ describe("sandbox token resolution", () => {
       accountLogin: "acme",
       accountType: "Organization",
       allowedRepos: ["acme/sensitive-app"],
+      writableRepos: ["acme/sensitive-app"],
     });
 
     const mintedBodies: unknown[] = [];
@@ -368,6 +370,7 @@ describe("sandbox token resolution", () => {
       accountLogin: "org",
       accountType: "Organization",
       allowedRepos: ["org/allowed-repo"],
+      writableRepos: ["org/allowed-repo"],
     });
 
     const fetchFn = (async (url) => {
@@ -408,6 +411,7 @@ describe("sandbox token resolution", () => {
       accountLogin: "org",
       accountType: "Organization",
       allowedRepos: [],
+      writableRepos: [],
     });
 
     await expect(
@@ -654,7 +658,13 @@ describe("GitHub callback installation ownership", () => {
         expect(authorization).toBe("Bearer ghu_user_token_value");
         return new Response(
           JSON.stringify({
-            repositories: [{ full_name: "Org/Allowed-Repo", private: true }],
+            repositories: [
+              {
+                full_name: "Org/Allowed-Repo",
+                private: true,
+                permissions: { pull: true, push: true },
+              },
+            ],
           }),
           { status: 200 },
         );
@@ -696,6 +706,7 @@ describe("GitHub callback installation ownership", () => {
       accountLogin: "org",
       accountType: "Organization",
       allowedRepos: ["org/allowed-repo"],
+      writableRepos: ["org/allowed-repo"],
     });
     expect(saved?.allowedRepos).not.toContain("org/secret-repo");
     expect(response.headers.get("set-cookie") ?? "").not.toContain("ghu_user_token_value");
@@ -717,7 +728,22 @@ describe("GitHub callback installation ownership", () => {
         expect(authorization).toBe("Bearer ghu_user_token_value");
         return new Response(
           JSON.stringify({
-            repositories: [{ full_name: "org/allowed-repo", private: true }],
+            repositories: [
+              {
+                full_name: "org/allowed-repo",
+                private: true,
+                permissions: { pull: true, push: true },
+              },
+              {
+                full_name: "org/read-only-repo",
+                private: true,
+                permissions: { pull: true, push: false },
+              },
+              {
+                full_name: "org/unknown-perm-repo",
+                private: true,
+              },
+            ],
           }),
           { status: 200 },
         );
@@ -752,7 +778,14 @@ describe("GitHub callback installation ownership", () => {
       true,
     );
     const saved = await createScopedDb("tester").getGithubInstallation("99");
-    expect(saved?.allowedRepos).toEqual(["org/allowed-repo"]);
+    expect(saved?.allowedRepos).toEqual([
+      "org/allowed-repo",
+      "org/read-only-repo",
+      "org/unknown-perm-repo",
+    ]);
+    expect(saved?.writableRepos).toEqual(["org/allowed-repo"]);
+    expect(saved?.writableRepos).not.toContain("org/read-only-repo");
+    expect(saved?.writableRepos).not.toContain("org/unknown-perm-repo");
     expect(saved?.allowedRepos).not.toContain("org/secret-repo");
   });
 });
@@ -777,7 +810,8 @@ describe("per-user GitHub repository scope", () => {
       installationId: "42",
       accountLogin: "org",
       accountType: "Organization",
-      allowedRepos: ["org/allowed-repo"],
+      allowedRepos: ["org/allowed-repo", "org/read-only-repo"],
+      writableRepos: ["org/allowed-repo"],
     });
 
     globalThis.fetch = (async (url) => {
@@ -789,9 +823,16 @@ describe("per-user GitHub repository scope", () => {
     const response = await getRepos(authedRequest("http://localhost/api/github/repos"));
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
-      repos: Array<{ fullName: string }>;
+      repos: Array<{ fullName: string; canPush: boolean }>;
     };
-    expect(body.repos.map((repo) => repo.fullName.toLowerCase())).toEqual(["org/allowed-repo"]);
+    expect(body.repos.map((repo) => repo.fullName.toLowerCase())).toEqual([
+      "org/allowed-repo",
+      "org/read-only-repo",
+    ]);
+    expect(body.repos).toEqual([
+      expect.objectContaining({ fullName: "org/allowed-repo", canPush: true }),
+      expect.objectContaining({ fullName: "org/read-only-repo", canPush: false }),
+    ]);
     expect(JSON.stringify(body)).not.toContain("org/secret-repo");
   });
 
@@ -840,7 +881,83 @@ describe("per-user GitHub repository scope", () => {
     const repos = await listUserInstallationRepos("ghu_user_token_value", "99", fetchFn);
     expect(pages[0]).toContain("/user/installations/99/repositories?per_page=100&page=1");
     expect(pages[1]).toContain("page=2");
-    expect(repos).toContain("org/allowed-repo");
-    expect(repos).toHaveLength(101);
+    expect(repos.allowedRepos).toContain("org/allowed-repo");
+    expect(repos.allowedRepos).toHaveLength(101);
+    expect(repos.writableRepos).toEqual([]);
+  });
+
+  it("rejects write-token minting for a readable repo without push permission", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/read-only-repo", "org/writable-repo"],
+      writableRepos: ["org/writable-repo"],
+    });
+
+    const fetchFn = (async (url, init) => {
+      if (String(url).includes("/access_tokens")) {
+        const body = JSON.parse(String(init?.body)) as {
+          repositories?: string[];
+          permissions?: Record<string, string>;
+        };
+        expect(body).toEqual({
+          repositories: ["writable-repo"],
+          permissions: { contents: "write", pull_requests: "write" },
+        });
+        return new Response(JSON.stringify({ token: "ghs_repo_scoped" }), { status: 201 });
+      }
+      throw new Error(`unexpected fetch ${String(url)}`);
+    }) as typeof fetch;
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    await expect(
+      resolveSandboxGithubToken({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "writable-repo",
+        fetchFn,
+      }),
+    ).resolves.toBe("ghs_repo_scoped");
+  });
+
+  it("treats an empty writable_repos list as zero writable repositories", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/read-only-repo"],
+      writableRepos: [],
+    });
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn: (async () => {
+          throw new Error("empty writable_repos must not mint");
+        }) as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });

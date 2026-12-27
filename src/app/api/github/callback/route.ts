@@ -72,7 +72,7 @@ export async function GET(request: Request) {
         installationId,
         userAccessToken,
       });
-      const allowedRepos = await listUserInstallationRepos(
+      const { allowedRepos, writableRepos } = await listUserInstallationRepos(
         userAccessToken,
         installationId,
       );
@@ -81,6 +81,7 @@ export async function GET(request: Request) {
       await db.upsertGithubInstallation({
         ...installation,
         allowedRepos,
+        writableRepos,
       });
       return redirectHome(request);
     } catch (error) {

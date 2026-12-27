@@ -47,6 +47,7 @@ export type GithubRepoSummary = {
   repo: string;
   private: boolean;
   installationId: string | null;
+  canPush: boolean;
 };
 
 export class GithubAppError extends Error {
@@ -328,22 +329,37 @@ export function installationAllowsRepo(allowedRepos: unknown, fullName: string):
   return Boolean(normalized && allowed.has(normalized));
 }
 
+export function repoHasPushPermission(permissions: unknown): boolean {
+  if (!permissions || typeof permissions !== "object") return false;
+  return (permissions as { push?: unknown }).push === true;
+}
+
+export type UserInstallationRepoAccess = {
+  allowedRepos: string[];
+  writableRepos: string[];
+};
+
 export async function listUserInstallationRepos(
   userAccessToken: string,
   installationId: string,
   fetchFn: FetchFn = githubAppFetch(),
-): Promise<string[]> {
+): Promise<UserInstallationRepoAccess> {
   const token = userAccessToken.trim();
   if (!token) {
     throw new GithubAppError("GitHub user authorization failed", 403);
   }
   const id = assertInstallationId(installationId);
   const allowed: string[] = [];
-  const seen = new Set<string>();
+  const writable: string[] = [];
+  const seenAllowed = new Set<string>();
+  const seenWritable = new Set<string>();
 
   for (let page = 1; page <= 10; page += 1) {
     const { status, body } = await githubJson<{
-      repositories?: Array<{ full_name?: string }>;
+      repositories?: Array<{
+        full_name?: string;
+        permissions?: { pull?: boolean; push?: boolean; admin?: boolean };
+      }>;
     }>(
       `${GITHUB_API}/user/installations/${id}/repositories?per_page=100&page=${page}`,
       {
@@ -360,13 +376,19 @@ export async function listUserInstallationRepos(
     const batch = body?.repositories ?? [];
     for (const entry of batch) {
       const fullName = normalizeAllowedRepoFullName(entry.full_name?.trim() ?? "");
-      if (!fullName || seen.has(fullName)) continue;
-      seen.add(fullName);
-      allowed.push(fullName);
+      if (!fullName) continue;
+      if (!seenAllowed.has(fullName)) {
+        seenAllowed.add(fullName);
+        allowed.push(fullName);
+      }
+      if (repoHasPushPermission(entry.permissions) && !seenWritable.has(fullName)) {
+        seenWritable.add(fullName);
+        writable.push(fullName);
+      }
     }
     if (batch.length < 100) break;
   }
-  return allowed;
+  return { allowedRepos: allowed, writableRepos: writable };
 }
 
 async function githubJson<T>(
@@ -487,7 +509,7 @@ export async function resolveRepoAccessForUser(input: {
   const db = createScopedDb(input.userId);
   const installations = await db.listGithubInstallations();
   for (const installation of installations) {
-    if (!installationAllowsRepo(installation.allowedRepos, fullName)) continue;
+    if (!installationAllowsRepo(installation.writableRepos, fullName)) continue;
     return {
       installationId: installation.installationId,
       owner: parsed.owner,
@@ -557,6 +579,7 @@ export async function listInstallationRepos(
           repo: parsed.repo,
           private: Boolean(entry.private),
           installationId: id,
+          canPush: false,
         });
       } catch {
         // Skip names that fail the owner/repo allowlist.
@@ -575,12 +598,14 @@ export function defaultRepoSummary(): GithubRepoSummary {
     repo: parsed.repo,
     private: false,
     installationId: null,
+    canPush: Boolean(getGithubToken()),
   };
 }
 
 function repoSummaryFromAllowedName(
   fullName: string,
   installationId: string,
+  canPush: boolean,
 ): GithubRepoSummary | null {
   try {
     const parsed = parseGithubRepoFullName(fullName);
@@ -590,6 +615,7 @@ function repoSummaryFromAllowedName(
       repo: parsed.repo,
       private: false,
       installationId,
+      canPush,
     };
   } catch {
     return null;
@@ -608,9 +634,14 @@ export async function listAccessibleGithubRepos(
   const seen = new Set<string>();
   const repos: GithubRepoSummary[] = [];
   for (const installation of installations) {
+    const writable = new Set(normalizeAllowedRepos(installation.writableRepos));
     for (const fullName of normalizeAllowedRepos(installation.allowedRepos)) {
       if (seen.has(fullName)) continue;
-      const summary = repoSummaryFromAllowedName(fullName, installation.installationId);
+      const summary = repoSummaryFromAllowedName(
+        fullName,
+        installation.installationId,
+        writable.has(fullName),
+      );
       if (!summary) continue;
       seen.add(fullName);
       repos.push(summary);
