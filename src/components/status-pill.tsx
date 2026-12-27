@@ -5,11 +5,14 @@ import {
 } from "@/lib/task-model";
 
 const PILL_CLASS: Record<TaskStatus, string> = {
-  needs_you: "bg-amber-100 text-amber-950",
-  in_progress: "bg-sky-100 text-sky-950",
-  todo: "bg-zinc-100 text-zinc-700",
-  done: "bg-emerald-100 text-emerald-950",
-  canceled: "bg-stone-100 text-stone-600",
+  needs_you:
+    "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
+  in_progress:
+    "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
+  todo: "border border-black/8 bg-zinc-100 text-zinc-700 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300",
+  done: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
+  canceled:
+    "bg-zinc-100 text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-500",
 };
 
 export function StatusPill({ status }: { status: string }) {

@@ -335,9 +335,10 @@ test.describe("mobile chat 390x844", () => {
     await expect(parentRow).toBeVisible();
     await expect(parentRow.getByTestId("task-status")).toHaveText("Needs You");
     await expect(parentRow.locator("svg")).toHaveCount(0);
-    await expect(parentRow).not.toContainText("›");
+    await expect(parentRow.getByTestId("task-row-chevron")).toHaveText("›");
     await expect(parentRow).not.toContainText("Urgent");
     await expect(parentRow).not.toContainText(`#${parent!.refNumber}`);
+    await expect(page.getByTestId("tasks-list")).toBeVisible();
     await expect(page.getByTestId("task-row").filter({ hasText: `child${stamp}` })).toHaveCount(0);
     await shot(page, "mobile_tasks_list.png", { fullPage: false, scale: "css" });
 
@@ -390,5 +391,73 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
     await expect(page.getByTestId("closed-toggle")).toHaveText("완료·취소 숨기기");
     await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
+  });
+
+  test("dark mode task list is grouped, tappable, and greetings stay chat", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await expect(page.getByLabel("Message")).toBeVisible();
+
+    const stamp = Date.now();
+    const goal = `Draft a weekend packing list dark${stamp}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("confirmation-card").filter({ hasText: `dark${stamp}` });
+    await expect(card.getByTestId("confirm-hold")).toBeVisible();
+    await card.getByTestId("confirm-hold").click();
+    await expect(page.getByText("Held. The task will wait until you resume it.")).toBeVisible();
+
+    await page.getByLabel("Message").fill("안녕?");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("chat-bubble-user").filter({ hasText: "안녕?" })).toBeVisible();
+    await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible();
+    await expect(page.getByTestId("confirmation-card")).toHaveCount(1);
+
+    const listed = await page.request.get("/api/tasks");
+    expect(listed.ok()).toBe(true);
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; status: string }>;
+    };
+    expect(payload.tasks.filter((task) => task.intention.includes("안녕"))).toHaveLength(0);
+    expect(payload.tasks.some((task) => task.intention.includes(`dark${stamp}`))).toBe(true);
+
+    await page.getByTestId("working-link").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    const list = page.getByTestId("tasks-list");
+    await expect(list).toBeVisible();
+    const listChrome = await list.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        borderTopWidth: style.borderTopWidth,
+        borderRadius: style.borderRadius,
+        backgroundColor: style.backgroundColor,
+      };
+    });
+    expect(Number.parseFloat(listChrome.borderTopWidth)).toBeGreaterThan(0);
+    expect(Number.parseFloat(listChrome.borderRadius)).toBeGreaterThan(8);
+
+    const row = page.getByTestId("task-row").filter({ hasText: `dark${stamp}` });
+    await expect(row).toBeVisible();
+    await expect(row).toHaveJSProperty("tagName", "BUTTON");
+    await expect(row.getByTestId("task-row-chevron")).toHaveText("›");
+    const todoPill = row.getByTestId("task-status");
+    await expect(todoPill).toHaveText("Todo");
+    const pillColor = await todoPill.evaluate((node) => getComputedStyle(node).backgroundColor);
+    const channels = pillColor.match(/\d+/g)?.map(Number) ?? [];
+    const luminance =
+      channels.length >= 3
+        ? (0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!) / 255
+        : 1;
+    expect(luminance).toBeLessThan(0.45);
+    await shot(page, "tasks_list_dark.png", { fullPage: false, scale: "css" });
+
+    await row.click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("status-picker")).toBeVisible();
+    await expect(page.getByTestId("priority-picker")).toBeVisible();
+    await expect(page.getByTestId("task-ref")).toBeVisible();
+    await shot(page, "task_detail_dark.png", { fullPage: false, scale: "css" });
   });
 });

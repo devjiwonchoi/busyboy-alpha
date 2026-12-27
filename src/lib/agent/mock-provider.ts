@@ -2,6 +2,7 @@ import "server-only";
 
 import { matchTaskByRef } from "../task-model";
 import { containsHangul } from "./language";
+import { isCasualChatOnly } from "./phatic";
 import type {
   AgentProvider,
   Classification,
@@ -125,6 +126,10 @@ function classifyHeuristic(input: {
   const trimmed = message.trim();
   const text = trimmed.toLowerCase();
   const confirmPool = [...awaiting, ...editingTasks];
+
+  if (isCasualChatOnly(trimmed) && confirmPool.length === 0) {
+    return { kind: "chat" };
+  }
   const referenced = matchTaskByRef(trimmed, [
     ...activeTasks,
     ...awaiting,

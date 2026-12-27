@@ -68,7 +68,7 @@ const CLASSIFY_INSTRUCTIONS = [
   "Use the recent conversation, awaiting tasks, active tasks, and editing tasks to resolve follow-ups such as \"아까 그거 말고 이걸로 해줘\" or \"방금 얘기한 거 정리해줘\".",
   "Always write any reply in the same language the user wrote in: Korean for Korean messages, English for English messages.",
   "Return one kind: chat, new_task, supplement_active_task, confirm_response, or revise_task.",
-  "Choose chat for greetings (안녕?, 하이, ㅎㅇ, hi, hello, hey), casual talk, questions, check-ins, opinions, brainstorming, acknowledgements, thanks, or short/ambiguous messages that do not clearly ask BusyBoy to execute work or create a deliverable.",
+  "Choose chat for greetings (안녕, 안녕?, 안녕하세요, 하이, ㅎㅇ, hi, hello, hey), laughter (ㅋㅋ, ㅎㅎ), thanks (고마워, 감사, thanks), casual talk, questions, check-ins, opinions, brainstorming, acknowledgements, or short/ambiguous messages that do not clearly ask BusyBoy to execute work or create a deliverable.",
   "Choose new_task ONLY when the user gives a clear actionable goal, to-do, or request to do, build, research, plan, write, organize, or otherwise produce something, and they are not revising an existing pending or editing task.",
   "Choose confirm_response when a task is awaiting confirmation, editing, or held and the user is answering that card. Korean or English both count: 응, 좋아, 진행해, 승인, approve, yes, 보류, hold, 수정, edit.",
   "Set confirmAction to approve, hold, or edit when kind is confirm_response.",
@@ -78,7 +78,7 @@ const CLASSIFY_INSTRUCTIONS = [
   "Each task summary includes refNumber. If the user writes #N, match the task whose refNumber is N and set targetTaskId to that task id.",
   "When several tasks are open, never default to the first task if the message names, numbers, or clearly refers to another one.",
   "Task statuses are needs_you, in_progress, todo, done, and canceled. Treat needs_you as awaiting the user, in_progress as active work, and todo as waiting or held.",
-  "Never convert a greeting or casual question into a task.",
+  "Never convert a greeting, thanks, laughter, or other phatic short message into a task. Messages such as 안녕?, 하이, hello, hi, 고마워, ㅋㅋ, 응, ㅇㅇ, and 네 are chat unless the user is answering an awaiting confirmation card.",
   "Always return targetTaskId, confirmAction, and reply. Use null for unused fields.",
 ].join(" ");
 
