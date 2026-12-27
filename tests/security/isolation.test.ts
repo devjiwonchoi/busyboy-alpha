@@ -3,6 +3,8 @@ import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { GET as getTasks } from "@/app/api/tasks/route";
+import { GET as getUsage } from "@/app/api/usage/route";
+import { recordUsage } from "@/lib/usage";
 import { authedRequest } from "../helpers";
 
 describe("cross-user isolation", () => {
@@ -44,5 +46,34 @@ describe("cross-user isolation", () => {
     );
     const body = (await response.json()) as { tasks: { intention: string }[] };
     expect(body.tasks.map((task) => task.intention)).toEqual(["alice goal"]);
+  });
+
+  it("never returns another user's usage", async () => {
+    await recordUsage({
+      userId: "alice",
+      role: "main",
+      model: "mock/busyboy",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 0.002,
+    });
+    await recordUsage({
+      userId: "bob",
+      role: "main",
+      model: "mock/busyboy",
+      inputTokens: 50,
+      outputTokens: 10,
+      costUsd: 0.02,
+    });
+
+    const response = await getUsage(
+      authedRequest("http://localhost/api/usage", { userId: "alice" }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      allTime: { calls: number; costUsd: number };
+    };
+    expect(body.allTime.calls).toBe(1);
+    expect(body.allTime.costUsd).toBeCloseTo(0.002, 10);
   });
 });

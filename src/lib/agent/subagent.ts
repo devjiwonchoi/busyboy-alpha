@@ -15,6 +15,7 @@ import { getAgentProvider } from "./get-provider";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
+import { runWithUsageContext } from "../usage-context";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -111,7 +112,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
       totalSteps: steps.length,
       memories: [...globalMemories, ...shared],
     });
-    tokens += result.tokens;
+    const recorded = await db.getTask(taskId);
+    tokens = Math.max(tokens + result.tokens, recorded?.tokensUsed ?? 0);
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
 
     if (result.finding) {
@@ -255,9 +257,15 @@ export async function runSubAgent(
 
   try {
     if (useSandbox) {
-      return await runSandboxSubAgent(userId, taskId, options);
+      return await runWithUsageContext(
+        { userId, taskId, role: "sandbox" },
+        () => runSandboxSubAgent(userId, taskId, options),
+      );
     }
-    return await runMockSubAgent(userId, taskId);
+    return await runWithUsageContext(
+      { userId, taskId, role: "worker" },
+      () => runMockSubAgent(userId, taskId),
+    );
   } catch (error) {
     await markTaskFailed(userId, taskId, error);
     throw error;

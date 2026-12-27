@@ -6,6 +6,7 @@ import { GET as getTasks } from "@/app/api/tasks/route";
 import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
 import { GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
 import { GET as getSession } from "@/app/api/session/route";
+import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
 import { resetDbForTests } from "@/lib/db/client";
@@ -23,6 +24,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/events", (request) => getEvents(request)],
     ["GET /api/tasks", (request) => getTasks(request)],
     ["GET /api/session", (request) => getSession(request)],
+    ["GET /api/usage", (request) => getUsage(request)],
   ];
 
   for (const [name, handler] of routes) {

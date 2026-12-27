@@ -9,6 +9,7 @@ import {
   streamMeta,
   taskEvents,
   tasks,
+  usageLogs,
   type MemoryScope,
   type MessageKind,
   type TaskPriority,
@@ -30,11 +31,19 @@ function requireUserId(userId: string): string {
   return value;
 }
 
-function hydrateTask<T extends { status: string; priority: unknown }>(row: T) {
+function asNumber(value: unknown, fallback = 0): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function hydrateTask<T extends { status: string; priority: unknown; costUsd?: unknown }>(
+  row: T,
+) {
   return {
     ...row,
     status: normalizeStatus(row.status),
     priority: normalizePriority(row.priority),
+    costUsd: asNumber(row.costUsd, 0),
   };
 }
 
@@ -159,6 +168,7 @@ export function createScopedDb(userId: string) {
         currentStep: 0,
         lastSeenMemoryAt: null,
         tokensUsed: 0,
+        costUsd: 0,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -181,6 +191,7 @@ export function createScopedDb(userId: string) {
         currentStep: number;
         lastSeenMemoryAt: Date | null;
         tokensUsed: number;
+        costUsd: number;
       }>,
     ) {
       const db = await getDb();
@@ -378,6 +389,15 @@ export function createScopedDb(userId: string) {
         .from(memories)
         .where(and(...filters))
         .orderBy(asc(memories.createdAt));
+    },
+
+    async listUsageLogs() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(usageLogs)
+        .where(eq(usageLogs.userId, uid))
+        .orderBy(asc(usageLogs.createdAt));
     },
 
     async listProjectMemoriesAfter(projectId: string, lastSeenAt: Date | null) {

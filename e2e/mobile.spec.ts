@@ -393,6 +393,81 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
   });
 
+  test("records usage after a chat turn and shows task cost", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const unauthenticated = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+    const unauthResponse = await unauthenticated.request.get("/api/usage");
+    expect(unauthResponse.status()).toBe(401);
+    await unauthenticated.close();
+
+    await page.goto("/");
+    const hello = `hello usage ${Date.now()}`;
+    await page.getByLabel("Message").fill(hello);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const response = await page.request.get("/api/usage");
+        if (!response.ok()) return 0;
+        const body = (await response.json()) as {
+          today: { calls: number; totalTokens: number; costUsd: number };
+        };
+        return body.today.calls;
+      })
+      .toBeGreaterThan(0);
+
+    const usageResponse = await page.request.get("/api/usage");
+    expect(usageResponse.status()).toBe(200);
+    const usageBody = (await usageResponse.json()) as {
+      today: { calls: number; totalTokens: number; costUsd: number };
+      last7Days: { calls: number };
+      last30Days: { calls: number };
+      allTime: { calls: number; totalTokens: number };
+      byModel: Array<{ model: string }>;
+    };
+    expect(usageBody.today.totalTokens).toBeGreaterThan(0);
+    expect(usageBody.today.costUsd).toBeGreaterThan(0);
+    expect(usageBody.last7Days.calls).toBeGreaterThan(0);
+    expect(usageBody.last30Days.calls).toBeGreaterThan(0);
+    expect(usageBody.allTime.calls).toBeGreaterThan(0);
+    expect(usageBody.byModel.length).toBeGreaterThan(0);
+
+    await page.getByTestId("usage-link").click();
+    await expect(page.getByTestId("usage-panel")).toBeVisible();
+    await expect(page.getByTestId("usage-today")).toContainText("$");
+    await expect(page.getByTestId("usage-by-model")).toContainText("mock/busyboy");
+    await shot(page, "mobile_usage_panel.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("usage-back").click();
+
+    const goal = `Draft a usage packing list usage${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const approve = page.getByTestId("confirm-approve").last();
+    await expect(approve).toBeVisible();
+    await approve.click();
+    await expect(page.getByTestId("result-card").last()).toBeVisible();
+
+    await page.getByTestId("working-link").click();
+    await page.getByTestId("closed-toggle").click();
+    await page.getByTestId("task-row").filter({ hasText: /usage packing list/i }).click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-usage")).toContainText("$");
+    await expect(page.getByTestId("task-usage")).toContainText("tokens");
+    await expect(page.getByTestId("task-usage")).not.toHaveText("$0.00");
+    await shot(page, "mobile_task_usage.png", { fullPage: false, scale: "css" });
+
+    const listed = await request.get("/api/tasks", {
+      headers: { "x-test-user-id": "tester" },
+    });
+    expect(listed.ok()).toBe(true);
+  });
+
   test("dark mode task list is grouped, tappable, and greetings stay chat", async ({
     page,
   }) => {

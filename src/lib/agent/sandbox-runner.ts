@@ -3,11 +3,13 @@ import "server-only";
 import { generateText, stepCountIs, tool } from "ai";
 import { z } from "zod";
 import {
+  gatewayModel,
   getDefaultRepoUrl,
   getGithubToken,
   getSandboxMaxSteps,
   getSandboxTimeoutMs,
 } from "../env";
+import { recordGenerateTextUsage } from "../usage";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getGatewayModel } from "./gateway-provider";
 import {
@@ -55,7 +57,13 @@ export type SandboxRunInput = {
       };
     };
     [key: string]: unknown;
-  }) => Promise<{ text: string }>;
+  }) => Promise<{
+    text: string;
+    usage?: unknown;
+    totalUsage?: unknown;
+    providerMetadata?: unknown;
+    steps?: unknown;
+  }>;
   model?: Parameters<typeof generateText>[0]["model"];
   githubToken?: string | null;
   fetchFn?: typeof fetch;
@@ -256,7 +264,13 @@ export async function runTaskInSandbox(
     stopWhen: unknown;
     instructions: string;
     prompt: string;
-  }) => Promise<{ text: string }>;
+  }) => Promise<{
+    text: string;
+    usage?: unknown;
+    totalUsage?: unknown;
+    providerMetadata?: unknown;
+    steps?: unknown;
+  }>;
 
   try {
     const tools = {
@@ -325,6 +339,12 @@ export async function runTaskInSandbox(
         `Steps:\n${input.steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}`,
         `Project memory delta:\n${input.projectMemory.join("\n") || "(none)"}`,
       ].join("\n\n"),
+    });
+
+    await recordGenerateTextUsage(result, {
+      role: "sandbox",
+      model: gatewayModel(),
+      taskId: input.taskId,
     });
 
     const status = await runGit(session, ["status", "--short"], commandsRun);

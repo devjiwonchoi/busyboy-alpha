@@ -4,6 +4,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { TasksList } from "@/components/tasks-list";
+import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import { workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -23,7 +24,7 @@ type TaskRow = TaskDetailModel & {
   createdAt?: string | Date | null;
 };
 
-type View = "chat" | "tasks" | "detail";
+type View = "chat" | "tasks" | "detail" | "usage";
 
 function isUserMessage(message: ChatMessage) {
   return message.role === "user" || message.kind === "user";
@@ -37,6 +38,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
+  const [usage, setUsage] = useState<UsageSummaryView | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
   const lastSeq = useRef(0);
   const streamRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
@@ -231,6 +234,17 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     setSelectedTaskId(taskId);
     setView("detail");
     setCopiedRef(null);
+    void refreshTasks();
+  }
+
+  async function openUsage() {
+    setView("usage");
+    setUsageLoading(true);
+    const response = await fetch("/api/usage", { headers }).catch(() => null);
+    if (response?.ok) {
+      setUsage((await response.json()) as UsageSummaryView);
+    }
+    setUsageLoading(false);
   }
 
   async function referenceTask(task: TaskRow) {
@@ -256,7 +270,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         <>
           <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
             <span className="font-medium">BusyBoy</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               {copiedRef ? (
                 <span
                   data-testid="ref-copied"
@@ -265,6 +279,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                   #{copiedRef} 참조됨 ✓
                 </span>
               ) : null}
+              <button
+                type="button"
+                data-testid="usage-link"
+                className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={() => void openUsage()}
+              >
+                Usage
+              </button>
               <button
                 type="button"
                 data-testid="working-link"
@@ -326,6 +349,14 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           onBack={() => setView("chat")}
           onOpen={openDetail}
           onToggleClosed={() => setShowClosed((current) => !current)}
+        />
+      ) : null}
+
+      {view === "usage" ? (
+        <UsagePanel
+          summary={usage}
+          loading={usageLoading}
+          onBack={() => setView("chat")}
         />
       ) : null}
 
