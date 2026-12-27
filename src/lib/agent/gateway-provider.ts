@@ -3,6 +3,7 @@ import "server-only";
 import { createGateway, gateway } from "@ai-sdk/gateway";
 import { generateText, Output } from "ai";
 import { gatewayModel } from "../env";
+import { recordGenerateTextUsage } from "../usage";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import {
   classificationSchema,
@@ -108,7 +109,7 @@ const RUN_STEP_INSTRUCTIONS = [
 
 export const gatewayProvider: AgentProvider = {
   async classify({ message, activeTasks, awaiting, editingTasks, recentMessages }) {
-    const { output } = await generateText({
+    const result = await generateText({
       model: languageModel(),
       instructions: CLASSIFY_INSTRUCTIONS,
       output: Output.object({ schema: classificationSchema }),
@@ -120,11 +121,12 @@ export const gatewayProvider: AgentProvider = {
         `Message: ${message}`,
       ].join("\n"),
     });
-    return normalizeClassification(classificationSchema.parse(output));
+    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    return normalizeClassification(classificationSchema.parse(result.output));
   },
 
   async decompose({ message, memories, recentMessages, revision }) {
-    const { output } = await generateText({
+    const result = await generateText({
       model: languageModel(),
       instructions: DECOMPOSE_INSTRUCTIONS,
       output: Output.object({ schema: decompositionSchema }),
@@ -135,11 +137,12 @@ export const gatewayProvider: AgentProvider = {
         `Goal: ${message}`,
       ].join("\n"),
     });
-    return normalizeDecomposition(decompositionSchema.parse(output));
+    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    return normalizeDecomposition(decompositionSchema.parse(result.output));
   },
 
   async chat({ message, memories, recentMessages }) {
-    const { text } = await generateText({
+    const result = await generateText({
       model: languageModel(),
       instructions: CHAT_INSTRUCTIONS,
       prompt: [
@@ -148,11 +151,12 @@ export const gatewayProvider: AgentProvider = {
         `Message: ${message}`,
       ].join("\n"),
     });
-    return text;
+    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    return result.text;
   },
 
   async runStep({ intention, endState, step, stepIndex, totalSteps, memories }) {
-    const { output } = await generateText({
+    const result = await generateText({
       model: languageModel(),
       instructions: RUN_STEP_INSTRUCTIONS,
       output: Output.object({ schema: stepResultSchema }),
@@ -163,17 +167,22 @@ export const gatewayProvider: AgentProvider = {
         `Project memories: ${memories.join("\n") || "(none)"}`,
       ].join("\n"),
     });
-    const parsed = normalizeStepResult(stepResultSchema.parse(output));
-    return { ...parsed, tokens: parsed.tokens || 80 };
+    await recordGenerateTextUsage(result, { role: "worker", model: gatewayModel() });
+    const parsed = normalizeStepResult(stepResultSchema.parse(result.output));
+    const usageTokens =
+      (result.usage?.totalTokens ?? 0) ||
+      (result.usage?.inputTokens ?? 0) + (result.usage?.outputTokens ?? 0);
+    return { ...parsed, tokens: usageTokens || parsed.tokens || 80 };
   },
 
   async compact({ transcript }) {
-    const { text } = await generateText({
+    const result = await generateText({
       model: languageModel(),
       instructions:
         "Compact this Main transcript into durable memory. Keep the original language of the conversation.",
       prompt: transcript,
     });
-    return text;
+    await recordGenerateTextUsage(result, { role: "main", model: gatewayModel() });
+    return result.text;
   },
 };

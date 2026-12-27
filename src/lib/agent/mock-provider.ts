@@ -1,6 +1,7 @@
 import "server-only";
 
 import { matchTaskByRef } from "../task-model";
+import { recordMockUsage } from "../usage";
 import { containsHangul } from "./language";
 import type {
   AgentProvider,
@@ -248,15 +249,33 @@ export const mockProvider: AgentProvider = {
       (error as Error & { statusCode: number }).statusCode = 401;
       throw error;
     }
+    await recordMockUsage({
+      role: "main",
+      inputTokens: 96,
+      outputTokens: 24,
+      costUsd: 0.0000864,
+    });
     return classifyHeuristic({ message, activeTasks, awaiting, editingTasks });
   },
 
   async decompose({ message, revision }) {
+    await recordMockUsage({
+      role: "main",
+      inputTokens: 140,
+      outputTokens: 60,
+      costUsd: 0.000152,
+    });
     return decomposeGoal(message, revision);
   },
 
   async chat({ message, recentMessages }: { message: string; recentMessages: RecentMessage[] }) {
     void recentMessages;
+    await recordMockUsage({
+      role: "main",
+      inputTokens: 80,
+      outputTokens: 32,
+      costUsd: 0.0000832,
+    });
     return chatReply(message);
   },
 
@@ -271,6 +290,12 @@ export const mockProvider: AgentProvider = {
       throw error;
     }
     const shared = memories.length > 0 ? ` Shared findings: ${memories.join(" | ")}` : "";
+    await recordMockUsage({
+      role: "worker",
+      inputTokens: 28,
+      outputTokens: 12,
+      costUsd: 0.0000304,
+    });
     return {
       summary: `Completed step ${stepIndex + 1}/${totalSteps}: ${step}.${shared}`,
       finding: `Finding from "${step}" toward ${endState}`,
@@ -280,6 +305,12 @@ export const mockProvider: AgentProvider = {
   },
 
   async compact({ transcript }) {
+    await recordMockUsage({
+      role: "main",
+      inputTokens: 64,
+      outputTokens: 20,
+      costUsd: 0.0000576,
+    });
     return `Compact summary: ${transcript.slice(0, 400)}`;
   },
 };

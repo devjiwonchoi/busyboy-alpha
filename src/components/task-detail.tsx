@@ -18,6 +18,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@/lib/task-model";
+import { formatTaskUsage } from "@/lib/usage-format";
 
 export type TaskDetailModel = {
   id: string;
@@ -30,6 +31,8 @@ export type TaskDetailModel = {
   currentStep: number;
   result?: string | null;
   parentTaskId?: string | null;
+  tokensUsed?: number;
+  costUsd?: number;
 };
 
 export function TaskDetail({
@@ -151,6 +154,13 @@ export function TaskDetail({
               </SelectContent>
             </Select>
           </div>
+
+          <p
+            data-testid="task-usage"
+            className="text-sm text-[var(--ui-muted-foreground)]"
+          >
+            {formatTaskUsage(task.costUsd ?? 0, task.tokensUsed ?? 0)}
+          </p>
 
           <p className="whitespace-pre-wrap break-words leading-relaxed text-[var(--ui-foreground)]">
             {task.endState}

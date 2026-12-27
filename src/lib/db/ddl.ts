@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   current_step integer NOT NULL DEFAULT 0,
   last_seen_memory_at timestamptz,
   tokens_used integer NOT NULL DEFAULT 0,
+  cost_usd double precision NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -126,6 +127,22 @@ CREATE TABLE IF NOT EXISTS stream_meta (
 );
 INSERT INTO stream_meta (id, next_seq) VALUES ('global', 1)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS usage_logs (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text,
+  role text NOT NULL,
+  model text NOT NULL,
+  input_tokens integer NOT NULL DEFAULT 0,
+  output_tokens integer NOT NULL DEFAULT 0,
+  total_tokens integer NOT NULL DEFAULT 0,
+  cost_usd double precision NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS usage_logs_user_id_idx ON usage_logs(user_id);
+CREATE INDEX IF NOT EXISTS usage_logs_user_created_idx ON usage_logs(user_id, created_at);
+CREATE INDEX IF NOT EXISTS usage_logs_task_id_idx ON usage_logs(task_id);
 `;
 
 export const EMAIL_VERIFIED_TYPE_SQL = `
@@ -154,6 +171,7 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS parent_task_id text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ref_number integer`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS edit_requested boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0`,
 ] as const;
 
 export const TASK_PRIORITY_TO_TEXT_SQL = [

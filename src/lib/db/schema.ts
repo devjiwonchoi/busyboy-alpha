@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -107,6 +108,7 @@ export const tasks = pgTable(
     currentStep: integer("current_step").notNull().default(0),
     lastSeenMemoryAt: timestamp("last_seen_memory_at", { withTimezone: true }),
     tokensUsed: integer("tokens_used").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -178,6 +180,29 @@ export const streamMeta = pgTable("stream_meta", {
   id: text("id").primaryKey(),
   nextSeq: bigint("next_seq", { mode: "number" }).notNull(),
 });
+
+export const usageLogs = pgTable(
+  "usage_logs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id"),
+    role: text("role").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    totalTokens: integer("total_tokens").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("usage_logs_user_id_idx").on(table.userId),
+    index("usage_logs_user_created_idx").on(table.userId, table.createdAt),
+    index("usage_logs_task_id_idx").on(table.taskId),
+  ],
+);
+
+export type UsageRole = "main" | "worker" | "sandbox";
 
 export type { TaskPriority, TaskStatus } from "../task-model";
 

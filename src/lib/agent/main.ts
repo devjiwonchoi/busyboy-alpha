@@ -11,6 +11,7 @@ import { getAgentProvider } from "./get-provider";
 import { normalizeEndState, prefersKorean } from "./language";
 import type { RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
+import { runWithUsageContext } from "../usage-context";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -91,6 +92,12 @@ function copyFor(korean: boolean) {
 }
 
 export async function runMainRouter(userId: string, messageId: string) {
+  return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
+    runMainRouterInContext(userId, messageId),
+  );
+}
+
+async function runMainRouterInContext(userId: string, messageId: string) {
   const db = createScopedDb(userId);
   const history = await db.listMessages();
   const message = history.find((row) => row.id === messageId);
@@ -273,17 +280,21 @@ async function revisePendingTask(
   const db = createScopedDb(userId);
   const provider = getAgentProvider();
   const memories = (await db.listMemories("global")).map((row) => row.content);
-  const decomposition = await provider.decompose({
-    message: content,
-    memories,
-    recentMessages,
-    revision: {
-      intention: task.intention,
-      endState: task.endState,
-      steps: task.steps,
-      priority: task.priority,
-    },
-  });
+  const decomposition = await runWithUsageContext(
+    { userId, role: "main", taskId: task.id },
+    () =>
+      provider.decompose({
+        message: content,
+        memories,
+        recentMessages,
+        revision: {
+          intention: task.intention,
+          endState: task.endState,
+          steps: task.steps,
+          priority: task.priority,
+        },
+      }),
+  );
   const updated = await db.updateTask(task.id, {
     intention: decomposition.intention,
     endState: normalizeEndState(decomposition.end_state, content),
@@ -401,11 +412,13 @@ export async function applyConfirmation(
 }
 
 export async function compactMain(userId: string) {
-  const db = createScopedDb(userId);
-  const history = await db.listMessages();
-  if (history.length < 12) return null;
-  const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
-  const summary = await getAgentProvider().compact({ transcript });
-  await db.insertMemory({ scope: "global", content: summary });
-  return summary;
+  return runWithUsageContext({ userId, role: "main", taskId: null }, async () => {
+    const db = createScopedDb(userId);
+    const history = await db.listMessages();
+    if (history.length < 12) return null;
+    const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
+    const summary = await getAgentProvider().compact({ transcript });
+    await db.insertMemory({ scope: "global", content: summary });
+    return summary;
+  });
 }
