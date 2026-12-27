@@ -5,9 +5,16 @@ import { z } from "zod";
 // OpenAI strict structured outputs require every property in `required`.
 // Optional values are expressed as nullable so Gateway + gpt-4.1-mini accept the schema.
 export const classificationSchema = z.object({
-  kind: z.enum(["new_task", "supplement_active_task", "confirm_response", "chat"]),
+  kind: z.enum([
+    "new_task",
+    "supplement_active_task",
+    "confirm_response",
+    "revise_task",
+    "chat",
+  ]),
   confirmAction: z.enum(["approve", "edit", "hold"]).nullable(),
   reply: z.string().nullable(),
+  targetTaskId: z.string().nullable(),
 });
 
 export const decompositionSchema = z.object({
@@ -25,10 +32,32 @@ export const stepResultSchema = z.object({
   tokens: z.number().int().nonnegative(),
 });
 
+export type RecentMessage = {
+  role: string;
+  kind: string;
+  content: string;
+  taskId: string | null;
+};
+
+export type TaskSummary = {
+  id: string;
+  intention: string;
+  endState: string;
+  status: string;
+};
+
+export type TaskRevision = {
+  intention: string;
+  endState: string;
+  steps: string[];
+  priority: number;
+};
+
 export type Classification = {
   kind: z.infer<typeof classificationSchema>["kind"];
   confirmAction?: "approve" | "edit" | "hold";
   reply?: string;
+  targetTaskId?: string;
 };
 export type Decomposition = {
   intention: string;
@@ -51,6 +80,7 @@ export function normalizeClassification(
     kind: value.kind,
     confirmAction: value.confirmAction ?? undefined,
     reply: value.reply ?? undefined,
+    targetTaskId: value.targetTaskId ?? undefined,
   };
 }
 
@@ -80,11 +110,22 @@ export function normalizeStepResult(
 export type AgentProvider = {
   classify(input: {
     message: string;
-    activeTasks: { id: string; intention: string; status: string }[];
-    awaiting: { id: string; intention: string }[];
+    activeTasks: TaskSummary[];
+    awaiting: TaskSummary[];
+    editingTasks: TaskSummary[];
+    recentMessages: RecentMessage[];
   }): Promise<Classification>;
-  decompose(input: { message: string; memories: string[] }): Promise<Decomposition>;
-  chat(input: { message: string; memories: string[] }): Promise<string>;
+  decompose(input: {
+    message: string;
+    memories: string[];
+    recentMessages: RecentMessage[];
+    revision?: TaskRevision | null;
+  }): Promise<Decomposition>;
+  chat(input: {
+    message: string;
+    memories: string[];
+    recentMessages: RecentMessage[];
+  }): Promise<string>;
   runStep(input: {
     intention: string;
     endState: string;

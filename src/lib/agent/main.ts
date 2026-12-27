@@ -3,8 +3,78 @@ import "server-only";
 import { createScopedDb } from "../db/scoped";
 import { formatErrorForUser } from "../format-error";
 import { getAgentProvider } from "./get-provider";
-import { normalizeEndState } from "./language";
+import { normalizeEndState, prefersKorean } from "./language";
+import type { RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
+
+const RECENT_MESSAGE_LIMIT = 12;
+
+type TaskRow = {
+  id: string;
+  intention: string;
+  endState: string;
+  status: string;
+  steps: string[];
+  priority: number;
+};
+
+function toSummary(task: TaskRow): TaskSummary {
+  return {
+    id: task.id,
+    intention: task.intention,
+    endState: task.endState,
+    status: task.status,
+  };
+}
+
+function recentHistory(
+  history: Array<{
+    id: string;
+    role: string;
+    kind: string;
+    content: string;
+    taskId: string | null;
+  }>,
+  currentMessageId: string,
+): RecentMessage[] {
+  return history
+    .filter((row) => row.id !== currentMessageId && row.kind !== "error")
+    .slice(-RECENT_MESSAGE_LIMIT)
+    .map((row) => ({
+      role: row.role,
+      kind: row.kind,
+      content: row.content,
+      taskId: row.taskId,
+    }));
+}
+
+function findOwnedTask(taskId: string | undefined, pools: TaskRow[][]): TaskRow | null {
+  if (!taskId) return null;
+  for (const pool of pools) {
+    const match = pool.find((task) => task.id === taskId);
+    if (match) return match;
+  }
+  return null;
+}
+
+function copyFor(korean: boolean) {
+  return {
+    noAwaiting: korean
+      ? "확인할 작업이 없어요."
+      : "There is no task waiting for confirmation.",
+    supplemented: (intention: string) =>
+      korean
+        ? `“${intention}”에 그 내용을 추가했어요.`
+        : `Added that detail to “${intention}”.`,
+    held: korean
+      ? "보류했어요. 다시 진행할 때까지 기다릴게요."
+      : "Held. The task will wait until you resume it.",
+    edit: korean
+      ? "원하는 수정을 보내 주세요. 목표 상태를 고친 뒤 다시 확인할게요."
+      : "Send the change you want. I will update the end state and ask again.",
+    approved: korean ? "승인했어요. 작업을 시작할게요." : "Approved. Work is starting.",
+  };
+}
 
 export async function runMainRouter(userId: string, messageId: string) {
   const db = createScopedDb(userId);
@@ -13,7 +83,7 @@ export async function runMainRouter(userId: string, messageId: string) {
   if (!message) return;
 
   try {
-    await routeMainMessage(userId, message.content);
+    await routeMainMessage(userId, message, history);
   } catch (error) {
     console.error("[busyboy] Main router failed", error);
     const formatted = formatErrorForUser(error);
@@ -34,28 +104,42 @@ export async function runMainRouter(userId: string, messageId: string) {
   }
 }
 
-async function routeMainMessage(userId: string, content: string) {
+async function routeMainMessage(
+  userId: string,
+  message: { id: string; content: string },
+  history: Array<{
+    id: string;
+    role: string;
+    kind: string;
+    content: string;
+    taskId: string | null;
+  }>,
+) {
   const db = createScopedDb(userId);
-  const [activeTasks, awaiting] = await Promise.all([
+  const content = message.content;
+  const recentMessages = recentHistory(history, message.id);
+  const [runningOrEditing, awaiting, editingTasks, heldTasks] = await Promise.all([
     db.listActiveTasks(),
     db.listAwaitingConfirmation(),
+    db.listEditingTasks(),
+    db.listHeldTasks(),
   ]);
+  const activeTasks = runningOrEditing.filter((task) => task.status !== "editing");
   const provider = getAgentProvider();
   const classification = await provider.classify({
     message: content,
-    activeTasks: activeTasks.map((task) => ({
-      id: task.id,
-      intention: task.intention,
-      status: task.status,
-    })),
-    awaiting: awaiting.map((task) => ({ id: task.id, intention: task.intention })),
+    activeTasks: activeTasks.map(toSummary),
+    awaiting: awaiting.map(toSummary),
+    editingTasks: editingTasks.map(toSummary),
+    recentMessages,
   });
+  const korean = prefersKorean(content);
 
   if (classification.kind === "chat") {
     const memories = (await db.listMemories("global")).map((row) => row.content);
     const reply =
       classification.reply ??
-      (await provider.chat({ message: content, memories }));
+      (await provider.chat({ message: content, memories, recentMessages }));
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
@@ -65,23 +149,36 @@ async function routeMainMessage(userId: string, content: string) {
   }
 
   if (classification.kind === "confirm_response") {
-    const target = awaiting[0];
+    const target =
+      findOwnedTask(classification.targetTaskId, [awaiting, editingTasks, heldTasks]) ??
+      awaiting[0] ??
+      null;
     if (!target) {
       await db.insertMessage({
         role: "assistant",
         kind: "assistant",
-        content: "There is no task waiting for confirmation.",
+        content: copyFor(korean).noAwaiting,
       });
       return;
     }
-    await applyConfirmation(userId, target.id, classification.confirmAction ?? "approve");
+    await applyConfirmation(
+      userId,
+      target.id,
+      classification.confirmAction ?? "approve",
+      undefined,
+      content,
+    );
     return;
   }
 
   if (classification.kind === "supplement_active_task") {
-    const target = activeTasks[0] ?? awaiting[0];
+    const target =
+      findOwnedTask(classification.targetTaskId, [activeTasks, awaiting, editingTasks]) ??
+      activeTasks[0] ??
+      awaiting[0] ??
+      null;
     if (!target) {
-      await createPendingTask(userId, content);
+      await createPendingTask(userId, content, recentMessages);
       return;
     }
     const nextIntention = `${target.intention}\n${content}`;
@@ -94,20 +191,45 @@ async function routeMainMessage(userId: string, content: string) {
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
-      content: `Added that detail to “${target.intention}”.`,
+      content: copyFor(prefersKorean(content, target.intention, target.endState)).supplemented(
+        target.intention,
+      ),
       taskId: target.id,
     });
     return;
   }
 
-  await createPendingTask(userId, content);
+  if (
+    classification.kind === "revise_task" ||
+    (editingTasks.length > 0 && classification.kind === "new_task")
+  ) {
+    const target =
+      findOwnedTask(classification.targetTaskId, [editingTasks, awaiting]) ??
+      editingTasks[0] ??
+      awaiting[0] ??
+      null;
+    if (target) {
+      await revisePendingTask(userId, target, content, recentMessages);
+      return;
+    }
+  }
+
+  await createPendingTask(userId, content, recentMessages);
 }
 
-async function createPendingTask(userId: string, content: string) {
+async function createPendingTask(
+  userId: string,
+  content: string,
+  recentMessages: RecentMessage[],
+) {
   const db = createScopedDb(userId);
   const provider = getAgentProvider();
   const memories = (await db.listMemories("global")).map((row) => row.content);
-  const decomposition = await provider.decompose({ message: content, memories });
+  const decomposition = await provider.decompose({
+    message: content,
+    memories,
+    recentMessages,
+  });
   const project = await db.getOrCreateProject(decomposition.projectName ?? "default");
   const task = await db.insertTask({
     projectId: project.id,
@@ -122,6 +244,61 @@ async function createPendingTask(userId: string, content: string) {
     type: "created",
     payload: { end_state: task.endState, steps: task.steps },
   });
+  await insertConfirmationCard(db, task);
+}
+
+async function revisePendingTask(
+  userId: string,
+  task: TaskRow,
+  content: string,
+  recentMessages: RecentMessage[],
+) {
+  const db = createScopedDb(userId);
+  const provider = getAgentProvider();
+  const memories = (await db.listMemories("global")).map((row) => row.content);
+  const decomposition = await provider.decompose({
+    message: content,
+    memories,
+    recentMessages,
+    revision: {
+      intention: task.intention,
+      endState: task.endState,
+      steps: task.steps,
+      priority: task.priority,
+    },
+  });
+  const updated = await db.updateTask(task.id, {
+    intention: decomposition.intention,
+    endState: normalizeEndState(decomposition.end_state, content),
+    steps: decomposition.steps,
+    priority: decomposition.priority,
+    status: "pending_confirmation",
+  });
+  if (!updated) {
+    throw new Error("Task not found");
+  }
+  await db.insertTaskEvent({
+    taskId: task.id,
+    type: "revised",
+    payload: {
+      request: content,
+      end_state: updated.endState,
+      steps: updated.steps,
+    },
+  });
+  await insertConfirmationCard(db, updated);
+}
+
+async function insertConfirmationCard(
+  db: ReturnType<typeof createScopedDb>,
+  task: {
+    id: string;
+    intention: string;
+    endState: string;
+    steps: string[];
+    priority: number;
+  },
+) {
   await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
@@ -142,12 +319,14 @@ export async function applyConfirmation(
   taskId: string,
   action: "approve" | "edit" | "hold",
   edited?: { endState?: string; steps?: string[]; intention?: string },
+  languageSource?: string,
 ) {
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task) {
     throw new Error("Task not found");
   }
+  const copy = copyFor(prefersKorean(languageSource, task.intention, task.endState));
 
   if (action === "hold") {
     await db.updateTask(taskId, { status: "held" });
@@ -155,7 +334,7 @@ export async function applyConfirmation(
     await db.insertMessage({
       role: "assistant",
       kind: "status",
-      content: "Held. The task will wait until you resume it.",
+      content: copy.held,
       taskId,
     });
     return db.getTask(taskId);
@@ -172,7 +351,7 @@ export async function applyConfirmation(
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
-      content: "Send the change you want. I will update the end state and ask again.",
+      content: copy.edit,
       taskId,
     });
     return db.getTask(taskId);
@@ -187,7 +366,7 @@ export async function applyConfirmation(
   await db.insertMessage({
     role: "assistant",
     kind: "status",
-    content: "Approved. Work is starting.",
+    content: copy.approved,
     taskId,
   });
   await startApprovedTask(userId, taskId);

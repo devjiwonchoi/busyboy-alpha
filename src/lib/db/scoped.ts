@@ -150,7 +150,8 @@ export function createScopedDb(userId: string) {
             eq(tasks.userId, uid),
             inArray(tasks.status, ["approved", "running", "editing"]),
           ),
-        );
+        )
+        .orderBy(asc(tasks.createdAt));
     },
 
     async listAwaitingConfirmation() {
@@ -158,7 +159,35 @@ export function createScopedDb(userId: string) {
       return db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "pending_confirmation")));
+        .where(and(eq(tasks.userId, uid), eq(tasks.status, "pending_confirmation")))
+        .orderBy(asc(tasks.createdAt));
+    },
+
+    async listEditingTasks() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.status, "editing")))
+        .orderBy(asc(tasks.createdAt));
+    },
+
+    async listHeldTasks() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.status, "held")))
+        .orderBy(asc(tasks.createdAt));
+    },
+
+    async listTaskEvents(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskEvents)
+        .where(and(eq(taskEvents.userId, uid), eq(taskEvents.taskId, taskId)))
+        .orderBy(asc(taskEvents.seq));
     },
 
     async insertMessage(input: {

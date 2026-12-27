@@ -242,7 +242,13 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       >
         <div ref={streamContentRef} className="flex flex-col gap-2.5">
           {messages.map((message) => (
-            <ChatRow key={message.id} message={message} onConfirm={confirm} />
+            <ChatRow
+              key={message.id}
+              message={message}
+              messages={messages}
+              tasks={tasks}
+              onConfirm={confirm}
+            />
           ))}
           <div ref={bottomRef} className="h-px w-full shrink-0" />
         </div>
@@ -274,9 +280,13 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
 function ChatRow({
   message,
+  messages,
+  tasks,
   onConfirm,
 }: {
   message: ChatMessage;
+  messages: ChatMessage[];
+  tasks: TaskRow[];
   onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
 }) {
   if (isUserMessage(message)) {
@@ -300,7 +310,12 @@ function ChatRow({
     <article className="flex w-full flex-col items-start gap-1">
       <span className="px-1 text-xs text-[var(--ui-muted-foreground)]">BusyBoy</span>
       {message.kind === "confirmation" && message.taskId ? (
-        <ConfirmationCard message={message} onConfirm={onConfirm} />
+        <ConfirmationCard
+          message={message}
+          messages={messages}
+          tasks={tasks}
+          onConfirm={onConfirm}
+        />
       ) : message.kind === "error" ? (
         <section
           data-testid="chat-bubble-error"
@@ -340,9 +355,13 @@ function ChatRow({
 
 function ConfirmationCard({
   message,
+  messages,
+  tasks,
   onConfirm,
 }: {
   message: ChatMessage;
+  messages: ChatMessage[];
+  tasks: TaskRow[];
   onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
 }) {
   const steps = Array.isArray(message.payload?.steps)
@@ -353,11 +372,19 @@ function ConfirmationCard({
       ? message.payload.end_state
       : message.content;
   const taskId = message.taskId ?? "";
+  const task = tasks.find((row) => row.id === taskId);
+  const latestConfirmationId = [...messages]
+    .reverse()
+    .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
+  const showActions =
+    latestConfirmationId === message.id &&
+    (task == null || task.status === "pending_confirmation");
 
   return (
     <section
       className="flex max-w-[90%] flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
       data-testid="confirmation-card"
+      data-task-id={taskId}
     >
       <strong>Confirm end state</strong>
       <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
@@ -368,32 +395,34 @@ function ConfirmationCard({
           <li key={step}>{step}</li>
         ))}
       </ol>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          className="min-h-11 min-w-11 px-3"
-          style={{ minHeight: 44, minWidth: 44 }}
-          data-testid="confirm-approve"
-          onClick={() => onConfirm(taskId, "approve")}
-        >
-          Approve
-        </Button>
-        <Button
-          className="min-h-11 min-w-11 px-3"
-          style={{ minHeight: 44, minWidth: 44 }}
-          data-testid="confirm-edit"
-          onClick={() => onConfirm(taskId, "edit")}
-        >
-          Request Edit
-        </Button>
-        <Button
-          className="min-h-11 min-w-11 px-3"
-          style={{ minHeight: 44, minWidth: 44 }}
-          data-testid="confirm-hold"
-          onClick={() => onConfirm(taskId, "hold")}
-        >
-          Hold
-        </Button>
-      </div>
+      {showActions ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="confirm-approve"
+            onClick={() => onConfirm(taskId, "approve")}
+          >
+            Approve
+          </Button>
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="confirm-edit"
+            onClick={() => onConfirm(taskId, "edit")}
+          >
+            Request Edit
+          </Button>
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="confirm-hold"
+            onClick={() => onConfirm(taskId, "hold")}
+          >
+            Hold
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
