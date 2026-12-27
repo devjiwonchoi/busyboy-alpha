@@ -20,6 +20,18 @@ export function getActiveGatewayModelId(): string {
   return store.role === "worker" ? store.workerModel : store.mainModel;
 }
 
+export async function runWithDefaultMainModel<T>(work: () => Promise<T>): Promise<T> {
+  const fallback = gatewayModel();
+  return modelStore.run(
+    {
+      mainModel: fallback,
+      workerModel: fallback,
+      role: "main",
+    },
+    work,
+  );
+}
+
 export async function runWithUserModels<T>(
   userId: string,
   role: ModelRole,

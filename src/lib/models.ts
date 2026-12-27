@@ -150,6 +150,23 @@ function writeCache(models: CatalogModel[]): void {
   };
 }
 
+export async function getAvailableModels(options?: {
+  fetchFn?: typeof fetch;
+  skipCache?: boolean;
+  forceLive?: boolean;
+}): Promise<CatalogModel[]> {
+  const catalog = await listChatModels(options);
+  return catalog.models;
+}
+
+export async function isAvailableModelId(modelId: string): Promise<boolean> {
+  const id = modelId.trim();
+  if (!id) return false;
+  if (id === gatewayModel()) return true;
+  const models = await getAvailableModels();
+  return models.some((model) => model.id === id);
+}
+
 export async function listChatModels(options?: {
   fetchFn?: typeof fetch;
   skipCache?: boolean;

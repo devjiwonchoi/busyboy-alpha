@@ -10,11 +10,17 @@ export async function GET(request: Request) {
       const db = await getDb();
       const rows = await db.selectDistinct({ userId: messages.userId }).from(messages);
       const summaries = [];
+      let failed = 0;
       for (const row of rows) {
-        const summary = await compactMain(row.userId);
-        if (summary) summaries.push({ userId: row.userId, summary });
+        try {
+          const summary = await compactMain(row.userId);
+          if (summary) summaries.push({ userId: row.userId, summary });
+        } catch (error) {
+          failed += 1;
+          console.error("[busyboy] Memory compaction failed for user", row.userId, error);
+        }
       }
-      return Response.json({ compacted: summaries.length });
+      return Response.json({ compacted: summaries.length, failed });
     });
   });
 }

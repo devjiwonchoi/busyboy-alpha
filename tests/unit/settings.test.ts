@@ -44,6 +44,25 @@ describe("user model settings", () => {
     expect(body.effectiveWorkerModel).toBe(gatewayModel());
   });
 
+  it("rejects unknown catalog model ids", async () => {
+    const unknown = await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ mainModel: "openai/does-not-exist-999" }),
+      }),
+    );
+    expect(unknown.status).toBe(400);
+    expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown model/i);
+
+    const unknownWorker = await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ workerModel: "openai/does-not-exist-999" }),
+      }),
+    );
+    expect(unknownWorker.status).toBe(400);
+  });
+
   it("rejects unsafe model ids and upserts valid settings", async () => {
     const invalid = await patchSettings(
       authedRequest("http://localhost/api/settings", {

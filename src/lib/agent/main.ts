@@ -7,10 +7,13 @@ import {
   resolveTargetTaskId,
   type TaskPriority,
 } from "../task-model";
+import { gatewayModel } from "../env";
+import { isAvailableModelId } from "../models";
 import { getAgentProvider } from "./get-provider";
 import { normalizeEndState, prefersKorean } from "./language";
 import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
-import { runWithUserModels } from "./model-context";
+import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
+import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
 import type { Classification, RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
 import { runWithUsageContext } from "../usage-context";
@@ -450,16 +453,49 @@ export async function applyConfirmation(
   return db.getTask(taskId);
 }
 
+async function compactMainWithActiveModel(userId: string) {
+  const db = createScopedDb(userId);
+  const history = await db.listMessages();
+  if (history.length < 12) return null;
+  const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
+  const summary = await getAgentProvider().compact({ transcript });
+  await db.insertMemory({ scope: "global", content: summary });
+  return summary;
+}
+
 export async function compactMain(userId: string) {
-  return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
-    runWithUserModels(userId, "main", async () => {
-      const db = createScopedDb(userId);
-      const history = await db.listMessages();
-      if (history.length < 12) return null;
-      const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
-      const summary = await getAgentProvider().compact({ transcript });
-      await db.insertMemory({ scope: "global", content: summary });
-      return summary;
-    }),
-  );
+  return runWithUsageContext({ userId, role: "main", taskId: null }, async () => {
+    let settings;
+    try {
+      settings = await getUserModelSettings(userId);
+    } catch (error) {
+      console.error("[busyboy] Failed to load user model settings for compaction", error);
+      settings = resolveEffectiveModels({});
+    }
+
+    const defaultModel = gatewayModel();
+    const savedModel = settings.effectiveMainModel;
+    const savedAvailable = await isAvailableModelId(savedModel);
+
+    if (!savedAvailable) {
+      console.error(
+        "[busyboy] Saved compaction model is unavailable, falling back to operator default",
+        { userId, savedModel, defaultModel },
+      );
+      return runWithDefaultMainModel(() => compactMainWithActiveModel(userId));
+    }
+
+    try {
+      return await runWithUserModels(userId, "main", () =>
+        compactMainWithActiveModel(userId),
+      );
+    } catch (error) {
+      if (savedModel === defaultModel) throw error;
+      console.error(
+        "[busyboy] User model compaction failed, retrying with operator default",
+        error,
+      );
+      return runWithDefaultMainModel(() => compactMainWithActiveModel(userId));
+    }
+  });
 }
