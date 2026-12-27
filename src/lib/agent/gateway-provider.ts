@@ -1,16 +1,32 @@
 import "server-only";
 
-import { gateway } from "@ai-sdk/gateway";
+import { createGateway, gateway } from "@ai-sdk/gateway";
 import { generateText, Output } from "ai";
 import { gatewayModel } from "../env";
+import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import {
   classificationSchema,
   decompositionSchema,
+  normalizeClassification,
+  normalizeDecomposition,
+  normalizeStepResult,
   stepResultSchema,
   type AgentProvider,
 } from "./provider";
 
 function languageModel() {
+  const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
+  if (apiKey) {
+    return gateway(gatewayModel());
+  }
+
+  // @ai-sdk/gateway v4 resolves OIDC from request context / getVercelOidcToken().
+  // after() can lose that context, so prefer a token captured before background work.
+  const oidcToken = getCapturedGatewayOidcToken();
+  if (oidcToken) {
+    return createGateway({ apiKey: oidcToken })(gatewayModel());
+  }
+
   return gateway(gatewayModel());
 }
 
@@ -58,7 +74,7 @@ export const gatewayProvider: AgentProvider = {
         `Message: ${message}`,
       ].join("\n"),
     });
-    return classificationSchema.parse(output);
+    return normalizeClassification(classificationSchema.parse(output));
   },
 
   async decompose({ message, memories }) {
@@ -71,7 +87,7 @@ export const gatewayProvider: AgentProvider = {
         `Goal: ${message}`,
       ].join("\n"),
     });
-    return decompositionSchema.parse(output);
+    return normalizeDecomposition(decompositionSchema.parse(output));
   },
 
   async chat({ message, memories }) {
@@ -98,7 +114,7 @@ export const gatewayProvider: AgentProvider = {
         `Project memories: ${memories.join("\n") || "(none)"}`,
       ].join("\n"),
     });
-    const parsed = stepResultSchema.parse(output);
+    const parsed = normalizeStepResult(stepResultSchema.parse(output));
     return { ...parsed, tokens: parsed.tokens || 80 };
   },
 

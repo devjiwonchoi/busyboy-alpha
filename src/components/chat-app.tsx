@@ -301,6 +301,19 @@ function ChatRow({
       <span className="px-1 text-xs text-[var(--ui-muted-foreground)]">BusyBoy</span>
       {message.kind === "confirmation" && message.taskId ? (
         <ConfirmationCard message={message} onConfirm={onConfirm} />
+      ) : message.kind === "error" ? (
+        <section
+          data-testid="chat-bubble-error"
+          role="alert"
+          className="max-w-[90%] rounded-2xl rounded-bl-sm border border-red-600 bg-red-50 px-3.5 py-2.5 text-red-950"
+        >
+          <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
+            Error · 에러
+          </strong>
+          <p className="mt-2 font-mono text-sm whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+            {message.content}
+          </p>
+        </section>
       ) : message.kind === "result" ? (
         <section
           data-testid="result-card"

@@ -19,6 +19,7 @@
     "@neondatabase/serverless": "^1.2.2",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/react": "0.1.0-beta.26",
+    "@vercel/oidc": "6.0.4",
     "ai": "^7.1.21",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",

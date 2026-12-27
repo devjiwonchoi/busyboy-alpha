@@ -187,6 +187,7 @@ export type MessageKind =
   | "assistant"
   | "confirmation"
   | "result"
-  | "status";
+  | "status"
+  | "error";
 
 export type MemoryScope = "global" | "project" | "temp";

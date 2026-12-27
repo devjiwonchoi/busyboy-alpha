@@ -15,10 +15,3 @@ export function normalizeEndState(endState: string, sourceMessage: string): stri
   }
   return `It should ${trimmed}`;
 }
-
-export function mainErrorReply(message: string): string {
-  if (containsHangul(message)) {
-    return "메시지를 처리하는 중 문제가 생겼어. 잠시 후 다시 보내줘.";
-  }
-  return "Something went wrong while handling that message. Please try again.";
-}

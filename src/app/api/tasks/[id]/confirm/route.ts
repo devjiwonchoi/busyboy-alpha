@@ -1,3 +1,4 @@
+import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { applyConfirmation } from "@/lib/agent/main";
 import { executeApprovedTask } from "@/lib/agent/worker";
 import { createScopedDb } from "@/lib/db/scoped";
@@ -27,11 +28,13 @@ export async function POST(
     }
 
     try {
-      const updated = await applyConfirmation(user.id, id, parsed.data.action, {
-        endState: parsed.data.endState,
-        steps: parsed.data.steps,
-        intention: parsed.data.intention,
-      });
+      const updated = await runWithGatewayAuth(request, () =>
+        applyConfirmation(user.id, id, parsed.data.action, {
+          endState: parsed.data.endState,
+          steps: parsed.data.steps,
+          intention: parsed.data.intention,
+        }),
+      );
       return Response.json({ task: updated });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Confirm failed";
@@ -47,7 +50,7 @@ export async function PUT(
   return withAuth(request, async (user) => {
     const { id } = await context.params;
     try {
-      await executeApprovedTask(user.id, id);
+      await runWithGatewayAuth(request, () => executeApprovedTask(user.id, id));
       return Response.json({ ok: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Execution rejected";

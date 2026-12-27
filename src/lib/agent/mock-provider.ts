@@ -66,8 +66,19 @@ function chatReply(message: string): string {
   return "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
 }
 
+export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
+export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
+
 export const mockProvider: AgentProvider = {
   async classify({ message, activeTasks, awaiting }) {
+    if (message.trim() === FORCE_ROUTER_ERROR_MESSAGE) {
+      const error = new Error(
+        "Forced router failure: gateway auth missing Bearer test-secret-token sk-testsecretvalue",
+      );
+      error.name = "GatewayAuthenticationError";
+      (error as Error & { statusCode: number }).statusCode = 401;
+      throw error;
+    }
     return classifyHeuristic(message, awaiting.length, activeTasks.length);
   },
 
@@ -104,7 +115,13 @@ export const mockProvider: AgentProvider = {
     return chatReply(message);
   },
 
-  async runStep({ endState, step, stepIndex, totalSteps, memories }) {
+  async runStep({ intention, endState, step, stepIndex, totalSteps, memories }) {
+    if (intention.includes(FORCE_WORKER_ERROR_INTENTION)) {
+      const error = new Error("Forced worker failure: postgres://user:s3cret@localhost:5432/busyboy");
+      error.name = "GatewayInternalServerError";
+      (error as Error & { statusCode: number }).statusCode = 503;
+      throw error;
+    }
     const shared = memories.length > 0 ? ` Shared findings: ${memories.join(" | ")}` : "";
     return {
       summary: `Completed step ${stepIndex + 1}/${totalSteps}: ${step}.${shared}`,

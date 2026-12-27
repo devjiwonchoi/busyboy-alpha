@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import "../helpers";
+import { formatErrorForUser } from "@/lib/format-error";
+
+describe("formatErrorForUser", () => {
+  it("includes the error name, status, message, and cause", () => {
+    const error = new Error("No authentication provided");
+    error.name = "GatewayAuthenticationError";
+    (error as Error & { statusCode: number }).statusCode = 401;
+    error.cause = new Error("The 'x-vercel-oidc-token' header is missing from the request.");
+
+    const formatted = formatErrorForUser(error);
+    expect(formatted.errorName).toBe("GatewayAuthenticationError");
+    expect(formatted.statusCode).toBe(401);
+    expect(formatted.content).toContain("GatewayAuthenticationError");
+    expect(formatted.content).toContain("401");
+    expect(formatted.content).toContain("No authentication provided");
+    expect(formatted.content).toContain("x-vercel-oidc-token");
+  });
+
+  it("redacts bearer tokens, API keys, JWTs, and connection strings", () => {
+    const error = new Error(
+      [
+        "Authorization Bearer abc.def.ghi",
+        "key sk-liveSecretValue123",
+        "gateway vck_liveSecretValue123",
+        "jwt eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature",
+        "db postgres://user:password@db.example.com:5432/busyboy",
+      ].join(" | "),
+    );
+    error.name = "APICallError";
+    (error as Error & { statusCode: number }).statusCode = 401;
+
+    const formatted = formatErrorForUser(error);
+    expect(formatted.content).toContain("APICallError");
+    expect(formatted.content).toContain("[redacted]");
+    expect(formatted.content).not.toContain("sk-liveSecretValue123");
+    expect(formatted.content).not.toContain("vck_liveSecretValue123");
+    expect(formatted.content).not.toContain("Bearer abc.def.ghi");
+    expect(formatted.content).not.toContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
+    expect(formatted.content).not.toContain("postgres://user:password@");
+    expect(formatted.message).not.toContain("sk-liveSecretValue123");
+  });
+});

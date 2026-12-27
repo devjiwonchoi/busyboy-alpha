@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createScopedDb } from "../db/scoped";
+import { formatErrorForUser } from "../format-error";
 import { getAgentProvider } from "./get-provider";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { runAllowedTool } from "./tools";
@@ -104,13 +105,32 @@ export async function executeApprovedTask(userId: string, taskId: string) {
     });
     return summary;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Worker failed";
-    await db.updateTask(taskId, { status: "failed", result: message });
+    const formatted = formatErrorForUser(error);
+    await db.updateTask(taskId, { status: "failed", result: formatted.content });
     await db.insertTaskEvent({
       taskId,
       type: "failed",
-      payload: { error: message },
+      payload: {
+        error: formatted.content,
+        errorName: formatted.errorName,
+        statusCode: formatted.statusCode ?? null,
+      },
     });
+    try {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "error",
+        content: formatted.content,
+        taskId,
+        payload: {
+          errorName: formatted.errorName,
+          statusCode: formatted.statusCode ?? null,
+          message: formatted.message,
+        },
+      });
+    } catch (insertError) {
+      console.error("[busyboy] Failed to write worker error reply", insertError);
+    }
     throw error;
   }
 }

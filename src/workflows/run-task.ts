@@ -1,3 +1,4 @@
+import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { executeApprovedTask } from "@/lib/agent/worker";
 
 export async function runApprovedTaskWorkflow(userId: string, taskId: string) {
@@ -7,5 +8,5 @@ export async function runApprovedTaskWorkflow(userId: string, taskId: string) {
 
 async function executeTaskStep(userId: string, taskId: string) {
   "use step";
-  return executeApprovedTask(userId, taskId);
+  return runWithGatewayAuth(undefined, () => executeApprovedTask(userId, taskId));
 }

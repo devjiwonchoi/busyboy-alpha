@@ -20,6 +20,25 @@ async function shot(
 test.describe("mobile chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test("router errors render a clearly marked error bubble with the real message", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Message").fill("__BUSYBOY_FORCE_ROUTER_ERROR__");
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const errorBubble = page.getByTestId("chat-bubble-error");
+    await expect(errorBubble).toBeVisible();
+    await expect(errorBubble).toContainText(/Error/);
+    await expect(errorBubble).toContainText(/에러/);
+    await expect(errorBubble).toContainText("GatewayAuthenticationError");
+    await expect(errorBubble).toContainText("Forced router failure");
+    await expect(errorBubble).toContainText("[redacted]");
+    await expect(errorBubble).not.toContainText("sk-testsecretvalue");
+    await expect(page.getByTestId("chat-bubble-agent")).toHaveCount(0);
+    await shot(page, "mobile_error_bubble.png", { fullPage: false, scale: "css" });
+  });
+
   test("안녕? gets a natural chat reply and no confirmation card", async ({
     page,
   }) => {
