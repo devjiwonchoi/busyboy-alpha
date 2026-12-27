@@ -51,6 +51,22 @@ function configureGithubApp(pem = privateKey) {
   process.env.GITHUB_APP_CLIENT_SECRET = "busyboy-client-secret";
 }
 
+const LINKED_GITHUB_USER = { id: 4242, login: "octocat" };
+
+function githubPermissionResponse(input: {
+  permission: string;
+  userId?: number;
+  status?: number;
+}) {
+  return new Response(
+    JSON.stringify({
+      permission: input.permission,
+      user: { id: input.userId ?? LINKED_GITHUB_USER.id, login: LINKED_GITHUB_USER.login },
+    }),
+    { status: input.status ?? 200 },
+  );
+}
+
 function restoreEnv() {
   for (const key of ENV_KEYS) {
     const value = originalEnv[key];
@@ -330,19 +346,28 @@ describe("sandbox token resolution", () => {
       accountType: "Organization",
       allowedRepos: ["acme/sensitive-app"],
       writableRepos: ["acme/sensitive-app"],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
     });
 
     const mintedBodies: unknown[] = [];
     const fetchFn = (async (url, init) => {
-      if (String(url).includes("/access_tokens")) {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
         const body = JSON.parse(String(init?.body)) as {
           repositories?: string[];
           permissions?: Record<string, string>;
         };
         mintedBodies.push(body);
-        return new Response(JSON.stringify({ token: "ghs_repo_scoped" }), { status: 201 });
+        const token =
+          body.permissions?.contents === "write" ? "ghs_repo_scoped" : "ghs_repo_read";
+        return new Response(JSON.stringify({ token }), { status: 201 });
       }
-      throw new Error(`unexpected fetch ${String(url)}`);
+      if (href.includes("/collaborators/octocat/permission")) {
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer ghs_repo_read");
+        return githubPermissionResponse({ permission: "write" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
     }) as typeof fetch;
 
     await expect(
@@ -355,6 +380,10 @@ describe("sandbox token resolution", () => {
     ).resolves.toBe("ghs_repo_scoped");
 
     expect(mintedBodies).toEqual([
+      {
+        repositories: ["sensitive-app"],
+        permissions: { metadata: "read", contents: "read" },
+      },
       {
         repositories: ["sensitive-app"],
         permissions: { contents: "write", pull_requests: "write" },
@@ -371,6 +400,8 @@ describe("sandbox token resolution", () => {
       accountType: "Organization",
       allowedRepos: ["org/allowed-repo"],
       writableRepos: ["org/allowed-repo"],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
     });
 
     const fetchFn = (async (url) => {
@@ -675,6 +706,10 @@ describe("GitHub callback installation ownership", () => {
           status: 200,
         });
       }
+      if (href === "https://api.github.com/user") {
+        expect(authorization).toBe("Bearer ghu_user_token_value");
+        return new Response(JSON.stringify(LINKED_GITHUB_USER), { status: 200 });
+      }
       if (href === "https://api.github.com/app/installations/99") {
         return new Response(
           JSON.stringify({
@@ -707,6 +742,8 @@ describe("GitHub callback installation ownership", () => {
       accountType: "Organization",
       allowedRepos: ["org/allowed-repo"],
       writableRepos: ["org/allowed-repo"],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
     });
     expect(saved?.allowedRepos).not.toContain("org/secret-repo");
     expect(response.headers.get("set-cookie") ?? "").not.toContain("ghu_user_token_value");
@@ -748,6 +785,10 @@ describe("GitHub callback installation ownership", () => {
           { status: 200 },
         );
       }
+      if (href === "https://api.github.com/user") {
+        expect(authorization).toBe("Bearer ghu_user_token_value");
+        return new Response(JSON.stringify(LINKED_GITHUB_USER), { status: 200 });
+      }
       if (href.startsWith("https://api.github.com/user/installations")) {
         return new Response(JSON.stringify({ installations: [{ id: 99 }] }), {
           status: 200,
@@ -777,6 +818,7 @@ describe("GitHub callback installation ownership", () => {
     expect(requested.some((href) => href.includes("/user/installations/99/repositories"))).toBe(
       true,
     );
+    expect(requested).toContain("https://api.github.com/user");
     const saved = await createScopedDb("tester").getGithubInstallation("99");
     expect(saved?.allowedRepos).toEqual([
       "org/allowed-repo",
@@ -787,6 +829,8 @@ describe("GitHub callback installation ownership", () => {
     expect(saved?.writableRepos).not.toContain("org/read-only-repo");
     expect(saved?.writableRepos).not.toContain("org/unknown-perm-repo");
     expect(saved?.allowedRepos).not.toContain("org/secret-repo");
+    expect(saved?.githubUserId).toBe(LINKED_GITHUB_USER.id);
+    expect(saved?.githubUserLogin).toBe(LINKED_GITHUB_USER.login);
   });
 });
 
@@ -894,21 +938,26 @@ describe("per-user GitHub repository scope", () => {
       accountType: "Organization",
       allowedRepos: ["org/read-only-repo", "org/writable-repo"],
       writableRepos: ["org/writable-repo"],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
     });
 
     const fetchFn = (async (url, init) => {
-      if (String(url).includes("/access_tokens")) {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
         const body = JSON.parse(String(init?.body)) as {
           repositories?: string[];
           permissions?: Record<string, string>;
         };
-        expect(body).toEqual({
-          repositories: ["writable-repo"],
-          permissions: { contents: "write", pull_requests: "write" },
-        });
-        return new Response(JSON.stringify({ token: "ghs_repo_scoped" }), { status: 201 });
+        expect(body.repositories).toEqual(["writable-repo"]);
+        const token =
+          body.permissions?.contents === "write" ? "ghs_repo_scoped" : "ghs_repo_read";
+        return new Response(JSON.stringify({ token }), { status: 201 });
       }
-      throw new Error(`unexpected fetch ${String(url)}`);
+      if (href.includes("/collaborators/octocat/permission")) {
+        return githubPermissionResponse({ permission: "admin" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
     }) as typeof fetch;
 
     await expect(
@@ -960,4 +1009,96 @@ describe("per-user GitHub repository scope", () => {
       }),
     ).rejects.toMatchObject({ status: 403 });
   });
+
+  it("fails closed when a linked installation is missing GitHub user identity", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/writable-repo"],
+      writableRepos: ["org/writable-repo"],
+    });
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "writable-repo",
+        fetchFn: (async () => {
+          throw new Error("missing GitHub identity must not mint");
+        }) as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.each([
+    {
+      name: "read",
+      response: () => githubPermissionResponse({ permission: "read" }),
+      removeAllowed: false,
+    },
+    {
+      name: "none",
+      response: () => githubPermissionResponse({ permission: "none" }),
+      removeAllowed: true,
+    },
+    {
+      name: "404",
+      response: () => new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
+      removeAllowed: true,
+    },
+    {
+      name: "mismatched user id",
+      response: () => githubPermissionResponse({ permission: "write", userId: 9999 }),
+      removeAllowed: false,
+    },
+  ])(
+    "rejects write-token minting and prunes stale grants when live permission is $name",
+    async ({ response, removeAllowed }) => {
+      const db = createScopedDb("tester");
+      await db.upsertGithubInstallation({
+        installationId: "42",
+        accountLogin: "org",
+        accountType: "Organization",
+        allowedRepos: ["org/writable-repo"],
+        writableRepos: ["org/writable-repo"],
+        githubUserId: LINKED_GITHUB_USER.id,
+        githubUserLogin: LINKED_GITHUB_USER.login,
+      });
+
+      const mintedWrite = { value: false };
+      const fetchFn = (async (url, init) => {
+        const href = String(url);
+        if (href.includes("/access_tokens")) {
+          const body = JSON.parse(String(init?.body)) as {
+            permissions?: Record<string, string>;
+          };
+          if (body.permissions?.contents === "write") {
+            mintedWrite.value = true;
+            throw new Error("revoked access must not mint a write token");
+          }
+          return new Response(JSON.stringify({ token: "ghs_repo_read" }), { status: 201 });
+        }
+        if (href.includes("/collaborators/octocat/permission")) {
+          return response();
+        }
+        throw new Error(`unexpected fetch ${href}`);
+      }) as typeof fetch;
+
+      await expect(
+        mintInstallationTokenForRepo({
+          userId: "tester",
+          owner: "org",
+          repo: "writable-repo",
+          fetchFn,
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(mintedWrite.value).toBe(false);
+
+      const saved = await db.getGithubInstallation("42");
+      expect(saved?.writableRepos).toEqual([]);
+      expect(saved?.allowedRepos).toEqual(removeAllowed ? [] : ["org/writable-repo"]);
+    },
+  );
 });

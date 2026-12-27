@@ -339,6 +339,35 @@ export type UserInstallationRepoAccess = {
   writableRepos: string[];
 };
 
+export async function fetchGithubAuthenticatedUser(
+  userAccessToken: string,
+  fetchFn: FetchFn = githubAppFetch(),
+): Promise<{ id: number; login: string }> {
+  const token = userAccessToken.trim();
+  if (!token) {
+    throw new GithubAppError("GitHub user authorization failed", 403);
+  }
+  const { status, body } = await githubJson<{
+    id?: number | string;
+    login?: string;
+  }>(
+    `${GITHUB_API}/user`,
+    {
+      headers: {
+        ...GITHUB_HEADERS,
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    fetchFn,
+  );
+  const id = Number(body?.id);
+  const login = body?.login?.trim() ?? "";
+  if (status !== 200 || !Number.isSafeInteger(id) || id <= 0 || !login) {
+    throw new GithubAppError("GitHub user identity could not be verified", 403);
+  }
+  return { id, login };
+}
+
 export async function listUserInstallationRepos(
   userAccessToken: string,
   installationId: string,
@@ -494,10 +523,87 @@ export async function mintRepoInstallationToken(input: {
   });
 }
 
+function githubUserIdsMatch(left: unknown, right: unknown): boolean {
+  const leftId = Number(left);
+  const rightId = Number(right);
+  return (
+    Number.isSafeInteger(leftId) &&
+    Number.isSafeInteger(rightId) &&
+    leftId > 0 &&
+    leftId === rightId
+  );
+}
+
+async function pruneRevokedRepoGrant(input: {
+  userId: string;
+  installationId: string;
+  fullName: string;
+  removeAllowed: boolean;
+}): Promise<void> {
+  const db = createScopedDb(input.userId);
+  await db.pruneGithubInstallationRepo({
+    installationId: input.installationId,
+    fullName: input.fullName,
+    removeAllowed: input.removeAllowed,
+  });
+}
+
+async function assertLiveRepoWriteAccess(input: {
+  userId: string;
+  installation: {
+    installationId: string;
+    githubUserId: number | null;
+    githubUserLogin: string | null;
+  };
+  owner: string;
+  repo: string;
+  fullName: string;
+  fetchFn: FetchFn;
+}): Promise<void> {
+  const githubUserId = input.installation.githubUserId;
+  const githubUserLogin = input.installation.githubUserLogin?.trim() ?? "";
+  if (!githubUserId || !githubUserLogin) {
+    throw new GithubAppError("GitHub installation must be re-linked", 403);
+  }
+
+  const readToken = await mintInstallationAccessToken({
+    installationId: input.installation.installationId,
+    repositories: [input.repo],
+    permissions: { metadata: "read", contents: "read" },
+    fetchFn: input.fetchFn,
+  });
+  const { status, body } = await githubJson<{
+    permission?: string;
+    user?: { id?: number | string } | null;
+  }>(
+    `${GITHUB_API}/repos/${input.owner}/${input.repo}/collaborators/${encodeURIComponent(githubUserLogin)}/permission`,
+    {
+      headers: {
+        ...GITHUB_HEADERS,
+        Authorization: `Bearer ${readToken}`,
+      },
+    },
+    input.fetchFn,
+  );
+  const permission = body?.permission?.trim() ?? "";
+  const idMatches = githubUserIdsMatch(body?.user?.id, githubUserId);
+  const canWrite = permission === "admin" || permission === "write";
+  if (status !== 200 || !idMatches || !canWrite) {
+    await pruneRevokedRepoGrant({
+      userId: input.userId,
+      installationId: input.installation.installationId,
+      fullName: input.fullName,
+      removeAllowed: status === 404 || permission === "none",
+    });
+    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+  }
+}
+
 export async function resolveRepoAccessForUser(input: {
   userId: string;
   owner: string;
   repo: string;
+  fetchFn?: FetchFn;
 }): Promise<{
   installationId: string;
   owner: string;
@@ -506,15 +612,25 @@ export async function resolveRepoAccessForUser(input: {
 }> {
   const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const fullName = githubRepoFullName(parsed);
+  const normalized = normalizeAllowedRepoFullName(fullName) ?? fullName.toLowerCase();
+  const fetchFn = input.fetchFn ?? githubAppFetch();
   const db = createScopedDb(input.userId);
   const installations = await db.listGithubInstallations();
   for (const installation of installations) {
     if (!installationAllowsRepo(installation.writableRepos, fullName)) continue;
+    await assertLiveRepoWriteAccess({
+      userId: input.userId,
+      installation,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      fullName: normalized,
+      fetchFn,
+    });
     return {
       installationId: installation.installationId,
       owner: parsed.owner,
       repo: parsed.repo,
-      fullName: normalizeAllowedRepoFullName(fullName) ?? fullName.toLowerCase(),
+      fullName: normalized,
     };
   }
   throw new GithubAppError("GitHub repository is not authorized for this user", 403);

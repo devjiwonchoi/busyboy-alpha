@@ -436,12 +436,16 @@ export function createScopedDb(userId: string) {
       accountType: string;
       allowedRepos?: string[];
       writableRepos?: string[];
+      githubUserId?: number | null;
+      githubUserLogin?: string | null;
     }) {
       const db = await getDb();
       const existing = await this.getGithubInstallation(input.installationId);
       const now = new Date();
       const allowedRepos = input.allowedRepos ?? [];
       const writableRepos = input.writableRepos ?? [];
+      const githubUserId = input.githubUserId ?? null;
+      const githubUserLogin = input.githubUserLogin ?? null;
       if (existing) {
         const rows = await db
           .update(githubInstallations)
@@ -450,6 +454,8 @@ export function createScopedDb(userId: string) {
             accountType: input.accountType,
             allowedRepos,
             writableRepos,
+            githubUserId,
+            githubUserLogin,
             updatedAt: now,
           })
           .where(
@@ -469,11 +475,47 @@ export function createScopedDb(userId: string) {
         accountType: input.accountType,
         allowedRepos,
         writableRepos,
+        githubUserId,
+        githubUserLogin,
         createdAt: now,
         updatedAt: now,
       };
       await db.insert(githubInstallations).values(row);
       return row;
+    },
+
+    async pruneGithubInstallationRepo(input: {
+      installationId: string;
+      fullName: string;
+      removeAllowed: boolean;
+    }) {
+      const existing = await this.getGithubInstallation(input.installationId);
+      if (!existing) return null;
+      const target = input.fullName.trim().toLowerCase();
+      const writableRepos = (existing.writableRepos ?? []).filter(
+        (name) => name.trim().toLowerCase() !== target,
+      );
+      const allowedRepos = input.removeAllowed
+        ? (existing.allowedRepos ?? []).filter(
+            (name) => name.trim().toLowerCase() !== target,
+          )
+        : (existing.allowedRepos ?? []);
+      const db = await getDb();
+      const rows = await db
+        .update(githubInstallations)
+        .set({
+          allowedRepos,
+          writableRepos,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(githubInstallations.userId, uid),
+            eq(githubInstallations.installationId, input.installationId),
+          ),
+        )
+        .returning();
+      return rows[0] ?? existing;
     },
 
     async deleteGithubInstallation(installationId: string) {

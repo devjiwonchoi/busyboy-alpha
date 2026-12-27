@@ -132,6 +132,8 @@ export const githubInstallations = pgTable(
     accountType: text("account_type").notNull(),
     allowedRepos: jsonb("allowed_repos").$type<string[]>().notNull().default([]),
     writableRepos: jsonb("writable_repos").$type<string[]>().notNull().default([]),
+    githubUserId: bigint("github_user_id", { mode: "number" }),
+    githubUserLogin: text("github_user_login"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

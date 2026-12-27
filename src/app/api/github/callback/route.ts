@@ -6,6 +6,7 @@ import {
   assertCallerOwnsInstallation,
   clearGithubInstallStateCookie,
   exchangeGithubUserCode,
+  fetchGithubAuthenticatedUser,
   fetchGithubInstallation,
   githubAppCallbackUrl,
   listUserInstallationRepos,
@@ -72,6 +73,7 @@ export async function GET(request: Request) {
         installationId,
         userAccessToken,
       });
+      const githubUser = await fetchGithubAuthenticatedUser(userAccessToken);
       const { allowedRepos, writableRepos } = await listUserInstallationRepos(
         userAccessToken,
         installationId,
@@ -82,6 +84,8 @@ export async function GET(request: Request) {
         ...installation,
         allowedRepos,
         writableRepos,
+        githubUserId: githubUser.id,
+        githubUserLogin: githubUser.login,
       });
       return redirectHome(request);
     } catch (error) {
