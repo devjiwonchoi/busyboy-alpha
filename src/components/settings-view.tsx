@@ -20,10 +20,77 @@ type SettingsPayload = {
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
+type GithubInstallationView = {
+  installationId: string;
+  accountLogin: string;
+  accountType: string;
+  allowedRepoCount: number;
+  writableRepoCount: number;
+};
+
+type GithubStatusPayload = {
+  configured: boolean;
+  installations: GithubInstallationView[];
+  fallbackPatConfigured: boolean;
+};
+
 function matchesQuery(model: CatalogModel, query: string) {
   if (!query) return true;
   const haystack = `${model.id} ${model.name} ${model.ownedBy}`.toLowerCase();
   return haystack.includes(query);
+}
+
+function asCount(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 0;
+}
+
+function parseGithubStatus(value: unknown): GithubStatusPayload | null {
+  if (!value || typeof value !== "object") return null;
+  const body = value as {
+    configured?: unknown;
+    installations?: unknown;
+    fallbackPatConfigured?: unknown;
+  };
+  if (typeof body.configured !== "boolean") return null;
+  if (typeof body.fallbackPatConfigured !== "boolean") return null;
+  if (!Array.isArray(body.installations)) return null;
+  const installations: GithubInstallationView[] = [];
+  for (const row of body.installations) {
+    if (!row || typeof row !== "object") return null;
+    const item = row as {
+      installationId?: unknown;
+      accountLogin?: unknown;
+      accountType?: unknown;
+      allowedRepoCount?: unknown;
+      writableRepoCount?: unknown;
+    };
+    if (typeof item.installationId !== "string" || !item.installationId) return null;
+    if (typeof item.accountLogin !== "string" || !item.accountLogin) return null;
+    installations.push({
+      installationId: item.installationId,
+      accountLogin: item.accountLogin,
+      accountType: typeof item.accountType === "string" ? item.accountType : "",
+      allowedRepoCount: asCount(item.allowedRepoCount),
+      writableRepoCount: asCount(item.writableRepoCount),
+    });
+  }
+  return {
+    configured: body.configured,
+    installations,
+    fallbackPatConfigured: body.fallbackPatConfigured,
+  };
+}
+
+function repoCountLabel(installation: GithubInstallationView) {
+  const readable = installation.allowedRepoCount;
+  const writable = installation.writableRepoCount;
+  if (readable === 0 && writable === 0) return "No linked repos";
+  if (writable === readable) {
+    return `${readable} ${readable === 1 ? "repo" : "repos"}`;
+  }
+  return `${readable} readable · ${writable} writable`;
 }
 
 export function SettingsView({
@@ -42,17 +109,77 @@ export function SettingsView({
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState("");
+  const [github, setGithub] = useState<GithubStatusPayload | null>(null);
+  const [githubError, setGithubError] = useState("");
+  const [githubBusyId, setGithubBusyId] = useState("");
+
+  async function loadGithubStatus() {
+    const response = await fetch("/api/github/status", { headers }).catch(() => null);
+    if (!response) {
+      setGithub(null);
+      setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as
+      | (GithubStatusPayload & { error?: string })
+      | { error?: string }
+      | null;
+    if (!response.ok) {
+      setGithub(null);
+      setGithubError(
+        (body && "error" in body && body.error) ||
+          `GitHub 연결 상태를 불러오지 못했습니다. (${response.status})`,
+      );
+      return;
+    }
+    const parsed = parseGithubStatus(body);
+    if (!parsed) {
+      setGithub(null);
+      setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+      return;
+    }
+    setGithub(parsed);
+    setGithubError("");
+  }
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
       setLoadError("");
-      const [settingsRes, modelsRes] = await Promise.all([
+      setGithubError("");
+      const [settingsRes, modelsRes, githubRes] = await Promise.all([
         fetch("/api/settings", { headers }),
         fetch("/api/models", { headers }),
-      ]).catch(() => [null, null] as const);
+        fetch("/api/github/status", { headers }),
+      ]).catch(() => [null, null, null] as const);
       if (cancelled) return;
+
+      if (!githubRes) {
+        setGithub(null);
+        setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+      } else {
+        const githubBody = (await githubRes.json().catch(() => null)) as
+          | { error?: string }
+          | null;
+        if (!githubRes.ok) {
+          setGithub(null);
+          setGithubError(
+            githubBody?.error ||
+              `GitHub 연결 상태를 불러오지 못했습니다. (${githubRes.status})`,
+          );
+        } else {
+          const parsed = parseGithubStatus(githubBody);
+          if (!parsed) {
+            setGithub(null);
+            setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+          } else {
+            setGithub(parsed);
+            setGithubError("");
+          }
+        }
+      }
+
       if (!settingsRes || !modelsRes) {
         setLoadError("설정을 불러오지 못했습니다.");
         setLoading(false);
@@ -124,6 +251,30 @@ export function SettingsView({
     }
     setSettings(body);
     setSaveState("saved");
+  }
+
+  async function disconnectGithub(installationId: string) {
+    setGithubBusyId(installationId);
+    setGithubError("");
+    const response = await fetch(`/api/github/installations/${installationId}`, {
+      method: "DELETE",
+      headers,
+    }).catch(() => null);
+    if (!response) {
+      setGithubBusyId("");
+      setGithubError("GitHub 연결을 해제하지 못했습니다.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      setGithubBusyId("");
+      setGithubError(
+        body?.error || `GitHub 연결을 해제하지 못했습니다. (${response.status})`,
+      );
+      return;
+    }
+    await loadGithubStatus();
+    setGithubBusyId("");
   }
 
   return (
@@ -234,7 +385,7 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
+        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="worker-model">
             <FieldLabel>워커 모델</FieldLabel>
             <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
@@ -280,6 +431,102 @@ export function SettingsView({
               </button>
             ))}
           </div>
+        </section>
+
+        <section
+          data-testid="settings-github"
+          className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+        >
+          <h2 className="text-sm font-medium">GitHub</h2>
+          {loading && !github && !githubError ? (
+            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">불러오는 중…</p>
+          ) : null}
+          {githubError ? (
+            <p
+              data-testid="settings-github-error"
+              role="alert"
+              className="mt-2 rounded-2xl border border-red-600 bg-red-50 px-3 py-2 text-sm text-red-950"
+            >
+              {githubError}
+            </p>
+          ) : null}
+          {!githubError && github && !github.configured ? (
+            <div data-testid="settings-github-unconfigured" className="mt-2">
+              <p className="text-xs text-[var(--ui-muted-foreground)]">
+                GitHub App environment variables are not configured.
+              </p>
+              {github.fallbackPatConfigured ? (
+                <p
+                  data-testid="settings-github-fallback"
+                  className="mt-1 text-xs text-[var(--ui-muted-foreground)]"
+                >
+                  A fallback GitHub token is configured for the default repository.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {!githubError && github?.configured && github.installations.length === 0 ? (
+            <div className="mt-2">
+              <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
+                Connect a GitHub account to authorize repositories.
+              </p>
+              <a
+                href="/api/github/install"
+                data-testid="settings-github-connect"
+                className="inline-flex min-h-11 items-center text-sm"
+                style={{ minHeight: 44 }}
+              >
+                Connect GitHub
+              </a>
+            </div>
+          ) : null}
+          {!githubError && github?.configured && github.installations.length > 0 ? (
+            <div className="mt-2 flex flex-col">
+              {github.installations.map((installation) => (
+                <div
+                  key={installation.installationId}
+                  data-testid="settings-github-installation"
+                  data-installation-id={installation.installationId}
+                  className="flex min-h-11 items-center justify-between gap-2 py-1"
+                >
+                  <div className="min-w-0">
+                    <p
+                      data-testid="settings-github-account"
+                      className="truncate text-sm"
+                    >
+                      {installation.accountLogin}
+                    </p>
+                    <p
+                      data-testid="settings-github-repos"
+                      className="truncate text-xs text-[var(--ui-muted-foreground)]"
+                    >
+                      {repoCountLabel(installation)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-github-disconnect"
+                    className="min-h-11 shrink-0 px-2 text-sm"
+                    style={{ minHeight: 44 }}
+                    disabled={githubBusyId === installation.installationId}
+                    onClick={() => void disconnectGithub(installation.installationId)}
+                  >
+                    {githubBusyId === installation.installationId
+                      ? "Disconnecting…"
+                      : "Disconnect"}
+                  </button>
+                </div>
+              ))}
+              <a
+                href="/api/github/install"
+                data-testid="settings-github-manage"
+                className="inline-flex min-h-11 items-center text-sm"
+                style={{ minHeight: 44 }}
+              >
+                Connect another account / Manage
+              </a>
+            </div>
+          ) : null}
         </section>
 
         <div className="mt-4">

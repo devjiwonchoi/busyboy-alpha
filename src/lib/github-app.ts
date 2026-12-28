@@ -800,13 +800,19 @@ export function publicInstallationView(row: {
   installationId: string;
   accountLogin: string;
   accountType: string;
+  allowedRepos?: string[] | null;
+  writableRepos?: string[] | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
+  const allowedRepos = Array.isArray(row.allowedRepos) ? row.allowedRepos : [];
+  const writableRepos = Array.isArray(row.writableRepos) ? row.writableRepos : [];
   return {
     installationId: row.installationId,
     accountLogin: row.accountLogin,
     accountType: row.accountType,
+    allowedRepoCount: allowedRepos.length,
+    writableRepoCount: writableRepos.length,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

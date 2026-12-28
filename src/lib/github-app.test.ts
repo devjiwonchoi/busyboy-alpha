@@ -513,6 +513,47 @@ describe("GitHub API routes", () => {
     });
   });
 
+  it("returns linked installation repo counts without secrets", async () => {
+    configureGithubApp();
+    process.env.GITHUB_TOKEN = "ghp_should_never_leak";
+    await createScopedDb("tester").upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "acme",
+      accountType: "Organization",
+      allowedRepos: ["acme/app", "acme/docs"],
+      writableRepos: ["acme/app"],
+    });
+
+    const response = await getStatus(
+      authedRequest("http://localhost/api/github/status"),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      configured: boolean;
+      fallbackPatConfigured: boolean;
+      installations: Array<{
+        installationId: string;
+        accountLogin: string;
+        allowedRepoCount: number;
+        writableRepoCount: number;
+      }>;
+    };
+    expect(body.configured).toBe(true);
+    expect(body.fallbackPatConfigured).toBe(true);
+    expect(body.installations).toEqual([
+      expect.objectContaining({
+        installationId: "42",
+        accountLogin: "acme",
+        allowedRepoCount: 2,
+        writableRepoCount: 1,
+      }),
+    ]);
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain("ghp_should_never_leak");
+    expect(serialized).not.toContain("busyboy-client-secret");
+    expect(serialized).not.toContain("acme/app");
+  });
+
   it("returns 503 from install when the GitHub App is not configured", async () => {
     const response = await getInstall(
       authedRequest("http://localhost/api/github/install"),
