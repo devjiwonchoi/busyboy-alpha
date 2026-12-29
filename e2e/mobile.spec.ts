@@ -8,7 +8,8 @@ async function holdTasksMatching(
   page: import("@playwright/test").Page,
   needle: string,
 ) {
-  const listed = await page.request.get("/api/tasks");
+  const headers = { "x-test-user-id": "tester" };
+  const listed = await page.request.get("/api/tasks", { headers });
   const payload = (await listed.json()) as {
     tasks: Array<{ id: string; intention: string; status: string }>;
   };
@@ -16,6 +17,7 @@ async function holdTasksMatching(
     if (!task.intention.includes(needle)) continue;
     if (task.status !== "needs_you" && task.status !== "in_progress") continue;
     await page.request.post(`/api/tasks/${task.id}/confirm`, {
+      headers,
       data: { action: "hold" },
     });
   }
@@ -533,6 +535,18 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     await page.goto("/");
     await expect(page.getByText("BusyBoy")).toBeVisible();
+    await expect
+      .poll(async () => {
+        const listed = await page.request.get("/api/tasks");
+        if (!listed.ok()) return -1;
+        const payload = (await listed.json()) as {
+          tasks: Array<{ status: string }>;
+        };
+        return payload.tasks.filter(
+          (task) => task.status === "needs_you" || task.status === "in_progress",
+        ).length;
+      })
+      .toBe(0);
     await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
     await expect(page.getByRole("navigation")).toHaveCount(0);
 
@@ -540,101 +554,106 @@ test.describe("mobile chat 390x844", () => {
     const parentGoal = `Draft a parent launch plan parent${stamp}`;
     const childGoal = `Write a child follow-up child${stamp} __BUSYBOY_SLOW_TASK__`;
 
-    await page.getByLabel("Message").fill(parentGoal);
-    await page.getByRole("button", { name: "Send" }).click();
-    await expect(
-      page.getByTestId("confirmation-card").filter({ hasText: `parent${stamp}` }),
-    ).toBeVisible();
-    await expect(page.getByTestId("working-link")).toHaveText(/1 working/);
+    try {
+      await page.getByLabel("Message").fill(parentGoal);
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(
+        page.getByTestId("confirmation-card").filter({ hasText: `parent${stamp}` }),
+      ).toBeVisible();
+      await expect(page.getByTestId("working-link")).toHaveText(/1 working/);
 
-    await page.getByLabel("Message").fill(childGoal);
-    await page.getByRole("button", { name: "Send" }).click();
-    await expect(
-      page.getByTestId("confirmation-card").filter({ hasText: `child${stamp}` }),
-    ).toBeVisible();
+      await page.getByLabel("Message").fill(childGoal);
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(
+        page.getByTestId("confirmation-card").filter({ hasText: `child${stamp}` }),
+      ).toBeVisible();
 
-    const listed = await page.request.get("/api/tasks");
-    expect(listed.ok()).toBe(true);
-    const payload = (await listed.json()) as {
-      tasks: Array<{ id: string; intention: string; refNumber: number }>;
-    };
-    const parent = payload.tasks.find((task) => task.intention.includes(`parent${stamp}`));
-    const child = payload.tasks.find((task) => task.intention.includes(`child${stamp}`));
-    expect(parent).toBeTruthy();
-    expect(child).toBeTruthy();
+      const listed = await page.request.get("/api/tasks");
+      expect(listed.ok()).toBe(true);
+      const payload = (await listed.json()) as {
+        tasks: Array<{ id: string; intention: string; refNumber: number }>;
+      };
+      const parent = payload.tasks.find((task) => task.intention.includes(`parent${stamp}`));
+      const child = payload.tasks.find((task) => task.intention.includes(`child${stamp}`));
+      expect(parent).toBeTruthy();
+      expect(child).toBeTruthy();
 
-    const linked = await page.request.patch(`/api/tasks/${child!.id}`, {
-      data: { parentTaskId: parent!.id, status: "todo" },
-    });
-    expect(linked.ok()).toBe(true);
+      const linked = await page.request.patch(`/api/tasks/${child!.id}`, {
+        data: { parentTaskId: parent!.id, status: "todo" },
+      });
+      expect(linked.ok()).toBe(true);
 
-    await page.getByTestId("working-link").click();
-    await expect(page).toHaveURL(/\/tasks$/);
-    await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    await expect(page.getByTestId("tasks-back")).toHaveText("‹ 대화");
+      await page.getByTestId("working-link").click();
+      await expect(page).toHaveURL(/\/tasks$/);
+      await expect(page.getByTestId("tasks-screen")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+      await expect(page.getByTestId("tasks-back")).toHaveText("‹ 대화");
 
-    const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
-    await expect(parentRow).toBeVisible();
-    await expect(parentRow.getByTestId("task-status")).toHaveText("Needs You");
-    await expect(parentRow.locator("svg")).toHaveCount(0);
-    await expect(parentRow.getByTestId("task-row-chevron")).toHaveText("›");
-    await expect(parentRow).not.toContainText("Urgent");
-    await expect(parentRow).not.toContainText(`#${parent!.refNumber}`);
-    await expect(page.getByTestId("tasks-list")).toBeVisible();
-    await expect(page.getByTestId("task-row").filter({ hasText: `child${stamp}` })).toHaveCount(0);
-    await shot(page, "mobile_tasks_list.png", { fullPage: false, scale: "css" });
+      const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
+      await expect(parentRow).toBeVisible();
+      await expect(parentRow.getByTestId("task-status")).toHaveText("Needs You");
+      await expect(parentRow.locator("svg")).toHaveCount(0);
+      await expect(parentRow.getByTestId("task-row-chevron")).toHaveText("›");
+      await expect(parentRow).not.toContainText("Urgent");
+      await expect(parentRow).not.toContainText(`#${parent!.refNumber}`);
+      await expect(page.getByTestId("tasks-list")).toBeVisible();
+      await expect(page.getByTestId("task-row").filter({ hasText: `child${stamp}` })).toHaveCount(0);
+      await shot(page, "mobile_tasks_list.png", { fullPage: false, scale: "css" });
 
-    await parentRow.click();
-    await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
-    await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(page.getByTestId("detail-back")).toHaveText("‹ Tasks");
-    await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} 참조`);
-    await expect(page.getByTestId("status-priority-line")).toBeVisible();
-    await expect(page.getByRole("button", { name: "완료" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "대화 이어가기" })).toHaveCount(0);
-    await shot(page, "mobile_task_detail.png", { fullPage: false, scale: "css" });
+      await parentRow.click();
+      await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
+      await expect(page.getByTestId("task-detail")).toBeVisible();
+      await expect(page.getByTestId("detail-back")).toHaveText("‹ Tasks");
+      await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} 참조`);
+      await expect(page.getByTestId("status-priority-line")).toBeVisible();
+      await expect(page.getByRole("button", { name: "완료" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "대화 이어가기" })).toHaveCount(0);
+      await shot(page, "mobile_task_detail.png", { fullPage: false, scale: "css" });
 
-    await page.getByTestId("priority-picker").click();
-    await page.getByRole("option", { name: "Urgent" }).click();
-    await expect(page.getByTestId("priority-picker")).toContainText("Urgent");
-    const persisted = await page.request.get(`/api/tasks/${parent!.id}`);
-    expect(persisted.ok()).toBe(true);
-    expect(((await persisted.json()) as { task: { priority: string } }).task.priority).toBe(
-      "urgent",
-    );
+      await page.getByTestId("priority-picker").click();
+      await page.getByRole("option", { name: "Urgent" }).click();
+      await expect(page.getByTestId("priority-picker")).toContainText("Urgent");
+      const persisted = await page.request.get(`/api/tasks/${parent!.id}`);
+      expect(persisted.ok()).toBe(true);
+      expect(((await persisted.json()) as { task: { priority: string } }).task.priority).toBe(
+        "urgent",
+      );
 
-    await page.getByTestId("task-ref").click();
-    await expect(page.getByLabel("Message")).toHaveValue(
-      new RegExp(`#${parent!.refNumber}\\s*$`),
-    );
-    await expect(page.getByTestId("ref-copied")).toContainText(
-      `#${parent!.refNumber} 참조됨`,
-    );
+      await page.getByTestId("task-ref").click();
+      await expect(page.getByLabel("Message")).toHaveValue(
+        new RegExp(`#${parent!.refNumber}\\s*$`),
+      );
+      await expect(page.getByTestId("ref-copied")).toContainText(
+        `#${parent!.refNumber} 참조됨`,
+      );
 
-    await page.getByTestId("working-link").click();
-    await parentRow.click();
-    await page.getByTestId("status-picker").click();
-    await page.getByRole("option", { name: "Done" }).click();
-    await expect(page.getByTestId("status-picker")).toContainText("Done");
-    await expect(page.getByTestId("next-tasks")).toBeVisible();
-    await page.getByTestId("child-link").click();
-    await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
-    await page.getByTestId("parent-link").click();
-    await expect(page.getByTestId("task-detail")).toHaveAttribute(
-      "data-task-id",
-      parent!.id,
-    );
+      await page.getByTestId("working-link").click();
+      await parentRow.click();
+      await page.getByTestId("status-picker").click();
+      await page.getByRole("option", { name: "Done" }).click();
+      await expect(page.getByTestId("status-picker")).toContainText("Done");
+      await expect(page.getByTestId("next-tasks")).toBeVisible();
+      await page.getByTestId("child-link").click();
+      await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
+      await page.getByTestId("parent-link").click();
+      await expect(page.getByTestId("task-detail")).toHaveAttribute(
+        "data-task-id",
+        parent!.id,
+      );
 
-    await page.getByTestId("detail-back").click();
-    const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
-    await expect(childRow).toBeVisible();
-    await expect(childRow.getByTestId("task-status")).toHaveText("In Progress");
-    await expect(page.getByTestId("closed-toggle")).toHaveText(/완료·취소 \d+건 보기/);
-    await page.getByTestId("closed-toggle").click();
-    await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
-    await expect(page.getByTestId("closed-toggle")).toHaveText("완료·취소 숨기기");
-    await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
+      await page.getByTestId("detail-back").click();
+      const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
+      await expect(childRow).toBeVisible();
+      await expect(childRow.getByTestId("task-status")).toHaveText("In Progress");
+      await expect(page.getByTestId("closed-toggle")).toHaveText(/완료·취소 \d+건 보기/);
+      await page.getByTestId("closed-toggle").click();
+      await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
+      await expect(page.getByTestId("closed-toggle")).toHaveText("완료·취소 숨기기");
+      await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
+    } finally {
+      await holdTasksMatching(page, `parent${stamp}`);
+      await holdTasksMatching(page, `child${stamp}`);
+    }
   });
 
   test("records usage after a chat turn and shows task cost", async ({
@@ -694,15 +713,31 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Draft a usage packing list usage${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const approve = page.getByTestId("confirm-approve").last();
-    await expect(approve).toBeVisible();
-    await approve.click();
-    await expect(page.getByTestId("result-card").last()).toBeVisible();
+    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+    await expect
+      .poll(async () => {
+        const listedTasks = await page.request.get("/api/tasks");
+        if (!listedTasks.ok()) return "";
+        const body = (await listedTasks.json()) as {
+          tasks: Array<{
+            intention: string;
+            status: string;
+            tokensUsed: number;
+            costUsd: number;
+          }>;
+        };
+        const task = body.tasks.find((row) => row.intention.includes(goal));
+        if (!task || task.status !== "done") return task?.status ?? "";
+        return task.tokensUsed > 0 && task.costUsd > 0 ? "done" : "missing-usage";
+      })
+      .toBe("done");
 
     await page.getByTestId("working-link").click();
     await expect(page).toHaveURL(/\/tasks$/);
     await page.getByTestId("closed-toggle").click();
-    await page.getByTestId("task-row").filter({ hasText: /usage packing list/i }).click();
+    await page.getByTestId("task-row").filter({ hasText: goal }).click();
     await expect(page).toHaveURL(/\/tasks\/\d+$/);
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("task-usage")).toContainText("$");
@@ -714,6 +749,20 @@ test.describe("mobile chat 390x844", () => {
       headers: { "x-test-user-id": "tester" },
     });
     expect(listed.ok()).toBe(true);
+    const payload = (await listed.json()) as {
+      tasks: Array<{
+        intention: string;
+        refNumber: number;
+        tokensUsed: number;
+        costUsd: number;
+      }>;
+    };
+    const opened = payload.tasks.find((row) =>
+      page.url().endsWith(`/tasks/${row.refNumber}`),
+    );
+    expect(opened?.intention).toContain(goal);
+    expect(opened?.tokensUsed ?? 0).toBeGreaterThan(0);
+    expect(opened?.costUsd ?? 0).toBeGreaterThan(0);
   });
 
   test("dark mode task list is grouped, tappable, and greetings stay chat", async ({

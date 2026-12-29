@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isClientDisconnectError } from "./client-disconnect";
 import { getSessionUser, type SessionUser } from "./session";
 
 export async function withAuth(
@@ -10,5 +11,12 @@ export async function withAuth(
   if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return handler(user);
+  try {
+    return await handler(user);
+  } catch (error) {
+    if (isClientDisconnectError(error) || request.signal.aborted) {
+      return new Response(null, { status: 204 });
+    }
+    throw error;
+  }
 }

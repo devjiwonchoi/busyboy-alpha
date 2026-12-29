@@ -1,3 +1,4 @@
+import { isClientDisconnectError } from "@/lib/client-disconnect";
 import { createScopedDb } from "@/lib/db/scoped";
 import { withAuth } from "@/lib/with-auth";
 
@@ -17,15 +18,37 @@ export async function GET(request: Request) {
     let lastSeq = parseLastEventId(request);
     const encoder = new TextEncoder();
     let closed = false;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
+
+    const stop = () => {
+      if (closed) return;
+      closed = true;
+      if (heartbeat) clearInterval(heartbeat);
+      if (poll) clearInterval(poll);
+      heartbeat = undefined;
+      poll = undefined;
+      try {
+        controllerRef?.close();
+      } catch {
+        // The client already cancelled the stream.
+      }
+    };
 
     const stream = new ReadableStream({
       async start(controller) {
+        controllerRef = controller;
+
         const safeEnqueue = (chunk: string) => {
-          if (closed) return;
+          if (closed || request.signal.aborted) {
+            stop();
+            return;
+          }
           try {
             controller.enqueue(encoder.encode(chunk));
           } catch {
-            closed = true;
+            stop();
           }
         };
 
@@ -34,38 +57,53 @@ export async function GET(request: Request) {
         };
 
         const flush = async () => {
-          if (closed) return;
-          const events = await db.listEventsAfter(lastSeq);
-          for (const item of events) {
-            send(item.seq, item.type, item.data);
-            lastSeq = item.seq;
+          if (closed || request.signal.aborted) {
+            stop();
+            return;
+          }
+          try {
+            const events = await db.listEventsAfter(lastSeq);
+            if (closed || request.signal.aborted) {
+              stop();
+              return;
+            }
+            for (const item of events) {
+              send(item.seq, item.type, item.data);
+              lastSeq = item.seq;
+            }
+          } catch (error) {
+            if (isClientDisconnectError(error) || request.signal.aborted) {
+              stop();
+              return;
+            }
+            throw error;
           }
         };
+
+        request.signal.addEventListener("abort", stop, { once: true });
+        if (request.signal.aborted) {
+          stop();
+          return;
+        }
 
         await flush();
-        const heartbeat = setInterval(() => {
+        if (closed) return;
+        heartbeat = setInterval(() => {
           safeEnqueue(`: ping\n\n`);
         }, 15000);
-        const poll = setInterval(() => {
-          void flush();
+        poll = setInterval(() => {
+          void flush().catch((error) => {
+            if (isClientDisconnectError(error) || request.signal.aborted) {
+              stop();
+              return;
+            }
+            console.error("[busyboy] SSE flush failed", error);
+            stop();
+          });
         }, 400);
-
-        const close = () => {
-          if (closed) return;
-          closed = true;
-          clearInterval(heartbeat);
-          clearInterval(poll);
-          try {
-            controller.close();
-          } catch {
-            // already closed
-          }
-        };
-
-        request.signal.addEventListener("abort", close);
       },
       cancel() {
-        closed = true;
+        stop();
       },
     });
 
