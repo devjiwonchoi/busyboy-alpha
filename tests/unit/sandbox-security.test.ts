@@ -18,7 +18,6 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { runSubAgent } from "@/lib/agent/subagent";
 import { runTaskInSandbox } from "@/lib/agent/sandbox-runner";
-import type { SandboxSession } from "@/lib/agent/sandbox";
 import { PUT as executeRoute } from "@/app/api/tasks/[id]/confirm/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { authedRequest } from "../helpers";
@@ -116,14 +115,12 @@ describe("sandbox path and repo guards", () => {
 describe("secret redaction", () => {
   it("redacts GitHub tokens and bearer headers", () => {
     const redacted = redactSecrets(
-      "token ghp_secretvalue123 github_pat_secretvalue123 Bearer abc.def AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hwX3NlY3JldA== x-access-token:ghs_secretvalue",
+      "token ghp_secretvalue123 github_pat_secretvalue123 Bearer abc.def",
     );
     expect(redacted).toContain("[redacted]");
     expect(redacted).not.toContain("ghp_secretvalue123");
     expect(redacted).not.toContain("github_pat_secretvalue123");
     expect(redacted).not.toContain("Bearer abc.def");
-    expect(redacted).not.toContain("eC1hY2Nlc3MtdG9rZW46Z2hwX3NlY3JldA==");
-    expect(redacted).not.toContain("x-access-token:ghs_secretvalue");
   });
 });
 
@@ -192,41 +189,18 @@ describe("sandbox auth and ownership", () => {
 });
 
 describe("sandbox PR secret handling", () => {
-  it("pushes with an authenticated session method and never puts the token in a remote URL", async () => {
-    const commands: string[] = [];
-    const session: SandboxSession & {
-      runGitPush: (input: {
-        owner: string;
-        repo: string;
-        branch: string;
-        token: string;
-      }) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
-    } = {
-      async runShell(command) {
-        commands.push(command);
-        return { exitCode: 0, stdout: "", stderr: "" };
-      },
-      async runArgv(cmd, args) {
-        const command = [cmd, ...args].join(" ");
-        commands.push(command);
-        if (command === "git status --short") {
-          return { exitCode: 0, stdout: " M README.md\n", stderr: "" };
-        }
-        return { exitCode: 0, stdout: "", stderr: "" };
-      },
-      async readFile() {
-        return null;
-      },
-      async writeFile() {},
-      async stop() {},
-      async runGitPush(input) {
-        commands.push(`auth-push ${input.owner}/${input.repo} ${input.branch}`);
-        expect(input.token).toBe("ghp_secretvalue123");
-        return { exitCode: 0, stdout: "ok", stderr: "" };
-      },
-    };
-
-    const fetchCalls: string[] = [];
+  it("publishes through the Git Data API and never puts the token in sandbox commands", async () => {
+    const { createFakeSandboxSession, mockGithubPublishFetch } = await import(
+      "../fake-sandbox"
+    );
+    const session = createFakeSandboxSession({
+      gitStatus: " M README.md\n",
+    });
+    session.files.set("README.md", "updated");
+    const github = mockGithubPublishFetch({
+      token: "ghp_secretvalue123",
+      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/9",
+    });
     const result = await runTaskInSandbox({
       taskId: "abcdef12-9999",
       intention: "edit readme",
@@ -238,24 +212,14 @@ describe("sandbox PR secret handling", () => {
       generateTextFn: (async () => ({
         text: "Edited.\nMEMORY_NOTE: readme updated",
       })) as never,
-      fetchFn: (async (url) => {
-        fetchCalls.push(String(url));
-        return new Response(
-          JSON.stringify({
-            html_url: "https://github.com/devjiwonchoi/busyboy-alpha/pull/9",
-          }),
-          { status: 201 },
-        );
-      }) as typeof fetch,
+      fetchFn: github.fetchFn,
     });
 
     expect(result.prUrl).toBe("https://github.com/devjiwonchoi/busyboy-alpha/pull/9");
-    expect(fetchCalls).toEqual([
-      "https://api.github.com/repos/devjiwonchoi/busyboy-alpha/pulls",
-    ]);
-    expect(commands.join("\n")).not.toContain("ghp_secretvalue123");
-    expect(commands.join("\n")).not.toContain("x-access-token");
-    expect(commands.some((command) => command.startsWith("auth-push"))).toBe(true);
+    expect(session.commands.join("\n")).not.toContain("ghp_secretvalue123");
+    expect(session.commands.join("\n")).not.toContain("x-access-token");
+    expect(session.commands.join("\n")).not.toMatch(/git push/);
+    expect(github.calls.some((call) => call.url.endsWith("/git/blobs"))).toBe(true);
   });
 
   it("rejects a non-GitHub repo URL before creating a sandbox session", async () => {

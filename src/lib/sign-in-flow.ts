@@ -31,36 +31,12 @@ export function isInvalidCredentialsError(
   );
 }
 
-export function isExistingUserSignUpError(
-  error: AuthClientError | null | undefined,
-): boolean {
-  if (!error) return false;
-  const code = readCode(error);
-  const message = readMessage(error).toLowerCase();
-  return (
-    code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" ||
-    code === "USER_ALREADY_EXISTS" ||
-    message.includes("user already exists")
-  );
-}
-
-export function shouldFallbackToSignUp(
-  signInError: AuthClientError | null | undefined,
-): boolean {
-  // Better Auth returns the same 401 for a missing account and a wrong password,
-  // so sign-up is the only way to tell a first-time allowlisted user apart.
-  return isInvalidCredentialsError(signInError);
-}
-
 export function messageForFailedSignIn(
   signInError: AuthClientError | null | undefined,
-  signUpError?: AuthClientError | null,
 ): string {
-  if (isExistingUserSignUpError(signUpError)) {
+  if (isInvalidCredentialsError(signInError)) {
     return WRONG_PASSWORD_ERROR;
   }
-  const signUpMessage = readMessage(signUpError);
-  if (signUpMessage) return signUpMessage;
   const signInMessage = readMessage(signInError);
   if (signInMessage) return signInMessage;
   return "Could not sign in";

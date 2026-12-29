@@ -33,6 +33,7 @@ async function createAuth() {
     }),
     emailAndPassword: {
       enabled: true,
+      disableSignUp: true,
     },
     trustedOrigins: authTrustedOrigins(),
     databaseHooks: {

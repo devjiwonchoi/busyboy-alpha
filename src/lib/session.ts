@@ -45,6 +45,7 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
     });
     const email = session?.user?.email;
     if (!session?.user?.id || !isEmailAllowed(email)) return null;
+    if (session.user.emailVerified !== true) return null;
     return {
       id: session.user.id,
       email: email ?? "",

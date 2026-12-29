@@ -8,6 +8,13 @@ import { TasksList } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 import { workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
+import {
+  confirmationDecision,
+  isConfirmationDecision,
+  shouldShowConfirmationActions,
+  type ConfirmationDecision,
+} from "@/lib/confirmation-card";
+import { splitTextWithPullUrls } from "@/lib/pr-result";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -31,6 +38,18 @@ function isUserMessage(message: ChatMessage) {
   return message.role === "user" || message.kind === "user";
 }
 
+function decidedFromMessages(
+  rows: ChatMessage[],
+): Record<string, ConfirmationDecision> {
+  const decided: Record<string, ConfirmationDecision> = {};
+  for (const row of rows) {
+    if (row.kind !== "confirmation") continue;
+    const decision = row.payload?.decision;
+    if (isConfirmationDecision(decision)) decided[row.id] = decision;
+  }
+  return decided;
+}
+
 export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -45,8 +64,12 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
   const [pendingDecisions, setPendingDecisions] = useState<
-    Record<string, "approve" | "edit" | "hold">
+    Record<string, ConfirmationDecision>
   >({});
+  const [decidedMessages, setDecidedMessages] = useState<
+    Record<string, ConfirmationDecision>
+  >({});
+  const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
   const lastSeq = useRef(0);
   const streamRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
@@ -97,6 +120,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     if (!messageRes?.ok) return;
     const data = (await messageRes.json()) as { messages: ChatMessage[] };
     setMessages(data.messages);
+    setDecidedMessages((current) => ({
+      ...current,
+      ...decidedFromMessages(data.messages),
+    }));
     lastSeq.current = data.messages.reduce(
       (max, row) => Math.max(max, row.seq ?? 0),
       0,
@@ -124,6 +151,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       if (messageRes.ok) {
         const data = (await messageRes.json()) as { messages: ChatMessage[] };
         setMessages(data.messages);
+        setDecidedMessages((current) => ({
+          ...current,
+          ...decidedFromMessages(data.messages),
+        }));
         lastSeq.current = data.messages.reduce(
           (max, row) => Math.max(max, row.seq ?? 0),
           0,
@@ -225,7 +256,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     });
   }
 
-  async function confirm(taskId: string, action: "approve" | "edit" | "hold") {
+  async function confirm(taskId: string, action: ConfirmationDecision) {
     setPendingDecisions((current) => ({ ...current, [taskId]: action }));
     setTasks((current) =>
       current.map((task) => {
@@ -244,6 +275,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         .reverse()
         .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
       if (!latestId) return current;
+      setDecidedMessages((decided) => ({ ...decided, [latestId]: action }));
       return current.map((row) =>
         row.id === latestId
           ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
@@ -275,6 +307,38 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         delete next[taskId];
         return next;
       });
+    }
+  }
+
+  async function retryTask(taskId: string) {
+    setRetryingTaskId(taskId);
+    setTasks((current) =>
+      current.map((task) =>
+        task.id === taskId
+          ? { ...task, status: "in_progress", editRequested: false }
+          : task,
+      ),
+    );
+    try {
+      const response = await fetch(`/api/tasks/${taskId}/retry`, {
+        method: "POST",
+        headers,
+      });
+      if (response.ok) {
+        const data = (await response.json().catch(() => null)) as {
+          task?: TaskRow | null;
+        } | null;
+        if (data?.task) {
+          setTasks((current) =>
+            current.map((task) =>
+              task.id === data.task!.id ? { ...task, ...data.task } : task,
+            ),
+          );
+        }
+      }
+      await Promise.all([refreshTasks(), refreshMessages()]);
+    } finally {
+      setRetryingTaskId(null);
     }
   }
 
@@ -406,6 +470,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 tasks={tasks}
                 tasksReady={tasksReady}
                 pendingDecisions={pendingDecisions}
+                decidedMessages={decidedMessages}
                 onConfirm={confirm}
               />
             ))}
@@ -468,6 +533,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           onReference={() => void referenceTask(selectedTask)}
           onStatus={(status) => void patchTask(selectedTask.id, { status })}
           onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
+          onRetry={() => void retryTask(selectedTask.id)}
+          retrying={retryingTaskId === selectedTask.id}
         />
       ) : null}
 
@@ -502,14 +569,16 @@ function ChatRow({
   tasks,
   tasksReady,
   pendingDecisions,
+  decidedMessages,
   onConfirm,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
   tasks: TaskRow[];
   tasksReady: boolean;
-  pendingDecisions: Record<string, "approve" | "edit" | "hold">;
-  onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
+  pendingDecisions: Record<string, ConfirmationDecision>;
+  decidedMessages: Record<string, ConfirmationDecision>;
+  onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
 }) {
   if (isUserMessage(message)) {
     return (
@@ -538,6 +607,7 @@ function ChatRow({
           tasks={tasks}
           tasksReady={tasksReady}
           pendingDecision={pendingDecisions[message.taskId ?? ""] ?? null}
+          localDecision={decidedMessages[message.id] ?? null}
           onConfirm={onConfirm}
         />
       ) : message.kind === "error" ? (
@@ -560,7 +630,7 @@ function ChatRow({
         >
           <strong className="text-sm">Result</strong>
           <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-            {message.content}
+            <LinkedText text={message.content} />
           </p>
         </section>
       ) : (
@@ -577,20 +647,7 @@ function ChatRow({
   );
 }
 
-function confirmationDecision(
-  message: ChatMessage,
-  task: TaskRow | undefined,
-): "approve" | "edit" | "hold" | null {
-  const raw = message.payload?.decision;
-  if (raw === "approve" || raw === "edit" || raw === "hold") return raw;
-  if (!task) return null;
-  if (task.status === "in_progress" || task.status === "done") return "approve";
-  if (task.status === "todo") return "hold";
-  if (task.editRequested) return "edit";
-  return null;
-}
-
-function decidedLabel(decision: "approve" | "edit" | "hold"): string {
+function decidedLabel(decision: ConfirmationDecision): string {
   if (decision === "approve") return "승인됨";
   if (decision === "edit") return "수정 요청됨";
   return "보류됨";
@@ -602,14 +659,16 @@ function ConfirmationCard({
   tasks,
   tasksReady,
   pendingDecision,
+  localDecision,
   onConfirm,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
   tasks: TaskRow[];
   tasksReady: boolean;
-  pendingDecision: "approve" | "edit" | "hold" | null;
-  onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
+  pendingDecision: ConfirmationDecision | null;
+  localDecision: ConfirmationDecision | null;
+  onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
 }) {
   const steps = Array.isArray(message.payload?.steps)
     ? (message.payload?.steps as string[])
@@ -624,10 +683,20 @@ function ConfirmationCard({
     .reverse()
     .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
   const isLatest = latestConfirmationId === message.id;
-  const awaiting =
-    Boolean(task) && task?.status === "needs_you" && !task.editRequested;
-  const decision = pendingDecision ?? confirmationDecision(message, task);
-  const showActions = isLatest && tasksReady && awaiting && !pendingDecision;
+  const decision =
+    pendingDecision ??
+    confirmationDecision({
+      payloadDecision: message.payload?.decision,
+      localDecision,
+      task,
+    });
+  const showActions = shouldShowConfirmationActions({
+    isLatest,
+    tasksReady,
+    pendingDecision,
+    decision,
+    task,
+  });
   const showDecided = Boolean(decision) && !showActions;
 
   return (
@@ -681,5 +750,28 @@ function ConfirmationCard({
         </p>
       ) : null}
     </section>
+  );
+}
+
+function LinkedText({ text }: { text: string }) {
+  return (
+    <>
+      {splitTextWithPullUrls(text).map((part, index) =>
+        part.type === "url" ? (
+          <a
+            key={`${part.value}-${index}`}
+            data-testid="pr-link"
+            href={part.value}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            {part.value}
+          </a>
+        ) : (
+          <span key={`${part.value}-${index}`}>{part.value}</span>
+        ),
+      )}
+    </>
   );
 }

@@ -23,6 +23,8 @@ import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
 import { runWithUsageContext } from "../usage-context";
+import { withPullRequestUrl } from "../pr-result";
+import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -48,7 +50,6 @@ async function markTaskFailed(
   const db = createScopedDb(userId);
   const formatted = formatErrorForUser(error);
   await db.updateTask(taskId, { status: "needs_you", result: formatted.content });
-  await db.setLatestConfirmationDecision(taskId, null);
   await db.insertTaskEvent({
     taskId,
     type: "failed",
@@ -144,7 +145,12 @@ async function runMockSubAgent(userId: string, taskId: string) {
   }
 
   const finished = await db.getTask(taskId);
-  const summary = `Done. ${finished?.endState ?? ""}`.trim();
+  const summary = finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
+    ? withPullRequestUrl(
+        `Done. ${finished.endState ?? ""}`.trim(),
+        "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+      )
+    : `Done. ${finished?.endState ?? ""}`.trim();
   await completeTaskAndFanOut(userId, taskId, summary);
   await db.insertTaskEvent({
     taskId,
@@ -159,6 +165,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
     payload: {
       end_state: finished?.endState,
       result: summary,
+      prUrl: finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
+        ? "https://github.com/devjiwonchoi/busyboy-alpha/pull/22"
+        : null,
     },
   });
   return summary;
@@ -240,13 +249,17 @@ async function runSandboxSubAgent(
     prUrl: result.prUrl,
     prNote: result.prNote,
   });
+  const publishedOutput = withPullRequestUrl(result.output, result.prUrl);
+
   if (unmet) {
-    const content = [unmet, "", result.output].filter(Boolean).join("\n");
+    const content = withPullRequestUrl(
+      [unmet, "", publishedOutput].filter(Boolean).join("\n"),
+      result.prUrl,
+    );
     await db.updateTask(taskId, {
       status: "needs_you",
       result: content,
     });
-    await db.setLatestConfirmationDecision(taskId, null);
     await db.insertTaskEvent({
       taskId,
       type: "incomplete",
@@ -275,12 +288,12 @@ async function runSandboxSubAgent(
     return content;
   }
 
-  await completeTaskAndFanOut(userId, taskId, result.output);
+  await completeTaskAndFanOut(userId, taskId, publishedOutput);
   await db.insertTaskEvent({
     taskId,
     type: "completed",
     payload: {
-      result: result.output,
+      result: publishedOutput,
       prUrl: result.prUrl,
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
@@ -289,18 +302,18 @@ async function runSandboxSubAgent(
   await db.insertMessage({
     role: "assistant",
     kind: "result",
-    content: result.output,
+    content: publishedOutput,
     taskId,
     payload: {
       end_state: task.endState,
-      result: result.output,
+      result: publishedOutput,
       prUrl: result.prUrl,
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
       memoryNote: result.memoryNote,
     },
   });
-  return result.output;
+  return publishedOutput;
 }
 
 export async function runSubAgent(

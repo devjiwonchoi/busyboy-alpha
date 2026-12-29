@@ -19,6 +19,8 @@ import {
   type TaskStatus,
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
+import { canRetryTask } from "@/lib/confirmation-card";
+import { splitTextWithPullUrls } from "@/lib/pr-result";
 
 export type TaskDetailModel = {
   id: string;
@@ -33,6 +35,7 @@ export type TaskDetailModel = {
   parentTaskId?: string | null;
   tokensUsed?: number;
   costUsd?: number;
+  editRequested?: boolean;
 };
 
 const PICKER_CLASS =
@@ -48,6 +51,8 @@ export function TaskDetail({
   onReference,
   onStatus,
   onPriority,
+  onRetry,
+  retrying = false,
 }: {
   task: TaskDetailModel;
   parent: TaskDetailModel | null;
@@ -58,9 +63,12 @@ export function TaskDetail({
   onReference: () => void;
   onStatus: (status: TaskStatus) => void;
   onPriority: (priority: TaskPriority) => void;
+  onRetry?: () => void;
+  retrying?: boolean;
 }) {
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
+  const showRetry = Boolean(onRetry) && canRetryTask(task);
 
   return (
     <div
@@ -168,6 +176,19 @@ export function TaskDetail({
           <p className="whitespace-pre-wrap break-words leading-relaxed text-[var(--ui-foreground)]">
             {task.endState}
           </p>
+
+          {showRetry ? (
+            <button
+              type="button"
+              data-testid="task-retry"
+              className="min-h-11 self-start rounded-full border border-black/8 bg-white px-4 text-sm font-medium dark:border-white/10 dark:bg-zinc-900"
+              style={{ minHeight: 44 }}
+              disabled={retrying}
+              onClick={onRetry}
+            >
+              {retrying ? "다시 시도 중…" : "다시 시도"}
+            </button>
+          ) : null}
         </section>
 
         <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
@@ -187,7 +208,7 @@ export function TaskDetail({
               data-testid="task-deliverable"
               className="whitespace-pre-wrap break-words leading-relaxed"
             >
-              {task.result}
+              <LinkedText text={task.result} />
             </p>
           ) : null}
 
@@ -211,5 +232,28 @@ export function TaskDetail({
         </section>
       </div>
     </div>
+  );
+}
+
+function LinkedText({ text }: { text: string }) {
+  return (
+    <>
+      {splitTextWithPullUrls(text).map((part, index) =>
+        part.type === "url" ? (
+          <a
+            key={`${part.value}-${index}`}
+            data-testid="pr-link"
+            href={part.value}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            {part.value}
+          </a>
+        ) : (
+          <span key={`${part.value}-${index}`}>{part.value}</span>
+        ),
+      )}
+    </>
   );
 }

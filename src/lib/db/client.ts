@@ -13,6 +13,7 @@ import {
   GITHUB_INSTALLATION_WRITABLE_REPOS_SQL,
   SCHEMA_SQL,
   USER_SETTINGS_AI_GATEWAY_KEY_SQL,
+  OWNER_EMAIL_VERIFIED_SQL,
   TASK_COLUMNS_SQL,
   TASK_MODEL_ADD_COLUMNS_SQL,
   TASK_PRIORITY_TO_TEXT_SQL,
@@ -116,6 +117,7 @@ async function runMigrations(
   await query(GITHUB_INSTALLATION_USER_ID_SQL);
   await query(GITHUB_INSTALLATION_USER_LOGIN_SQL);
   await query(USER_SETTINGS_AI_GATEWAY_KEY_SQL);
+  await query(OWNER_EMAIL_VERIFIED_SQL);
 }
 
 export async function applyPendingAuthMigrations(): Promise<void> {
@@ -125,12 +127,14 @@ export async function applyPendingAuthMigrations(): Promise<void> {
       const result = await store.pglite!.query(sqlText);
       return result.rows;
     });
+    await store.pglite.query(OWNER_EMAIL_VERIFIED_SQL);
     return;
   }
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
   const sql = neon(url);
   await migrateEmailVerifiedColumn(async (sqlText) => sql.query(sqlText));
+  await sql.query(OWNER_EMAIL_VERIFIED_SQL);
 }
 
 export async function applyPendingMigrations(): Promise<void> {

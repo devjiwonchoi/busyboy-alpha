@@ -225,24 +225,6 @@ export function githubWriteAccessUnavailable(
   return `GitHub write access for ${fullName} is not available: ${cleaned}`;
 }
 
-export function gitHttpExtraHeader(token: string): string {
-  const value = token.trim();
-  if (!value) {
-    throw new SandboxSecurityError("GitHub write token is required");
-  }
-  const basic = Buffer.from(`x-access-token:${value}`, "utf8").toString("base64");
-  return `AUTHORIZATION: basic ${basic}`;
-}
-
-export function gitPushAuthEnv(token: string): Record<string, string> {
-  return {
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "http.extraHeader",
-    GIT_CONFIG_VALUE_0: gitHttpExtraHeader(token),
-  };
-}
-
 export function githubPullsApiUrl(repo: GithubRepoRef): string {
   return `https://api.github.com/repos/${repo.owner}/${repo.repo}/pulls`;
 }

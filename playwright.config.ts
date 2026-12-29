@@ -30,7 +30,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `rm -rf ${pgliteDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
+    command: isAuthSuite
+      ? `rm -rf ${pgliteDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
+      : `rm -rf ${pgliteDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
     url: isAuthSuite ? `${baseURL}/sign-in` : baseURL,
     reuseExistingServer: isAuthSuite ? false : !process.env.CI,
     timeout: 120_000,

@@ -336,6 +336,23 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(messages.seq));
     },
 
+    async getLatestConfirmation(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            eq(messages.taskId, taskId),
+            eq(messages.kind, "confirmation"),
+          ),
+        )
+        .orderBy(desc(messages.seq))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
     async setLatestConfirmationDecision(
       taskId: string,
       decision: "approve" | "edit" | "hold" | null,
