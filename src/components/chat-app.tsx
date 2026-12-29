@@ -6,7 +6,9 @@ import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { TasksList } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
+import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 import { workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type ChatMessage = {
@@ -25,18 +27,19 @@ type TaskRow = TaskDetailModel & {
   createdAt?: string | Date | null;
 };
 
-type View = "chat" | "tasks" | "detail" | "usage" | "settings";
-
 function isUserMessage(message: ChatMessage) {
   return message.role === "user" || message.kind === "user";
 }
 
 export function ChatApp({ testAuth }: { testAuth: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const route = parseAppPath(pathname);
+  const view = route.view;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [tasksReady, setTasksReady] = useState(false);
   const [draft, setDraft] = useState("");
-  const [view, setView] = useState<View>("chat");
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
@@ -68,7 +71,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [testAuth]);
 
   const working = workingTaskCount(tasks);
-  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const selectedTask = route.taskRouteId
+    ? matchTaskRouteId(tasks, route.taskRouteId)
+    : null;
   const parentTask =
     selectedTask?.parentTaskId
       ? (tasks.find((task) => task.id === selectedTask.parentTaskId) ?? null)
@@ -82,7 +87,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     if (!taskRes?.ok) return;
     const data = (await taskRes.json()) as { tasks: TaskRow[] };
     setTasks(data.tasks);
-  }, [headers]);
+  }, [headers, setTasks]);
 
   useEffect(() => {
     if (testAuth) {
@@ -97,8 +102,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         fetch("/api/messages", { headers }),
         fetch("/api/tasks", { headers }),
       ]).catch(() => [null, null] as const);
-      if (!messageRes || !taskRes) return;
       if (cancelled) return;
+      if (!messageRes || !taskRes) {
+        setTasksReady(true);
+        return;
+      }
       if (messageRes.ok) {
         const data = (await messageRes.json()) as { messages: ChatMessage[] };
         setMessages(data.messages);
@@ -111,6 +119,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         const data = (await taskRes.json()) as { tasks: TaskRow[] };
         setTasks(data.tasks);
       }
+      setTasksReady(true);
     }
     void load();
     return () => {
@@ -227,31 +236,42 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }
 
   function openTasks() {
-    setView("tasks");
-    setSelectedTaskId(null);
+    router.push("/tasks");
   }
 
   function openDetail(taskId: string) {
-    setSelectedTaskId(taskId);
-    setView("detail");
+    const task = tasks.find((row) => row.id === taskId);
     setCopiedRef(null);
+    router.push(task ? taskHref(task) : `/tasks/${taskId}`);
     void refreshTasks();
   }
 
-  async function openUsage() {
-    setView("usage");
-    setUsageLoading(true);
-    const response = await fetch("/api/usage", { headers }).catch(() => null);
-    if (response?.ok) {
-      setUsage((await response.json()) as UsageSummaryView);
-    }
-    setUsageLoading(false);
+  function openUsage() {
+    router.push("/usage");
   }
+
+  useEffect(() => {
+    if (view !== "usage") return;
+    let cancelled = false;
+    async function loadUsage() {
+      setUsageLoading(true);
+      const response = await fetch("/api/usage", { headers }).catch(() => null);
+      if (cancelled) return;
+      if (response?.ok) {
+        setUsage((await response.json()) as UsageSummaryView);
+      }
+      setUsageLoading(false);
+    }
+    void loadUsage();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers, view]);
 
   async function referenceTask(task: TaskRow) {
     const token = `#${task.refNumber} `;
     setDraft((current) => `${current}${token}`);
-    setView("chat");
+    router.push("/");
     setCopiedRef(task.refNumber);
     try {
       await navigator.clipboard.writeText(`#${task.refNumber}`);
@@ -267,96 +287,99 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-x-hidden bg-[var(--ui-background)] text-[var(--ui-foreground)]"
       style={{ height: "100dvh" }}
     >
-      {view === "chat" ? (
-        <>
-          <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-            <span className="font-medium">BusyBoy</span>
-            <div className="flex items-center gap-1">
-              {copiedRef ? (
-                <span
-                  data-testid="ref-copied"
-                  className="text-xs text-[var(--ui-muted-foreground)]"
-                >
-                  #{copiedRef} 참조됨 ✓
-                </span>
-              ) : null}
-              <button
-                type="button"
-                data-testid="usage-link"
-                className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-                style={{ minHeight: 44 }}
-                onClick={() => void openUsage()}
+      <div
+        className={
+          view === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"
+        }
+        hidden={view !== "chat"}
+      >
+        <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+          <span className="font-medium">BusyBoy</span>
+          <div className="flex items-center gap-1">
+            {copiedRef ? (
+              <span
+                data-testid="ref-copied"
+                className="text-xs text-[var(--ui-muted-foreground)]"
               >
-                Usage
-              </button>
-              <button
-                type="button"
-                data-testid="settings-link"
-                className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-                style={{ minHeight: 44 }}
-                onClick={() => setView("settings")}
-              >
-                설정
-              </button>
-              <button
-                type="button"
-                data-testid="working-link"
-                className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-                style={{ minHeight: 44 }}
-                onClick={openTasks}
-              >
-                {working} working ›
-              </button>
-            </div>
-          </header>
-
-          <main
-            ref={streamRef}
-            data-testid="chat-stream"
-            className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
-          >
-            <div ref={streamContentRef} className="flex flex-col gap-2.5">
-              {messages.map((message) => (
-                <ChatRow
-                  key={message.id}
-                  message={message}
-                  messages={messages}
-                  tasks={tasks}
-                  onConfirm={confirm}
-                />
-              ))}
-              <div ref={bottomRef} className="h-px w-full shrink-0" />
-            </div>
-          </main>
-
-          <form
-            className="mt-auto flex shrink-0 items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void send(draft);
-            }}
-          >
-            <Textarea
-              aria-label="Message"
-              className="min-h-11 flex-1"
+                #{copiedRef} 참조됨 ✓
+              </span>
+            ) : null}
+            <button
+              type="button"
+              data-testid="usage-link"
+              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
               style={{ minHeight: 44 }}
-              value={draft}
-              onValueChange={setDraft}
-              submitShortcut="enter"
-              placeholder="Send a goal or a note"
-            />
-            <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
-              Send
-            </Button>
-          </form>
-        </>
-      ) : null}
+              onClick={openUsage}
+            >
+              Usage
+            </button>
+            <button
+              type="button"
+              data-testid="settings-link"
+              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+              style={{ minHeight: 44 }}
+              onClick={() => router.push("/settings")}
+            >
+              설정
+            </button>
+            <button
+              type="button"
+              data-testid="working-link"
+              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+              style={{ minHeight: 44 }}
+              onClick={openTasks}
+            >
+              {working} working ›
+            </button>
+          </div>
+        </header>
+
+        <main
+          ref={streamRef}
+          data-testid="chat-stream"
+          className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
+        >
+          <div ref={streamContentRef} className="flex flex-col gap-2.5">
+            {messages.map((message) => (
+              <ChatRow
+                key={message.id}
+                message={message}
+                messages={messages}
+                tasks={tasks}
+                onConfirm={confirm}
+              />
+            ))}
+            <div ref={bottomRef} className="h-px w-full shrink-0" />
+          </div>
+        </main>
+
+        <form
+          className="mt-auto flex shrink-0 items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send(draft);
+          }}
+        >
+          <Textarea
+            aria-label="Message"
+            className="min-h-11 flex-1"
+            style={{ minHeight: 44 }}
+            value={draft}
+            onValueChange={setDraft}
+            submitShortcut="enter"
+            placeholder="Send a goal or a note"
+          />
+          <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
+            Send
+          </Button>
+        </form>
+      </div>
 
       {view === "tasks" ? (
         <TasksList
           tasks={tasks}
           showClosed={showClosed}
-          onBack={() => setView("chat")}
+          onBack={() => router.push("/")}
           onOpen={openDetail}
           onToggleClosed={() => setShowClosed((current) => !current)}
         />
@@ -366,12 +389,12 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         <UsagePanel
           summary={usage}
           loading={usageLoading}
-          onBack={() => setView("chat")}
+          onBack={() => router.push("/")}
         />
       ) : null}
 
       {view === "settings" ? (
-        <SettingsView headers={headers} onBack={() => setView("chat")} />
+        <SettingsView headers={headers} onBack={() => router.push("/")} />
       ) : null}
 
       {view === "detail" && selectedTask ? (
@@ -380,12 +403,34 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           parent={parentTask}
           childTasks={childTasks}
           copied={copiedRef === selectedTask.refNumber}
-          onBack={() => setView("tasks")}
+          onBack={() => router.push("/tasks")}
           onOpen={openDetail}
           onReference={() => void referenceTask(selectedTask)}
           onStatus={(status) => void patchTask(selectedTask.id, { status })}
           onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
         />
+      ) : null}
+
+      {view === "detail" && !selectedTask ? (
+        <div
+          data-testid="task-missing"
+          className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+        >
+          <header className="flex shrink-0 items-center px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+            <button
+              type="button"
+              data-testid="detail-back"
+              className="min-h-11 px-2 text-left"
+              style={{ minHeight: 44 }}
+              onClick={() => router.push("/tasks")}
+            >
+              ‹ Tasks
+            </button>
+          </header>
+          <p className="px-4 py-3 text-sm text-[var(--ui-muted-foreground)]">
+            {tasksReady ? "Task not found." : "Loading task…"}
+          </p>
+        </div>
       ) : null}
     </div>
   );

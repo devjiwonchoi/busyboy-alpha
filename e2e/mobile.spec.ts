@@ -328,6 +328,7 @@ test.describe("mobile chat 390x844", () => {
     expect(linked.ok()).toBe(true);
 
     await page.getByTestId("working-link").click();
+    await expect(page).toHaveURL(/\/tasks$/);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveText("‹ 대화");
@@ -344,6 +345,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_tasks_list.png", { fullPage: false, scale: "css" });
 
     await parentRow.click();
+    await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("detail-back")).toHaveText("‹ Tasks");
     await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} 참조`);
@@ -440,11 +442,13 @@ test.describe("mobile chat 390x844", () => {
     expect(usageBody.byModel.length).toBeGreaterThan(0);
 
     await page.getByTestId("usage-link").click();
+    await expect(page).toHaveURL(/\/usage$/);
     await expect(page.getByTestId("usage-panel")).toBeVisible();
     await expect(page.getByTestId("usage-today")).toContainText("$");
     await expect(page.getByTestId("usage-by-model")).toContainText("mock/busyboy");
     await shot(page, "mobile_usage_panel.png", { fullPage: false, scale: "css" });
     await page.getByTestId("usage-back").click();
+    await expect(page).toHaveURL(/\/$/);
 
     const goal = `Draft a usage packing list usage${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
@@ -455,8 +459,10 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("result-card").last()).toBeVisible();
 
     await page.getByTestId("working-link").click();
+    await expect(page).toHaveURL(/\/tasks$/);
     await page.getByTestId("closed-toggle").click();
     await page.getByTestId("task-row").filter({ hasText: /usage packing list/i }).click();
+    await expect(page).toHaveURL(/\/tasks\/\d+$/);
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("task-usage")).toContainText("$");
     await expect(page.getByTestId("task-usage")).toContainText("tokens");
@@ -563,6 +569,7 @@ test.describe("mobile chat 390x844", () => {
     await page.goto("/");
     await expect(page.getByTestId("settings-link")).toHaveText("설정");
     await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-back")).toHaveText("‹ 대화");
     await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
@@ -579,7 +586,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(sonnet).toContainText("✓");
 
     await page.reload();
-    await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(
       page
@@ -593,5 +600,24 @@ test.describe("mobile chat 390x844", () => {
       ((await persisted.json()) as { mainModel: string | null }).mainModel,
     ).toBe("anthropic/claude-sonnet-5.6");
     await shot(page, "mobile_settings_persisted.png", { fullPage: false, scale: "css" });
+  });
+
+  test("direct /usage and /tasks routes render and survive refresh", async ({
+    page,
+  }) => {
+    await page.goto("/usage");
+    await expect(page).toHaveURL(/\/usage$/);
+    await expect(page.getByTestId("usage-panel")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("usage-panel")).toBeVisible();
+
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("tasks-back").click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByLabel("Message")).toBeVisible();
   });
 });

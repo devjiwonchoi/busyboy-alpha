@@ -1,12 +1,18 @@
+import type { ReactNode } from "react";
 import { ChatApp } from "@/components/chat-app";
 import { isTestAuthEnabled } from "@/lib/env";
 import { getSessionUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 
-export default async function HomePage() {
+export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await getSessionUser();
   if (!user && !isTestAuthEnabled()) {
     redirect("/sign-in");
   }
-  return <ChatApp testAuth={isTestAuthEnabled()} />;
+  return (
+    <>
+      <ChatApp testAuth={isTestAuthEnabled()} />
+      {children}
+    </>
+  );
 }
