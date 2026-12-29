@@ -105,13 +105,17 @@ test.describe("real Better Auth 390x844", () => {
 
     await page.getByTestId("settings-link").click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-loading")).toHaveCount(0);
+    await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
       "Using default",
     );
 
     await page.getByTestId("settings-gateway-key-input").fill(plaintext);
+    await expect(page.getByTestId("settings-gateway-key-save")).toBeEnabled();
     await page.getByTestId("settings-gateway-key-save").click();
     await expect(page.getByTestId("settings-saved")).toHaveText("저장됨");
+    await page.getByTestId("settings-gateway-key").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
       "Using your key ••••wxyz",
     );

@@ -3,7 +3,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type CatalogModel = {
   id: string;
@@ -24,7 +24,8 @@ const AI_GATEWAY_KEY_CREATE_URL =
   "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal";
 
 function gatewayKeyStatusText(settings: SettingsPayload | null) {
-  if (settings?.aiGatewayKeyConfigured) {
+  if (!settings) return "불러오는 중…";
+  if (settings.aiGatewayKeyConfigured) {
     const suffix = settings.aiGatewayKeySuffix?.trim();
     return suffix ? `Using your key ••••${suffix}` : "Using your key";
   }
@@ -128,6 +129,7 @@ export function SettingsView({
   const [gatewayKey, setGatewayKey] = useState("");
   const [gatewayKeyBusy, setGatewayKeyBusy] = useState(false);
   const [gatewayKeyError, setGatewayKeyError] = useState("");
+  const settingsEpoch = useRef(0);
 
   async function loadGithubStatus() {
     const response = await fetch("/api/github/status", { headers }).catch(() => null);
@@ -160,6 +162,7 @@ export function SettingsView({
 
   useEffect(() => {
     let cancelled = false;
+    const epoch = settingsEpoch.current;
     async function load() {
       setLoading(true);
       setLoadError("");
@@ -223,7 +226,9 @@ export function SettingsView({
         defaultModel: string;
       };
       if (cancelled) return;
-      setSettings(nextSettings);
+      if (epoch === settingsEpoch.current) {
+        setSettings(nextSettings);
+      }
       setModels(catalog.models);
       setDefaultModel(catalog.defaultModel);
       setLoading(false);
@@ -265,6 +270,7 @@ export function SettingsView({
       setSaveError(body?.error || `설정을 저장하지 못했습니다. (${response.status})`);
       return;
     }
+    settingsEpoch.current += 1;
     setSettings(body);
     setSaveState("saved");
   }
@@ -296,6 +302,7 @@ export function SettingsView({
       );
       return;
     }
+    settingsEpoch.current += 1;
     setSettings(body);
     setGatewayKey("");
     setGatewayKeyBusy(false);
