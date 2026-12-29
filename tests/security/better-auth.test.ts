@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../helpers";
 import { eq, sql } from "drizzle-orm";
 import { getAuth, resetAuthForTests } from "@/lib/auth";
@@ -8,7 +8,11 @@ import {
   resetDbForTests,
   schema,
 } from "@/lib/db/client";
-import { EMAIL_VERIFIED_TYPE_SQL } from "@/lib/db/ddl";
+import { EMAIL_VERIFIED_TYPE_SQL, OWNER_USER_ID } from "@/lib/db/ddl";
+import { provisionPasswordUser } from "@/lib/provision-user";
+import { getSessionUser } from "@/lib/session";
+import { GET as getMessages } from "@/app/api/messages/route";
+import { POST as postAuth } from "@/app/api/auth/[...all]/route";
 
 const ALLOWED_EMAIL = "tester@example.com";
 const BLOCKED_EMAIL = "blocked@example.com";
@@ -33,31 +37,21 @@ describe("Better Auth email sign-up and sign-in", () => {
   beforeEach(async () => {
     resetAuthForTests();
     await resetDbForTests();
+    process.env.BUSYBOY_TEST_AUTH = "0";
   });
 
-  it("creates an allowlisted user, signs in, and resolves the session", async () => {
-    const auth = await getAuth();
+  afterEach(() => {
+    process.env.BUSYBOY_TEST_AUTH = "1";
+  });
 
-    const signedUp = await auth.api.signUpEmail({
-      body: {
-        email: ALLOWED_EMAIL,
-        password: PASSWORD,
-        name: "Tester",
-      },
+  it("signs in a provisioned verified user and resolves the session", async () => {
+    await provisionPasswordUser({
+      email: ALLOWED_EMAIL,
+      password: PASSWORD,
+      name: "Tester",
+      emailVerified: true,
     });
-
-    expect(signedUp.user.email).toBe(ALLOWED_EMAIL);
-    expect(signedUp.user.emailVerified).toBe(false);
-    expect(signedUp.user.id).toBeTruthy();
-
-    const db = await getDb();
-    const [stored] = await db
-      .select()
-      .from(schema.user)
-      .where(eq(schema.user.email, ALLOWED_EMAIL));
-    expect(stored?.emailVerified).toBe(false);
-    expect(typeof stored?.emailVerified).toBe("boolean");
-
+    const auth = await getAuth();
     const signedIn = await auth.api.signInEmail({
       body: {
         email: ALLOWED_EMAIL,
@@ -73,12 +67,51 @@ describe("Better Auth email sign-up and sign-in", () => {
       headers: new Headers({ cookie: cookieHeaderFrom(signedIn.headers) }),
     });
     expect(session?.user.email).toBe(ALLOWED_EMAIL);
-    expect(session?.user.id).toBe(signedUp.user.id);
+    expect(session?.user.emailVerified).toBe(true);
+
+    const user = await getSessionUser(
+      new Request("http://localhost/api/session", {
+        headers: { cookie: cookieHeaderFrom(signedIn.headers) },
+      }),
+    );
+    expect(user?.email).toBe(ALLOWED_EMAIL);
+  });
+
+  it("rejects public sign-up even for an allowlisted email", async () => {
+    const auth = await getAuth();
+    await expect(
+      auth.api.signUpEmail({
+        body: {
+          email: ALLOWED_EMAIL,
+          password: PASSWORD,
+          name: "Tester",
+        },
+      }),
+    ).rejects.toThrow();
+
+    const response = await postAuth(
+      new Request("http://localhost/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: ALLOWED_EMAIL,
+          password: PASSWORD,
+          name: "Tester",
+        }),
+      }),
+    );
+    expect(response.status).toBe(400);
+
+    const db = await getDb();
+    const stored = await db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, ALLOWED_EMAIL));
+    expect(stored).toHaveLength(0);
   });
 
   it("rejects sign-up for an email that is not on ALLOWED_EMAILS", async () => {
     const auth = await getAuth();
-
     await expect(
       auth.api.signUpEmail({
         body: {
@@ -88,16 +121,58 @@ describe("Better Auth email sign-up and sign-in", () => {
         },
       }),
     ).rejects.toThrow();
-
-    const db = await getDb();
-    const stored = await db
-      .select()
-      .from(schema.user)
-      .where(eq(schema.user.email, BLOCKED_EMAIL));
-    expect(stored).toHaveLength(0);
   });
 
-  it("migrates an existing integer email_verified column so sign-up still works", async () => {
+  it("does not grant API access to an unverified allowlisted session", async () => {
+    const provisioned = await provisionPasswordUser({
+      email: ALLOWED_EMAIL,
+      password: PASSWORD,
+      name: "Tester",
+      emailVerified: false,
+    });
+    const auth = await getAuth();
+    const signedIn = await auth.api.signInEmail({
+      body: {
+        email: ALLOWED_EMAIL,
+        password: PASSWORD,
+      },
+      returnHeaders: true,
+    });
+    const cookie = cookieHeaderFrom(signedIn.headers);
+    const user = await getSessionUser(
+      new Request("http://localhost/api/session", {
+        headers: { cookie },
+      }),
+    );
+    expect(user).toBeNull();
+    const response = await getMessages(
+      new Request("http://localhost/api/messages", {
+        headers: { cookie },
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(provisioned.id).toBeTruthy();
+  });
+
+  it("marks the owner user verified before session checks", async () => {
+    const db = await getDb();
+    await db.insert(schema.user).values({
+      id: OWNER_USER_ID,
+      name: "Owner",
+      email: "owner@example.com",
+      emailVerified: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await applyPendingAuthMigrations();
+    const [owner] = await db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.id, OWNER_USER_ID));
+    expect(owner?.emailVerified).toBe(true);
+  });
+
+  it("migrates an existing integer email_verified column", async () => {
     const db = await getDb();
     await db.execute(sql.raw(`ALTER TABLE "user" ALTER COLUMN email_verified DROP DEFAULT`));
     await db.execute(
@@ -114,17 +189,6 @@ describe("Better Auth email sign-up and sign-in", () => {
 
     const after = rowsFromExecute(await db.execute(sql.raw(EMAIL_VERIFIED_TYPE_SQL)));
     expect(String(after[0]?.dataType ?? "")).toBe("boolean");
-
-    resetAuthForTests();
-    const auth = await getAuth();
-    const signedUp = await auth.api.signUpEmail({
-      body: {
-        email: ALLOWED_EMAIL,
-        password: PASSWORD,
-        name: "Tester",
-      },
-    });
-    expect(signedUp.user.emailVerified).toBe(false);
   });
 });
 

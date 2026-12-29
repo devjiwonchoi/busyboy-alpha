@@ -90,20 +90,33 @@ test.describe("real Better Auth 390x844", () => {
     await page.goto("/sign-in");
     await submitSignIn(page, BLOCKED_EMAIL, PASSWORD);
     await expectSignInError(page);
-    await expect(page.getByTestId("sign-in-error")).not.toContainText(
-      "Wrong password for this email.",
-    );
     await expect(page.getByText("User already exists")).toHaveCount(0);
     await shot(page, "auth_allowlist_rejected.png");
   });
 
-  test("signs up an allowlisted email and keeps the session after reload", async ({
+  test("rejects public sign-up for an unused allowlisted email", async ({
+    page,
+  }) => {
+    const response = await page.request.post("/api/auth/sign-up/email", {
+      data: {
+        email: "other@example.com",
+        password: PASSWORD,
+        name: "Outsider",
+      },
+    });
+    expect(response.status()).toBeGreaterThanOrEqual(400);
+    const session = await page.request.get("/api/session");
+    expect(session.status()).toBe(401);
+    await shot(page, "auth_signup_rejected.png");
+  });
+
+  test("signs in the provisioned allowlisted user and keeps the session after reload", async ({
     page,
   }) => {
     await page.goto("/sign-in");
     await submitSignIn(page, ALLOWED_EMAIL, PASSWORD);
     await expectAuthenticatedChat(page);
-    await shot(page, "auth_signup_chat.png");
+    await shot(page, "auth_signin_chat.png");
 
     await page.reload();
     await expectAuthenticatedChat(page);

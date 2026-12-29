@@ -3,20 +3,23 @@ import "server-only";
 import { Sandbox } from "@vercel/sandbox";
 import {
   DEFAULT_COMMAND_TIMEOUT_MS,
+  MAX_FILE_BYTES,
   SANDBOX_DEFAULT_CWD,
   assertSafeArgv,
   assertSafeFileContent,
   assertSafeShellCommand,
   githubCloneUrl,
-  githubRepoFullName,
-  githubWriteAccessUnavailable,
-  gitPushAuthEnv,
   normalizeSandboxCwd,
   parseGithubHttpsRepo,
   resolveSandboxPath,
   sandboxCloneWorkspaceRoot,
   truncateSandboxText,
 } from "./sandbox-security";
+import {
+  collectLogsBounded,
+  decodeUtf8Bounded,
+  readStreamBounded,
+} from "./sandbox-io";
 
 export type SandboxCommandResult = {
   exitCode: number;
@@ -29,6 +32,7 @@ export type SandboxSession = {
   runShell(command: string): Promise<SandboxCommandResult>;
   runArgv(cmd: string, args: string[]): Promise<SandboxCommandResult>;
   readFile(path: string): Promise<string | null>;
+  readFileBytes?(path: string, maxBytes: number): Promise<Buffer | null>;
   writeFile(path: string, content: string): Promise<void>;
   stop(): Promise<void>;
 };
@@ -40,22 +44,28 @@ export type CreateSandboxSession = (opts: {
   githubToken?: string | null;
 }) => Promise<SandboxSession>;
 
-export type VercelSandboxSession = SandboxSession & {
-  runGitPush(input: {
-    owner: string;
-    repo: string;
-    branch: string;
-    token: string;
-  }): Promise<SandboxCommandResult>;
+type CommandWithLogs = {
+  exitCode: number;
+  logs?: () => AsyncIterable<{ stream: string; data: string }> & {
+    close?: () => void;
+  };
+  stdout?: () => Promise<string>;
+  stderr?: () => Promise<string>;
 };
 
-async function collectResult(
-  res: Awaited<ReturnType<Sandbox["runCommand"]>>,
-): Promise<SandboxCommandResult> {
+async function collectResult(res: CommandWithLogs): Promise<SandboxCommandResult> {
+  if (typeof res.logs === "function") {
+    const collected = await collectLogsBounded(res.logs());
+    return {
+      exitCode: res.exitCode,
+      stdout: truncateSandboxText(collected.stdout),
+      stderr: truncateSandboxText(collected.stderr),
+    };
+  }
   return {
     exitCode: res.exitCode,
-    stdout: truncateSandboxText(await res.stdout()),
-    stderr: truncateSandboxText(await res.stderr()),
+    stdout: truncateSandboxText((await res.stdout?.()) ?? ""),
+    stderr: truncateSandboxText((await res.stderr?.()) ?? ""),
   };
 }
 
@@ -63,7 +73,6 @@ async function runBash(
   sandbox: Sandbox,
   command: string,
   cwd: string,
-  env?: Record<string, string>,
 ): Promise<SandboxCommandResult> {
   const safeCommand = assertSafeShellCommand(command);
   const res = await sandbox.runCommand({
@@ -71,7 +80,6 @@ async function runBash(
     args: ["-c", safeCommand],
     cwd,
     timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
-    ...(env ? { env } : {}),
   });
   return collectResult(res);
 }
@@ -81,7 +89,6 @@ async function runArgvCommand(
   cmd: string,
   args: string[],
   cwd: string,
-  env?: Record<string, string>,
 ): Promise<SandboxCommandResult> {
   assertSafeArgv(cmd, args);
   const res = await sandbox.runCommand({
@@ -89,7 +96,6 @@ async function runArgvCommand(
     args,
     cwd,
     timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
-    ...(env ? { env } : {}),
   });
   return collectResult(res);
 }
@@ -104,7 +110,8 @@ async function directoryIsGitWorkTree(
     timeoutMs: 15_000,
   });
   if (res.exitCode !== 0) return false;
-  return (await res.stdout()).trim() === "true";
+  const collected = await collectResult(res);
+  return collected.stdout.trim() === "true";
 }
 
 export async function resolveSandboxWorkspaceRoot(
@@ -123,14 +130,31 @@ export async function resolveSandboxWorkspaceRoot(
   );
 }
 
+async function readSandboxBytes(
+  sandbox: Sandbox,
+  resolved: string,
+  maxBytes: number,
+  overflow: "truncate" | "throw",
+): Promise<Buffer | null> {
+  const stream = await sandbox.readFile({ path: resolved });
+  if (!stream) return null;
+  const bounded = await readStreamBounded(stream, maxBytes + 1);
+  if (bounded.bytesRead > maxBytes) {
+    if (overflow === "throw") {
+      throw new Error("Sandbox file exceeds the read cap");
+    }
+    return bounded.buffer.subarray(0, maxBytes);
+  }
+  return bounded.buffer;
+}
+
 export async function createVercelSandboxSession(opts: {
   repoUrl?: string;
   timeoutMs: number;
   vcpus?: number;
   githubToken?: string | null;
-}): Promise<VercelSandboxSession> {
+}): Promise<SandboxSession> {
   const repo = opts.repoUrl ? parseGithubHttpsRepo(opts.repoUrl) : null;
-  const githubToken = opts.githubToken?.trim() || "";
   const sandbox = await Sandbox.create({
     persistent: false,
     resources: { vcpus: opts.vcpus ?? 2 },
@@ -141,9 +165,6 @@ export async function createVercelSandboxSession(opts: {
             type: "git" as const,
             url: githubCloneUrl(repo),
             depth: 1,
-            ...(githubToken
-              ? { username: "x-access-token", password: githubToken }
-              : {}),
           },
         }
       : {}),
@@ -160,31 +181,24 @@ export async function createVercelSandboxSession(opts: {
     async runArgv(cmd: string, args: string[]) {
       return runArgvCommand(sandbox, cmd, args, workspaceRoot);
     },
-    async runGitPush(input) {
-      const remote = githubCloneUrl({ owner: input.owner, repo: input.repo });
-      const token = input.token.trim();
-      if (!token) {
-        return {
-          exitCode: 1,
-          stdout: "",
-          stderr: githubWriteAccessUnavailable(
-            githubRepoFullName({ owner: input.owner, repo: input.repo }),
-            "no write token was provided for git push",
-          ),
-        };
-      }
-      return runArgvCommand(
-        sandbox,
-        "git",
-        ["push", remote, `HEAD:refs/heads/${input.branch}`],
-        workspaceRoot,
-        gitPushAuthEnv(token),
-      );
-    },
     async readFile(filePath: string) {
       const resolved = resolveSandboxPath(filePath, workspaceRoot);
-      const buf = await sandbox.readFileToBuffer({ path: resolved });
-      return buf ? truncateSandboxText(buf.toString("utf8")) : null;
+      const buf = await readSandboxBytes(
+        sandbox,
+        resolved,
+        MAX_FILE_BYTES,
+        "truncate",
+      );
+      return buf ? decodeUtf8Bounded(buf) : null;
+    },
+    async readFileBytes(filePath: string, maxBytes: number) {
+      const resolved = resolveSandboxPath(filePath, workspaceRoot);
+      return readSandboxBytes(
+        sandbox,
+        resolved,
+        Math.min(maxBytes, MAX_FILE_BYTES),
+        "throw",
+      );
     },
     async writeFile(filePath: string, content: string) {
       const resolved = resolveSandboxPath(filePath, workspaceRoot);

@@ -216,6 +216,11 @@ export const GITHUB_INSTALLATION_USER_LOGIN_SQL =
 export const USER_SETTINGS_AI_GATEWAY_KEY_SQL =
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_gateway_api_key_enc text`;
 
+export const OWNER_USER_ID = "fi8jtKQ6fblQKmFCWmO4u5iFiyxe2OLU";
+
+export const OWNER_EMAIL_VERIFIED_SQL =
+  `UPDATE "user" SET email_verified = true, updated_at = now() WHERE id = '${OWNER_USER_ID}' AND email_verified = false`;
+
 export const TASK_PRIORITY_TO_TEXT_SQL = [
   `ALTER TABLE tasks ALTER COLUMN priority DROP DEFAULT`,
   `ALTER TABLE tasks ALTER COLUMN priority TYPE text USING (

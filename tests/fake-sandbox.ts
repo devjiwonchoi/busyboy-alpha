@@ -1,0 +1,249 @@
+import type { SandboxSession } from "@/lib/agent/sandbox";
+
+export type FakeSandboxSession = SandboxSession & {
+  commands: string[];
+  files: Map<string, string>;
+  original: Map<string, string>;
+  modes: Map<string, string>;
+  stopCount: number;
+};
+
+function stripGitSafeArgs(args: string[]): string[] {
+  const next = [...args];
+  while (next[0] === "-c") {
+    next.shift();
+    next.shift();
+  }
+  return next;
+}
+
+function changedEntries(session: FakeSandboxSession): Array<{
+  path: string;
+  code: string;
+}> {
+  const paths = new Set([...session.original.keys(), ...session.files.keys()]);
+  const entries: Array<{ path: string; code: string }> = [];
+  for (const path of [...paths].sort()) {
+    const before = session.original.get(path);
+    const after = session.files.get(path);
+    if (before === after) continue;
+    if (before == null) entries.push({ path, code: "??" });
+    else if (after == null) entries.push({ path, code: " D" });
+    else entries.push({ path, code: " M" });
+  }
+  return entries;
+}
+
+function porcelainZ(session: FakeSandboxSession): string {
+  return changedEntries(session)
+    .map((entry) => `${entry.code} ${entry.path}\0`)
+    .join("");
+}
+
+function nameStatusZ(session: FakeSandboxSession): string {
+  return changedEntries(session)
+    .map((entry) => {
+      const status = entry.code.includes("D")
+        ? "D"
+        : entry.code.includes("?")
+          ? "A"
+          : "M";
+      return `${status}\0${entry.path}\0`;
+    })
+    .join("");
+}
+
+function shortStatus(session: FakeSandboxSession): string {
+  const lines = changedEntries(session).map((entry) => `${entry.code} ${entry.path}`);
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+}
+
+export function createFakeSandboxSession(options?: {
+  files?: Record<string, string>;
+  failOnStop?: boolean;
+  gitStatus?: string;
+  gitDiff?: string;
+  committedFiles?: string[];
+}): FakeSandboxSession {
+  const initial = options?.files ?? { "README.md": "hello" };
+  const files = new Map<string, string>(Object.entries(initial));
+  const session: FakeSandboxSession = {
+    commands: [],
+    files,
+    original: new Map(files),
+    modes: new Map(),
+    stopCount: 0,
+    workspaceRoot: "/vercel",
+    async runShell(command: string) {
+      session.commands.push(command);
+      return { exitCode: 0, stdout: `ran:${command}`, stderr: "" };
+    },
+    async runArgv(cmd: string, args: string[]) {
+      const command = [cmd, ...args].join(" ");
+      session.commands.push(command);
+      if (cmd === "stat") {
+        const target = args.at(-1) ?? "";
+        const relative = target.replace(/^\/vercel\//, "");
+        if (!session.files.has(relative) && !session.files.has(target)) {
+          return { exitCode: 1, stdout: "", stderr: "missing" };
+        }
+        return {
+          exitCode: 0,
+          stdout: `${session.modes.get(relative) ?? "regular file:644"}\n`,
+          stderr: "",
+        };
+      }
+      if (cmd !== "git") {
+        return { exitCode: 0, stdout: `ran:${command}`, stderr: "" };
+      }
+      const gitArgs = stripGitSafeArgs(args);
+      const gitCommand = gitArgs.join(" ");
+      if (gitCommand === "rev-parse --is-inside-work-tree") {
+        return { exitCode: 0, stdout: "true\n", stderr: "" };
+      }
+      if (gitCommand === "status --short") {
+        return {
+          exitCode: 0,
+          stdout: options?.gitStatus ?? shortStatus(session),
+          stderr: "",
+        };
+      }
+      if (gitCommand === "status --porcelain=v1 -z -uall") {
+        if (options?.committedFiles?.length && porcelainZ(session) === "") {
+          return {
+            exitCode: 0,
+            stdout: options.committedFiles.map((file) => ` M ${file}\0`).join(""),
+            stderr: "",
+          };
+        }
+        if (options?.gitStatus && session.files.get("README.md") === session.original.get("README.md")) {
+          return { exitCode: 0, stdout: " M README.md\0", stderr: "" };
+        }
+        return { exitCode: 0, stdout: porcelainZ(session), stderr: "" };
+      }
+      if (
+        gitCommand === "diff --name-status -z" ||
+        gitCommand === "diff --cached --name-status -z" ||
+        gitCommand.startsWith("diff --name-status -z origin/")
+      ) {
+        if (gitCommand.startsWith("diff --name-status -z origin/") && options?.committedFiles?.length) {
+          return {
+            exitCode: 0,
+            stdout: options.committedFiles.map((file) => `M\0${file}\0`).join(""),
+            stderr: "",
+          };
+        }
+        if (options?.gitStatus && porcelainZ(session) === "" && options.gitStatus.includes("README.md")) {
+          return { exitCode: 0, stdout: "M\0README.md\0", stderr: "" };
+        }
+        return { exitCode: 0, stdout: nameStatusZ(session), stderr: "" };
+      }
+      if (gitCommand === "diff --stat") {
+        const status = shortStatus(session).trim();
+        return {
+          exitCode: 0,
+          stdout: options?.gitDiff ?? (status ? " README.md | 2 +-\n" : ""),
+          stderr: "",
+        };
+      }
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+    async readFile(path: string) {
+      const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
+      return session.files.get(relative) ?? session.files.get(path) ?? null;
+    },
+    async readFileBytes(path: string) {
+      const content = await session.readFile(path);
+      return content == null ? null : Buffer.from(content, "utf8");
+    },
+    async writeFile(path: string, content: string) {
+      const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
+      session.files.set(relative, content);
+    },
+    async stop() {
+      session.stopCount += 1;
+      if (options?.failOnStop) {
+        throw new Error("already stopped");
+      }
+    },
+  };
+  return session;
+}
+
+export function mockGithubPublishFetch(options?: {
+  token?: string;
+  prUrl?: string;
+}): {
+  fetchFn: typeof fetch;
+  calls: Array<{ url: string; method: string; body: unknown; auth: string | null }>;
+} {
+  const token = options?.token ?? "ghs_installation_token";
+  const prUrl =
+    options?.prUrl ?? "https://github.com/devjiwonchoi/busyboy-alpha/pull/42";
+  const calls: Array<{
+    url: string;
+    method: string;
+    body: unknown;
+    auth: string | null;
+  }> = [];
+  let blobCount = 0;
+
+  const fetchFn = (async (url, init) => {
+    const href = String(url);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    const auth = new Headers(init?.headers).get("authorization");
+    calls.push({ url: href, method, body, auth });
+    if (auth !== `Bearer ${token}`) {
+      return new Response(JSON.stringify({ message: "bad credentials" }), {
+        status: 401,
+      });
+    }
+    if (href === "https://api.github.com/repos/devjiwonchoi/busyboy-alpha") {
+      return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
+    }
+    if (href.endsWith("/git/ref/heads/main")) {
+      return new Response(
+        JSON.stringify({ object: { sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }),
+        { status: 200 },
+      );
+    }
+    if (href.includes("/git/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")) {
+      return new Response(
+        JSON.stringify({ tree: { sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } }),
+        { status: 200 },
+      );
+    }
+    if (href.endsWith("/git/blobs") && method === "POST") {
+      blobCount += 1;
+      const sha = `${blobCount}`.padStart(40, "c");
+      return new Response(JSON.stringify({ sha }), { status: 201 });
+    }
+    if (href.endsWith("/git/trees") && method === "POST") {
+      return new Response(
+        JSON.stringify({ sha: "dddddddddddddddddddddddddddddddddddddddd" }),
+        { status: 201 },
+      );
+    }
+    if (href.endsWith("/git/commits") && method === "POST") {
+      return new Response(
+        JSON.stringify({ sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" }),
+        { status: 201 },
+      );
+    }
+    if (href.endsWith("/git/refs") && method === "POST") {
+      return new Response(JSON.stringify({ ref: body?.ref }), { status: 201 });
+    }
+    if (href.includes("/pulls") && method === "POST") {
+      return new Response(JSON.stringify({ html_url: prUrl }), { status: 201 });
+    }
+    if (href.includes("/pulls?") && method === "GET") {
+      return new Response(JSON.stringify([{ html_url: prUrl }]), { status: 200 });
+    }
+    return new Response(JSON.stringify({ message: `unexpected ${method} ${href}` }), {
+      status: 500,
+    });
+  }) as typeof fetch;
+
+  return { fetchFn, calls };
+}

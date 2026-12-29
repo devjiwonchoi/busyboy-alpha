@@ -8,10 +8,7 @@ import { useState } from "react";
 import { FormError } from "@/components/form-error";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
-import {
-  messageForFailedSignIn,
-  shouldFallbackToSignUp,
-} from "@/lib/sign-in-flow";
+import { messageForFailedSignIn } from "@/lib/sign-in-flow";
 
 export function SignInForm() {
   const router = useRouter();
@@ -27,19 +24,8 @@ export function SignInForm() {
         setError("");
         const signedIn = await authClient.signIn.email({ email, password });
         if (signedIn.error) {
-          if (!shouldFallbackToSignUp(signedIn.error)) {
-            setError(messageForFailedSignIn(signedIn.error));
-            return;
-          }
-          const created = await authClient.signUp.email({
-            email,
-            password,
-            name: email.split("@")[0] ?? "user",
-          });
-          if (created.error) {
-            setError(messageForFailedSignIn(signedIn.error, created.error));
-            return;
-          }
+          setError(messageForFailedSignIn(signedIn.error));
+          return;
         }
         router.push("/");
       }}
