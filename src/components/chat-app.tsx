@@ -44,6 +44,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
+  const [pendingDecisions, setPendingDecisions] = useState<
+    Record<string, "approve" | "edit" | "hold">
+  >({});
   const lastSeq = useRef(0);
   const streamRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
@@ -223,12 +226,56 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }
 
   async function confirm(taskId: string, action: "approve" | "edit" | "hold") {
-    await fetch(`/api/tasks/${taskId}/confirm`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ action }),
+    setPendingDecisions((current) => ({ ...current, [taskId]: action }));
+    setTasks((current) =>
+      current.map((task) => {
+        if (task.id !== taskId) return task;
+        if (action === "approve") {
+          return { ...task, status: "in_progress", editRequested: false };
+        }
+        if (action === "hold") {
+          return { ...task, status: "todo", editRequested: false };
+        }
+        return { ...task, status: "needs_you", editRequested: true };
+      }),
+    );
+    setMessages((current) => {
+      const latestId = [...current]
+        .reverse()
+        .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
+      if (!latestId) return current;
+      return current.map((row) =>
+        row.id === latestId
+          ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
+          : row,
+      );
     });
-    await Promise.all([refreshTasks(), refreshMessages()]);
+    try {
+      const response = await fetch(`/api/tasks/${taskId}/confirm`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action }),
+      });
+      if (response.ok) {
+        const data = (await response.json().catch(() => null)) as {
+          task?: TaskRow | null;
+        } | null;
+        if (data?.task) {
+          setTasks((current) =>
+            current.map((task) =>
+              task.id === data.task!.id ? { ...task, ...data.task } : task,
+            ),
+          );
+        }
+      }
+      await Promise.all([refreshTasks(), refreshMessages()]);
+    } finally {
+      setPendingDecisions((current) => {
+        const next = { ...current };
+        delete next[taskId];
+        return next;
+      });
+    }
   }
 
   async function patchTask(
@@ -358,6 +405,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 messages={messages}
                 tasks={tasks}
                 tasksReady={tasksReady}
+                pendingDecisions={pendingDecisions}
                 onConfirm={confirm}
               />
             ))}
@@ -453,12 +501,14 @@ function ChatRow({
   messages,
   tasks,
   tasksReady,
+  pendingDecisions,
   onConfirm,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
   tasks: TaskRow[];
   tasksReady: boolean;
+  pendingDecisions: Record<string, "approve" | "edit" | "hold">;
   onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
 }) {
   if (isUserMessage(message)) {
@@ -487,6 +537,7 @@ function ChatRow({
           messages={messages}
           tasks={tasks}
           tasksReady={tasksReady}
+          pendingDecision={pendingDecisions[message.taskId ?? ""] ?? null}
           onConfirm={onConfirm}
         />
       ) : message.kind === "error" ? (
@@ -550,12 +601,14 @@ function ConfirmationCard({
   messages,
   tasks,
   tasksReady,
+  pendingDecision,
   onConfirm,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
   tasks: TaskRow[];
   tasksReady: boolean;
+  pendingDecision: "approve" | "edit" | "hold" | null;
   onConfirm: (taskId: string, action: "approve" | "edit" | "hold") => Promise<void>;
 }) {
   const steps = Array.isArray(message.payload?.steps)
@@ -573,8 +626,8 @@ function ConfirmationCard({
   const isLatest = latestConfirmationId === message.id;
   const awaiting =
     Boolean(task) && task?.status === "needs_you" && !task.editRequested;
-  const decision = confirmationDecision(message, task);
-  const showActions = isLatest && tasksReady && awaiting;
+  const decision = pendingDecision ?? confirmationDecision(message, task);
+  const showActions = isLatest && tasksReady && awaiting && !pendingDecision;
   const showDecided = Boolean(decision) && !showActions;
 
   return (

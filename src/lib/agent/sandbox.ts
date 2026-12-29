@@ -8,6 +8,9 @@ import {
   assertSafeFileContent,
   assertSafeShellCommand,
   githubCloneUrl,
+  githubRepoFullName,
+  githubWriteAccessUnavailable,
+  gitPushAuthEnv,
   normalizeSandboxCwd,
   parseGithubHttpsRepo,
   resolveSandboxPath,
@@ -159,45 +162,24 @@ export async function createVercelSandboxSession(opts: {
     },
     async runGitPush(input) {
       const remote = githubCloneUrl({ owner: input.owner, repo: input.repo });
-      const askPassPath = `/tmp/busyboy-askpass-${Date.now()}`;
-      await sandbox.writeFiles([
-        {
-          path: askPassPath,
-          content: Buffer.from(
-            [
-              "#!/bin/sh",
-              'case "$1" in',
-              '  *[Uu]sername*) printf "%s\\n" "x-access-token" ;;',
-              '  *) printf "%s\\n" "$GITHUB_TOKEN" ;;',
-              "esac",
-              "",
-            ].join("\n"),
-            "utf8",
+      const token = input.token.trim();
+      if (!token) {
+        return {
+          exitCode: 1,
+          stdout: "",
+          stderr: githubWriteAccessUnavailable(
+            githubRepoFullName({ owner: input.owner, repo: input.repo }),
+            "no write token was provided for git push",
           ),
-          mode: 0o700,
-        },
-      ]);
-      try {
-        return await runArgvCommand(
-          sandbox,
-          "git",
-          ["push", remote, `HEAD:refs/heads/${input.branch}`],
-          workspaceRoot,
-          {
-            GIT_ASKPASS: askPassPath,
-            GIT_TERMINAL_PROMPT: "0",
-            GITHUB_TOKEN: input.token,
-          },
-        );
-      } finally {
-        await sandbox
-          .runCommand({
-            cmd: "rm",
-            args: ["-f", askPassPath],
-            timeoutMs: 5_000,
-          })
-          .catch(() => undefined);
+        };
       }
+      return runArgvCommand(
+        sandbox,
+        "git",
+        ["push", remote, `HEAD:refs/heads/${input.branch}`],
+        workspaceRoot,
+        gitPushAuthEnv(token),
+      );
     },
     async readFile(filePath: string) {
       const resolved = resolveSandboxPath(filePath, workspaceRoot);

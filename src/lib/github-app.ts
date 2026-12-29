@@ -777,26 +777,38 @@ export async function resolveSandboxGithubToken(input: {
   const fetchFn = input.fetchFn ?? githubAppFetch();
   const defaultRepo = githubRepoFullName(parseGithubHttpsRepo(getDefaultRepoUrl()));
 
-  if (input.userId && isGitHubAppConfigured()) {
-    const db = createScopedDb(input.userId);
-    const installations = await db.listGithubInstallations();
-    if (installations.length > 0) {
-      return mintInstallationTokenForRepo({
-        userId: input.userId,
-        owner: parsed.owner,
-        repo: parsed.repo,
-        fetchFn,
-      });
+  try {
+    if (input.userId && isGitHubAppConfigured()) {
+      const db = createScopedDb(input.userId);
+      const installations = await db.listGithubInstallations();
+      if (installations.length > 0) {
+        return await mintInstallationTokenForRepo({
+          userId: input.userId,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          fetchFn,
+        });
+      }
     }
-  }
 
-  if (fullName !== defaultRepo) return null;
-  return resolveDefaultRepoPatToken({
-    userId: input.userId,
-    owner: parsed.owner,
-    repo: parsed.repo,
-    fetchFn,
-  });
+    if (fullName !== defaultRepo) return null;
+    return await resolveDefaultRepoPatToken({
+      userId: input.userId,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      fetchFn,
+    });
+  } catch (error) {
+    if (error instanceof GithubAppError) {
+      throw new GithubAppError(
+        error.message.startsWith("GitHub write access for ")
+          ? error.message
+          : `GitHub write access for ${fullName} is not available: ${error.message}`,
+        error.status,
+      );
+    }
+    throw error;
+  }
 }
 
 async function linkedGithubIdentity(userId: string): Promise<{

@@ -61,6 +61,9 @@ function createFakeSession(options?: {
           stderr: "",
         };
       }
+      if (command.startsWith("git diff --name-only ")) {
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }
       return { exitCode: 0, stdout: `ran:${command}`, stderr: "" };
     },
     async runGitPush(input) {
@@ -282,7 +285,10 @@ describe("runTaskInSandbox", () => {
     expect(session.commands.join("\n")).not.toContain("x-access-token");
     expect(result.changedFiles).toContain("README.md");
     expect(result.memoryNote.length).toBeGreaterThan(0);
-    expect(result.output).toContain("GitHub write access is missing, so the pull request was not opened.");
+    expect(result.output).toContain(
+      "GitHub write access for devjiwonchoi/busyboy-alpha is not available: no write token was minted for this run",
+    );
+    expect(session.pushes).toEqual([]);
     expect(session.stopCount).toBe(1);
   });
 });

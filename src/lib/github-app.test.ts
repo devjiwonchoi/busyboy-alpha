@@ -496,7 +496,11 @@ describe("sandbox token resolution", () => {
         repo: "secret-repo",
         fetchFn,
       }),
-    ).rejects.toMatchObject({ status: 403 });
+    ).rejects.toMatchObject({
+      status: 403,
+      message:
+        "GitHub write access for org/secret-repo is not available: GitHub repository is not authorized for this user",
+    });
   });
 
   it("treats an empty allowed_repos list as zero authorized repositories", async () => {
