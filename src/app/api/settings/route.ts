@@ -1,11 +1,19 @@
-import { getUserModelSettings, saveUserModelSettings } from "@/lib/model-settings";
+import {
+  saveUserAiGatewayApiKey,
+  validateAiGatewayApiKey,
+  normalizeAiGatewayApiKey,
+} from "@/lib/ai-gateway-key";
+import {
+  getUserSettingsPayload,
+  saveUserModelSettings,
+} from "@/lib/model-settings";
 import { isAvailableModelId } from "@/lib/models";
 import { patchSettingsSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
-    const settings = await getUserModelSettings(user.id);
+    const settings = await getUserSettingsPayload(user.id);
     return Response.json(settings);
   });
 }
@@ -22,7 +30,34 @@ export async function PATCH(request: Request) {
         return Response.json({ error: "Unknown model" }, { status: 400 });
       }
     }
-    const settings = await saveUserModelSettings(user.id, parsed.data);
+
+    if (parsed.data.mainModel !== undefined || parsed.data.workerModel !== undefined) {
+      await saveUserModelSettings(user.id, {
+        mainModel: parsed.data.mainModel,
+        workerModel: parsed.data.workerModel,
+      });
+    }
+
+    if (parsed.data.aiGatewayApiKey !== undefined) {
+      const normalized = normalizeAiGatewayApiKey(parsed.data.aiGatewayApiKey);
+      if (normalized) {
+        const invalid = validateAiGatewayApiKey(normalized);
+        if (invalid) {
+          return Response.json({ error: invalid }, { status: 400 });
+        }
+      }
+      try {
+        await saveUserAiGatewayApiKey(user.id, parsed.data.aiGatewayApiKey);
+      } catch (error) {
+        const message =
+          error instanceof Error && error.message.trim()
+            ? error.message
+            : "Could not save AI Gateway API key";
+        return Response.json({ error: message }, { status: 400 });
+      }
+    }
+
+    const settings = await getUserSettingsPayload(user.id);
     return Response.json(settings);
   });
 }

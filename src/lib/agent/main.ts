@@ -17,6 +17,7 @@ import { getUserModelSettings, resolveEffectiveModels } from "../model-settings"
 import type { Classification, RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
 import { runWithUsageContext } from "../usage-context";
+import { runWithUserGatewayKey } from "../ai-gateway-key";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -464,38 +465,42 @@ async function compactMainWithActiveModel(userId: string) {
 }
 
 export async function compactMain(userId: string) {
-  return runWithUsageContext({ userId, role: "main", taskId: null }, async () => {
-    let settings;
-    try {
-      settings = await getUserModelSettings(userId);
-    } catch (error) {
-      console.error("[busyboy] Failed to load user model settings for compaction", error);
-      settings = resolveEffectiveModels({});
-    }
+  return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
+    runWithUserGatewayKey(userId, () => compactMainForUser(userId)),
+  );
+}
 
-    const defaultModel = gatewayModel();
-    const savedModel = settings.effectiveMainModel;
-    const savedAvailable = await isAvailableModelId(savedModel);
+async function compactMainForUser(userId: string) {
+  let settings;
+  try {
+    settings = await getUserModelSettings(userId);
+  } catch (error) {
+    console.error("[busyboy] Failed to load user model settings for compaction", error);
+    settings = resolveEffectiveModels({});
+  }
 
-    if (!savedAvailable) {
-      console.error(
-        "[busyboy] Saved compaction model is unavailable, falling back to operator default",
-        { userId, savedModel, defaultModel },
-      );
-      return runWithDefaultMainModel(() => compactMainWithActiveModel(userId));
-    }
+  const defaultModel = gatewayModel();
+  const savedModel = settings.effectiveMainModel;
+  const savedAvailable = await isAvailableModelId(savedModel);
 
-    try {
-      return await runWithUserModels(userId, "main", () =>
-        compactMainWithActiveModel(userId),
-      );
-    } catch (error) {
-      if (savedModel === defaultModel) throw error;
-      console.error(
-        "[busyboy] User model compaction failed, retrying with operator default",
-        error,
-      );
-      return runWithDefaultMainModel(() => compactMainWithActiveModel(userId));
-    }
-  });
+  if (!savedAvailable) {
+    console.error(
+      "[busyboy] Saved compaction model is unavailable, falling back to operator default",
+      { userId, savedModel, defaultModel },
+    );
+    return runWithDefaultMainModel(() => compactMainWithActiveModel(userId));
+  }
+
+  try {
+    return await runWithUserModels(userId, "main", () =>
+      compactMainWithActiveModel(userId),
+    );
+  } catch (error) {
+    if (savedModel === defaultModel) throw error;
+    console.error(
+      "[busyboy] User model compaction failed, retrying with operator default",
+      error,
+    );
+    return runWithDefaultMainModel(() => compactMainWithActiveModel(userId));
+  }
 }

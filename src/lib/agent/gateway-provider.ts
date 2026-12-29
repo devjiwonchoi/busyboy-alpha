@@ -2,6 +2,7 @@ import "server-only";
 
 import { createGateway, gateway } from "@ai-sdk/gateway";
 import { generateText, Output } from "ai";
+import { getCapturedUserGatewayApiKey } from "../ai-gateway-key";
 import { gatewayModel } from "../env";
 import { recordGenerateTextUsage } from "../usage";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
@@ -19,20 +20,44 @@ import {
   type TaskSummary,
 } from "./provider";
 
-export function getGatewayModel(oidcToken?: string, modelId?: string) {
-  const resolvedModel = modelId?.trim() || getActiveGatewayModelId() || gatewayModel();
+export type GatewayAuthResolution = {
+  source: "user" | "env" | "oidc" | "default";
+  apiKey?: string;
+};
+
+export function resolveGatewayAuth(oidcToken?: string): GatewayAuthResolution {
+  const userKey = getCapturedUserGatewayApiKey();
+  if (userKey) {
+    return { source: "user", apiKey: userKey };
+  }
+
   const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
   if (apiKey) {
-    return gateway(resolvedModel);
+    return { source: "env", apiKey };
   }
 
   // @ai-sdk/gateway v4 resolves OIDC from request context / getVercelOidcToken().
   // after() can lose that context, so prefer a token captured before background work.
   const token = oidcToken?.trim() || getCapturedGatewayOidcToken();
   if (token) {
-    return createGateway({ apiKey: token })(resolvedModel);
+    return { source: "oidc", apiKey: token };
   }
 
+  return { source: "default" };
+}
+
+export function getGatewayModel(oidcToken?: string, modelId?: string) {
+  const resolvedModel = modelId?.trim() || getActiveGatewayModelId() || gatewayModel();
+  const auth = resolveGatewayAuth(oidcToken);
+  if (auth.source === "user" && auth.apiKey) {
+    return createGateway({ apiKey: auth.apiKey })(resolvedModel);
+  }
+  if (auth.source === "env") {
+    return gateway(resolvedModel);
+  }
+  if (auth.source === "oidc" && auth.apiKey) {
+    return createGateway({ apiKey: auth.apiKey })(resolvedModel);
+  }
   return gateway(resolvedModel);
 }
 

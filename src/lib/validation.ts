@@ -22,13 +22,24 @@ export const modelIdSchema = z
   .max(MODEL_ID_MAX_CHARS)
   .regex(MODEL_ID_PATTERN);
 
+export const AI_GATEWAY_API_KEY_MAX_CHARS = 256;
+
+export const aiGatewayApiKeySchema = z.union([
+  z.string().max(AI_GATEWAY_API_KEY_MAX_CHARS),
+  z.null(),
+]);
+
 export const patchSettingsSchema = z
   .object({
     mainModel: z.union([modelIdSchema, z.null()]).optional(),
     workerModel: z.union([modelIdSchema, z.null()]).optional(),
+    aiGatewayApiKey: aiGatewayApiKeySchema.optional(),
   })
   .refine(
-    (value) => value.mainModel !== undefined || value.workerModel !== undefined,
+    (value) =>
+      value.mainModel !== undefined ||
+      value.workerModel !== undefined ||
+      value.aiGatewayApiKey !== undefined,
     { message: "No updates provided" },
   );
 
