@@ -4,6 +4,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FormError } from "@/components/form-error";
 import { PasswordInput } from "@/components/password-input";
 
 type CatalogModel = {
@@ -364,13 +365,7 @@ export function SettingsView({
         ) : null}
 
         {loadError ? (
-          <p
-            data-testid="settings-error"
-            role="alert"
-            className="mb-3 rounded-2xl border border-red-600 bg-red-50 px-3.5 py-2.5 text-sm text-red-950"
-          >
-            {loadError}
-          </p>
+          <FormError data-testid="settings-error">{loadError}</FormError>
         ) : null}
 
         {saveState === "saved" ? (
@@ -385,13 +380,7 @@ export function SettingsView({
           <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">저장 중…</p>
         ) : null}
         {saveError ? (
-          <p
-            data-testid="settings-error"
-            role="alert"
-            className="mb-3 rounded-2xl border border-red-600 bg-red-50 px-3.5 py-2.5 text-sm text-red-950"
-          >
-            {saveError}
-          </p>
+          <FormError data-testid="settings-error">{saveError}</FormError>
         ) : null}
 
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
@@ -526,13 +515,9 @@ export function SettingsView({
             />
           </Field>
           {gatewayKeyError ? (
-            <p
-              data-testid="settings-gateway-key-error"
-              role="alert"
-              className="mt-2 rounded-2xl border border-red-600 bg-red-50 px-3 py-2 text-sm text-red-950"
-            >
+            <FormError data-testid="settings-gateway-key-error">
               {gatewayKeyError}
-            </p>
+            </FormError>
           ) : null}
           <div className="mt-2 flex gap-2">
             <button
@@ -567,13 +552,7 @@ export function SettingsView({
             <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">불러오는 중…</p>
           ) : null}
           {githubError ? (
-            <p
-              data-testid="settings-github-error"
-              role="alert"
-              className="mt-2 rounded-2xl border border-red-600 bg-red-50 px-3 py-2 text-sm text-red-950"
-            >
-              {githubError}
-            </p>
+            <FormError data-testid="settings-github-error">{githubError}</FormError>
           ) : null}
           {!githubError && github && !github.configured ? (
             <div data-testid="settings-github-unconfigured" className="mt-2">

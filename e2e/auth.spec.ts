@@ -24,7 +24,9 @@ async function expectSignInError(page: Page) {
   const error = page.getByTestId("sign-in-error");
   await expect(error).toBeVisible();
   await expect(error).toHaveAttribute("role", "alert");
-  await expect(error).toContainText("Error");
+  await expect(error).toHaveAttribute("aria-live", "assertive");
+  await expect(error).toHaveAttribute("data-slot", "field-error");
+  await expect(error.locator("strong")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
 }
 
@@ -111,7 +113,7 @@ test.describe("real Better Auth 390x844", () => {
     await page.goto("/sign-in");
     await submitSignIn(page, ALLOWED_EMAIL, WRONG_PASSWORD);
     await expectSignInError(page);
-    await expect(page.getByTestId("sign-in-error")).toContainText(
+    await expect(page.getByTestId("sign-in-error")).toHaveText(
       "Wrong password for this email.",
     );
     await expect(page.getByText("User already exists")).toHaveCount(0);
@@ -140,6 +142,17 @@ test.describe("real Better Auth 390x844", () => {
     );
 
     const keyInput = page.getByTestId("settings-gateway-key-input");
+    await keyInput.fill("bad key");
+    await page.getByTestId("settings-gateway-key-save").click();
+    const keyError = page.getByTestId("settings-gateway-key-error");
+    await expect(keyError).toHaveText(
+      "AI Gateway API key cannot contain whitespace",
+    );
+    await expect(keyError).toHaveAttribute("role", "alert");
+    await expect(keyError).toHaveAttribute("aria-live", "assertive");
+    await expect(keyError).toHaveAttribute("data-slot", "field-error");
+    await expect(keyError.locator("strong")).toHaveCount(0);
+
     await keyInput.fill(plaintext);
     await expect(keyInput).toHaveAttribute("type", "password");
     await page.getByRole("button", { name: "Show AI Gateway API key" }).click();

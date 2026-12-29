@@ -171,7 +171,10 @@ test.describe("GitHub App API 390x844", () => {
     const error = page.getByTestId("settings-github-error");
     await expect(error).toBeVisible();
     await expect(error).toHaveAttribute("role", "alert");
-    await expect(error).toContainText("GitHub status unavailable");
+    await expect(error).toHaveAttribute("aria-live", "assertive");
+    await expect(error).toHaveAttribute("data-slot", "field-error");
+    await expect(error).toHaveText("GitHub status unavailable");
+    await expect(error.locator("strong")).toHaveCount(0);
     await expect(page.getByTestId("settings-github-connect")).toHaveCount(0);
   });
 
