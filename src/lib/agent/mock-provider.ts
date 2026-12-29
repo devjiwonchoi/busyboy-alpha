@@ -243,6 +243,8 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
 export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
 export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
+export const FORCE_SLOW_PLAN_INTENTION = "__BUSYBOY_SLOW_PLAN__";
+export const FORCE_PR_RESULT_INTENTION = "__BUSYBOY_PR_RESULT__";
 
 export const mockProvider: AgentProvider = {
   async classify({ message, activeTasks, awaiting, editingTasks }) {
@@ -264,6 +266,9 @@ export const mockProvider: AgentProvider = {
   },
 
   async decompose({ message, revision }) {
+    if (message.includes(FORCE_SLOW_PLAN_INTENTION)) {
+      await new Promise((resolve) => setTimeout(resolve, 4_000));
+    }
     await recordMockUsage({
       role: "main",
       inputTokens: 140,

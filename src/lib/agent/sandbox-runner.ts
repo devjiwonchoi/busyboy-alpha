@@ -19,6 +19,7 @@ import {
   type SandboxSession,
 } from "./sandbox";
 import { exportSandboxChangeSet } from "./sandbox-export";
+import { withPullRequestUrl } from "../pr-result";
 import {
   MAX_FILE_BYTES,
   MAX_FILE_PATH_CHARS,
@@ -431,6 +432,7 @@ export async function runTaskInSandbox(
     );
 
     const outputParts = [
+      pr.prUrl ? null : pr.note,
       modelText.replace(MEMORY_NOTE_PATTERN, "").trim(),
       changedFiles.length > 0
         ? `Changed files:\n${changedFiles.map((file) => `- ${file}`).join("\n")}`
@@ -439,11 +441,13 @@ export async function runTaskInSandbox(
       commandsRun.length > 0
         ? `Commands run:\n${commandsRun.map((command) => `- ${redactSandboxText(command)}`).join("\n")}`
         : null,
-      pr.prUrl ? `Pull request: ${pr.prUrl}` : pr.note,
     ].filter(Boolean);
 
     return {
-      output: truncateSandboxText(outputParts.join("\n\n"), 8_000),
+      output: withPullRequestUrl(
+        truncateSandboxText(outputParts.join("\n\n"), 8_000),
+        pr.prUrl,
+      ),
       memoryNote,
       changedFiles,
       commandsRun: commandsRun.map((command) => redactSandboxText(command)),

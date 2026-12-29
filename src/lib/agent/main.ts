@@ -128,6 +128,7 @@ function copyFor(korean: boolean) {
       ? "원하는 수정을 보내 주세요. 목표 상태를 고친 뒤 다시 확인할게요."
       : "Send the change you want. I will update the end state and ask again.",
     approved: korean ? "승인했어요. 작업을 시작할게요." : "Approved. Work is starting.",
+    retrying: korean ? "다시 시도할게요." : "Retrying the approved task.",
   };
 }
 
@@ -474,6 +475,51 @@ export async function applyConfirmation(
     role: "assistant",
     kind: "status",
     content: copy.approved,
+    taskId,
+  });
+  await startApprovedTask(userId, taskId);
+  return db.getTask(taskId);
+}
+
+export async function retryApprovedTask(userId: string, taskId: string) {
+  const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
+  if (!task) {
+    throw new Error("Task not found");
+  }
+  if (task.status !== "needs_you" || task.editRequested) {
+    throw new Error(`Cannot retry a task in status ${task.status}`);
+  }
+  const ranBefore = Boolean(task.result?.trim()) || task.currentStep > 0;
+  if (!ranBefore) {
+    throw new Error("Cannot retry a task that has not run yet");
+  }
+  const confirmation = await db.getLatestConfirmation(taskId);
+  const decision = confirmation?.payload?.decision;
+  if (decision === "hold" || decision === "edit") {
+    throw new Error("Cannot retry a task that is not approved");
+  }
+  if (decision !== "approve" && decision != null) {
+    throw new Error("Cannot retry a task that is not approved");
+  }
+  if (task.parentTaskId) {
+    const parent = await db.getTask(task.parentTaskId);
+    if (parent && parent.status !== "done") {
+      throw new Error("Cannot retry a task whose parent is not done");
+    }
+  }
+
+  const claimed = await db.claimTaskApproval(taskId);
+  if (!claimed) {
+    throw new Error("Cannot retry a task that is no longer waiting");
+  }
+  await db.setLatestConfirmationDecision(taskId, "approve");
+  await db.insertTaskEvent({ taskId, type: "retried" });
+  const copy = copyFor(prefersKorean(task.intention, task.endState));
+  await db.insertMessage({
+    role: "assistant",
+    kind: "status",
+    content: copy.retrying,
     taskId,
   });
   await startApprovedTask(userId, taskId);

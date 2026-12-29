@@ -126,7 +126,7 @@ describe("sandbox worker PR flow", () => {
           ].join("\n"),
         });
         return {
-          text: "Documented GitHub App setup in README.md.\nMEMORY_NOTE: README now lists GitHub App env vars",
+          text: "Documented GitHub App setup in README.md. PR 생성은 후속 자동화에 위임, 확인 안 함\nMEMORY_NOTE: README now lists GitHub App env vars",
         };
       }) as never,
       fetchFn: github.fetchFn,
@@ -149,8 +149,14 @@ describe("sandbox worker PR flow", () => {
       true,
     );
     expect(output).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
+    expect(output.startsWith("Pull request: https://github.com/devjiwonchoi/busyboy-alpha/pull/42")).toBe(
+      true,
+    );
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("done");
+    expect(finished?.result).toContain(
+      "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
+    );
     const result = (await db.listMessages()).find((row) => row.kind === "result");
     expect(result?.content).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
     expect(result?.payload).toMatchObject({

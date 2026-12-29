@@ -4,6 +4,23 @@ import path from "node:path";
 
 const artifacts = "/opt/cursor/artifacts";
 
+async function holdTasksMatching(
+  page: import("@playwright/test").Page,
+  needle: string,
+) {
+  const listed = await page.request.get("/api/tasks");
+  const payload = (await listed.json()) as {
+    tasks: Array<{ id: string; intention: string; status: string }>;
+  };
+  for (const task of payload.tasks) {
+    if (!task.intention.includes(needle)) continue;
+    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
+    await page.request.post(`/api/tasks/${task.id}/confirm`, {
+      data: { action: "hold" },
+    });
+  }
+}
+
 async function shot(
   page: import("@playwright/test").Page,
   name: string,
@@ -179,20 +196,122 @@ test.describe("mobile chat 390x844", () => {
 
     const listed = await page.request.get("/api/tasks");
     const payload = (await listed.json()) as {
-      tasks: Array<{ intention: string; status: string }>;
+      tasks: Array<{
+        intention: string;
+        status: string;
+        refNumber: number;
+      }>;
     };
     const task = payload.tasks.find((row) => row.intention.includes("FORCE_WORKER_ERROR"));
     expect(task?.status).toBe("needs_you");
     expect(task?.status).not.toBe("canceled");
 
+    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-retry")).toHaveText("다시 시도");
+    await shot(page, "mobile_task_retry.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("task-retry").click();
+    await expect(page.getByTestId("task-retry")).toBeVisible({ timeout: 45_000 });
+    await page.goto("/");
+    await expect(errorBubble).toHaveCount(2);
+    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
+    await holdTasksMatching(page, "FORCE_WORKER_ERROR");
+  });
+
+  test("fresh Needs You plans do not show Retry on task detail", async ({ page }) => {
+    await page.goto("/");
+    const goal = `Write a waiting checklist ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("confirmation-card").filter({ hasText: goal }),
+    ).toBeVisible();
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; refNumber: number; status: string }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task?.status).toBe("needs_you");
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-retry")).toHaveCount(0);
+    await holdTasksMatching(page, goal);
+  });
+
+  test("approved card stays decided while a new plan is generated", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const first = `Write a decided first checklist ${Date.now()}`;
+    await page.getByLabel("Message").fill(first);
+    await page.getByRole("button", { name: "Send" }).click();
+    const firstCard = page.getByTestId("confirmation-card").filter({ hasText: first });
+    await expect(firstCard.getByTestId("confirm-approve")).toBeVisible();
+    await firstCard.getByTestId("confirm-approve").click();
+    await expect(firstCard.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(page.getByTestId("result-card").last()).toBeVisible();
+
+    const second = `Write a slow generated plan ${Date.now()} __BUSYBOY_SLOW_PLAN__`;
+    await page.getByLabel("Message").fill(second);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const deadline = Date.now() + 3_500;
+    while (Date.now() < deadline) {
+      await expect(firstCard.getByTestId("confirm-approve")).toHaveCount(0);
+      await expect(firstCard.getByTestId("confirm-edit")).toHaveCount(0);
+      await expect(firstCard.getByTestId("confirm-hold")).toHaveCount(0);
+      await expect(firstCard.getByTestId("confirm-decided")).toHaveText("승인됨");
+      await page.waitForTimeout(150);
+    }
+
+    const secondCard = page.getByTestId("confirmation-card").filter({ hasText: second });
+    await expect(secondCard.getByTestId("confirm-approve")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(firstCard.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(firstCard.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await page.reload();
+    const reloadedFirst = page.getByTestId("confirmation-card").filter({ hasText: first });
+    await expect(reloadedFirst.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(reloadedFirst.getByTestId("confirm-approve")).toHaveCount(0);
+    await shot(page, "mobile_decided_card_during_plan.png", { fullPage: false, scale: "css" });
+    await holdTasksMatching(page, "__BUSYBOY_SLOW_PLAN__");
+  });
+
+  test("published pull request URL is posted in chat and on the task result", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a GitHub App env vars note ${Date.now()} __BUSYBOY_PR_RESULT__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
     await expect(card.getByTestId("confirm-approve")).toBeVisible();
     await card.getByTestId("confirm-approve").click();
-    await expect(errorBubble).toHaveCount(2);
-    await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
+    const result = page.getByTestId("result-card").last();
+    await expect(result).toBeVisible();
+    const prLink = result.getByTestId("pr-link");
+    await expect(prLink).toHaveAttribute(
+      "href",
+      "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+    );
+    await expect(prLink).toBeVisible();
+    await shot(page, "mobile_pr_url_chat.png", { fullPage: false, scale: "css" });
 
-    await card.getByTestId("confirm-hold").click();
-    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-decided")).toHaveText("보류됨");
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; refNumber: number; result: string | null }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task?.result).toContain(
+      "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+    );
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-deliverable").getByTestId("pr-link")).toBeVisible();
   });
 
   test("approved task completes end-to-end and renders its deliverable", async ({
