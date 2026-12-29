@@ -16,6 +16,7 @@ import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
 import type { Classification, RecentMessage, TaskSummary } from "./provider";
 import { startApprovedTask } from "./start-task";
+import { extractGithubRepoFullName } from "./sandbox-security";
 import { runWithUsageContext } from "../usage-context";
 import { runWithUserGatewayKey } from "../ai-gateway-key";
 
@@ -305,6 +306,11 @@ async function createPendingTask(
     steps: decomposition.steps,
     priority: decomposition.priority,
     status: "needs_you",
+    repoFullName: extractGithubRepoFullName(
+      [content, decomposition.intention, decomposition.end_state, ...decomposition.steps].join(
+        "\n",
+      ),
+    ),
   });
   await db.insertTaskEvent({
     taskId: task.id,
@@ -345,6 +351,11 @@ async function revisePendingTask(
     priority: decomposition.priority,
     status: "needs_you",
     editRequested: false,
+    repoFullName: extractGithubRepoFullName(
+      [content, decomposition.intention, decomposition.end_state, ...decomposition.steps].join(
+        "\n",
+      ),
+    ),
   });
   if (!updated) {
     throw new Error("Task not found");

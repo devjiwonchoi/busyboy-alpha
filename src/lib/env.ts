@@ -67,7 +67,7 @@ export function isSandboxEnabled(): boolean {
 }
 
 export function getSandboxMaxSteps(): number {
-  return parseClampedInt(process.env.BUSYBOY_SANDBOX_MAX_STEPS, 8, 1, 20);
+  return parseClampedInt(process.env.BUSYBOY_SANDBOX_MAX_STEPS, 16, 1, 20);
 }
 
 export function getSandboxTimeoutMs(): number {
