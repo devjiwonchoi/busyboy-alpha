@@ -15,7 +15,7 @@ async function shot(page: Page, name: string) {
 
 async function submitSignIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
 }
 
@@ -45,6 +45,34 @@ test.describe("real Better Auth 390x844", () => {
     await expect(page.getByRole("heading", { name: "BusyBoy" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
     await shot(page, "auth_unauthenticated_redirect.png");
+  });
+
+  test("toggles password visibility on the sign-in form", async ({ page }) => {
+    const typed = "visible-password-check";
+    await page.goto("/sign-in");
+    const password = page.getByLabel("Password", { exact: true });
+    await password.fill(typed);
+    await expect(password).toHaveAttribute("type", "password");
+    await expect(password).toHaveValue(typed);
+
+    const show = page.getByRole("button", { name: "Show password" });
+    await expect(show).toHaveAttribute("aria-pressed", "false");
+    await show.click();
+
+    await expect(password).toHaveAttribute("type", "text");
+    await expect(password).toHaveValue(typed);
+    const hide = page.getByRole("button", { name: "Hide password" });
+    await expect(hide).toHaveAttribute("aria-pressed", "true");
+    await shot(page, "auth_password_visible.png");
+
+    await hide.click();
+    await expect(password).toHaveAttribute("type", "password");
+    await expect(password).toHaveValue(typed);
+    await expect(page.getByRole("button", { name: "Show password" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await shot(page, "auth_password_hidden.png");
   });
 
   test("rejects a non-allowlisted email and stays on /sign-in", async ({ page }) => {
@@ -111,7 +139,17 @@ test.describe("real Better Auth 390x844", () => {
       "Using default",
     );
 
-    await page.getByTestId("settings-gateway-key-input").fill(plaintext);
+    const keyInput = page.getByTestId("settings-gateway-key-input");
+    await keyInput.fill(plaintext);
+    await expect(keyInput).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Show AI Gateway API key" }).click();
+    await expect(keyInput).toHaveAttribute("type", "text");
+    await expect(keyInput).toHaveValue(plaintext);
+    await expect(
+      page.getByRole("button", { name: "Hide AI Gateway API key" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Hide AI Gateway API key" }).click();
+    await expect(keyInput).toHaveAttribute("type", "password");
     await expect(page.getByTestId("settings-gateway-key-save")).toBeEnabled();
     await page.getByTestId("settings-gateway-key-save").click();
     await expect(page.getByTestId("settings-saved")).toHaveText("저장됨");

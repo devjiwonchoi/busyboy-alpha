@@ -5,6 +5,7 @@ import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import {
   messageForFailedSignIn,
@@ -54,8 +55,7 @@ export function SignInForm() {
       </Field>
       <Field name="password">
         <FieldLabel>Password</FieldLabel>
-        <Input
-          type="password"
+        <PasswordInput
           value={password}
           onValueChange={setPassword}
           autoComplete="current-password"

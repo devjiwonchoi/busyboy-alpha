@@ -4,6 +4,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PasswordInput } from "@/components/password-input";
 
 type CatalogModel = {
   id: string;
@@ -513,14 +514,15 @@ export function SettingsView({
                 Create AI Gateway key
               </a>
             </p>
-            <Input
+            <PasswordInput
               data-testid="settings-gateway-key-input"
-              type="password"
               autoComplete="off"
               aria-label="AI Gateway API key"
               placeholder="Paste AI Gateway API key"
               value={gatewayKey}
               onValueChange={setGatewayKey}
+              showLabel="Show AI Gateway API key"
+              hideLabel="Hide AI Gateway API key"
             />
           </Field>
           {gatewayKeyError ? (
