@@ -8,6 +8,7 @@ import {
   parseGithubHttpsRepo,
   parseGithubRepoFullName,
   resolveSandboxPath,
+  sandboxCloneWorkspaceRoot,
   sandboxBranchName,
   sanitizeGitText,
 } from "@/lib/agent/sandbox-security";
@@ -23,20 +24,29 @@ import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { authedRequest } from "../helpers";
 
 describe("sandbox path and repo guards", () => {
-  it("keeps relative and in-root paths inside /vercel/sandbox", () => {
-    expect(resolveSandboxPath("README.md")).toBe("/vercel/sandbox/README.md");
-    expect(resolveSandboxPath("/vercel/sandbox/src/app.ts")).toBe(
-      "/vercel/sandbox/src/app.ts",
+  it("keeps relative and in-root paths inside the cloned workspace", () => {
+    const cloned = sandboxCloneWorkspaceRoot("/vercel", "busyboy-alpha");
+    expect(cloned).toBe("/vercel/busyboy-alpha");
+    expect(cloned).not.toBe("/vercel/sandbox");
+    expect(resolveSandboxPath("README.md", cloned)).toBe(
+      "/vercel/busyboy-alpha/README.md",
+    );
+    expect(resolveSandboxPath("/vercel/busyboy-alpha/src/app.ts", cloned)).toBe(
+      "/vercel/busyboy-alpha/src/app.ts",
     );
   });
 
   it("rejects path traversal, null bytes, and absolute paths outside the workspace", () => {
-    expect(() => resolveSandboxPath("../etc/passwd")).toThrow(/cannot contain/);
-    expect(() => resolveSandboxPath("/vercel/sandbox/../../etc/passwd")).toThrow(
-      /cannot contain|inside/,
+    const cloned = sandboxCloneWorkspaceRoot("/vercel", "busyboy-alpha");
+    expect(() => resolveSandboxPath("../etc/passwd", cloned)).toThrow(/cannot contain/);
+    expect(() =>
+      resolveSandboxPath("/vercel/busyboy-alpha/../../etc/passwd", cloned),
+    ).toThrow(/cannot contain|inside/);
+    expect(() => resolveSandboxPath("/etc/passwd", cloned)).toThrow(/inside/);
+    expect(() => resolveSandboxPath("/vercel/sandbox/README.md", cloned)).toThrow(
+      /inside/,
     );
-    expect(() => resolveSandboxPath("/etc/passwd")).toThrow(/inside/);
-    expect(() => resolveSandboxPath("foo\0bar")).toThrow(/null byte/);
+    expect(() => resolveSandboxPath("foo\0bar", cloned)).toThrow(/null byte/);
   });
 
   it("accepts only strict https GitHub repo URLs", () => {

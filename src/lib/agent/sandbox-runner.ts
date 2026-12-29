@@ -36,6 +36,7 @@ import {
   sanitizeGitText,
   sanitizePrBody,
   truncateSandboxText,
+  SANDBOX_WORKSPACE_ROOT,
 } from "./sandbox-security";
 
 const MEMORY_NOTE_PATTERN = /MEMORY_NOTE:\s*([\s\S]+)$/i;
@@ -84,7 +85,12 @@ export type SandboxRunResult = {
   prNote: string | null;
 };
 
-function parseChangedFiles(status: string): string[] {
+function workspaceRootOf(session: SandboxSession): string {
+  return session.workspaceRoot?.trim() || SANDBOX_WORKSPACE_ROOT;
+}
+
+function parseChangedFiles(status: string, workspaceRoot: string): string[] {
+  const prefix = `${workspaceRoot.replace(/\/+$/, "")}/`;
   return status
     .split("\n")
     .map((line) => line.trimEnd())
@@ -93,13 +99,13 @@ function parseChangedFiles(status: string): string[] {
     .filter(Boolean)
     .map((file) => {
       try {
-        return resolveSandboxPath(file);
+        return resolveSandboxPath(file, workspaceRoot);
       } catch {
         return null;
       }
     })
     .filter((file): file is string => Boolean(file))
-    .map((file) => file.replace(/^\/vercel\/sandbox\/?/, "") || file);
+    .map((file) => (file.startsWith(prefix) ? file.slice(prefix.length) : file));
 }
 
 function extractMemoryNote(text: string, fallback: string): string {
@@ -367,6 +373,7 @@ export async function runTaskInSandbox(
   }>;
 
   try {
+    const workspaceRoot = workspaceRootOf(session);
     await assertGitWorkspace(session, commandsRun);
     const branch = assertSafeBranchName(sandboxBranchName(input.taskId));
     await ensureWorkingBranch(session, branch, commandsRun);
@@ -375,7 +382,7 @@ export async function runTaskInSandbox(
     const tools = {
       run_shell: tool({
         description:
-          "Run a bash command in /vercel/sandbox. Non-zero exit codes are returned, not thrown. Do not use gh, git commit, git push, or git checkout.",
+          `Run a bash command in ${workspaceRoot}. Non-zero exit codes are returned, not thrown. Do not use gh, git commit, git push, or git checkout.`,
         inputSchema: z.object({
           command: z.string().min(1).max(MAX_SHELL_COMMAND_CHARS),
         }),
@@ -399,7 +406,7 @@ export async function runTaskInSandbox(
           path: z.string().min(1).max(MAX_FILE_PATH_CHARS),
         }),
         execute: async ({ path }) => {
-          const resolved = resolveSandboxPath(path);
+          const resolved = resolveSandboxPath(path, workspaceRoot);
           const content = await session.readFile(resolved);
           return {
             path: resolved,
@@ -414,7 +421,7 @@ export async function runTaskInSandbox(
           content: z.string().max(MAX_FILE_BYTES),
         }),
         execute: async ({ path, content }) => {
-          const resolved = resolveSandboxPath(path);
+          const resolved = resolveSandboxPath(path, workspaceRoot);
           await session.writeFile(resolved, content);
           return { path: resolved, bytes: Buffer.byteLength(content, "utf8") };
         },
@@ -432,7 +439,7 @@ export async function runTaskInSandbox(
       stopWhen: stepCountIs(maxSteps),
       instructions: [
         "You are a BusyBoy SubAgent executing an approved task inside an isolated Linux sandbox.",
-        `The repository is already cloned at /vercel/sandbox on branch ${branch}.`,
+        `The repository is already cloned at ${workspaceRoot} on branch ${branch}.`,
         "Use read_file, write_file, and run_shell to inspect the repo and make the requested file changes.",
         "Do not run gh, git commit, git push, or git checkout. GitHub CLI is not authenticated.",
         "The harness commits your file changes, pushes with the GitHub App installation token, and opens the pull request.",
@@ -458,7 +465,7 @@ export async function runTaskInSandbox(
 
     const status = await runGit(session, ["status", "--short"], commandsRun);
     const diff = await runGit(session, ["diff", "--stat"], commandsRun);
-    const changedFiles = parseChangedFiles(status.stdout);
+    const changedFiles = parseChangedFiles(status.stdout, workspaceRoot);
     const modelText = truncateSandboxText(result.text?.trim() || "Sandbox run finished.");
     const memoryNote = extractMemoryNote(
       modelText,

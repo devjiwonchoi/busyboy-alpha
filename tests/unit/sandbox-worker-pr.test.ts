@@ -77,11 +77,11 @@ function createWorkingTreeSession(): FakeSession {
       return { exitCode: 0, stdout: "pushed", stderr: "" };
     },
     async readFile(path: string) {
-      const relative = path.replace(/^\/vercel\/sandbox\/?/, "");
+      const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
       return session.files.get(relative) ?? session.files.get(path) ?? null;
     },
     async writeFile(path: string, content: string) {
-      const relative = path.replace(/^\/vercel\/sandbox\/?/, "");
+      const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
       session.files.set(relative, content);
     },
     async stop() {},

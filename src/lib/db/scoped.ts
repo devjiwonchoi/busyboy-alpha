@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
   githubInstallations,
@@ -217,6 +217,26 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
+    async claimTaskApproval(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(tasks)
+        .set({
+          status: "in_progress",
+          editRequested: false,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, taskId),
+            inArray(tasks.status, ["needs_you", "todo"]),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
     async listActiveTasks() {
       const db = await getDb();
       const rows = await db
@@ -314,6 +334,37 @@ export function createScopedDb(userId: string) {
         .from(messages)
         .where(eq(messages.userId, uid))
         .orderBy(asc(messages.seq));
+    },
+
+    async setLatestConfirmationDecision(
+      taskId: string,
+      decision: "approve" | "edit" | "hold" | null,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            eq(messages.taskId, taskId),
+            eq(messages.kind, "confirmation"),
+          ),
+        )
+        .orderBy(desc(messages.seq))
+        .limit(1);
+      const current = rows[0];
+      if (!current) return null;
+      const payload = {
+        ...(current.payload ?? {}),
+        decision,
+      };
+      const updated = await db
+        .update(messages)
+        .set({ payload })
+        .where(and(eq(messages.userId, uid), eq(messages.id, current.id)))
+        .returning();
+      return updated[0] ?? null;
     },
 
     async insertTaskEvent(input: {

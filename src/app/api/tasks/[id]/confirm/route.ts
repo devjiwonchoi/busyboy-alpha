@@ -26,10 +26,6 @@ export async function POST(
       return Response.json({ error: "Not found" }, { status: 404 });
     }
 
-    if (parsed.data.action === "approve" && task.status !== "needs_you" && task.status !== "todo") {
-      // Approval is the only path that may start execution.
-    }
-
     try {
       const updated = await runWithGatewayAuth(request, () =>
         applyConfirmation(user.id, id, parsed.data.action, {
