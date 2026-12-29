@@ -44,6 +44,7 @@ export default defineConfig({
       ALLOWED_EMAILS: "tester@example.com,other@example.com",
       CRON_SECRET: "test-cron-secret",
       BETTER_AUTH_SECRET: "test-better-auth-secret-test-better-auth-secret",
+      BUSYBOY_SKIP_GATEWAY_KEY_VERIFY: "1",
       BETTER_AUTH_URL: baseURL,
       NODE_ENV: "development",
       GITHUB_TOKEN: "",

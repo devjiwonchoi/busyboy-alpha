@@ -4,7 +4,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bvck_[A-Za-z0-9_\-]{8,}/g,
   /\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g,
   /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"'`]+/gi,
-  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|CRON_SECRET|GITHUB_TOKEN|GITHUB_APP_PRIVATE_KEY|GITHUB_APP_CLIENT_SECRET)\s*[=:]\s*[^\s"'`]+/gi,
+  /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|SETTINGS_ENCRYPTION_KEY|CRON_SECRET|GITHUB_TOKEN|GITHUB_APP_PRIVATE_KEY|GITHUB_APP_CLIENT_SECRET)\s*[=:]\s*[^\s"'`]+/gi,
   /\bgh[pousr]_[A-Za-z0-9_]{8,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{8,}/g,
 ];
@@ -46,6 +46,51 @@ function readCauseMessage(error: unknown): string | undefined {
   return undefined;
 }
 
+export const GATEWAY_KEY_HINT =
+  "Add your AI Gateway key in Settings or pick a free-tier model.";
+
+function collectErrorText(error: unknown, formattedBits: string[]): string {
+  const parts = [...formattedBits];
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    for (const key of ["type", "code", "error"] as const) {
+      const value = record[key];
+      if (typeof value === "string") parts.push(value);
+    }
+  }
+  return parts.join(" ").toLowerCase();
+}
+
+export function isGatewayAccessRestrictionError(
+  error: unknown,
+  formatted?: Pick<FormattedUserError, "errorName" | "statusCode" | "message">,
+): boolean {
+  const errorName =
+    formatted?.errorName ||
+    (error instanceof Error && error.name.trim() ? error.name : "");
+  const statusCode = formatted?.statusCode ?? readStatusCode(error);
+  const message =
+    formatted?.message ||
+    (error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "");
+  const cause = readCauseMessage(error) ?? "";
+  const haystack = collectErrorText(error, [errorName, message, cause]);
+  if (haystack.includes("restrictedmodelserror")) return true;
+  if (haystack.includes("no_providers_available")) return true;
+  if (
+    statusCode === 403 &&
+    (haystack.includes("free tier") ||
+      haystack.includes("free-tier") ||
+      haystack.includes("restricted"))
+  ) {
+    return true;
+  }
+  return errorName === "RestrictedModelsError";
+}
+
 export function formatErrorForUser(error: unknown): FormattedUserError {
   const errorName =
     error instanceof Error && error.name.trim() ? error.name : "Error";
@@ -62,9 +107,18 @@ export function formatErrorForUser(error: unknown): FormattedUserError {
   const status = statusCode != null ? ` (${statusCode})` : "";
   const causeSuffix =
     cause && cause !== message ? ` Cause: ${cause}` : "";
-  const content = redactSecrets(
+  let content = redactSecrets(
     `${errorName}${status}: ${message}${causeSuffix}`,
   );
+  if (
+    isGatewayAccessRestrictionError(error, {
+      errorName,
+      statusCode,
+      message,
+    })
+  ) {
+    content = `${content}\n${GATEWAY_KEY_HINT}`;
+  }
 
   return {
     errorName: redactSecrets(errorName),

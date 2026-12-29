@@ -43,4 +43,18 @@ describe("formatErrorForUser", () => {
     expect(formatted.content).not.toContain("ghp_secretvalue123");
     expect(formatted.message).not.toContain("sk-liveSecretValue123");
   });
+
+  it("hints Settings or a free-tier model for gateway free-tier 403s", () => {
+    const error = new Error("No providers available: no_providers_available");
+    error.name = "RestrictedModelsError";
+    (error as Error & { statusCode: number }).statusCode = 403;
+
+    const formatted = formatErrorForUser(error);
+    expect(formatted.content).toContain("RestrictedModelsError");
+    expect(formatted.content).toContain("403");
+    expect(formatted.content).toContain("no_providers_available");
+    expect(formatted.content).toContain(
+      "Add your AI Gateway key in Settings or pick a free-tier model.",
+    );
+  });
 });

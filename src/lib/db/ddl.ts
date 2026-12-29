@@ -166,6 +166,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
   main_model text,
   worker_model text,
+  ai_gateway_api_key_enc text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 `;
@@ -211,6 +212,9 @@ export const GITHUB_INSTALLATION_USER_ID_SQL =
 
 export const GITHUB_INSTALLATION_USER_LOGIN_SQL =
   `ALTER TABLE github_installations ADD COLUMN IF NOT EXISTS github_user_login text`;
+
+export const USER_SETTINGS_AI_GATEWAY_KEY_SQL =
+  `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_gateway_api_key_enc text`;
 
 export const TASK_PRIORITY_TO_TEXT_SQL = [
   `ALTER TABLE tasks ALTER COLUMN priority DROP DEFAULT`,

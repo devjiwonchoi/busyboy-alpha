@@ -94,4 +94,48 @@ test.describe("real Better Auth 390x844", () => {
     await shot(page, "auth_signin_success.png");
     await context.close();
   });
+
+  test("saves a personal AI Gateway key, shows the masked status, and clears it", async ({
+    page,
+  }) => {
+    const plaintext = "vck_e2e_user_key_wxyz";
+    await page.goto("/sign-in");
+    await submitSignIn(page, ALLOWED_EMAIL, PASSWORD);
+    await expectAuthenticatedChat(page);
+
+    await page.getByTestId("settings-link").click();
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
+      "Using default",
+    );
+
+    await page.getByTestId("settings-gateway-key-input").fill(plaintext);
+    await page.getByTestId("settings-gateway-key-save").click();
+    await expect(page.getByTestId("settings-saved")).toHaveText("저장됨");
+    await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
+      "Using your key ••••wxyz",
+    );
+    await expect(page.getByTestId("settings-gateway-key-input")).toHaveValue("");
+    await expect(page.getByTestId("settings-screen")).not.toContainText(plaintext);
+
+    const saved = await page.request.get("/api/settings");
+    expect(saved.ok()).toBe(true);
+    const savedBody = (await saved.json()) as Record<string, unknown>;
+    expect(savedBody.aiGatewayKeyConfigured).toBe(true);
+    expect(savedBody.aiGatewayKeySuffix).toBe("wxyz");
+    expect(JSON.stringify(savedBody)).not.toContain(plaintext);
+    await shot(page, "auth_settings_gateway_key_saved.png");
+
+    await page.getByTestId("settings-gateway-key-clear").click();
+    await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
+      "Using default",
+    );
+    const cleared = await page.request.get("/api/settings");
+    expect(cleared.ok()).toBe(true);
+    expect(
+      ((await cleared.json()) as { aiGatewayKeyConfigured: boolean })
+        .aiGatewayKeyConfigured,
+    ).toBe(false);
+    await shot(page, "auth_settings_gateway_key_cleared.png");
+  });
 });

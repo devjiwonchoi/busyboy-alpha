@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  getUserAiGatewayKeyStatus,
+  type AiGatewayKeyStatus,
+} from "./ai-gateway-key";
 import { createScopedDb } from "./db/scoped";
 import { gatewayModel } from "./env";
 
@@ -9,6 +13,8 @@ export type UserModelSettings = {
   effectiveMainModel: string;
   effectiveWorkerModel: string;
 };
+
+export type UserSettingsPayload = UserModelSettings & AiGatewayKeyStatus;
 
 export function resolveEffectiveModels(input: {
   mainModel?: string | null;
@@ -46,4 +52,14 @@ export async function saveUserModelSettings(
     mainModel: row.mainModel,
     workerModel: row.workerModel,
   });
+}
+
+export async function getUserSettingsPayload(
+  userId: string,
+): Promise<UserSettingsPayload> {
+  const [models, keyStatus] = await Promise.all([
+    getUserModelSettings(userId),
+    getUserAiGatewayKeyStatus(userId),
+  ]);
+  return { ...models, ...keyStatus };
 }

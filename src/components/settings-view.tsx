@@ -16,7 +16,20 @@ type SettingsPayload = {
   workerModel: string | null;
   effectiveMainModel: string;
   effectiveWorkerModel: string;
+  aiGatewayKeyConfigured: boolean;
+  aiGatewayKeySuffix: string | null;
 };
+
+const AI_GATEWAY_KEY_CREATE_URL =
+  "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal";
+
+function gatewayKeyStatusText(settings: SettingsPayload | null) {
+  if (settings?.aiGatewayKeyConfigured) {
+    const suffix = settings.aiGatewayKeySuffix?.trim();
+    return suffix ? `Using your key ••••${suffix}` : "Using your key";
+  }
+  return "Using default";
+}
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -112,6 +125,9 @@ export function SettingsView({
   const [github, setGithub] = useState<GithubStatusPayload | null>(null);
   const [githubError, setGithubError] = useState("");
   const [githubBusyId, setGithubBusyId] = useState("");
+  const [gatewayKey, setGatewayKey] = useState("");
+  const [gatewayKeyBusy, setGatewayKeyBusy] = useState(false);
+  const [gatewayKeyError, setGatewayKeyError] = useState("");
 
   async function loadGithubStatus() {
     const response = await fetch("/api/github/status", { headers }).catch(() => null);
@@ -250,6 +266,39 @@ export function SettingsView({
       return;
     }
     setSettings(body);
+    setSaveState("saved");
+  }
+
+  async function saveGatewayKey(nextKey: string | null) {
+    setGatewayKeyBusy(true);
+    setGatewayKeyError("");
+    setSaveState("saving");
+    setSaveError("");
+    const response = await fetch("/api/settings", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ aiGatewayApiKey: nextKey }),
+    }).catch(() => null);
+    if (!response) {
+      setGatewayKeyBusy(false);
+      setSaveState("error");
+      setGatewayKeyError("AI Gateway API key를 저장하지 못했습니다.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as
+      | (SettingsPayload & { error?: string })
+      | null;
+    if (!response.ok || !body || body.error) {
+      setGatewayKeyBusy(false);
+      setSaveState("error");
+      setGatewayKeyError(
+        body?.error || `AI Gateway API key를 저장하지 못했습니다. (${response.status})`,
+      );
+      return;
+    }
+    setSettings(body);
+    setGatewayKey("");
+    setGatewayKeyBusy(false);
     setSaveState("saved");
   }
 
@@ -430,6 +479,73 @@ export function SettingsView({
                 </span>
               </button>
             ))}
+          </div>
+        </section>
+
+        <section
+          data-testid="settings-gateway-key"
+          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+        >
+          <Field name="ai-gateway-api-key">
+            <FieldLabel>AI Gateway API key</FieldLabel>
+            <p
+              data-testid="settings-gateway-key-status"
+              className="mb-2 text-xs text-[var(--ui-muted-foreground)]"
+            >
+              {gatewayKeyStatusText(settings)}
+            </p>
+            <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
+              Create a key in Vercel, then paste it here.{" "}
+              <a
+                href={AI_GATEWAY_KEY_CREATE_URL}
+                data-testid="settings-gateway-key-create"
+                className="underline"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Create AI Gateway key
+              </a>
+            </p>
+            <Input
+              data-testid="settings-gateway-key-input"
+              type="password"
+              autoComplete="off"
+              aria-label="AI Gateway API key"
+              placeholder="Paste AI Gateway API key"
+              value={gatewayKey}
+              onValueChange={setGatewayKey}
+            />
+          </Field>
+          {gatewayKeyError ? (
+            <p
+              data-testid="settings-gateway-key-error"
+              role="alert"
+              className="mt-2 rounded-2xl border border-red-600 bg-red-50 px-3 py-2 text-sm text-red-950"
+            >
+              {gatewayKeyError}
+            </p>
+          ) : null}
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              data-testid="settings-gateway-key-save"
+              className="min-h-11 rounded-xl px-3 text-sm"
+              style={{ minHeight: 44 }}
+              disabled={gatewayKeyBusy || !gatewayKey.trim()}
+              onClick={() => void saveGatewayKey(gatewayKey)}
+            >
+              {gatewayKeyBusy ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              data-testid="settings-gateway-key-clear"
+              className="min-h-11 rounded-xl px-3 text-sm"
+              style={{ minHeight: 44 }}
+              disabled={gatewayKeyBusy || !settings?.aiGatewayKeyConfigured}
+              onClick={() => void saveGatewayKey(null)}
+            >
+              Clear
+            </button>
           </div>
         </section>
 

@@ -562,6 +562,7 @@ export function createScopedDb(userId: string) {
     async upsertUserSettings(input: {
       mainModel?: string | null;
       workerModel?: string | null;
+      aiGatewayApiKeyEnc?: string | null;
     }) {
       const db = await getDb();
       await db
@@ -588,6 +589,10 @@ export function createScopedDb(userId: string) {
         input.workerModel !== undefined
           ? input.workerModel
           : (current?.workerModel ?? null);
+      const nextKeyEnc =
+        input.aiGatewayApiKeyEnc !== undefined
+          ? input.aiGatewayApiKeyEnc
+          : (current?.aiGatewayApiKeyEnc ?? null);
       const updatedAt = new Date();
 
       await db
@@ -596,6 +601,7 @@ export function createScopedDb(userId: string) {
           userId: uid,
           mainModel: nextMain,
           workerModel: nextWorker,
+          aiGatewayApiKeyEnc: nextKeyEnc,
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -603,6 +609,7 @@ export function createScopedDb(userId: string) {
           set: {
             mainModel: nextMain,
             workerModel: nextWorker,
+            aiGatewayApiKeyEnc: nextKeyEnc,
             updatedAt,
           },
         });
@@ -611,6 +618,7 @@ export function createScopedDb(userId: string) {
         userId: uid,
         mainModel: nextMain,
         workerModel: nextWorker,
+        aiGatewayApiKeyEnc: nextKeyEnc,
         updatedAt,
       };
     },

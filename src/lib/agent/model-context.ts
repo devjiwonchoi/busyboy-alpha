@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { runWithUserGatewayKey } from "../ai-gateway-key";
 import { gatewayModel } from "../env";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
 
@@ -44,12 +45,14 @@ export async function runWithUserModels<T>(
     console.error("[busyboy] Failed to load user model settings", error);
     settings = resolveEffectiveModels({});
   }
-  return modelStore.run(
-    {
-      mainModel: settings.effectiveMainModel,
-      workerModel: settings.effectiveWorkerModel,
-      role,
-    },
-    work,
+  return runWithUserGatewayKey(userId, () =>
+    modelStore.run(
+      {
+        mainModel: settings.effectiveMainModel,
+        workerModel: settings.effectiveWorkerModel,
+        role,
+      },
+      work,
+    ),
   );
 }

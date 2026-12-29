@@ -233,6 +233,7 @@ export const userSettings = pgTable("user_settings", {
     .references(() => user.id, { onDelete: "cascade" }),
   mainModel: text("main_model"),
   workerModel: text("worker_model"),
+  aiGatewayApiKeyEnc: text("ai_gateway_api_key_enc"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

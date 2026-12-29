@@ -42,6 +42,12 @@ describe("user model settings", () => {
     expect(body.workerModel).toBeNull();
     expect(body.effectiveMainModel).toBe(gatewayModel());
     expect(body.effectiveWorkerModel).toBe(gatewayModel());
+    expect(
+      (body as { aiGatewayKeyConfigured?: boolean }).aiGatewayKeyConfigured,
+    ).toBe(false);
+    expect(
+      (body as { aiGatewayKeySuffix?: string | null }).aiGatewayKeySuffix,
+    ).toBeNull();
   });
 
   it("rejects unknown catalog model ids", async () => {
@@ -187,5 +193,81 @@ describe("user model settings", () => {
     expect(((await bob.json()) as { mainModel: string }).mainModel).toBe(
       "spacexai/grok-4.7",
     );
+  });
+
+  it("stores an encrypted AI Gateway key and never returns the plaintext", async () => {
+    const plaintext = "vck_test_user_key_abcd";
+    const saved = await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ aiGatewayApiKey: `  ${plaintext}  ` }),
+      }),
+    );
+    expect(saved.status).toBe(200);
+    const savedBody = (await saved.json()) as Record<string, unknown>;
+    expect(savedBody.aiGatewayKeyConfigured).toBe(true);
+    expect(savedBody.aiGatewayKeySuffix).toBe("abcd");
+    expect(JSON.stringify(savedBody)).not.toContain(plaintext);
+    expect(savedBody).not.toHaveProperty("aiGatewayApiKey");
+    expect(savedBody).not.toHaveProperty("aiGatewayApiKeyEnc");
+
+    const row = await createScopedDb("tester").getUserSettings();
+    expect(row?.aiGatewayApiKeyEnc).toBeTruthy();
+    expect(row?.aiGatewayApiKeyEnc).not.toContain(plaintext);
+
+    const loaded = await getSettings(authedRequest("http://localhost/api/settings"));
+    const loadedBody = (await loaded.json()) as Record<string, unknown>;
+    expect(loadedBody.aiGatewayKeyConfigured).toBe(true);
+    expect(loadedBody.aiGatewayKeySuffix).toBe("abcd");
+    expect(JSON.stringify(loadedBody)).not.toContain(plaintext);
+
+    const cleared = await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ aiGatewayApiKey: null }),
+      }),
+    );
+    expect(cleared.status).toBe(200);
+    const clearedBody = (await cleared.json()) as {
+      aiGatewayKeyConfigured: boolean;
+      aiGatewayKeySuffix: string | null;
+    };
+    expect(clearedBody.aiGatewayKeyConfigured).toBe(false);
+    expect(clearedBody.aiGatewayKeySuffix).toBeNull();
+    expect((await createScopedDb("tester").getUserSettings())?.aiGatewayApiKeyEnc).toBeNull();
+  });
+
+  it("rejects empty or oversized AI Gateway keys and isolates keys between users", async () => {
+    const tooLong = await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ aiGatewayApiKey: `vck_${"a".repeat(300)}` }),
+      }),
+    );
+    expect(tooLong.status).toBe(400);
+
+    await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        userId: "alice",
+        method: "PATCH",
+        body: JSON.stringify({ aiGatewayApiKey: "vck_alice_key_aaaa" }),
+      }),
+    );
+    await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        userId: "bob",
+        method: "PATCH",
+        body: JSON.stringify({ aiGatewayApiKey: "vck_bob_key_bbbb" }),
+      }),
+    );
+
+    const alice = (await (
+      await getSettings(authedRequest("http://localhost/api/settings", { userId: "alice" }))
+    ).json()) as { aiGatewayKeySuffix: string | null };
+    const bob = (await (
+      await getSettings(authedRequest("http://localhost/api/settings", { userId: "bob" }))
+    ).json()) as { aiGatewayKeySuffix: string | null };
+    expect(alice.aiGatewayKeySuffix).toBe("aaaa");
+    expect(bob.aiGatewayKeySuffix).toBe("bbbb");
   });
 });
