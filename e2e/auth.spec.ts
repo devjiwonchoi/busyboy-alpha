@@ -49,6 +49,15 @@ test.describe("real Better Auth 390x844", () => {
     await shot(page, "auth_unauthenticated_redirect.png");
   });
 
+  test("redirects unauthenticated visitors from app routes to /sign-in", async ({
+    page,
+  }) => {
+    for (const path of ["/settings", "/usage", "/tasks", "/tasks/1"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/sign-in/);
+    }
+  });
+
   test("toggles password visibility on the sign-in form", async ({ page }) => {
     const typed = "visible-password-check";
     await page.goto("/sign-in");
@@ -134,6 +143,7 @@ test.describe("real Better Auth 390x844", () => {
     await expectAuthenticatedChat(page);
 
     await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-loading")).toHaveCount(0);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
@@ -192,5 +202,36 @@ test.describe("real Better Auth 390x844", () => {
         .aiGatewayKeyConfigured,
     ).toBe(false);
     await shot(page, "auth_settings_gateway_key_cleared.png");
+  });
+
+  test("opens /settings after sign-in, survives refresh, and returns to chat", async ({
+    page,
+  }) => {
+    await page.goto("/sign-in");
+    await submitSignIn(page, ALLOWED_EMAIL, PASSWORD);
+    await expectAuthenticatedChat(page);
+
+    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
+    await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
+    await shot(page, "auth_settings_direct.png");
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
+    await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
+    await shot(page, "auth_settings_refresh.png");
+
+    await page.goto("/");
+    await expectAuthenticatedChat(page);
+    await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expectAuthenticatedChat(page);
+    await shot(page, "auth_settings_back_to_chat.png");
   });
 });

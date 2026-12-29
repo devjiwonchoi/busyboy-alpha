@@ -52,6 +52,7 @@ test.describe("GitHub App API 390x844", () => {
     });
 
     await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     const github = page.getByTestId("settings-github");
     await expect(github).toBeVisible();
