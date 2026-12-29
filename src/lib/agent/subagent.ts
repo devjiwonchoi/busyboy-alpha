@@ -246,6 +246,7 @@ async function runSandboxSubAgent(
       status: "needs_you",
       result: content,
     });
+    await db.setLatestConfirmationDecision(taskId, null);
     await db.insertTaskEvent({
       taskId,
       type: "incomplete",

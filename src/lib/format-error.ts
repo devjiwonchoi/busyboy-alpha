@@ -7,6 +7,8 @@ const SECRET_PATTERNS: RegExp[] = [
   /\b(?:AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|SETTINGS_ENCRYPTION_KEY|CRON_SECRET|GITHUB_TOKEN|GITHUB_APP_PRIVATE_KEY|GITHUB_APP_CLIENT_SECRET)\s*[=:]\s*[^\s"'`]+/gi,
   /\bgh[pousr]_[A-Za-z0-9_]{8,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{8,}/g,
+  /\bx-access-token:[^@\s"'`]+/gi,
+  /\bAUTHORIZATION:\s*(?:basic|bearer)\s+[A-Za-z0-9._\-+=\/]+/gi,
 ];
 
 export type FormattedUserError = {

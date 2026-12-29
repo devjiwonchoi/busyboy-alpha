@@ -26,6 +26,7 @@ import {
   assertSafeBranchName,
   githubPullsApiUrl,
   githubRepoFullName,
+  githubWriteAccessUnavailable,
   isAllowedGithubPullUrl,
   extractGithubRepoFullName,
   parseGithubHttpsRepo,
@@ -106,6 +107,56 @@ function parseChangedFiles(status: string, workspaceRoot: string): string[] {
     })
     .filter((file): file is string => Boolean(file))
     .map((file) => (file.startsWith(prefix) ? file.slice(prefix.length) : file));
+}
+
+function parseNameOnlyFiles(output: string, workspaceRoot: string): string[] {
+  const prefix = `${workspaceRoot.replace(/\/+$/, "")}/`;
+  return output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => Boolean(line) && !line.includes(" ") && !line.includes(":"))
+    .map((file) => {
+      try {
+        return resolveSandboxPath(file, workspaceRoot);
+      } catch {
+        return null;
+      }
+    })
+    .filter((file): file is string => Boolean(file))
+    .map((file) => (file.startsWith(prefix) ? file.slice(prefix.length) : file));
+}
+
+function uniqueFiles(files: string[]): string[] {
+  return [...new Set(files)];
+}
+
+function isNothingToCommit(result: { stdout: string; stderr: string }): boolean {
+  return /nothing to commit|no changes added to commit/i.test(
+    `${result.stdout}\n${result.stderr}`,
+  );
+}
+
+async function listCommittedFiles(
+  session: SandboxSession,
+  baseBranch: string,
+  workspaceRoot: string,
+  commandsRun: string[],
+): Promise<string[]> {
+  const ranged = await runGit(
+    session,
+    ["diff", "--name-only", `origin/${baseBranch}...HEAD`],
+    commandsRun,
+  );
+  if (ranged.exitCode === 0) {
+    return parseNameOnlyFiles(ranged.stdout, workspaceRoot);
+  }
+  const fallback = await runGit(
+    session,
+    ["diff", "--name-only", `${baseBranch}...HEAD`],
+    commandsRun,
+  );
+  if (fallback.exitCode !== 0) return [];
+  return parseNameOnlyFiles(fallback.stdout, workspaceRoot);
 }
 
 function extractMemoryNote(text: string, fallback: string): string {
@@ -210,13 +261,6 @@ async function maybeCreatePullRequest(input: {
   if (input.changedFiles.length === 0) {
     return { prUrl: null, note: null };
   }
-  if (!input.githubToken) {
-    return {
-      prUrl: null,
-      note: "GitHub write access is missing, so the pull request was not opened.",
-    };
-  }
-
   let repo;
   try {
     repo = parseGithubHttpsRepo(input.repoUrl);
@@ -224,6 +268,28 @@ async function maybeCreatePullRequest(input: {
     return {
       prUrl: null,
       note: "Skipped PR creation because the repo URL is not a GitHub repository.",
+    };
+  }
+
+  const fullName = githubRepoFullName(repo);
+  const githubToken = input.githubToken?.trim() ?? "";
+  if (!githubToken) {
+    return {
+      prUrl: null,
+      note: githubWriteAccessUnavailable(
+        fullName,
+        "no write token was minted for this run",
+      ),
+    };
+  }
+  const session = input.session;
+  if (!hasGitPush(session)) {
+    return {
+      prUrl: null,
+      note: githubWriteAccessUnavailable(
+        fullName,
+        "sandbox session cannot authenticate git push",
+      ),
     };
   }
 
@@ -258,7 +324,7 @@ async function maybeCreatePullRequest(input: {
     ["commit", "-m", commitMessage],
     input.commandsRun,
   );
-  if (commit.exitCode !== 0) {
+  if (commit.exitCode !== 0 && !isNothingToCommit(commit)) {
     return {
       prUrl: null,
       note: truncateSandboxText(`Git commit failed: ${commit.stderr || commit.stdout}`),
@@ -266,18 +332,12 @@ async function maybeCreatePullRequest(input: {
   }
 
   input.commandsRun.push(`git push origin ${branch}`);
-  const push = hasGitPush(input.session)
-    ? await input.session.runGitPush({
-        owner: repo.owner,
-        repo: repo.repo,
-        branch,
-        token: input.githubToken,
-      })
-    : await input.session.runArgv("git", [
-        "push",
-        `https://github.com/${repo.owner}/${repo.repo}.git`,
-        `HEAD:refs/heads/${branch}`,
-      ]);
+  const push = await session.runGitPush({
+    owner: repo.owner,
+    repo: repo.repo,
+    branch,
+    token: githubToken,
+  });
   if (push.exitCode !== 0) {
     return {
       prUrl: null,
@@ -290,7 +350,7 @@ async function maybeCreatePullRequest(input: {
     method: "POST",
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${input.githubToken}`,
+      Authorization: `Bearer ${githubToken}`,
       "Content-Type": "application/json",
       "User-Agent": "busyboy-alpha",
       "X-GitHub-Api-Version": "2022-11-28",
@@ -340,15 +400,28 @@ export async function runTaskInSandbox(
       : getDefaultRepoUrl());
   const repo = parseGithubHttpsRepo(repoUrl);
   parseGithubRepoFullName(githubRepoFullName(repo));
-  const githubToken =
-    input.githubToken === undefined
-      ? await resolveSandboxGithubToken({
-          userId: input.userId,
-          owner: repo.owner,
-          repo: repo.repo,
-          fetchFn: input.fetchFn,
-        })
-      : input.githubToken;
+  let githubToken: string | null;
+  try {
+    githubToken =
+      input.githubToken === undefined
+        ? await resolveSandboxGithubToken({
+            userId: input.userId,
+            owner: repo.owner,
+            repo: repo.repo,
+            fetchFn: input.fetchFn,
+          })
+        : input.githubToken;
+  } catch (error) {
+    const reason =
+      error instanceof Error && error.message.trim()
+        ? error.message
+        : "write token could not be minted";
+    throw new Error(
+      reason.startsWith("GitHub write access for ")
+        ? reason
+        : githubWriteAccessUnavailable(githubRepoFullName(repo), reason),
+    );
+  }
   const factory = input.sandboxFactory ?? createVercelSandboxSession;
   const session =
     input.session ??
@@ -465,7 +538,24 @@ export async function runTaskInSandbox(
 
     const status = await runGit(session, ["status", "--short"], commandsRun);
     const diff = await runGit(session, ["diff", "--stat"], commandsRun);
-    const changedFiles = parseChangedFiles(status.stdout, workspaceRoot);
+    const committedFiles = await listCommittedFiles(
+      session,
+      baseBranch,
+      workspaceRoot,
+      commandsRun,
+    );
+    const changedFiles = uniqueFiles([
+      ...parseChangedFiles(status.stdout, workspaceRoot),
+      ...committedFiles,
+    ]);
+    const committedDiff =
+      committedFiles.length > 0
+        ? await runGit(
+            session,
+            ["diff", "--stat", `origin/${baseBranch}...HEAD`],
+            commandsRun,
+          )
+        : null;
     const modelText = truncateSandboxText(result.text?.trim() || "Sandbox run finished.");
     const memoryNote = extractMemoryNote(
       modelText,
@@ -493,7 +583,11 @@ export async function runTaskInSandbox(
       changedFiles.length > 0
         ? `Changed files:\n${changedFiles.map((file) => `- ${file}`).join("\n")}`
         : "Changed files: (none)",
-      diff.stdout.trim() ? `Diff stat:\n${diff.stdout.trim()}` : null,
+      diff.stdout.trim()
+        ? `Diff stat:\n${diff.stdout.trim()}`
+        : committedDiff?.stdout.trim()
+          ? `Diff stat:\n${committedDiff.stdout.trim()}`
+          : null,
       commandsRun.length > 0
         ? `Commands run:\n${commandsRun.map((command) => `- ${redactSandboxText(command)}`).join("\n")}`
         : null,

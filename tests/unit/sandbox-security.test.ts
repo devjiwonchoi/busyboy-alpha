@@ -116,12 +116,14 @@ describe("sandbox path and repo guards", () => {
 describe("secret redaction", () => {
   it("redacts GitHub tokens and bearer headers", () => {
     const redacted = redactSecrets(
-      "token ghp_secretvalue123 github_pat_secretvalue123 Bearer abc.def",
+      "token ghp_secretvalue123 github_pat_secretvalue123 Bearer abc.def AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hwX3NlY3JldA== x-access-token:ghs_secretvalue",
     );
     expect(redacted).toContain("[redacted]");
     expect(redacted).not.toContain("ghp_secretvalue123");
     expect(redacted).not.toContain("github_pat_secretvalue123");
     expect(redacted).not.toContain("Bearer abc.def");
+    expect(redacted).not.toContain("eC1hY2Nlc3MtdG9rZW46Z2hwX3NlY3JldA==");
+    expect(redacted).not.toContain("x-access-token:ghs_secretvalue");
   });
 });
 
@@ -190,7 +192,7 @@ describe("sandbox auth and ownership", () => {
 });
 
 describe("sandbox PR secret handling", () => {
-  it("pushes with askpass-style session method and never puts the token in a remote URL", async () => {
+  it("pushes with an authenticated session method and never puts the token in a remote URL", async () => {
     const commands: string[] = [];
     const session: SandboxSession & {
       runGitPush: (input: {
@@ -218,7 +220,7 @@ describe("sandbox PR secret handling", () => {
       async writeFile() {},
       async stop() {},
       async runGitPush(input) {
-        commands.push(`askpass-push ${input.owner}/${input.repo} ${input.branch}`);
+        commands.push(`auth-push ${input.owner}/${input.repo} ${input.branch}`);
         expect(input.token).toBe("ghp_secretvalue123");
         return { exitCode: 0, stdout: "ok", stderr: "" };
       },
@@ -253,7 +255,7 @@ describe("sandbox PR secret handling", () => {
     ]);
     expect(commands.join("\n")).not.toContain("ghp_secretvalue123");
     expect(commands.join("\n")).not.toContain("x-access-token");
-    expect(commands.some((command) => command.startsWith("askpass-push"))).toBe(true);
+    expect(commands.some((command) => command.startsWith("auth-push"))).toBe(true);
   });
 
   it("rejects a non-GitHub repo URL before creating a sandbox session", async () => {

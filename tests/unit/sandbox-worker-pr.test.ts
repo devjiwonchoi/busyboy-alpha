@@ -13,6 +13,7 @@ type FakeSession = SandboxSession & {
   original: Map<string, string>;
   pushes: Array<{ owner: string; repo: string; branch: string; token: string }>;
   committed: boolean;
+  committedFiles: string[];
   runGitPush(input: {
     owner: string;
     repo: string;
@@ -43,6 +44,7 @@ function createWorkingTreeSession(): FakeSession {
     original: new Map(files),
     pushes: [],
     committed: false,
+    committedFiles: [],
     async runShell(command: string) {
       session.commands.push(command);
       return { exitCode: 0, stdout: `ran:${command}`, stderr: "" };
@@ -65,9 +67,34 @@ function createWorkingTreeSession(): FakeSession {
         };
       }
       if (command.startsWith("git commit ")) {
+        if (gitStatus(session) === "") {
+          return {
+            exitCode: 1,
+            stdout: "nothing to commit, working tree clean",
+            stderr: "",
+          };
+        }
         session.committed = true;
         session.original = new Map(session.files);
+        session.committedFiles = ["README.md"];
         return { exitCode: 0, stdout: "committed", stderr: "" };
+      }
+      if (
+        command === "git diff --name-only origin/main...HEAD" ||
+        command === "git diff --name-only main...HEAD"
+      ) {
+        return {
+          exitCode: 0,
+          stdout: session.committedFiles.join("\n"),
+          stderr: "",
+        };
+      }
+      if (command === "git diff --stat origin/main...HEAD") {
+        return {
+          exitCode: 0,
+          stdout: session.committedFiles.length > 0 ? " README.md | 2 +-\n" : "",
+          stderr: "",
+        };
       }
       return { exitCode: 0, stdout: "", stderr: "" };
     },
@@ -261,6 +288,113 @@ describe("sandbox worker PR flow", () => {
       prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
       changedFiles: ["README.md"],
     });
+  });
+
+  it("does not push when no write token is available", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Document GitHub App env vars in README.md and open a PR",
+      endState: "PR is open",
+      steps: ["Edit README.md", "Open a pull request"],
+      priority: 1,
+      status: "in_progress",
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: task.endState,
+      taskId: task.id,
+      payload: { end_state: task.endState, steps: task.steps, decision: "approve" },
+    });
+    const session = createWorkingTreeSession();
+
+    const output = await runSubAgent("tester", task.id, {
+      sandboxFactory: async () => session,
+      githubToken: null,
+      generateTextFn: (async ({
+        tools,
+      }: {
+        tools: {
+          write_file: {
+            execute: (input: { path: string; content: string }) => Promise<unknown>;
+          };
+        };
+      }) => {
+        await tools.write_file.execute({
+          path: "README.md",
+          content: "# busyboy-alpha\n\nupdated\n",
+        });
+        return { text: "Updated README.\nMEMORY_NOTE: README updated" };
+      }) as never,
+      fetchFn: (async () => {
+        throw new Error("GitHub PR API must not be called without a write token");
+      }) as typeof fetch,
+    });
+
+    expect(session.pushes).toEqual([]);
+    expect(session.commands.some((command) => command.startsWith("git push"))).toBe(
+      false,
+    );
+    expect(output).toContain(
+      "GitHub write access for devjiwonchoi/busyboy-alpha is not available: no write token was minted for this run",
+    );
+    const finished = await db.getTask(task.id);
+    expect(finished?.status).toBe("needs_you");
+    const confirmation = [...(await db.listMessages())]
+      .reverse()
+      .find((row) => row.kind === "confirmation" && row.taskId === task.id);
+    expect(confirmation?.payload?.decision ?? null).toBeNull();
+  });
+
+  it("retries a committed local diff by pushing and opening a pull request", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Document GitHub App env vars in README.md and open a PR",
+      endState: "PR is open",
+      steps: ["Edit README.md", "Open a pull request"],
+      priority: 1,
+      status: "in_progress",
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: task.endState,
+      taskId: task.id,
+      payload: { end_state: task.endState, steps: task.steps, decision: "approve" },
+    });
+    const session = createWorkingTreeSession();
+    session.files.set("README.md", "# busyboy-alpha\n\nalready committed\n");
+    session.original = new Map(session.files);
+    session.committed = true;
+    session.committedFiles = ["README.md"];
+
+    const output = await runSubAgent("tester", task.id, {
+      sandboxFactory: async () => session,
+      githubToken: "ghs_installation_token",
+      generateTextFn: (async () => ({
+        text: "Local commit already present.\nMEMORY_NOTE: retry publish",
+      })) as never,
+      fetchFn: (async () =>
+        new Response(
+          JSON.stringify({
+            html_url: "https://github.com/devjiwonchoi/busyboy-alpha/pull/7",
+          }),
+          { status: 201 },
+        )) as typeof fetch,
+    });
+
+    expect(session.pushes).toEqual([
+      {
+        owner: "devjiwonchoi",
+        repo: "busyboy-alpha",
+        branch: `busyboy/task-${task.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)}`,
+        token: "ghs_installation_token",
+      },
+    ]);
+    expect(output).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/7");
+    expect((await db.getTask(task.id))?.status).toBe("done");
   });
 
   it("refuses gh and git push from the worker shell", async () => {

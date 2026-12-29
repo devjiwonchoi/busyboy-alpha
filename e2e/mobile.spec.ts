@@ -101,6 +101,23 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_result_card.png");
   });
 
+  test("plan card shows 승인됨 immediately after Approve", async ({ page }) => {
+    await page.goto("/");
+    const goal = `Write a slow decided checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const card = page.getByTestId("confirmation-card").filter({ hasText: "slow decided checklist" });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(card.getByTestId("confirm-edit")).toHaveCount(0);
+    await expect(card.getByTestId("confirm-hold")).toHaveCount(0);
+    await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
+    await shot(page, "mobile_approve_card_immediate.png", { fullPage: false, scale: "css" });
+  });
+
   test("approved plan card stays decided after reload and approve is idempotent", async ({
     page,
   }) => {
