@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   quality:
@@ -18,11 +19,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
-        env:
-          VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
         env:
@@ -34,3 +30,29 @@ jobs:
           BETTER_AUTH_URL: http://localhost:3000
           ALLOWED_EMAILS: ci@example.com
           CRON_SECRET: ci-cron-secret
+
+  sandbox-integration:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: vercel-integration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run real Vercel Sandbox harness
+        env:
+          BUSYBOY_SANDBOX_INTEGRATION: "1"
+          VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "${VERCEL_OIDC_TOKEN}" ] && { [ -z "${VERCEL_TOKEN}" ] || [ -z "${VERCEL_TEAM_ID}" ] || [ -z "${VERCEL_PROJECT_ID}" ]; }; then
+            echo "Skipping real sandbox integration: Vercel credentials are not configured on environment vercel-integration."
+            exit 0
+          fi
+          pnpm test:sandbox

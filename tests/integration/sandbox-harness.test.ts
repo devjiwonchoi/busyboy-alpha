@@ -11,7 +11,11 @@ function hasVercelSandboxCredentials(): boolean {
   );
 }
 
-const describeRealSandbox = hasVercelSandboxCredentials()
+function sandboxIntegrationEnabled(): boolean {
+  return process.env.BUSYBOY_SANDBOX_INTEGRATION === "1" && hasVercelSandboxCredentials();
+}
+
+const describeRealSandbox = sandboxIntegrationEnabled()
   ? describe
   : describe.skip;
 
@@ -62,10 +66,10 @@ describeRealSandbox("real Vercel Sandbox harness", () => {
 
 describe("real Vercel Sandbox harness credentials", () => {
   it("documents the CI gate when credentials are missing", () => {
-    if (hasVercelSandboxCredentials()) {
-      expect(hasVercelSandboxCredentials()).toBe(true);
+    if (sandboxIntegrationEnabled()) {
+      expect(sandboxIntegrationEnabled()).toBe(true);
       return;
     }
-    expect(hasVercelSandboxCredentials()).toBe(false);
+    expect(sandboxIntegrationEnabled()).toBe(false);
   });
 });

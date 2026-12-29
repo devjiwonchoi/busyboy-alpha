@@ -714,7 +714,7 @@ export function defaultRepoSummary(): GithubRepoSummary {
     repo: parsed.repo,
     private: false,
     installationId: null,
-    canPush: Boolean(getGithubToken()),
+    canPush: false,
   };
 }
 
@@ -790,10 +790,86 @@ export async function resolveSandboxGithubToken(input: {
     }
   }
 
-  if (fullName === defaultRepo) {
-    return getGithubToken();
+  if (fullName !== defaultRepo) return null;
+  return resolveDefaultRepoPatToken({
+    userId: input.userId,
+    owner: parsed.owner,
+    repo: parsed.repo,
+    fetchFn,
+  });
+}
+
+async function linkedGithubIdentity(userId: string): Promise<{
+  githubUserId: number;
+  githubUserLogin: string;
+} | null> {
+  const db = createScopedDb(userId);
+  const installations = await db.listGithubInstallations();
+  for (const installation of installations) {
+    const githubUserId = installation.githubUserId;
+    const githubUserLogin = installation.githubUserLogin?.trim() ?? "";
+    if (githubUserId && githubUserLogin) {
+      return { githubUserId, githubUserLogin };
+    }
   }
   return null;
+}
+
+async function assertLiveRepoWriteAccessWithToken(input: {
+  token: string;
+  githubUserId: number;
+  githubUserLogin: string;
+  owner: string;
+  repo: string;
+  fetchFn: FetchFn;
+}): Promise<void> {
+  const { status, body } = await githubJson<{
+    permission?: string;
+    user?: { id?: number | string } | null;
+  }>(
+    `${GITHUB_API}/repos/${input.owner}/${input.repo}/collaborators/${encodeURIComponent(input.githubUserLogin)}/permission`,
+    {
+      headers: {
+        ...GITHUB_HEADERS,
+        Authorization: `Bearer ${input.token}`,
+      },
+    },
+    input.fetchFn,
+  );
+  const permission = body?.permission?.trim() ?? "";
+  const idMatches = githubUserIdsMatch(body?.user?.id, input.githubUserId);
+  const canWrite = permission === "admin" || permission === "write";
+  if (status !== 200 || !idMatches || !canWrite) {
+    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+  }
+}
+
+async function resolveDefaultRepoPatToken(input: {
+  userId?: string;
+  owner: string;
+  repo: string;
+  fetchFn: FetchFn;
+}): Promise<string | null> {
+  const pat = getGithubToken();
+  if (!pat) return null;
+  if (!input.userId) {
+    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+  }
+
+  const identity = await linkedGithubIdentity(input.userId);
+  if (!identity) {
+    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+  }
+
+  await assertLiveRepoWriteAccessWithToken({
+    token: pat,
+    githubUserId: identity.githubUserId,
+    githubUserLogin: identity.githubUserLogin,
+    owner: input.owner,
+    repo: input.repo,
+    fetchFn: input.fetchFn,
+  });
+  return pat;
 }
 
 export function publicInstallationView(row: {

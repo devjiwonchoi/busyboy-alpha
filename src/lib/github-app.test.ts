@@ -315,7 +315,7 @@ describe("sandbox token resolution", () => {
     restoreEnv();
   });
 
-  it("falls back to the PAT only for the default repository", async () => {
+  it("refuses the default-repo PAT when the user has no linked GitHub identity", async () => {
     delete process.env.GITHUB_APP_ID;
     delete process.env.GITHUB_APP_PRIVATE_KEY;
     delete process.env.GITHUB_APP_SLUG;
@@ -326,8 +326,11 @@ describe("sandbox token resolution", () => {
         userId: "tester",
         owner: "devjiwonchoi",
         repo: "busyboy-alpha",
+        fetchFn: (async () => {
+          throw new Error("PAT fallback must not skip membership checks");
+        }) as typeof fetch,
       }),
-    ).resolves.toBe("ghp_default_repo_pat");
+    ).rejects.toMatchObject({ status: 403 });
 
     await expect(
       resolveSandboxGithubToken({
@@ -336,6 +339,67 @@ describe("sandbox token resolution", () => {
         repo: "sensitive-app",
       }),
     ).resolves.toBeNull();
+  });
+
+  it("returns the default-repo PAT only after a live collaborator write check", async () => {
+    delete process.env.GITHUB_APP_ID;
+    delete process.env.GITHUB_APP_PRIVATE_KEY;
+    delete process.env.GITHUB_APP_SLUG;
+    process.env.GITHUB_TOKEN = "ghp_default_repo_pat";
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "devjiwonchoi",
+      accountType: "User",
+      allowedRepos: ["devjiwonchoi/busyboy-alpha"],
+      writableRepos: ["devjiwonchoi/busyboy-alpha"],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      expect(href).toContain("/repos/devjiwonchoi/busyboy-alpha/collaborators/octocat/permission");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer ghp_default_repo_pat",
+      );
+      return githubPermissionResponse({ permission: "write" });
+    }) as typeof fetch;
+
+    await expect(
+      resolveSandboxGithubToken({
+        userId: "tester",
+        owner: "devjiwonchoi",
+        repo: "busyboy-alpha",
+        fetchFn,
+      }),
+    ).resolves.toBe("ghp_default_repo_pat");
+  });
+
+  it("fails closed when the default-repo PAT user only has read permission", async () => {
+    delete process.env.GITHUB_APP_ID;
+    delete process.env.GITHUB_APP_PRIVATE_KEY;
+    delete process.env.GITHUB_APP_SLUG;
+    process.env.GITHUB_TOKEN = "ghp_default_repo_pat";
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "devjiwonchoi",
+      accountType: "User",
+      allowedRepos: ["devjiwonchoi/busyboy-alpha"],
+      writableRepos: ["devjiwonchoi/busyboy-alpha"],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    await expect(
+      resolveSandboxGithubToken({
+        userId: "tester",
+        owner: "devjiwonchoi",
+        repo: "busyboy-alpha",
+        fetchFn: (async () => githubPermissionResponse({ permission: "read" })) as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
   it("mints a single-repo installation token when the user authorized that repo", async () => {
