@@ -4,6 +4,7 @@ import {
   githubCloneUrl,
   githubPullsApiUrl,
   isAllowedGithubPullUrl,
+  extractGithubRepoFullName,
   parseGithubHttpsRepo,
   parseGithubRepoFullName,
   resolveSandboxPath,
@@ -61,6 +62,14 @@ describe("sandbox path and repo guards", () => {
       owner: "acme",
       repo: "sensitive-app",
     });
+    expect(
+      extractGithubRepoFullName(
+        "devjiwonchoi/busyboy-alpha 레포의 README.md에 GitHub App 환경변수를 문서화해줘",
+      ),
+    ).toBe("devjiwonchoi/busyboy-alpha");
+    expect(
+      extractGithubRepoFullName("please open a PR on https://github.com/acme/sensitive-app"),
+    ).toBe("acme/sensitive-app");
     expect(() => parseGithubRepoFullName("acme/sensitive-app/extra")).toThrow(/owner\/repo/);
     expect(() => parseGithubRepoFullName("acme/../etc")).toThrow(/owner\/repo/);
   });

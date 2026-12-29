@@ -8,9 +8,11 @@ import {
   isSandboxEnabled,
 } from "../env";
 import {
+  extractGithubRepoFullName,
   githubHttpsRepoUrl,
   parseGithubRepoFullName,
 } from "./sandbox-security";
+import { unmetSandboxEndState } from "./task-end-state";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
@@ -35,6 +37,7 @@ export type RunSubAgentOptions = {
   generateTextFn?: SandboxRunInput["generateTextFn"];
   model?: SandboxRunInput["model"];
   githubToken?: string | null;
+  fetchFn?: typeof fetch;
 };
 
 async function markTaskFailed(
@@ -183,7 +186,11 @@ async function runSandboxSubAgent(
   });
 
   const runner = options.runTaskInSandbox ?? runTaskInSandbox;
-  const repoFullName = task.repoFullName?.trim() || null;
+  const repoFullName =
+    task.repoFullName?.trim() ||
+    extractGithubRepoFullName(
+      [task.intention, task.endState, ...task.steps].join("\n"),
+    );
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
@@ -202,6 +209,7 @@ async function runSandboxSubAgent(
     generateTextFn: options.generateTextFn,
     model: options.model,
     githubToken: options.githubToken,
+    fetchFn: options.fetchFn,
   });
 
   if (result.memoryNote) {
@@ -211,7 +219,6 @@ async function runSandboxSubAgent(
   await db.updateTask(taskId, {
     currentStep: task.steps.length,
   });
-  await completeTaskAndFanOut(userId, taskId, result.output);
   await db.insertTaskEvent({
     taskId,
     type: "step_completed",
@@ -223,6 +230,50 @@ async function runSandboxSubAgent(
       memoryNote: result.memoryNote,
     },
   });
+
+  const unmet = unmetSandboxEndState({
+    intention: task.intention,
+    endState: task.endState,
+    steps: task.steps,
+    changedFiles: result.changedFiles,
+    prUrl: result.prUrl,
+    prNote: result.prNote,
+  });
+  if (unmet) {
+    const content = [unmet, "", result.output].filter(Boolean).join("\n");
+    await db.updateTask(taskId, {
+      status: "needs_you",
+      result: content,
+    });
+    await db.insertTaskEvent({
+      taskId,
+      type: "incomplete",
+      payload: {
+        error: unmet,
+        result: result.output,
+        prUrl: result.prUrl,
+        changedFiles: result.changedFiles,
+        commandsRun: result.commandsRun,
+      },
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "error",
+      content,
+      taskId,
+      payload: {
+        errorName: "UnmetEndStateError",
+        end_state: task.endState,
+        result: result.output,
+        prUrl: result.prUrl,
+        changedFiles: result.changedFiles,
+        commandsRun: result.commandsRun,
+      },
+    });
+    return content;
+  }
+
+  await completeTaskAndFanOut(userId, taskId, result.output);
   await db.insertTaskEvent({
     taskId,
     type: "completed",

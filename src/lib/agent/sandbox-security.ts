@@ -133,6 +133,35 @@ export function githubHttpsRepoUrl(repo: GithubRepoRef): string {
   return `https://github.com/${repo.owner}/${repo.repo}.git`;
 }
 
+const GITHUB_URL_IN_TEXT =
+  /(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?=$|[^A-Za-z0-9_./-])/i;
+const NAMED_REPO_IN_TEXT =
+  /\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s*(?:레포지토리|레포|repository|repo)\b/i;
+const LEADING_REPO_IN_TEXT = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\b/;
+
+export function extractGithubRepoFullName(text: string): string | null {
+  if (typeof text !== "string" || !text.trim()) return null;
+  const urlMatch = text.match(GITHUB_URL_IN_TEXT);
+  if (urlMatch?.[1] && urlMatch[2]) {
+    try {
+      return githubRepoFullName(
+        parseGithubRepoFullName(`${urlMatch[1]}/${urlMatch[2].replace(/\.git$/i, "")}`),
+      );
+    } catch {
+      // Keep scanning for a stricter owner/repo mention.
+    }
+  }
+  const named = text.match(NAMED_REPO_IN_TEXT) ?? text.match(LEADING_REPO_IN_TEXT);
+  if (named?.[1]) {
+    try {
+      return githubRepoFullName(parseGithubRepoFullName(named[1]));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function parseGithubHttpsRepo(url: string): GithubRepoRef {
   if (typeof url !== "string" || url.includes("\0") || url.includes("@")) {
     throw new SandboxSecurityError("Repository URL is not allowed");

@@ -27,6 +27,7 @@ import {
   githubPullsApiUrl,
   githubRepoFullName,
   isAllowedGithubPullUrl,
+  extractGithubRepoFullName,
   parseGithubHttpsRepo,
   parseGithubRepoFullName,
   redactSandboxText,
@@ -80,6 +81,7 @@ export type SandboxRunResult = {
   changedFiles: string[];
   commandsRun: string[];
   prUrl: string | null;
+  prNote: string | null;
 };
 
 function parseChangedFiles(status: string): string[] {
@@ -121,6 +123,71 @@ async function runGit(
   return session.runArgv("git", args);
 }
 
+function blockedWorkerCommand(command: string): string | null {
+  if (/(^|[^\w./-])gh(\s|$)/.test(command)) {
+    return "GitHub CLI is not used in this sandbox. Edit files with write_file; the harness commits, pushes with the GitHub App token, and opens the pull request.";
+  }
+  if (/\bgit\s+(commit|push|checkout|switch)\b/.test(command)) {
+    return "Do not commit, push, or switch branches. Edit files with write_file; the harness commits, pushes, and opens the pull request.";
+  }
+  return null;
+}
+
+async function assertGitWorkspace(
+  session: SandboxSession,
+  commandsRun: string[],
+) {
+  const inside = await runGit(
+    session,
+    ["rev-parse", "--is-inside-work-tree"],
+    commandsRun,
+  );
+  if (inside.exitCode !== 0) {
+    throw new SandboxSecurityError(
+      truncateSandboxText(
+        `Sandbox workspace is not a git checkout: ${inside.stderr || inside.stdout || "git rev-parse failed"}`,
+      ),
+    );
+  }
+}
+
+async function ensureWorkingBranch(
+  session: SandboxSession,
+  branch: string,
+  commandsRun: string[],
+) {
+  const created = await runGit(session, ["checkout", "-b", branch], commandsRun);
+  if (created.exitCode === 0) return;
+  const switched = await runGit(session, ["checkout", branch], commandsRun);
+  if (switched.exitCode !== 0) {
+    throw new SandboxSecurityError(
+      truncateSandboxText(
+        `Could not create working branch ${branch}: ${created.stderr || switched.stderr || created.stdout}`,
+      ),
+    );
+  }
+}
+
+async function detectBaseBranch(
+  session: SandboxSession,
+  commandsRun: string[],
+): Promise<string> {
+  const symbolic = await runGit(
+    session,
+    ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    commandsRun,
+  );
+  const value = symbolic.stdout.trim().replace(/^origin\//, "");
+  if (
+    symbolic.exitCode === 0 &&
+    /^[A-Za-z0-9._/-]+$/.test(value) &&
+    !value.includes("..")
+  ) {
+    return value;
+  }
+  return "main";
+}
+
 async function maybeCreatePullRequest(input: {
   session: SandboxSession;
   taskId: string;
@@ -131,6 +198,8 @@ async function maybeCreatePullRequest(input: {
   changedFiles: string[];
   commandsRun: string[];
   fetchFn: typeof fetch;
+  branch: string;
+  baseBranch: string;
 }): Promise<{ prUrl: string | null; note: string | null }> {
   if (input.changedFiles.length === 0) {
     return { prUrl: null, note: null };
@@ -138,7 +207,7 @@ async function maybeCreatePullRequest(input: {
   if (!input.githubToken) {
     return {
       prUrl: null,
-      note: "Set GITHUB_TOKEN to enable automatic PR creation.",
+      note: "GitHub write access is missing, so the pull request was not opened.",
     };
   }
 
@@ -152,7 +221,7 @@ async function maybeCreatePullRequest(input: {
     };
   }
 
-  const branch = assertSafeBranchName(sandboxBranchName(input.taskId));
+  const branch = assertSafeBranchName(input.branch);
   const commitMessage = sanitizeGitText(`BusyBoy: ${input.intention}`);
   const title = sanitizeGitText(`BusyBoy: ${input.intention}`);
   const body = sanitizePrBody(
@@ -168,7 +237,7 @@ async function maybeCreatePullRequest(input: {
   await runGit(input.session, ["config", "user.name", "BusyBoy"], input.commandsRun);
   const checkout = await runGit(
     input.session,
-    ["checkout", "-b", branch],
+    ["checkout", branch],
     input.commandsRun,
   );
   if (checkout.exitCode !== 0) {
@@ -223,7 +292,7 @@ async function maybeCreatePullRequest(input: {
     body: JSON.stringify({
       title,
       head: branch,
-      base: "main",
+      base: input.baseBranch,
       body,
     }),
   });
@@ -250,8 +319,13 @@ export async function runTaskInSandbox(
 ): Promise<SandboxRunResult> {
   const timeoutMs = input.timeoutMs ?? getSandboxTimeoutMs();
   const maxSteps = input.maxSteps ?? getSandboxMaxSteps();
-  const repoFromName = input.repoFullName
-    ? parseGithubRepoFullName(input.repoFullName)
+  const extractedRepo =
+    input.repoFullName?.trim() ||
+    extractGithubRepoFullName(
+      [input.intention, input.endState, ...input.steps].join("\n"),
+    );
+  const repoFromName = extractedRepo
+    ? parseGithubRepoFullName(extractedRepo)
     : null;
   const repoUrl =
     input.repoUrl ??
@@ -293,15 +367,24 @@ export async function runTaskInSandbox(
   }>;
 
   try {
+    await assertGitWorkspace(session, commandsRun);
+    const branch = assertSafeBranchName(sandboxBranchName(input.taskId));
+    await ensureWorkingBranch(session, branch, commandsRun);
+    const baseBranch = await detectBaseBranch(session, commandsRun);
+
     const tools = {
       run_shell: tool({
         description:
-          "Run a bash command in /vercel/sandbox. Non-zero exit codes are returned, not thrown.",
+          "Run a bash command in /vercel/sandbox. Non-zero exit codes are returned, not thrown. Do not use gh, git commit, git push, or git checkout.",
         inputSchema: z.object({
           command: z.string().min(1).max(MAX_SHELL_COMMAND_CHARS),
         }),
         execute: async ({ command }) => {
           commandsRun.push(redactSandboxText(command));
+          const blocked = blockedWorkerCommand(command);
+          if (blocked) {
+            return { exitCode: 1, stdout: "", stderr: blocked };
+          }
           const result = await session.runShell(command);
           return {
             exitCode: result.exitCode,
@@ -349,8 +432,11 @@ export async function runTaskInSandbox(
       stopWhen: stepCountIs(maxSteps),
       instructions: [
         "You are a BusyBoy SubAgent executing an approved task inside an isolated Linux sandbox.",
-        "The repository is checked out at /vercel/sandbox.",
-        "Inspect the repo and files, then execute the listed steps concretely.",
+        `The repository is already cloned at /vercel/sandbox on branch ${branch}.`,
+        "Use read_file, write_file, and run_shell to inspect the repo and make the requested file changes.",
+        "Do not run gh, git commit, git push, or git checkout. GitHub CLI is not authenticated.",
+        "The harness commits your file changes, pushes with the GitHub App installation token, and opens the pull request.",
+        "If the end state requires a pull request or a code/docs change, you must actually edit the files before finishing.",
         "When you modify code, run verification commands such as pnpm typecheck or pnpm test when relevant.",
         "Stay within the given end state. Do not print secrets.",
         "When finished, summarize what you verified and which files changed.",
@@ -391,6 +477,8 @@ export async function runTaskInSandbox(
       changedFiles,
       commandsRun,
       fetchFn: input.fetchFn ?? fetch,
+      branch,
+      baseBranch,
     });
 
     const outputParts = [
@@ -411,6 +499,7 @@ export async function runTaskInSandbox(
       changedFiles,
       commandsRun: commandsRun.map((command) => redactSandboxText(command)),
       prUrl: pr.prUrl,
+      prNote: pr.note,
     };
   } finally {
     try {

@@ -141,7 +141,7 @@ describe("sandbox env helpers", () => {
 
     delete process.env.BUSYBOY_SANDBOX_MAX_STEPS;
     delete process.env.BUSYBOY_SANDBOX_TIMEOUT_MS;
-    expect(getSandboxMaxSteps()).toBe(8);
+    expect(getSandboxMaxSteps()).toBe(16);
     expect(getSandboxTimeoutMs()).toBe(300_000);
 
     delete process.env.BUSYBOY_DEFAULT_REPO;
@@ -282,7 +282,7 @@ describe("runTaskInSandbox", () => {
     expect(session.commands.join("\n")).not.toContain("x-access-token");
     expect(result.changedFiles).toContain("README.md");
     expect(result.memoryNote.length).toBeGreaterThan(0);
-    expect(result.output).toContain("Set GITHUB_TOKEN to enable automatic PR creation.");
+    expect(result.output).toContain("GitHub write access is missing, so the pull request was not opened.");
     expect(session.stopCount).toBe(1);
   });
 });
