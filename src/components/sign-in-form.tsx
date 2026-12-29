@@ -6,6 +6,10 @@ import { Input } from "@ui-sdk/react/input";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import {
+  messageForFailedSignIn,
+  shouldFallbackToSignUp,
+} from "@/lib/sign-in-flow";
 
 export function SignInForm() {
   const router = useRouter();
@@ -21,13 +25,17 @@ export function SignInForm() {
         setError("");
         const signedIn = await authClient.signIn.email({ email, password });
         if (signedIn.error) {
+          if (!shouldFallbackToSignUp(signedIn.error)) {
+            setError(messageForFailedSignIn(signedIn.error));
+            return;
+          }
           const created = await authClient.signUp.email({
             email,
             password,
             name: email.split("@")[0] ?? "user",
           });
           if (created.error) {
-            setError(created.error.message ?? "Could not sign in");
+            setError(messageForFailedSignIn(signedIn.error, created.error));
             return;
           }
         }
@@ -54,7 +62,20 @@ export function SignInForm() {
           required
         />
       </Field>
-      {error ? <p>{error}</p> : null}
+      {error ? (
+        <section
+          data-testid="sign-in-error"
+          role="alert"
+          className="rounded-2xl border border-red-600 bg-red-50 px-3.5 py-2.5 text-sm text-red-950"
+        >
+          <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
+            Error
+          </strong>
+          <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+            {error}
+          </p>
+        </section>
+      ) : null}
       <Button type="submit" className="min-h-11">
         Continue
       </Button>

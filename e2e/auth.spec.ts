@@ -21,7 +21,10 @@ async function submitSignIn(page: Page, email: string, password: string) {
 
 async function expectSignInError(page: Page) {
   await expect(page).toHaveURL(/\/sign-in/);
-  await expect(page.locator("form p")).toBeVisible();
+  const error = page.getByTestId("sign-in-error");
+  await expect(error).toBeVisible();
+  await expect(error).toHaveAttribute("role", "alert");
+  await expect(error).toContainText("Error");
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
 }
 
@@ -48,6 +51,10 @@ test.describe("real Better Auth 390x844", () => {
     await page.goto("/sign-in");
     await submitSignIn(page, BLOCKED_EMAIL, PASSWORD);
     await expectSignInError(page);
+    await expect(page.getByTestId("sign-in-error")).not.toContainText(
+      "Wrong password for this email.",
+    );
+    await expect(page.getByText("User already exists")).toHaveCount(0);
     await shot(page, "auth_allowlist_rejected.png");
   });
 
@@ -76,6 +83,10 @@ test.describe("real Better Auth 390x844", () => {
     await page.goto("/sign-in");
     await submitSignIn(page, ALLOWED_EMAIL, WRONG_PASSWORD);
     await expectSignInError(page);
+    await expect(page.getByTestId("sign-in-error")).toContainText(
+      "Wrong password for this email.",
+    );
+    await expect(page.getByText("User already exists")).toHaveCount(0);
     await shot(page, "auth_wrong_password.png");
 
     await submitSignIn(page, ALLOWED_EMAIL, PASSWORD);
