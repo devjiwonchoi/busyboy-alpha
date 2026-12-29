@@ -5,6 +5,8 @@ import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FormError } from "@/components/form-error";
+import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import {
   messageForFailedSignIn,
@@ -54,28 +56,14 @@ export function SignInForm() {
       </Field>
       <Field name="password">
         <FieldLabel>Password</FieldLabel>
-        <Input
-          type="password"
+        <PasswordInput
           value={password}
           onValueChange={setPassword}
           autoComplete="current-password"
           required
         />
       </Field>
-      {error ? (
-        <section
-          data-testid="sign-in-error"
-          role="alert"
-          className="rounded-2xl border border-red-600 bg-red-50 px-3.5 py-2.5 text-sm text-red-950"
-        >
-          <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
-            Error
-          </strong>
-          <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-            {error}
-          </p>
-        </section>
-      ) : null}
+      {error ? <FormError data-testid="sign-in-error">{error}</FormError> : null}
       <Button type="submit" className="min-h-11">
         Continue
       </Button>
