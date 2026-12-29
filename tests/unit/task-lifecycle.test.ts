@@ -101,6 +101,30 @@ describe("task lifecycle", () => {
     expect((await db.getTask(task.id))?.status).toBe("done");
   });
 
+  it("makes approve idempotent so a second click cannot start a duplicate run", async () => {
+    const db = await send("Write a launch checklist");
+    const task = (await db.listTasks())[0]!;
+    await applyConfirmation("tester", task.id, "approve");
+    const afterFirst = await db.listMessages();
+    const approvedCount = afterFirst.filter((row) =>
+      row.content.includes("Approved. Work is starting."),
+    ).length;
+    const resultCount = afterFirst.filter((row) => row.kind === "result").length;
+
+    await applyConfirmation("tester", task.id, "approve");
+    const afterSecond = await db.listMessages();
+    expect(
+      afterSecond.filter((row) => row.content.includes("Approved. Work is starting."))
+        .length,
+    ).toBe(approvedCount);
+    expect(afterSecond.filter((row) => row.kind === "result").length).toBe(resultCount);
+    expect((await db.getTask(task.id))?.status).toBe("done");
+    const confirmation = [...afterSecond]
+      .reverse()
+      .find((row) => row.kind === "confirmation" && row.taskId === task.id);
+    expect(confirmation?.payload).toMatchObject({ decision: "approve" });
+  });
+
   it("sorts fan-out children by priority", async () => {
     const db = createScopedDb("tester");
     const parent = await db.insertTask({

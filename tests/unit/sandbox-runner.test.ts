@@ -275,7 +275,7 @@ describe("runTaskInSandbox", () => {
     expect(modelCalls).toBe(3);
     expect(session.commands).toContain("ls");
     expect(session.files.get("README.md")).toBe("hello");
-    expect(session.files.get("/vercel/sandbox/notes.txt")).toBe("from sandbox");
+    expect(session.files.get("/vercel/notes.txt")).toBe("from sandbox");
     expect(result.commandsRun).toEqual(
       expect.arrayContaining(["ls", "git status --short", "git diff --stat"]),
     );
@@ -378,11 +378,46 @@ describe("runSubAgent sandbox integration", () => {
 
     expect(session.stopCount).toBe(1);
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("canceled");
+    expect(failed?.status).toBe("needs_you");
+    expect(failed?.status).not.toBe("canceled");
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
     expect(error?.content).toContain("sandbox worker failed");
     expect(error?.content).toContain("[redacted]");
     expect(error?.content).not.toContain("ghp_secretvalue123");
+  });
+
+  it("lets a failed sandbox task be approved again", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "explode then retry",
+      endState: "It should fail clearly",
+      steps: ["boom"],
+      priority: 1,
+      status: "needs_you",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: task.endState,
+      taskId: task.id,
+      payload: { end_state: task.endState, steps: task.steps },
+    });
+    const session = createFakeSession();
+
+    const { applyConfirmation } = await import("@/lib/agent/main");
+    await db.updateTask(task.id, { status: "in_progress" });
+    await expect(
+      runSubAgent("tester", task.id, {
+        sandboxFactory: async () => session,
+        generateTextFn: (async () => {
+          throw new Error("sandbox worker failed");
+        }) as never,
+      }),
+    ).rejects.toThrow(/sandbox worker failed/);
+    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+
+    await applyConfirmation("tester", task.id, "approve");
+    expect((await db.getTask(task.id))?.status).not.toBe("canceled");
   });
 });

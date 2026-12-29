@@ -415,6 +415,7 @@ export async function applyConfirmation(
 
   if (action === "hold") {
     await db.updateTask(taskId, { status: "todo", editRequested: false });
+    await db.setLatestConfirmationDecision(taskId, "hold");
     await db.insertTaskEvent({ taskId, type: "held" });
     await db.insertMessage({
       role: "assistant",
@@ -433,6 +434,7 @@ export async function applyConfirmation(
       endState: edited?.endState ?? task.endState,
       steps: edited?.steps ?? task.steps,
     });
+    await db.setLatestConfirmationDecision(taskId, "edit");
     await db.insertTaskEvent({ taskId, type: "edit_requested" });
     await db.insertMessage({
       role: "assistant",
@@ -443,6 +445,10 @@ export async function applyConfirmation(
     return db.getTask(taskId);
   }
 
+  if (task.status === "in_progress" || task.status === "done") {
+    await db.setLatestConfirmationDecision(taskId, "approve");
+    return task;
+  }
   if (task.status !== "needs_you" && task.status !== "todo") {
     throw new Error(`Cannot approve a task in status ${task.status}`);
   }
@@ -453,7 +459,16 @@ export async function applyConfirmation(
     }
   }
 
-  await db.updateTask(taskId, { status: "in_progress", editRequested: false });
+  const claimed = await db.claimTaskApproval(taskId);
+  if (!claimed) {
+    const current = await db.getTask(taskId);
+    if (current && (current.status === "in_progress" || current.status === "done")) {
+      await db.setLatestConfirmationDecision(taskId, "approve");
+      return current;
+    }
+    throw new Error(`Cannot approve a task in status ${current?.status ?? "missing"}`);
+  }
+  await db.setLatestConfirmationDecision(taskId, "approve");
   await db.insertTaskEvent({ taskId, type: "approved" });
   await db.insertMessage({
     role: "assistant",

@@ -47,7 +47,8 @@ async function markTaskFailed(
 ) {
   const db = createScopedDb(userId);
   const formatted = formatErrorForUser(error);
-  await db.updateTask(taskId, { status: "canceled", result: formatted.content });
+  await db.updateTask(taskId, { status: "needs_you", result: formatted.content });
+  await db.setLatestConfirmationDecision(taskId, null);
   await db.insertTaskEvent({
     taskId,
     type: "failed",

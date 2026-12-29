@@ -1,7 +1,13 @@
 import path from "node:path";
 import { redactSecrets } from "../format-error";
 
-export const SANDBOX_WORKSPACE_ROOT = "/vercel/sandbox";
+/** Default cwd for Vercel managed sandbox images (`sandbox.cwd`). */
+export const SANDBOX_DEFAULT_CWD = "/vercel";
+/**
+ * Fallback workspace when a session has not reported its clone path.
+ * Git sources clone into `${sandbox.cwd}/<repo>`, not `/vercel/sandbox`.
+ */
+export const SANDBOX_WORKSPACE_ROOT = SANDBOX_DEFAULT_CWD;
 export const MAX_SHELL_COMMAND_CHARS = 4_000;
 export const MAX_FILE_PATH_CHARS = 512;
 export const MAX_FILE_BYTES = 256_000;
@@ -40,7 +46,30 @@ export function truncateSandboxText(value: string, max = MAX_READ_CHARS): string
   return `${redacted.slice(0, max)}\n…[truncated ${redacted.length - max} chars]`;
 }
 
-export function resolveSandboxPath(input: string): string {
+export function normalizeSandboxCwd(cwd: string | null | undefined): string {
+  const trimmed = typeof cwd === "string" ? cwd.trim() : "";
+  if (!trimmed || trimmed.includes("\0") || !trimmed.startsWith("/")) {
+    return SANDBOX_DEFAULT_CWD;
+  }
+  const normalized = path.posix.normalize(trimmed).replace(/\/+$/, "");
+  return normalized || SANDBOX_DEFAULT_CWD;
+}
+
+export function sandboxCloneWorkspaceRoot(
+  sandboxCwd: string,
+  repoName: string,
+): string {
+  const cwd = normalizeSandboxCwd(sandboxCwd);
+  if (!GITHUB_SEGMENT.test(repoName) || repoName === "." || repoName === "..") {
+    throw new SandboxSecurityError("Repository clone directory is invalid");
+  }
+  return path.posix.join(cwd, repoName);
+}
+
+export function resolveSandboxPath(
+  input: string,
+  workspaceRoot = SANDBOX_WORKSPACE_ROOT,
+): string {
   if (typeof input !== "string" || !input.trim()) {
     throw new SandboxSecurityError("File path is required");
   }
@@ -54,15 +83,13 @@ export function resolveSandboxPath(input: string): string {
     throw new SandboxSecurityError("File path cannot contain '..'");
   }
 
+  const root = normalizeSandboxCwd(workspaceRoot);
   const candidate = input.startsWith("/")
     ? input
-    : path.posix.join(SANDBOX_WORKSPACE_ROOT, input);
+    : path.posix.join(root, input);
   const normalized = path.posix.normalize(candidate);
-  if (
-    normalized !== SANDBOX_WORKSPACE_ROOT &&
-    !normalized.startsWith(`${SANDBOX_WORKSPACE_ROOT}/`)
-  ) {
-    throw new SandboxSecurityError("File path must stay inside /vercel/sandbox");
+  if (normalized !== root && !normalized.startsWith(`${root}/`)) {
+    throw new SandboxSecurityError(`File path must stay inside ${root}`);
   }
   return normalized;
 }

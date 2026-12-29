@@ -101,6 +101,83 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_result_card.png");
   });
 
+  test("approved plan card stays decided after reload and approve is idempotent", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a decided launch checklist ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+    await expect(page.getByTestId("result-card").last()).toBeVisible();
+    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+
+    await page.reload();
+    const reloaded = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    await expect(reloaded).toBeVisible();
+    await expect(reloaded.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(reloaded.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(reloaded.getByTestId("confirm-edit")).toHaveCount(0);
+    await expect(reloaded.getByTestId("confirm-hold")).toHaveCount(0);
+
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ id: string; intention: string; status: string }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task).toBeTruthy();
+    const resultsBefore = await page.getByTestId("result-card").count();
+    const approvedBefore = await page.getByText("Approved. Work is starting.").count();
+    const second = await page.request.post(`/api/tasks/${task!.id}/confirm`, {
+      data: { action: "approve" },
+    });
+    expect(second.ok()).toBe(true);
+    await expect(page.getByTestId("result-card")).toHaveCount(resultsBefore);
+    await expect(page.getByText("Approved. Work is starting.")).toHaveCount(
+      approvedBefore,
+    );
+    await shot(page, "mobile_approved_card_reload.png", { fullPage: false, scale: "css" });
+  });
+
+  test("runtime worker failure marks Needs You and keeps a retryable error", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a failing report __BUSYBOY_FORCE_WORKER_ERROR__ ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+
+    const errorBubble = page
+      .getByTestId("chat-bubble-error")
+      .filter({ hasText: "Forced worker failure" });
+    await expect(errorBubble.first()).toBeVisible({ timeout: 45_000 });
+    await expect(errorBubble.first()).toContainText(/Error/);
+
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; status: string }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes("FORCE_WORKER_ERROR"));
+    expect(task?.status).toBe("needs_you");
+    expect(task?.status).not.toBe("canceled");
+
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+    await expect(errorBubble).toHaveCount(2);
+    await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
+
+    await card.getByTestId("confirm-hold").click();
+    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
+    await expect(card.getByTestId("confirm-decided")).toHaveText("보류됨");
+  });
+
   test("approved task completes end-to-end and renders its deliverable", async ({
     page,
   }) => {
