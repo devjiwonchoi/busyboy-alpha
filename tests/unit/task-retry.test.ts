@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
@@ -40,6 +40,45 @@ describe("retry approved Needs You tasks", () => {
       { params: Promise.resolve({ id: task.id }) },
     );
     expect(response.status).toBe(409);
+    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+  });
+
+  it("accepts retry over HTTP and re-runs the worker after the response", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: FORCE_WORKER_ERROR_INTENTION,
+      endState: "It should fail clearly",
+      steps: ["explode"],
+      priority: 1,
+      status: "needs_you",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: task.endState,
+      taskId: task.id,
+      payload: { end_state: task.endState, steps: task.steps },
+    });
+    await expect(applyConfirmation("tester", task.id, "approve")).rejects.toThrow(
+      /Forced worker failure/,
+    );
+
+    const response = await retryRoute(
+      authedRequest(`http://localhost/api/tasks/${task.id}/retry`, {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: task.id }) },
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { task?: { status?: string } };
+    expect(body.task?.status).toBe("in_progress");
+
+    await vi.waitFor(async () => {
+      const errors = (await db.listMessages()).filter(
+        (row) => row.kind === "error" && row.taskId === task.id,
+      );
+      expect(errors.length).toBeGreaterThanOrEqual(2);
+    });
     expect((await db.getTask(task.id))?.status).toBe("needs_you");
   });
 

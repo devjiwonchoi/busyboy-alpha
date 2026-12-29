@@ -481,7 +481,7 @@ export async function applyConfirmation(
   return db.getTask(taskId);
 }
 
-export async function retryApprovedTask(userId: string, taskId: string) {
+export async function claimApprovedTaskRetry(userId: string, taskId: string) {
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task) {
@@ -522,8 +522,13 @@ export async function retryApprovedTask(userId: string, taskId: string) {
     content: copy.retrying,
     taskId,
   });
+  return claimed;
+}
+
+export async function retryApprovedTask(userId: string, taskId: string) {
+  await claimApprovedTaskRetry(userId, taskId);
   await startApprovedTask(userId, taskId);
-  return db.getTask(taskId);
+  return createScopedDb(userId).getTask(taskId);
 }
 
 async function compactMainWithActiveModel(userId: string) {
