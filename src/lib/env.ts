@@ -32,6 +32,7 @@ export function cronSecret(): string {
 
 export function agentProviderName(): "mock" | "gateway" {
   if (process.env.BUSYBOY_AGENT_PROVIDER === "mock") return "mock";
+  if (process.env.BUSYBOY_AGENT_PROVIDER === "gateway") return "gateway";
   if (isTestAuthEnabled()) return "mock";
   if (
     process.env.AI_GATEWAY_API_KEY ||

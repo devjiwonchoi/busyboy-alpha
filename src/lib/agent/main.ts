@@ -219,6 +219,10 @@ async function routeMainMessage(
   );
   const typed = message.content.trim();
   const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
+  const classifyMessage =
+    publicAttachments.length > 0
+      ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
+      : content;
   const recentMessages = recentHistory(history, message.id);
   const [activeTasks, awaiting, editingTasks, heldTasks, allTasks, pendingConnectors] =
     await Promise.all([
@@ -230,10 +234,10 @@ async function routeMainMessage(
       db.listPendingConnectorActions(),
     ]);
   const provider = getAgentProvider();
-  const classification = applyPhaticGuard(
+  let classification = applyPhaticGuard(
     typed,
     await provider.classify({
-      message: content,
+      message: classifyMessage,
       activeTasks: activeTasks.map(toSummary),
       awaiting: [...awaiting, ...heldTasks].map(toSummary),
       editingTasks: editingTasks.map(toSummary),
@@ -241,6 +245,18 @@ async function routeMainMessage(
     }),
     awaiting.length + editingTasks.length + heldTasks.length + pendingConnectors.length,
   );
+  const typedConfirm = userTypedConfirmAction(typed);
+  if (
+    typedConfirm &&
+    pendingConnectors.length > 0 &&
+    classification.kind !== "confirm_response"
+  ) {
+    classification = {
+      kind: "confirm_response",
+      confirmAction: typedConfirm,
+      targetTaskId: classification.targetTaskId,
+    };
+  }
   const mentioned = matchTaskByRef(content, allTasks);
   const targetHint = classification.targetTaskId ?? mentioned?.id;
   const korean = prefersKorean(content);
@@ -250,6 +266,8 @@ async function routeMainMessage(
     (mentionsConnector(content) && classification.kind !== "confirm_response")
   ) {
     const memories = (await db.listMemories("global")).map((row) => row.content);
+    // Classification never sees attachment bytes. A classifier reply cannot
+    // describe an image or file, so chat must run whenever attachments exist.
     const reply = mentionsConnector(content)
       ? await runConnectorAwareChat({
           userId,
@@ -258,13 +276,20 @@ async function routeMainMessage(
           recentMessages,
           fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
         })
-      : (classification.kind === "chat" ? classification.reply : undefined) ??
-        (await provider.chat({
-          message: content,
-          memories,
-          recentMessages,
-          attachments,
-        }));
+      : attachments.length > 0
+        ? await provider.chat({
+            message: content,
+            memories,
+            recentMessages,
+            attachments,
+          })
+        : (classification.kind === "chat" ? classification.reply : undefined) ??
+          (await provider.chat({
+            message: content,
+            memories,
+            recentMessages,
+            attachments,
+          }));
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",

@@ -36,15 +36,14 @@ export async function loadModelAttachments(
   const loaded: ModelAttachment[] = [];
   for (const id of attachmentIds) {
     const row = await db.getAttachment(id);
-    if (!row) continue;
-    let storageKey: string;
-    try {
-      storageKey = assertOwnedStorageKey(userId, row.id, row.storageKey);
-    } catch {
-      continue;
+    if (!row) {
+      throw new Error("Attachment could not be read");
     }
+    const storageKey = assertOwnedStorageKey(userId, row.id, row.storageKey);
     const bytes = await getAttachmentBytes(storageKey);
-    if (!bytes) continue;
+    if (!bytes) {
+      throw new Error("Attachment could not be read");
+    }
     const publicRow = toPublicAttachment(row);
     const text =
       publicRow.kind === "text"

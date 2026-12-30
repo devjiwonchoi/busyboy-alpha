@@ -394,6 +394,40 @@ describe("connector layer", () => {
     expect((await db.getTask(second.id))?.status).toBe("needs_you");
   });
 
+  it("asks for clarification when a typed approval has no task or connector target", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertConnectorConnection({
+      connectorId: "slack",
+      accountName: "acme",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
+    const queued = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "slack_send_message",
+      args: { channel: "general", text: "hold this post" },
+    });
+    const approve = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "approve",
+    });
+    await runMainRouter("tester", approve.id);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+    expect(
+      (await db.listMessages()).some((row) => row.content === CONNECTOR_CONFIRM_CLARIFY),
+    ).toBe(true);
+
+    const explicit = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `approve ${queued.id}`,
+    });
+    await runMainRouter("tester", explicit.id);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("executed");
+    expect(listMockConnectorWrites()).toHaveLength(1);
+  });
+
   it("isolates connector rows per user", async () => {
     const alice = createScopedDb("alice");
     const bob = createScopedDb("bob");
