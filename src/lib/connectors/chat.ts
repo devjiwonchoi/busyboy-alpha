@@ -219,7 +219,7 @@ export async function runConnectorAwareChat(input: {
 }
 
 export const CONNECTOR_CONFIRM_CLARIFY =
-  "That approval is ambiguous. Use the Approve button on the connector card, or include that connector action id. A task approval does not send the Slack or Notion write.";
+  "Use the Approve button on the connector card. A typed message cannot send the Slack or Notion write.";
 
 const CONNECTOR_ACTION_ID =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -244,15 +244,12 @@ export async function resolveConnectorConfirmResponse(input: {
   const referenced = pending.filter((row) => mentionedIds.has(row.id.toLowerCase()));
   const typedDecision = userTypedConfirmAction(input.message);
 
-  if (referenced.length === 1 && !input.hasTaskTarget) {
-    if (typedDecision !== "approve" && typedDecision !== "hold") {
-      return { kind: "clarify", message: CONNECTOR_CONFIRM_CLARIFY };
-    }
+  if (referenced.length === 1 && !input.hasTaskTarget && typedDecision === "hold") {
     const { applyConnectorActionDecision } = await import("./actions");
     await applyConnectorActionDecision({
       userId: input.userId,
       actionId: referenced[0]!.id,
-      decision: typedDecision,
+      decision: "hold",
     });
     return { kind: "applied" };
   }
