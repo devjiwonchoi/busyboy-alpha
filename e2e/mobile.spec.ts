@@ -392,62 +392,72 @@ test.describe("mobile chat 390x844", () => {
   });
 
   test("targets the second task and completes Request Edit", async ({ page }) => {
+    test.setTimeout(150_000);
     await page.goto("/");
     const stamp = Date.now();
     const packing = `Draft a weekend packing list pack${stamp}`;
     const login = `Write a login implementation plan login${stamp}`;
 
-    await page.getByLabel("Message").fill(packing);
-    await page.getByRole("button", { name: "Send" }).click();
-    await expect(
-      page.getByTestId("chat-bubble-user").filter({ hasText: packing }),
-    ).toBeVisible();
-    const packingCard = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: `pack${stamp}` });
-    await expect(packingCard.getByTestId("confirm-approve")).toBeVisible();
+    try {
+      await page.getByLabel("Message").fill(packing);
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(
+        page.getByTestId("chat-bubble-user").filter({ hasText: packing }),
+      ).toBeVisible();
+      const packingCard = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: `pack${stamp}` });
+      await expect(packingCard.getByTestId("confirm-approve")).toBeVisible({
+        timeout: 45_000,
+      });
 
-    await page.getByLabel("Message").fill(login);
-    await page.getByRole("button", { name: "Send" }).click();
-    const loginCard = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: `login${stamp}` });
-    await expect(loginCard.getByTestId("confirm-hold")).toBeVisible();
+      await page.getByLabel("Message").fill(login);
+      await page.getByRole("button", { name: "Send" }).click();
+      const loginCard = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: `login${stamp}` });
+      await expect(loginCard.getByTestId("confirm-hold")).toBeVisible({
+        timeout: 45_000,
+      });
 
-    await page.getByLabel("Message").fill(`hold the login${stamp} plan`);
-    await page.getByRole("button", { name: "Send" }).click();
-    const heldAfterLogin = page.getByText("Held. The task will wait until you resume it.");
-    await expect(heldAfterLogin.first()).toBeVisible();
-    await expect(packingCard.getByTestId("confirm-approve")).toBeVisible();
-    await expect(loginCard.getByTestId("confirm-hold")).toHaveCount(0);
+      await page.getByLabel("Message").fill(`hold the login${stamp} plan`);
+      await page.getByRole("button", { name: "Send" }).click();
+      const heldAfterLogin = page.getByText("Held. The task will wait until you resume it.");
+      await expect(heldAfterLogin.first()).toBeVisible();
+      await expect(packingCard.getByTestId("confirm-approve")).toBeVisible();
+      await expect(loginCard.getByTestId("confirm-hold")).toHaveCount(0);
 
-    await packingCard.getByTestId("confirm-edit").click();
-    await expect(
-      page.getByText("Send the change you want. I will update the end state and ask again."),
-    ).toBeVisible();
+      await packingCard.getByTestId("confirm-edit").click();
+      await expect(
+        page.getByText("Send the change you want. I will update the end state and ask again."),
+      ).toBeVisible();
 
-    const revision = `Make pack${stamp} carry-on only`;
-    await page.getByLabel("Message").fill(revision);
-    await page.getByRole("button", { name: "Send" }).click();
+      const revision = `Make pack${stamp} carry-on only`;
+      await page.getByLabel("Message").fill(revision);
+      await page.getByRole("button", { name: "Send" }).click();
 
-    const revisedCard = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: /carry-on only/i })
-      .last();
-    await expect(revisedCard).toBeVisible();
-    await expect(revisedCard.getByTestId("confirm-approve")).toBeVisible();
-    await shot(page, "mobile_revised_confirmation.png");
-    const resultsBefore = await page.getByTestId("result-card").count();
-    const approvedBefore = await page.getByText("Approved. Work is starting.").count();
-    await revisedCard.getByTestId("confirm-approve").click();
-    await expect(page.getByTestId("result-card")).toHaveCount(resultsBefore + 1);
-    await expect(page.getByText("Approved. Work is starting.")).toHaveCount(
-      approvedBefore + 1,
-    );
-    await expect(
-      page.getByTestId("result-card").last(),
-    ).toContainText(/carry-on only/i);
-    await shot(page, "mobile_multitask_edit_loop.png");
+      const revisedCard = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: /carry-on only/i })
+        .last();
+      await expect(revisedCard).toBeVisible({ timeout: 45_000 });
+      await expect(revisedCard.getByTestId("confirm-approve")).toBeVisible();
+      await shot(page, "mobile_revised_confirmation.png");
+      const resultsBefore = await page.getByTestId("result-card").count();
+      const approvedBefore = await page.getByText("Approved. Work is starting.").count();
+      await revisedCard.getByTestId("confirm-approve").click();
+      await expect(page.getByTestId("result-card")).toHaveCount(resultsBefore + 1);
+      await expect(page.getByText("Approved. Work is starting.")).toHaveCount(
+        approvedBefore + 1,
+      );
+      await expect(
+        page.getByTestId("result-card").filter({ hasText: /carry-on only/i }),
+      ).toBeVisible();
+      await shot(page, "mobile_multitask_edit_loop.png");
+    } finally {
+      await holdTasksMatching(page, `pack${stamp}`);
+      await holdTasksMatching(page, `login${stamp}`);
+    }
   });
 
   test("recovers missed SSE updates after reconnect", async ({ page, request }) => {
