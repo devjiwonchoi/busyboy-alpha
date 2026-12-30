@@ -4,6 +4,18 @@ import { TaskUpdateError, updateTaskFields } from "@/lib/task-updates";
 import { patchTaskSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
+async function resolveOwnedTask(
+  db: ReturnType<typeof createScopedDb>,
+  id: string,
+) {
+  const byId = await db.getTask(id);
+  if (byId) return byId;
+  if (/^\d+$/.test(id.trim())) {
+    return db.getTaskByRef(Number(id.trim()));
+  }
+  return null;
+}
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -11,14 +23,17 @@ export async function GET(
   return withAuth(request, async (user) => {
     const { id } = await context.params;
     const db = createScopedDb(user.id);
-    const task = await db.getTask(id);
+    const task = await resolveOwnedTask(db, id);
     if (!task) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     const parent = task.parentTaskId ? await db.getTask(task.parentTaskId) : null;
     const children = await db.listChildTasks(task.id);
     const attachments = await listPublicTaskAttachments(user.id, task.id);
-    return Response.json({ task: { ...task, attachments }, parent, children });
+    return Response.json(
+      { task: { ...task, attachments }, parent, children },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   });
 }
 

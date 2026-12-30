@@ -4,6 +4,7 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { applyConfirmation, runMainRouter } from "@/lib/agent/main";
 import { executeApprovedTask, UnapprovedTaskError } from "@/lib/agent/worker";
+import { FORCE_SLOW_TASK_INTENTION } from "@/lib/agent/mock-provider";
 import { updateTaskFields } from "@/lib/task-updates";
 import { PATCH as patchTask } from "@/app/api/tasks/[id]/route";
 import { authedRequest } from "../helpers";
@@ -124,6 +125,31 @@ describe("task lifecycle", () => {
       .find((row) => row.kind === "confirmation" && row.taskId === task.id);
     expect(confirmation?.payload).toMatchObject({ decision: "approve" });
   });
+
+  it("keeps a held in-progress task held instead of bouncing it to Needs You", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: `Write a slow stop-race checklist ${FORCE_SLOW_TASK_INTENTION}`,
+      endState: "It should stay held",
+      steps: ["Align the end state", "Carry out the work", "Verify the result"],
+      priority: "medium",
+      status: "in_progress",
+    });
+
+    const run = executeApprovedTask("tester", task.id);
+    await expect
+      .poll(async () => {
+        const events = await db.listTaskEvents(task.id);
+        return events.some((row) => row.type === "started");
+      })
+      .toBe(true);
+    await db.updateTask(task.id, { status: "todo", editRequested: false });
+    await expect(run).resolves.toBeDefined();
+    expect((await db.getTask(task.id))?.status).toBe("todo");
+    const events = await db.listTaskEvents(task.id);
+    expect(events.some((row) => row.type === "failed")).toBe(false);
+    expect(events.some((row) => row.type === "completed")).toBe(false);
+  }, 20_000);
 
   it("sorts fan-out children by priority", async () => {
     const db = createScopedDb("tester");

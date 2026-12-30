@@ -4,22 +4,34 @@ import path from "node:path";
 
 const artifacts = "/opt/cursor/artifacts";
 
+const testApiHeaders = {
+  "x-test-user-id": "tester",
+  "Cache-Control": "no-cache",
+};
+
+async function listTasks(page: import("@playwright/test").Page) {
+  const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, {
+    headers: testApiHeaders,
+  });
+  expect(listed.ok()).toBe(true);
+  return (await listed.json()) as {
+    tasks: Array<{ id: string; intention: string; status: string }>;
+  };
+}
+
 async function holdTasksMatching(
   page: import("@playwright/test").Page,
   needle: string,
 ) {
-  const headers = { "x-test-user-id": "tester" };
-  const listed = await page.request.get("/api/tasks", { headers });
-  const payload = (await listed.json()) as {
-    tasks: Array<{ id: string; intention: string; status: string }>;
-  };
+  const payload = await listTasks(page);
   for (const task of payload.tasks) {
     if (!task.intention.includes(needle)) continue;
     if (task.status !== "needs_you" && task.status !== "in_progress") continue;
-    await page.request.post(`/api/tasks/${task.id}/confirm`, {
-      headers,
+    const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
+      headers: testApiHeaders,
       data: { action: "hold" },
     });
+    expect(held.ok()).toBe(true);
   }
 }
 
@@ -707,6 +719,7 @@ test.describe("mobile chat 390x844", () => {
       })
       .toBe(0);
     await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
+    await expect(page.getByTestId("needs-you-count")).toHaveText(/0 Needs You/);
     await expect(page.getByRole("navigation")).toHaveCount(0);
 
     const stamp = Date.now();
@@ -719,7 +732,8 @@ test.describe("mobile chat 390x844", () => {
       await expect(
         page.getByTestId("confirmation-card").filter({ hasText: `parent${stamp}` }),
       ).toBeVisible();
-      await expect(page.getByTestId("working-link")).toHaveText(/1 working/);
+      await expect(page.getByTestId("working-count")).toHaveText(/0 working/);
+      await expect(page.getByTestId("needs-you-count")).toHaveText(/1 Needs You/);
 
       await page.getByLabel("Message").fill(childGoal);
       await page.getByRole("button", { name: "Send" }).click();
@@ -1098,5 +1112,265 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("tasks-back").click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
+  });
+
+  test("confirmation card is actionable from the live path without reload", async ({
+    page,
+  }) => {
+    const tasksLoaded = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/tasks" &&
+        response.request().method() === "GET" &&
+        response.ok(),
+    );
+    await page.goto("/");
+    await tasksLoaded;
+    await expect(page.getByLabel("Message")).toBeVisible();
+    const hangTasksList = (url: URL) => url.pathname === "/api/tasks";
+    await page.route(hangTasksList, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await new Promise(() => undefined);
+    });
+
+    const goal = `Write a live approval card ${Date.now()}`;
+    try {
+      await page.getByLabel("Message").fill(goal);
+      await page.getByRole("button", { name: "Send" }).click();
+      const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+      await expect(card).toBeVisible({ timeout: 45_000 });
+      await expect(card.getByTestId("confirm-approve")).toBeVisible();
+      await expect(card.getByTestId("confirm-edit")).toBeVisible();
+      await expect(card.getByTestId("confirm-hold")).toBeVisible();
+      await shot(page, "mobile_live_confirmation_actions.png", {
+        fullPage: false,
+        scale: "css",
+      });
+    } finally {
+      await page.unroute(hangTasksList);
+      await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("header working count follows Needs You to In Progress to Done", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    await page.goto("/");
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        return payload.tasks.filter(
+          (task) => task.status === "needs_you" || task.status === "in_progress",
+        ).length;
+      })
+      .toBe(0);
+    await expect(page.getByTestId("working-count")).toHaveText("0 working");
+    await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+
+    const stamp = Date.now();
+    const goal = `Write a slow live counter ${stamp} __BUSYBOY_SLOW_TASK__`;
+    try {
+      await page.getByLabel("Message").fill(goal);
+      await page.getByRole("button", { name: "Send" }).click();
+      const card = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: renderedHasText(goal) });
+      await expect(card.getByTestId("confirm-approve")).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("1 Needs You");
+
+      const resultsBefore = await page.getByTestId("result-card").count();
+      await card.getByTestId("confirm-approve").click();
+      await expect(page.getByTestId("working-count")).toHaveText("1 working", {
+        timeout: 20_000,
+      });
+      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return (
+            payload.tasks.find((row) => row.intention.includes(goal))?.status ?? ""
+          );
+        })
+        .toBe("done");
+      await expect(page.getByTestId("result-card")).toHaveCount(resultsBefore + 1, {
+        timeout: 45_000,
+      });
+      await expect(page.getByTestId("result-card").last()).toContainText(
+        "The requested work is finished.",
+      );
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await shot(page, "mobile_live_working_count.png", {
+        fullPage: false,
+        scale: "css",
+      });
+    } finally {
+      await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("holding an in-progress task keeps it held and clears the working count", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto("/");
+    const goal = `Write a slow stop-race checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    try {
+      await page.getByLabel("Message").fill(goal);
+      await page.getByRole("button", { name: "Send" }).click();
+      const card = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: renderedHasText(goal) });
+      await expect(card.getByTestId("confirm-approve")).toBeVisible({
+        timeout: 45_000,
+      });
+      await card.getByTestId("confirm-approve").click();
+      await expect(page.getByTestId("working-count")).toHaveText("1 working", {
+        timeout: 20_000,
+      });
+
+      let taskId = "";
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          const task = payload.tasks.find((row) => row.intention.includes(goal));
+          taskId = task?.id ?? "";
+          return task?.status ?? "";
+        })
+        .toBe("in_progress");
+      const held = await page.request.post(`/api/tasks/${taskId}/confirm`, {
+        headers: testApiHeaders,
+        data: { action: "hold" },
+      });
+      expect(held.ok()).toBe(true);
+
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.id === taskId)?.status ?? "";
+        })
+        .toBe("todo");
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+
+      await page.waitForTimeout(9_000);
+      const afterSlowStep = await listTasks(page);
+      expect(afterSlowStep.tasks.find((row) => row.id === taskId)?.status).toBe(
+        "todo",
+      );
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+    } finally {
+      await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("tasks list shows loading instead of the empty state on reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Draft a loading list checklist ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("confirmation-card").filter({ hasText: goal }),
+    ).toBeVisible({ timeout: 45_000 });
+
+    const delayTasksList = (url: URL) => url.pathname === "/api/tasks";
+    await page.route(delayTasksList, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fallback();
+    });
+
+    await page.goto("/tasks");
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await expect(page.getByText("No tasks yet.")).toHaveCount(0);
+    await expect(page.getByTestId("tasks-loading")).toBeVisible();
+    await expect(page.getByTestId("task-row").filter({ hasText: goal })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
+    await shot(page, "mobile_tasks_loading_not_empty.png", {
+      fullPage: false,
+      scale: "css",
+    });
+    await holdTasksMatching(page, goal);
+  });
+
+  test("task detail load failure shows a retryable error instead of hanging", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Draft a detail load checklist ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("confirmation-card").filter({ hasText: goal }),
+    ).toBeVisible({ timeout: 45_000 });
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; refNumber: number }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task).toBeTruthy();
+
+    let failDetail = true;
+    const detailPath = `/api/tasks/${task!.refNumber}`;
+    const matchDetail = (url: URL) => url.pathname === detailPath;
+    const hangTasksList = (url: URL) => url.pathname === "/api/tasks";
+    const blockEvents = (url: URL) => url.pathname === "/api/events";
+    await page.route(matchDetail, async (route) => {
+      if (failDetail) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "forced detail failure" }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+    await page.route(hangTasksList, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await new Promise(() => undefined);
+    });
+    await page.route(blockEvents, async (route) => {
+      await route.abort();
+    });
+
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-load-error")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("task-load-error")).toHaveText(
+      "Could not load task.",
+    );
+    await expect(page.getByTestId("task-load-retry")).toBeVisible();
+    await expect(page.getByText("Loading task…")).toHaveCount(0);
+    await shot(page, "mobile_task_detail_load_error.png", {
+      fullPage: false,
+      scale: "css",
+    });
+
+    failDetail = false;
+    await page.getByTestId("task-load-retry").click();
+    await expect(page.getByTestId("task-detail")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(goal);
+    await page.unroute(hangTasksList);
+    await page.unroute(blockEvents);
+    await holdTasksMatching(page, goal);
   });
 });

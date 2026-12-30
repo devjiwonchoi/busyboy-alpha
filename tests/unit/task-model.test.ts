@@ -7,6 +7,7 @@ import {
   parseTaskRefs,
   resolveTargetTaskId,
   sortTasks,
+  needsYouTaskCount,
   visibleListTasks,
   workingTaskCount,
 } from "@/lib/task-model";
@@ -53,6 +54,14 @@ describe("task model", () => {
     expect(matchTaskByRef("please update #2", tasks)?.id).toBe("b");
     expect(resolveTargetTaskId("#2", tasks)).toBe("b");
     expect(visibleListTasks(tasks, false).map((row) => row.id)).toEqual(["a"]);
-    expect(workingTaskCount(tasks)).toBe(1);
+    expect(workingTaskCount(tasks)).toBe(0);
+    expect(needsYouTaskCount(tasks)).toBe(1);
+    expect(
+      workingTaskCount([
+        { status: "needs_you" },
+        { status: "in_progress" },
+        { status: "done" },
+      ]),
+    ).toBe(1);
   });
 });

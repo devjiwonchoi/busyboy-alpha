@@ -18,6 +18,9 @@ export async function GET(request: Request) {
     const awaiting = rows.filter(
       (task) => task.status === "needs_you" && !task.editRequested,
     ).length;
-    return Response.json({ tasks, working, active, awaiting });
+    return Response.json(
+      { tasks, working, active, awaiting },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   });
 }

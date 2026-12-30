@@ -101,7 +101,7 @@ export function isClosedStatus(status: TaskStatus): boolean {
 }
 
 export function isWorkingStatus(status: TaskStatus): boolean {
-  return status === "needs_you" || status === "in_progress";
+  return status === "in_progress";
 }
 
 export function isUnfinishedStatus(status: TaskStatus): boolean {
@@ -196,6 +196,10 @@ export function visibleListTasks<T extends ListTaskLike>(
 
 export function workingTaskCount(tasks: Array<{ status: string }>): number {
   return tasks.filter((task) => isWorkingStatus(normalizeStatus(task.status))).length;
+}
+
+export function needsYouTaskCount(tasks: Array<{ status: string }>): number {
+  return tasks.filter((task) => normalizeStatus(task.status) === "needs_you").length;
 }
 
 export function taskTitle(task: { intention?: string | null; endState?: string | null }): string {

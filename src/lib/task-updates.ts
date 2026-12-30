@@ -46,10 +46,28 @@ export async function promoteDependentTodos(userId: string, parentTaskId: string
   return promoted;
 }
 
+async function startPromotedTask(userId: string, taskId: string) {
+  const { startApprovedTask } = await import("./agent/start-task");
+  try {
+    await startApprovedTask(userId, taskId);
+  } catch (error) {
+    const current = await createScopedDb(userId).getTask(taskId);
+    if (
+      error instanceof Error &&
+      error.name === "UnapprovedTaskError" &&
+      current &&
+      current.status !== "in_progress"
+    ) {
+      return;
+    }
+    throw error;
+  }
+}
+
 export async function startPromotedTasks(userId: string, taskIds: string[]) {
   if (taskIds.length === 0) return;
-  const { startApprovedTask } = await import("./agent/start-task");
-  const run = () => Promise.all(taskIds.map((taskId) => startApprovedTask(userId, taskId)));
+  const run = () =>
+    Promise.all(taskIds.map((taskId) => startPromotedTask(userId, taskId)));
   if (process.env.VITEST === "true") {
     await run();
     return;
