@@ -450,6 +450,38 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_sse_reconnect.png");
   });
 
+  test("keeps a just-sent message when chat history returns late", async ({
+    page,
+  }) => {
+    await page.route("**/api/messages", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.fulfill({ response });
+    });
+
+    const first = `hello reconnect ${Date.now()}`;
+    const history = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/messages") &&
+        response.request().method() === "GET",
+    );
+    await page.goto("/");
+    await page.getByLabel("Message").fill(first);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: first }),
+    ).toBeVisible();
+    await history;
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: first }),
+    ).toBeVisible();
+    await expect(page.getByText(first, { exact: true })).toBeVisible();
+  });
+
   test("assistant markdown renders formatting and does not execute HTML", async ({
     page,
   }) => {

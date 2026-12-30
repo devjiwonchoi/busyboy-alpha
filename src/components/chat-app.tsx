@@ -15,6 +15,7 @@ import {
   type ConfirmationDecision,
 } from "@/lib/confirmation-card";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { maxMessageSeq, mergeLoadedMessages } from "@/lib/chat-messages";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -119,15 +120,12 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     const messageRes = await fetch("/api/messages", { headers }).catch(() => null);
     if (!messageRes?.ok) return;
     const data = (await messageRes.json()) as { messages: ChatMessage[] };
-    setMessages(data.messages);
+    setMessages((current) => mergeLoadedMessages(data.messages, current));
     setDecidedMessages((current) => ({
       ...current,
       ...decidedFromMessages(data.messages),
     }));
-    lastSeq.current = data.messages.reduce(
-      (max, row) => Math.max(max, row.seq ?? 0),
-      0,
-    );
+    lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
   }, [headers, setMessages]);
 
   useEffect(() => {
@@ -150,15 +148,12 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       }
       if (messageRes.ok) {
         const data = (await messageRes.json()) as { messages: ChatMessage[] };
-        setMessages(data.messages);
+        setMessages((current) => mergeLoadedMessages(data.messages, current));
         setDecidedMessages((current) => ({
           ...current,
           ...decidedFromMessages(data.messages),
         }));
-        lastSeq.current = data.messages.reduce(
-          (max, row) => Math.max(max, row.seq ?? 0),
-          0,
-        );
+        lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
       }
       if (taskRes.ok) {
         const data = (await taskRes.json()) as { tasks: TaskRow[] };
