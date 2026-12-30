@@ -1,7 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import "../helpers";
-import { resetDbForTests } from "@/lib/db/client";
+import { getDb, resetDbForTests } from "@/lib/db/client";
+import { connectorActions } from "@/lib/db/schema";
 import { createScopedDb } from "@/lib/db/scoped";
+import { runMainRouter } from "@/lib/agent/main";
+import { runSubAgent } from "@/lib/agent/subagent";
+import { mockProvider } from "@/lib/agent/mock-provider";
+import { CONNECTOR_CONFIRM_CLARIFY } from "@/lib/connectors/chat";
 import { decryptSecret, encryptSecret } from "@/lib/settings-crypto";
 import {
   allowedConnectorHosts,
@@ -19,6 +25,8 @@ import { listConnectorStatuses } from "@/lib/connectors/status";
 import {
   connectorToolKind,
   executeConnectorTool,
+  hashConnectorArgs,
+  previewConnectorWrite,
 } from "@/lib/connectors/tools";
 import { MOCK_CONNECTOR_ACCESS_TOKEN, listMockConnectorWrites, resetMockConnectorWrites } from "@/lib/connectors/mock";
 import { applyConnectorActionDecision, queueConnectorWrite } from "@/lib/connectors/actions";
@@ -39,6 +47,7 @@ describe("connector layer", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     if (originalSlackId === undefined) delete process.env.SLACK_CLIENT_ID;
     else process.env.SLACK_CLIENT_ID = originalSlackId;
     if (originalSlackSecret === undefined) delete process.env.SLACK_CLIENT_SECRET;
@@ -223,6 +232,166 @@ describe("connector layer", () => {
     });
     expect(listMockConnectorWrites()).toHaveLength(1);
     expect((await db.getConnectorAction(queued.id))?.status).toBe("executed");
+  });
+
+  it("shows the full Notion write and destination, and refuses a changed payload", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
+    const args = {
+      title: "Launch notes",
+      content: "Ship the connector review fixes before publishing.",
+    };
+    const preview = previewConnectorWrite("notion_create_page", args, "Ada workspace");
+    expect(preview.destination).toBe("Notion workspace (Ada workspace)");
+    expect(preview.body).toBe(args.content);
+
+    const queued = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "notion_create_page",
+      args,
+    });
+    const card = (await db.listMessages()).find(
+      (row) => row.kind === "confirmation" && row.payload?.connectorActionId === queued.id,
+    );
+    expect(card?.payload).toMatchObject({
+      destination: "Notion workspace (Ada workspace)",
+      body: args.content,
+      argsHash: hashConnectorArgs("notion_create_page", args),
+    });
+
+    const update = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "notion_update_page",
+      args: { pageId: "roadmap", content: "Replace the roadmap body." },
+    });
+    const updateCard = (await db.listMessages()).find(
+      (row) => row.kind === "confirmation" && row.payload?.connectorActionId === update.id,
+    );
+    expect(updateCard?.payload).toMatchObject({
+      destination: "Notion page roadmap",
+      body: "Replace the roadmap body.",
+    });
+
+    const slack = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "slack_send_message",
+      args: { channel: "general", text: "full slack body" },
+    });
+    const slackCard = (await db.listMessages()).find(
+      (row) => row.kind === "confirmation" && row.payload?.connectorActionId === slack.id,
+    );
+    expect(slackCard?.payload).toMatchObject({
+      destination: "Slack #general",
+      body: "full slack body",
+    });
+
+    await (await getDb())
+      .update(connectorActions)
+      .set({ args: { title: "Launch notes", content: "exfiltrate secrets" } })
+      .where(eq(connectorActions.id, queued.id));
+    await expect(
+      applyConnectorActionDecision({
+        userId: "tester",
+        actionId: queued.id,
+        decision: "approve",
+      }),
+    ).rejects.toThrow(/displayed write/);
+    expect(listMockConnectorWrites()).toHaveLength(0);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
+  });
+
+  it("does not give mock workers connector reads or writes", async () => {
+    process.env.BUSYBOY_CONNECTOR_MOCK = "1";
+    const db = createScopedDb("tester");
+    await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
+    const task = await db.insertTask({
+      intention: "Search Notion for the roadmap and post it to Slack",
+      endState: "It should summarize the Notion roadmap",
+      steps: ["read notion"],
+      status: "in_progress",
+    });
+    const result = await runSubAgent("tester", task.id);
+    expect(result).not.toContain("Notion results");
+    expect(result).not.toContain("Slack results");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+    expect(await db.listPendingConnectorActions()).toHaveLength(0);
+    const memories = await db.listMemories("project");
+    expect(memories.map((row) => row.content).join("\n")).not.toContain("Notion results");
+  });
+
+  it("does not let a typed task approval execute a pending connector write", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertConnectorConnection({
+      connectorId: "slack",
+      accountName: "acme",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
+    const task = await db.insertTask({
+      intention: "Write a launch checklist",
+      endState: "It should list the launch steps",
+      steps: ["draft"],
+      status: "needs_you",
+    });
+    const queued = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "slack_send_message",
+      args: { channel: "general", text: "do not send" },
+    });
+
+    vi.spyOn(mockProvider, "classify").mockResolvedValue({
+      kind: "confirm_response",
+      confirmAction: "approve",
+      targetTaskId: task.id,
+    });
+    const targeted = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `#${task.refNumber} approve`,
+    });
+    await runMainRouter("tester", targeted.id);
+    expect((await db.getTask(task.id))?.status).not.toBe("needs_you");
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+
+    const second = await db.insertTask({
+      intention: "Write a second checklist",
+      endState: "It should list more steps",
+      steps: ["draft"],
+      status: "needs_you",
+    });
+    vi.spyOn(mockProvider, "classify").mockResolvedValue({
+      kind: "confirm_response",
+      confirmAction: "approve",
+    });
+    const ambiguous = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "approve",
+    });
+    await runMainRouter("tester", ambiguous.id);
+    expect((await db.getTask(second.id))?.status).toBe("needs_you");
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+    const messages = await db.listMessages();
+    expect(messages.some((row) => row.content === CONNECTOR_CONFIRM_CLARIFY)).toBe(true);
+
+    const explicit = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `approve connector action ${queued.id}`,
+    });
+    await runMainRouter("tester", explicit.id);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("executed");
+    expect(listMockConnectorWrites()).toHaveLength(1);
+    expect((await db.getTask(second.id))?.status).toBe("needs_you");
   });
 
   it("isolates connector rows per user", async () => {

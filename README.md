@@ -4,6 +4,10 @@ Mobile-first BusyBoy v0: chat stays open while Main routes work, confirmation ca
 
 See `AGENTS.md` for architecture, UI SDK usage, and test guardrails.
 
+## Chat attachments
+
+Create a **private** Vercel Blob store and connect it to the BusyBoy project. Set `BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC on Vercel (`BLOB_WEBHOOK_PUBLIC_KEY` is added with the store connection). Production and preview both use that store. Local and CI use on-disk storage when those values are unset. Files stay private and are served only through authenticated `/api/attachments/[id]` routes.
+
 ## GitHub App setup
 
 Set these environment variables on the BusyBoy deployment using values from your GitHub App:
@@ -20,7 +24,7 @@ In your GitHub App settings, set **Callback URL** to `https://<배포-도메인>
 
 ## Connectors
 
-Settings > Connections can link Notion and Slack. Tokens stay on the server, encrypted with the same AES-256-GCM settings pattern used for the AI Gateway key. Reads can run inline in chat. Writes that leave BusyBoy wait for a Needs You approval card.
+Settings > Connections can link Notion and Slack. Tokens stay on the server, encrypted with the same AES-256-GCM settings pattern used for the AI Gateway key. Main chat can read connected workspaces inline. Writes that leave BusyBoy wait for a Needs You approval card that shows the destination and the full proposed content. Sandbox and mock workers do not receive connector tools. Task-scoped worker access is a follow-up.
 
 ### Notion
 

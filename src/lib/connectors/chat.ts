@@ -216,25 +216,49 @@ export async function runConnectorAwareChat(input: {
   return result.text.trim() || "Done.";
 }
 
-export async function maybeApplyConnectorConfirmResponse(input: {
+export const CONNECTOR_CONFIRM_CLARIFY =
+  "That approval is ambiguous. Use the Approve button on the connector card, or include that connector action id. A task approval does not send the Slack or Notion write.";
+
+const CONNECTOR_ACTION_ID =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+export async function resolveConnectorConfirmResponse(input: {
   userId: string;
   message: string;
   confirmAction?: "approve" | "edit" | "hold";
-}): Promise<boolean> {
+  hasTaskTarget: boolean;
+}): Promise<
+  | { kind: "none" }
+  | { kind: "applied" }
+  | { kind: "clarify"; message: string }
+> {
   const db = createScopedDb(input.userId);
   const pending = await db.listPendingConnectorActions();
-  if (pending.length === 0) return false;
-  const action = pending[pending.length - 1];
-  if (!action) return false;
-  if (input.confirmAction === "edit") return false;
-  const { applyConnectorActionDecision } = await import("./actions");
-  const decision = input.confirmAction === "hold" ? "hold" : "approve";
-  await applyConnectorActionDecision({
-    userId: input.userId,
-    actionId: action.id,
-    decision,
-  });
-  return true;
+  if (pending.length === 0) return { kind: "none" };
+
+  const mentionedIds = new Set(
+    (input.message.match(CONNECTOR_ACTION_ID) ?? []).map((id) => id.toLowerCase()),
+  );
+  const referenced = pending.filter((row) => mentionedIds.has(row.id.toLowerCase()));
+
+  if (referenced.length === 1 && !input.hasTaskTarget) {
+    if (input.confirmAction === "edit") {
+      return { kind: "clarify", message: CONNECTOR_CONFIRM_CLARIFY };
+    }
+    const { applyConnectorActionDecision } = await import("./actions");
+    await applyConnectorActionDecision({
+      userId: input.userId,
+      actionId: referenced[0]!.id,
+      decision: input.confirmAction === "hold" ? "hold" : "approve",
+    });
+    return { kind: "applied" };
+  }
+
+  if (input.hasTaskTarget && referenced.length === 0) {
+    return { kind: "none" };
+  }
+
+  return { kind: "clarify", message: CONNECTOR_CONFIRM_CLARIFY };
 }
 
 export { isConnectorReadIntent, isConnectorWriteIntent, mentionsConnector };

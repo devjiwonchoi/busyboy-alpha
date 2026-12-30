@@ -2,6 +2,8 @@ export const maxDuration = 300;
 
 import { captureGatewayOidcToken, runWithCapturedGatewayAuth } from "@/lib/agent/gateway-auth";
 import { runMainRouter } from "@/lib/agent/main";
+import { hydrateMessageAttachments } from "@/lib/attachments/hydrate";
+import { toPublicAttachment } from "@/lib/attachments/public";
 import { createScopedDb } from "@/lib/db/scoped";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
@@ -12,7 +14,8 @@ export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     const db = createScopedDb(user.id);
     const rows = await db.listMessages();
-    return Response.json({ messages: rows });
+    const messages = await hydrateMessageAttachments(user.id, rows);
+    return Response.json({ messages });
   });
 }
 
@@ -30,11 +33,28 @@ export async function POST(request: Request) {
     }
 
     const db = createScopedDb(user.id);
+    const attachmentIds = [...new Set(parsed.data.attachmentIds)];
+    const owned = await db.listAttachmentsByIds(attachmentIds);
+    if (owned.length !== attachmentIds.length) {
+      return Response.json({ error: "Attachment not found" }, { status: 400 });
+    }
+    if (owned.some((row) => row.messageId)) {
+      return Response.json({ error: "Attachment already sent" }, { status: 400 });
+    }
+
+    const publicAttachments = owned.map(toPublicAttachment);
     const message = await db.insertMessage({
       role: "user",
       kind: "user",
       content: parsed.data.content,
+      payload: publicAttachments.length > 0 ? { attachments: publicAttachments } : null,
     });
+    if (attachmentIds.length > 0) {
+      const bound = await db.bindAttachmentsToMessage(attachmentIds, message.id);
+      if (bound.length !== attachmentIds.length) {
+        return Response.json({ error: "Attachment not found" }, { status: 400 });
+      }
+    }
 
     // Capture OIDC before after(); request context / x-vercel-oidc-token may be
     // unavailable once the 202 response has been sent.

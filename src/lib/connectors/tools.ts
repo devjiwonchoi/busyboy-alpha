@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { createScopedDb } from "../db/scoped";
 import { decryptSecret, encryptSecret } from "../settings-crypto";
@@ -303,15 +304,70 @@ export async function executeConnectorTool(input: {
   }
 }
 
-export function summarizeWrite(toolName: ConnectorToolName, args: Record<string, unknown>): string {
+export type ConnectorWritePreview = {
+  summary: string;
+  destination: string;
+  body: string;
+};
+
+function canonicalArgs(args: Record<string, unknown>): string {
+  const ordered: Record<string, unknown> = {};
+  for (const key of Object.keys(args).sort()) {
+    ordered[key] = args[key];
+  }
+  return JSON.stringify(ordered);
+}
+
+export function hashConnectorArgs(
+  toolName: string,
+  args: Record<string, unknown>,
+): string {
+  return createHash("sha256")
+    .update(`${toolName}\n${canonicalArgs(args)}`)
+    .digest("hex");
+}
+
+export function previewConnectorWrite(
+  toolName: ConnectorToolName,
+  args: Record<string, unknown>,
+  accountName?: string | null,
+): ConnectorWritePreview {
   if (toolName === "slack_send_message") {
-    return `Post to Slack ${String(args.channel ?? "")}: ${String(args.text ?? "")}`;
+    const channel = String(args.channel ?? "").replace(/^#/, "") || "unknown";
+    const body = String(args.text ?? "");
+    return {
+      summary: `Post to Slack #${channel}`,
+      destination: `Slack #${channel}`,
+      body,
+    };
   }
   if (toolName === "notion_create_page") {
-    return `Create Notion page “${String(args.title ?? "Untitled")}”`;
+    const title = String(args.title ?? "Untitled");
+    const parentId = typeof args.parentId === "string" ? args.parentId.trim() : "";
+    const workspace = accountName?.trim()
+      ? `Notion workspace (${accountName.trim()})`
+      : "Notion workspace";
+    return {
+      summary: `Create Notion page “${title}”`,
+      destination: parentId ? `Notion parent ${parentId}` : workspace,
+      body: String(args.content ?? ""),
+    };
   }
   if (toolName === "notion_update_page") {
-    return `Update Notion page ${String(args.pageId ?? "")}`;
+    const pageId = String(args.pageId ?? "");
+    return {
+      summary: `Update Notion page ${pageId}`,
+      destination: `Notion page ${pageId}`,
+      body: String(args.content ?? ""),
+    };
   }
-  return `Run ${toolName}`;
+  return {
+    summary: `Run ${toolName}`,
+    destination: toolName,
+    body: canonicalArgs(args),
+  };
+}
+
+export function summarizeWrite(toolName: ConnectorToolName, args: Record<string, unknown>): string {
+  return previewConnectorWrite(toolName, args).summary;
 }

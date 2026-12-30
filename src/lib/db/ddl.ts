@@ -99,6 +99,23 @@ CREATE INDEX IF NOT EXISTS github_installations_user_id_idx ON github_installati
 CREATE UNIQUE INDEX IF NOT EXISTS github_installations_user_installation_idx
   ON github_installations(user_id, installation_id);
 
+CREATE TABLE IF NOT EXISTS attachments (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  message_id text,
+  task_id text,
+  filename text NOT NULL,
+  content_type text NOT NULL,
+  size_bytes integer NOT NULL,
+  kind text NOT NULL,
+  storage_key text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS attachments_user_id_idx ON attachments(user_id);
+CREATE INDEX IF NOT EXISTS attachments_message_id_idx ON attachments(message_id);
+CREATE INDEX IF NOT EXISTS attachments_task_id_idx ON attachments(task_id);
+CREATE UNIQUE INDEX IF NOT EXISTS attachments_storage_key_idx ON attachments(storage_key);
+
 CREATE TABLE IF NOT EXISTS messages (
   id text PRIMARY KEY,
   user_id text NOT NULL,
@@ -219,6 +236,7 @@ CREATE TABLE IF NOT EXISTS connector_actions (
   connector_id text NOT NULL,
   tool_name text NOT NULL,
   args jsonb NOT NULL,
+  args_hash text NOT NULL,
   summary text NOT NULL,
   status text NOT NULL,
   result text,
@@ -271,8 +289,35 @@ export const GITHUB_INSTALLATION_USER_ID_SQL =
 export const GITHUB_INSTALLATION_USER_LOGIN_SQL =
   `ALTER TABLE github_installations ADD COLUMN IF NOT EXISTS github_user_login text`;
 
+export const CONNECTOR_ACTION_ARGS_HASH_SQL = [
+  `ALTER TABLE connector_actions ADD COLUMN IF NOT EXISTS args_hash text`,
+  `UPDATE connector_actions SET args_hash = '' WHERE args_hash IS NULL`,
+  `ALTER TABLE connector_actions ALTER COLUMN args_hash SET NOT NULL`,
+] as const;
+
 export const USER_SETTINGS_AI_GATEWAY_KEY_SQL =
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_gateway_api_key_enc text`;
+
+export const ATTACHMENTS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS attachments (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  message_id text,
+  task_id text,
+  filename text NOT NULL,
+  content_type text NOT NULL,
+  size_bytes integer NOT NULL,
+  kind text NOT NULL,
+  storage_key text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const ATTACHMENTS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS attachments_user_id_idx ON attachments(user_id)`,
+  `CREATE INDEX IF NOT EXISTS attachments_message_id_idx ON attachments(message_id)`,
+  `CREATE INDEX IF NOT EXISTS attachments_task_id_idx ON attachments(task_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS attachments_storage_key_idx ON attachments(storage_key)`,
+] as const;
 
 export const OWNER_USER_ID = "fi8jtKQ6fblQKmFCWmO4u5iFiyxe2OLU";
 

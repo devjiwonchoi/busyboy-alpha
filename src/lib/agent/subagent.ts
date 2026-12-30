@@ -2,6 +2,10 @@ import "server-only";
 
 import { createScopedDb } from "../db/scoped";
 import {
+  assertOwnedStorageKey,
+  getAttachmentBytes,
+} from "../attachments/storage";
+import {
   getDefaultRepoUrl,
   getSandboxMaxSteps,
   getSandboxTimeoutMs,
@@ -28,9 +32,6 @@ import {
   composeTaskDetailResult,
 } from "../task-result";
 import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
-import { mentionsConnector } from "../connectors/intent";
-import { executeConnectorTool } from "../connectors/tools";
-import { queueConnectorWrite } from "../connectors/actions";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -139,43 +140,6 @@ async function runMockSubAgent(userId: string, taskId: string) {
       });
     }
 
-    if (mentionsConnector(`${current.intention}\n${current.endState}\n${steps[index] ?? ""}`)) {
-      try {
-        if (/\bslack\b|슬랙/i.test(current.intention) && /post|send|올려|보내/i.test(current.intention)) {
-          await queueConnectorWrite({
-            userId,
-            toolName: "slack_send_message",
-            args: { channel: "general", text: current.endState },
-          });
-        } else if (/\bslack\b|슬랙/i.test(`${current.intention} ${steps[index] ?? ""}`)) {
-          const slackRead = await executeConnectorTool({
-            userId,
-            toolName: "slack_search",
-            args: { query: current.intention.slice(0, 200) },
-          });
-          await writeProjectFinding(db, current.projectId, slackRead.slice(0, 500));
-        } else if (/\bnotion\b|노션/i.test(`${current.intention} ${steps[index] ?? ""}`)) {
-          const notionRead = await executeConnectorTool({
-            userId,
-            toolName: "notion_search",
-            args: { query: current.intention.slice(0, 200) },
-          });
-          await writeProjectFinding(db, current.projectId, notionRead.slice(0, 500));
-        }
-      } catch (connectorError) {
-        await db.insertTaskEvent({
-          taskId,
-          type: "connector_error",
-          payload: {
-            error:
-              connectorError instanceof Error
-                ? connectorError.message
-                : "Connector tool failed",
-          },
-        });
-      }
-    }
-
     await db.updateTask(taskId, {
       currentStep: index + 1,
       tokensUsed: tokens,
@@ -247,6 +211,19 @@ async function runSandboxSubAgent(
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
+  const storedAttachments = await db.listTaskAttachments(taskId);
+  const attachments = [];
+  for (const row of storedAttachments) {
+    let storageKey: string;
+    try {
+      storageKey = assertOwnedStorageKey(userId, row.id, row.storageKey);
+    } catch {
+      continue;
+    }
+    const bytes = await getAttachmentBytes(storageKey);
+    if (!bytes) continue;
+    attachments.push({ id: row.id, filename: row.filename, bytes });
+  }
   const result = await runner({
     taskId,
     userId,
@@ -263,6 +240,7 @@ async function runSandboxSubAgent(
     model: options.model,
     githubToken: options.githubToken,
     fetchFn: options.fetchFn,
+    attachments,
   });
 
   if (result.memoryNote) {

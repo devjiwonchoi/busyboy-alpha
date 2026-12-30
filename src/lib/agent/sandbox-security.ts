@@ -8,6 +8,9 @@ export const SANDBOX_DEFAULT_CWD = "/vercel";
  * Git sources clone into `${sandbox.cwd}/<repo>`, not `/vercel/sandbox`.
  */
 export const SANDBOX_WORKSPACE_ROOT = SANDBOX_DEFAULT_CWD;
+/** Scratch dir for user attachments. Outside the cloned repo so they are never committed by accident. */
+export const SANDBOX_ATTACHMENT_DIR = "/tmp/busyboy-attachments";
+export const MAX_ATTACHMENT_WRITE_BYTES = 10 * 1024 * 1024;
 export const MAX_SHELL_COMMAND_CHARS = 4_000;
 export const MAX_FILE_PATH_CHARS = 512;
 export const MAX_FILE_BYTES = 256_000;
@@ -64,6 +67,22 @@ export function sandboxCloneWorkspaceRoot(
     throw new SandboxSecurityError("Repository clone directory is invalid");
   }
   return path.posix.join(cwd, repoName);
+}
+
+export function resolveScratchAttachmentPath(filename: string): string {
+  if (typeof filename !== "string" || !filename.trim()) {
+    throw new SandboxSecurityError("Attachment filename is required");
+  }
+  if (filename.includes("\0") || filename.includes("/") || filename.includes("\\")) {
+    throw new SandboxSecurityError("Attachment filename is invalid");
+  }
+  if (filename.includes("..") || filename.length > MAX_FILE_PATH_CHARS) {
+    throw new SandboxSecurityError("Attachment filename is invalid");
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(filename)) {
+    throw new SandboxSecurityError("Attachment filename is invalid");
+  }
+  return path.posix.join(SANDBOX_ATTACHMENT_DIR, filename);
 }
 
 export function resolveSandboxPath(

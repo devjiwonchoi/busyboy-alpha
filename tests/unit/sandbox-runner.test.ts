@@ -254,6 +254,10 @@ describe("runSubAgent sandbox integration", () => {
           };
         };
       }) => {
+        expect(Object.keys(tools).sort()).toEqual(["read_file", "run_shell", "write_file"]);
+        expect(tools).not.toHaveProperty("notion_search");
+        expect(tools).not.toHaveProperty("slack_search");
+        expect(tools).not.toHaveProperty("slack_send_message");
         await tools.run_shell.execute({ command: "pwd" });
         await tools.read_file.execute({ path: "README.md" });
         await tools.write_file.execute({

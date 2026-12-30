@@ -268,8 +268,10 @@ export const MARKDOWN_CHAT_REPLY = [
 ].join("\n");
 
 export const mockProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting, editingTasks }) {
-    if (message.trim() === FORCE_ROUTER_ERROR_MESSAGE) {
+  async classify({ message, activeTasks, awaiting, editingTasks, attachments }) {
+    void attachments;
+    const visible = message;
+    if (visible.trim() === FORCE_ROUTER_ERROR_MESSAGE) {
       const error = new Error(
         "Forced router failure: gateway auth missing Bearer test-secret-token sk-testsecretvalue",
       );
@@ -283,11 +285,18 @@ export const mockProvider: AgentProvider = {
       outputTokens: 24,
       costUsd: 0.0000864,
     });
-    return classifyHeuristic({ message, activeTasks, awaiting, editingTasks });
+    return classifyHeuristic({
+      message: visible,
+      activeTasks,
+      awaiting,
+      editingTasks,
+    });
   },
 
-  async decompose({ message, revision }) {
-    if (message.includes(FORCE_SLOW_PLAN_INTENTION)) {
+  async decompose({ message, revision, attachments }) {
+    void attachments;
+    const visible = message;
+    if (visible.includes(FORCE_SLOW_PLAN_INTENTION)) {
       await new Promise((resolve) => setTimeout(resolve, 4_000));
     }
     await recordMockUsage({
@@ -296,10 +305,18 @@ export const mockProvider: AgentProvider = {
       outputTokens: 60,
       costUsd: 0.000152,
     });
-    return decomposeGoal(message, revision);
+    return decomposeGoal(visible, revision);
   },
 
-  async chat({ message, recentMessages }: { message: string; recentMessages: RecentMessage[] }) {
+  async chat({
+    message,
+    recentMessages,
+    attachments,
+  }: {
+    message: string;
+    recentMessages: RecentMessage[];
+    attachments?: Array<{ filename: string }>;
+  }) {
     void recentMessages;
     await recordMockUsage({
       role: "main",
@@ -307,6 +324,9 @@ export const mockProvider: AgentProvider = {
       outputTokens: 32,
       costUsd: 0.0000832,
     });
+    if (attachments?.length) {
+      return `I can see ${attachments.map((item) => item.filename).join(", ")}.`;
+    }
     return chatReply(message);
   },
 

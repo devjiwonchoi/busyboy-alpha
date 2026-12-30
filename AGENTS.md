@@ -5,7 +5,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 ## Architecture
 
 - UI: Next.js App Router, React 19, Tailwind v4 layout utilities, Vercel Labs UI SDK (`@ui-sdk/react`, `@ui-sdk/core`).
-- Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay.
+- Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay. Users can attach images and files; uploads go to private storage and are read only through authenticated routes.
 - `POST /api/messages` persists the user message, schedules Main, returns `202`.
 - Main classifies `new_task | supplement_active_task | confirm_response | chat`.
 - Tasks store `{ intention, end_state, steps[], priority, projectId? }` in the flat `tasks` table.
@@ -13,7 +13,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 - Workers run only after approval, through the Workflow SDK (`workflows/run-task.ts`) with an in-process fallback.
 - When sandbox execution is enabled, approved tasks run in an ephemeral `@vercel/sandbox` Linux VM (`persistent: false`) with shell/file tools. Local/CI mock mode keeps the deterministic `provider.runStep` path.
 - GitHub access prefers a GitHub App installation: each sandbox run mints a 1-hour token scoped to one `owner/repo`. Callback linking requires GitHub user-to-server OAuth so a signed-in user can only attach installations they can access. `GITHUB_TOKEN` may publish the default repo only after the same live collaborator write-permission revalidation; it never bypasses membership.
-- Third-party connectors live in `src/lib/connectors`. Notion uses MCP OAuth with dynamic client registration. Slack uses MCP OAuth with `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`. Tokens are AES-256-GCM encrypted per user. Main and workers call connector tools on the trusted server; writes need a Needs You approval card. Tokens never enter the sandbox.
+- Third-party connectors live in `src/lib/connectors`. Notion uses MCP OAuth with dynamic client registration. Slack uses MCP OAuth with `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`. Tokens are AES-256-GCM encrypted per user. Main chat can read connected tools and queues writes behind a Needs You card. Sandbox and mock workers do not receive connector tools; task-scoped worker access is a follow-up. Tokens never enter the sandbox.
 - Model access goes through `AgentProvider` so Gateway, subscriptions, or BYOK can swap later.
 - Memory scopes: `global`, `project`, `temp`. Concurrent project workers write findings and pull `created_at > last_seen_at` at each step boundary.
 - Every app query goes through `createScopedDb(userId)`.
@@ -47,7 +47,7 @@ Security regressions that must stay covered: unauthenticated `401` on API/SSE, c
 
 ## Env
 
-See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, and optional `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`.
+See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, optional `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`, and private Blob settings (`BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC) for chat attachments.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

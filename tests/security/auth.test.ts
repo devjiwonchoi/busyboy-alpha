@@ -10,6 +10,8 @@ import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getModels } from "@/app/api/models/route";
 import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/route";
 import { GET as getGithubStatus } from "@/app/api/github/status/route";
+import { POST as postAttachment } from "@/app/api/attachments/route";
+import { GET as getAttachment } from "@/app/api/attachments/[id]/route";
 import { GET as getGithubRepos } from "@/app/api/github/repos/route";
 import { GET as getGithubInstall } from "@/app/api/github/install/route";
 import { GET as getGithubCallback } from "@/app/api/github/callback/route";
@@ -42,6 +44,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/settings", (request) => getSettings(request)],
     ["GET /api/github/status", (request) => getGithubStatus(request)],
     ["GET /api/github/repos", (request) => getGithubRepos(request)],
+    ["POST /api/attachments", (request) => postAttachment(request)],
     ["GET /api/github/install", (request) => getGithubInstall(request)],
     ["GET /api/github/callback", (request) => getGithubCallback(request)],
     ["GET /api/connectors", (request) => getConnectors(request)],
@@ -130,6 +133,14 @@ describe("unauthenticated API and SSE routes", () => {
         )
       ).status,
     ).toBe(401);
+  });
+
+  it("returns 401 for attachment download", async () => {
+    const response = await getAttachment(
+      new Request("http://localhost/api/attachments/abc"),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(response.status).toBe(401);
   });
 
   it("returns 401 for GitHub installation unlink", async () => {

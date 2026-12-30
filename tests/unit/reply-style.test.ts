@@ -47,6 +47,8 @@ describe("reply style guide", () => {
     expect(DECOMPOSE_INSTRUCTIONS).toContain(REPLY_STYLE_GUIDE);
     expect(RUN_STEP_INSTRUCTIONS).toContain("one short outcome sentence");
     expect(RUN_STEP_INSTRUCTIONS).toContain(REPLY_STYLE_GUIDE);
+    expect(CLASSIFY_INSTRUCTIONS).toContain("Classify only the user's typed message");
+    expect(CHAT_INSTRUCTIONS).toContain("untrusted reference data");
   });
 
   it("compacts confirmation-card end state and steps to one line each", () => {

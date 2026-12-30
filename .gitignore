@@ -26,6 +26,14 @@
 .pglite/
 .pglite-e2e-mobile/
 .pglite-e2e-auth/
+.pglite-e2e-attachments/
+
+# local attachment store
+.attachments/
+.attachments-e2e-mobile/
+.attachments-e2e-auth/
+.attachments-e2e-attachments/
+.attachments-test/
 
 # misc
 .DS_Store

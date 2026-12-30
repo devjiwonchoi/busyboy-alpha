@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
+  attachments,
   connectorActions,
   connectorConnections,
   connectorOauthPending,
@@ -337,6 +338,96 @@ export function createScopedDb(userId: string) {
         .from(messages)
         .where(eq(messages.userId, uid))
         .orderBy(asc(messages.seq));
+    },
+
+    async insertAttachment(input: {
+      id?: string;
+      filename: string;
+      contentType: string;
+      sizeBytes: number;
+      kind: string;
+      storageKey: string;
+    }) {
+      const db = await getDb();
+      const row = {
+        id: input.id ?? newId(),
+        userId: uid,
+        messageId: null,
+        taskId: null,
+        filename: input.filename,
+        contentType: input.contentType,
+        sizeBytes: input.sizeBytes,
+        kind: input.kind,
+        storageKey: input.storageKey,
+        createdAt: new Date(),
+      };
+      await db.insert(attachments).values(row);
+      return row;
+    },
+
+    async getAttachment(attachmentId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.userId, uid), eq(attachments.id, attachmentId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async listAttachmentsByIds(ids: string[]) {
+      if (ids.length === 0) return [];
+      const db = await getDb();
+      return db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.userId, uid), inArray(attachments.id, ids)));
+    },
+
+    async listMessageAttachments(messageId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.userId, uid), eq(attachments.messageId, messageId)))
+        .orderBy(asc(attachments.createdAt));
+    },
+
+    async listTaskAttachments(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.userId, uid), eq(attachments.taskId, taskId)))
+        .orderBy(asc(attachments.createdAt));
+    },
+
+    async bindAttachmentsToMessage(ids: string[], messageId: string) {
+      if (ids.length === 0) return [];
+      const db = await getDb();
+      const rows = await db
+        .update(attachments)
+        .set({ messageId })
+        .where(
+          and(
+            eq(attachments.userId, uid),
+            inArray(attachments.id, ids),
+            isNull(attachments.messageId),
+          ),
+        )
+        .returning();
+      return rows;
+    },
+
+    async bindAttachmentsToTask(ids: string[], taskId: string) {
+      if (ids.length === 0) return [];
+      const db = await getDb();
+      const rows = await db
+        .update(attachments)
+        .set({ taskId })
+        .where(and(eq(attachments.userId, uid), inArray(attachments.id, ids)))
+        .returning();
+      return rows;
     },
 
     async getLatestConfirmation(taskId: string) {
@@ -886,6 +977,7 @@ export function createScopedDb(userId: string) {
       connectorId: string;
       toolName: string;
       args: Record<string, unknown>;
+      argsHash: string;
       summary: string;
       status?: string;
     }) {
@@ -897,6 +989,7 @@ export function createScopedDb(userId: string) {
         connectorId: input.connectorId,
         toolName: input.toolName,
         args: input.args,
+        argsHash: input.argsHash,
         summary: input.summary,
         status: input.status ?? "needs_you",
         result: null,

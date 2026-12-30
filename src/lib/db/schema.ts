@@ -146,6 +146,28 @@ export const githubInstallations = pgTable(
   ],
 );
 
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    messageId: text("message_id"),
+    taskId: text("task_id"),
+    filename: text("filename").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    kind: text("kind").notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("attachments_user_id_idx").on(table.userId),
+    index("attachments_message_id_idx").on(table.messageId),
+    index("attachments_task_id_idx").on(table.taskId),
+    uniqueIndex("attachments_storage_key_idx").on(table.storageKey),
+  ],
+);
+
 export const messages = pgTable(
   "messages",
   {
@@ -307,6 +329,7 @@ export const connectorActions = pgTable(
     connectorId: text("connector_id").notNull(),
     toolName: text("tool_name").notNull(),
     args: jsonb("args").$type<Record<string, unknown>>().notNull(),
+    argsHash: text("args_hash").notNull(),
     summary: text("summary").notNull(),
     status: text("status").notNull(),
     result: text("result"),

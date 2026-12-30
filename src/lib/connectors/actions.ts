@@ -4,10 +4,15 @@ import { createScopedDb } from "../db/scoped";
 import {
   connectorIdForTool,
   executeConnectorTool,
+  hashConnectorArgs,
   isConnectorToolName,
-  summarizeWrite,
+  previewConnectorWrite,
   type ConnectorToolName,
 } from "./tools";
+
+function freezeArgs(args: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
+}
 
 export async function queueConnectorWrite(input: {
   userId: string;
@@ -15,23 +20,32 @@ export async function queueConnectorWrite(input: {
   args: Record<string, unknown>;
 }) {
   const db = createScopedDb(input.userId);
+  const connectorId = connectorIdForTool(input.toolName);
+  const args = freezeArgs(input.args);
+  const connection = await db.getConnectorConnection(connectorId);
+  const preview = previewConnectorWrite(input.toolName, args, connection?.accountName);
+  const argsHash = hashConnectorArgs(input.toolName, args);
   const action = await db.insertConnectorAction({
-    connectorId: connectorIdForTool(input.toolName),
+    connectorId,
     toolName: input.toolName,
-    args: input.args,
-    summary: summarizeWrite(input.toolName, input.args),
+    args,
+    argsHash,
+    summary: preview.summary,
     status: "needs_you",
   });
   await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
-    content: action.summary,
+    content: preview.summary,
     payload: {
       connectorActionId: action.id,
       connectorId: action.connectorId,
       toolName: action.toolName,
-      summary: action.summary,
+      summary: preview.summary,
+      destination: preview.destination,
+      body: preview.body,
       args: action.args,
+      argsHash,
     },
   });
   return action;
@@ -50,6 +64,8 @@ export async function applyConnectorActionDecision(input: {
   if (action.status !== "needs_you") {
     return action;
   }
+
+  await assertDisplayedWrite(db, action);
 
   if (input.decision === "hold") {
     const held = await db.updateConnectorAction(action.id, { status: "held" });
@@ -71,6 +87,7 @@ export async function applyConnectorActionDecision(input: {
     throw new Error("Unknown connector tool");
   }
   try {
+    await assertDisplayedWrite(db, claimed);
     const result = await executeConnectorTool({
       userId: input.userId,
       toolName: claimed.toolName,
@@ -93,6 +110,33 @@ export async function applyConnectorActionDecision(input: {
     const message = error instanceof Error ? error.message : "Connector write failed";
     await db.updateConnectorAction(claimed.id, { status: "needs_you", result: message });
     throw error;
+  }
+}
+
+async function assertDisplayedWrite(
+  db: ReturnType<typeof createScopedDb>,
+  action: {
+    id: string;
+    toolName: string;
+    args: Record<string, unknown>;
+    argsHash: string;
+  },
+) {
+  const recomputed = hashConnectorArgs(action.toolName, action.args);
+  const card = [...(await db.listMessages())]
+    .reverse()
+    .find(
+      (row) =>
+        row.kind === "confirmation" && row.payload?.connectorActionId === action.id,
+    );
+  const displayedHash = card?.payload?.argsHash;
+  if (
+    !action.argsHash ||
+    action.argsHash !== recomputed ||
+    typeof displayedHash !== "string" ||
+    displayedHash !== recomputed
+  ) {
+    throw new Error("Connector approval no longer matches the displayed write");
   }
 }
 
