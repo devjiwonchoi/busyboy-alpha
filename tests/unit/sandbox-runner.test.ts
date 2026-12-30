@@ -216,6 +216,8 @@ describe("runTaskInSandbox", () => {
     expect(result.changedFiles.length).toBeGreaterThan(0);
     expect(result.memoryNote.length).toBeGreaterThan(0);
     expect(result.output).toMatch(/GitHub write access/);
+    expect(result.output).not.toMatch(/Commands run:/);
+    expect(result.detail).toMatch(/Commands run:/);
     expect(session.stopCount).toBe(1);
   });
 });
@@ -265,9 +267,11 @@ describe("runSubAgent sandbox integration", () => {
     });
 
     expect(output).toContain("Updated README.");
+    expect(output).not.toContain("Commands run:");
     expect(session.stopCount).toBe(1);
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("done");
+    expect(finished?.result).toContain("Commands run:");
     const events = await db.listEventsAfter(0);
     expect(events.some((event) => event.type === "task_event" && event.data.type === "started")).toBe(
       true,
@@ -280,6 +284,8 @@ describe("runSubAgent sandbox integration", () => {
     const messages = await db.listMessages();
     const deliverable = messages.find((row) => row.kind === "result");
     expect(deliverable?.content).toContain("Updated README.");
+    expect(deliverable?.content).not.toContain("Commands run:");
+    expect(deliverable?.content).not.toContain("pwd");
     expect(deliverable?.payload).toMatchObject({
       changedFiles: ["README.md"],
     });

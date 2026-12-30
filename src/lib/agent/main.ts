@@ -11,6 +11,7 @@ import { gatewayModel } from "../env";
 import { isAvailableModelId } from "../models";
 import { getAgentProvider } from "./get-provider";
 import { normalizeEndState, prefersKorean } from "./language";
+import { compactPlanCopy } from "./reply-style";
 import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
 import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
@@ -300,11 +301,15 @@ async function createPendingTask(
     recentMessages,
   });
   const project = await db.getOrCreateProject(decomposition.projectName ?? "default");
+  const plan = compactPlanCopy({
+    endState: normalizeEndState(decomposition.end_state, content),
+    steps: decomposition.steps,
+  });
   const task = await db.insertTask({
     projectId: project.id,
     intention: decomposition.intention,
-    endState: normalizeEndState(decomposition.end_state, content),
-    steps: decomposition.steps,
+    endState: plan.endState,
+    steps: plan.steps,
     priority: decomposition.priority,
     status: "needs_you",
     repoFullName: extractGithubRepoFullName(
@@ -345,10 +350,14 @@ async function revisePendingTask(
         },
       }),
   );
-  const updated = await db.updateTask(task.id, {
-    intention: decomposition.intention,
+  const plan = compactPlanCopy({
     endState: normalizeEndState(decomposition.end_state, content),
     steps: decomposition.steps,
+  });
+  const updated = await db.updateTask(task.id, {
+    intention: decomposition.intention,
+    endState: plan.endState,
+    steps: plan.steps,
     priority: decomposition.priority,
     status: "needs_you",
     editRequested: false,

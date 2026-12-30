@@ -195,7 +195,7 @@ function chatReply(message: string): string {
     return MARKDOWN_CHAT_REPLY;
   }
   if (containsHangul(message)) {
-    return "안녕! 편하게 말해줘. 궁금한 게 있으면 물어보고, 할 일이 있으면 목표를 알려줘.";
+    return "안녕하세요. 궁금한 점이 있으면 물어봐 주세요. 할 일이 있으면 목표를 알려 주세요.";
   }
   return "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
 }
