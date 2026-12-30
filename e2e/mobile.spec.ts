@@ -137,7 +137,9 @@ test.describe("mobile chat 390x844", () => {
     await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
     await expect(card.getByTestId("confirm-edit")).toHaveCount(0);
     await expect(card.getByTestId("confirm-hold")).toHaveCount(0);
-    await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
+    await expect(
+      page.getByTestId("result-card").filter({ hasText: "slow decided checklist" }),
+    ).toBeVisible({ timeout: 45_000 });
     await shot(page, "mobile_approve_card_immediate.png", { fullPage: false, scale: "css" });
   });
 
@@ -361,12 +363,15 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a launch checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: goal }),
+    ).toBeVisible();
 
-    const approve = page.getByTestId("confirm-approve").last();
-    await expect(approve).toBeVisible();
-    await approve.click();
+    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
 
-    const result = page.getByTestId("result-card").last();
+    const result = page.getByTestId("result-card").filter({ hasText: goal });
     await expect(result).toBeVisible();
     await expect(result).toContainText("Result");
     await expect(result).toContainText(/Done\./);
@@ -383,6 +388,9 @@ test.describe("mobile chat 390x844", () => {
 
     await page.getByLabel("Message").fill(packing);
     await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: packing }),
+    ).toBeVisible();
     const packingCard = page
       .getByTestId("confirmation-card")
       .filter({ hasText: `pack${stamp}` });
