@@ -41,7 +41,9 @@ import {
   sandboxBranchName,
   truncateSandboxText,
   SANDBOX_WORKSPACE_ROOT,
+  SANDBOX_ATTACHMENT_DIR,
 } from "./sandbox-security";
+import { sanitizeAttachmentFilename } from "../attachments/validate";
 
 const MEMORY_NOTE_PATTERN = /MEMORY_NOTE:\s*([\s\S]+)$/i;
 
@@ -78,6 +80,11 @@ export type SandboxRunInput = {
   githubToken?: string | null;
   fetchFn?: typeof fetch;
   oidcToken?: string;
+  attachments?: Array<{
+    id: string;
+    filename: string;
+    bytes: Buffer;
+  }>;
 };
 
 export type SandboxRunResult = {
@@ -93,6 +100,23 @@ export type SandboxRunResult = {
 
 function workspaceRootOf(session: SandboxSession): string {
   return session.workspaceRoot?.trim() || SANDBOX_WORKSPACE_ROOT;
+}
+
+async function writeTaskAttachments(
+  session: SandboxSession,
+  attachments: Array<{ id: string; filename: string; bytes: Buffer }>,
+): Promise<string[]> {
+  if (attachments.length === 0) return [];
+  const written: string[] = [];
+  for (const item of attachments) {
+    const safeName = `${item.id.replace(/[^A-Za-z0-9-]/g, "").slice(0, 36)}-${sanitizeAttachmentFilename(item.filename).replace(/[^A-Za-z0-9._-]+/g, "_")}`;
+    if (session.writeScratchFile) {
+      written.push(await session.writeScratchFile(safeName, item.bytes));
+      continue;
+    }
+    throw new Error("Sandbox cannot store task attachments");
+  }
+  return written;
 }
 
 function extractMemoryNote(text: string, fallback: string): string {
@@ -326,6 +350,7 @@ export async function runTaskInSandbox(
 
   try {
     const workspaceRoot = workspaceRootOf(session);
+    const scratchFiles = await writeTaskAttachments(session, input.attachments ?? []);
     await assertGitWorkspace(session, commandsRun);
     const branch = assertSafeBranchName(sandboxBranchName(input.taskId));
     await ensureWorkingBranch(session, branch, commandsRun);
@@ -398,6 +423,9 @@ export async function runTaskInSandbox(
         "If the end state requires a pull request or a code/docs change, you must actually edit the files before finishing.",
         "When you modify code, run verification commands such as pnpm typecheck or pnpm test when relevant.",
         "Stay within the given end state. Do not print secrets.",
+        scratchFiles.length > 0
+          ? `User attachments are in ${SANDBOX_ATTACHMENT_DIR}, outside the git repo. Read them from there. Do not copy them into the repository unless the task asks.`
+          : "",
         SANDBOX_WORKER_STYLE,
       ].join(" "),
       prompt: [
@@ -405,6 +433,9 @@ export async function runTaskInSandbox(
         `End state: ${input.endState}`,
         `Steps:\n${input.steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}`,
         `Project memory delta:\n${input.projectMemory.join("\n") || "(none)"}`,
+        scratchFiles.length > 0
+          ? `Attachments:\n${scratchFiles.map((file) => `- ${file}`).join("\n")}`
+          : "Attachments: (none)",
       ].join("\n\n"),
     });
 

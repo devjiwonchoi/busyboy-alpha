@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createGateway, gateway } from "@ai-sdk/gateway";
-import { generateText, Output } from "ai";
+import { generateText, Output, type ModelMessage, type UserContent } from "ai";
 import { getCapturedUserGatewayApiKey } from "../ai-gateway-key";
 import { gatewayModel } from "../env";
 import { recordGenerateTextUsage } from "../usage";
@@ -15,6 +15,7 @@ import {
   normalizeStepResult,
   stepResultSchema,
   type AgentProvider,
+  type ProviderAttachment,
   type RecentMessage,
   type TaskRevision,
   type TaskSummary,
@@ -85,6 +86,30 @@ function formatTasks(label: string, tasks: TaskSummary[]): string {
   return `${label}: ${JSON.stringify(tasks)}`;
 }
 
+function userPrompt(
+  text: string,
+  attachments: ProviderAttachment[] | undefined,
+): string | ModelMessage[] {
+  if (!attachments?.length) return text;
+  const content: UserContent = [{ type: "text", text }];
+  for (const item of attachments) {
+    if (item.kind === "text" && item.text) {
+      content.push({
+        type: "text",
+        text: `Attached file ${item.filename}:\n${item.text}`,
+      });
+      continue;
+    }
+    content.push({
+      type: "file",
+      mediaType: item.contentType,
+      data: item.bytes,
+      filename: item.filename,
+    });
+  }
+  return [{ role: "user", content }];
+}
+
 function formatRevision(revision: TaskRevision | null | undefined): string {
   if (!revision) return "Revision context: (none)";
   return [
@@ -104,48 +129,54 @@ export {
 };
 
 export const gatewayProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting, editingTasks, recentMessages }) {
+  async classify({ message, activeTasks, awaiting, editingTasks, recentMessages, attachments }) {
+    const prompt = [
+      formatTasks("Awaiting confirmation", awaiting),
+      formatTasks("Active tasks", activeTasks),
+      formatTasks("Editing tasks", editingTasks),
+      `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
+      `Message: ${message}`,
+    ].join("\n");
+    const input = userPrompt(prompt, attachments);
     const result = await generateText({
       model: languageModel(),
       instructions: CLASSIFY_INSTRUCTIONS,
       output: Output.object({ schema: classificationSchema }),
-      prompt: [
-        formatTasks("Awaiting confirmation", awaiting),
-        formatTasks("Active tasks", activeTasks),
-        formatTasks("Editing tasks", editingTasks),
-        `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
-        `Message: ${message}`,
-      ].join("\n"),
+      ...(typeof input === "string" ? { prompt: input } : { messages: input }),
     });
     await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return normalizeClassification(classificationSchema.parse(result.output));
   },
 
-  async decompose({ message, memories, recentMessages, revision }) {
+  async decompose({ message, memories, recentMessages, revision, attachments }) {
+    const prompt = [
+      `Memories: ${memories.join("\n") || "(none)"}`,
+      `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
+      formatRevision(revision),
+      `Goal: ${message}`,
+    ].join("\n");
+    const input = userPrompt(prompt, attachments);
     const result = await generateText({
       model: languageModel(),
       instructions: DECOMPOSE_INSTRUCTIONS,
       output: Output.object({ schema: decompositionSchema }),
-      prompt: [
-        `Memories: ${memories.join("\n") || "(none)"}`,
-        `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
-        formatRevision(revision),
-        `Goal: ${message}`,
-      ].join("\n"),
+      ...(typeof input === "string" ? { prompt: input } : { messages: input }),
     });
     await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return normalizeDecomposition(decompositionSchema.parse(result.output));
   },
 
-  async chat({ message, memories, recentMessages }) {
+  async chat({ message, memories, recentMessages, attachments }) {
+    const prompt = [
+      `Memories: ${memories.join("\n") || "(none)"}`,
+      `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
+      `Message: ${message}`,
+    ].join("\n");
+    const input = userPrompt(prompt, attachments);
     const result = await generateText({
       model: languageModel(),
       instructions: CHAT_INSTRUCTIONS,
-      prompt: [
-        `Memories: ${memories.join("\n") || "(none)"}`,
-        `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
-        `Message: ${message}`,
-      ].join("\n"),
+      ...(typeof input === "string" ? { prompt: input } : { messages: input }),
     });
     await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
     return result.text;

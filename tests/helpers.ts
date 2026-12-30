@@ -6,6 +6,8 @@ process.env.ALLOWED_EMAILS = "tester@example.com,other@example.com";
 process.env.CRON_SECRET = "test-cron-secret";
 process.env.BETTER_AUTH_SECRET = "test-better-auth-secret-test-better-auth-secret";
 process.env.BUSYBOY_PGLITE_MEMORY = "1";
+process.env.BUSYBOY_ATTACHMENT_STORE = "local";
+process.env.BUSYBOY_ATTACHMENT_DIR = ".attachments-test";
 
 export function authedRequest(
   url: string,
@@ -14,7 +16,11 @@ export function authedRequest(
   const headers = new Headers(init.headers);
   headers.set("x-test-user-id", init.userId ?? "tester");
   headers.set("x-test-user-email", `${init.userId ?? "tester"}@example.com`);
-  if (init.body && !headers.has("content-type")) {
+  if (
+    init.body &&
+    !headers.has("content-type") &&
+    !(init.body instanceof FormData)
+  ) {
     headers.set("content-type", "application/json");
   }
   return new Request(url, { ...init, headers });

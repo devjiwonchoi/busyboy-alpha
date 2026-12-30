@@ -12,8 +12,10 @@ import {
   normalizeSandboxCwd,
   parseGithubHttpsRepo,
   resolveSandboxPath,
+  resolveScratchAttachmentPath,
   sandboxCloneWorkspaceRoot,
   truncateSandboxText,
+  MAX_ATTACHMENT_WRITE_BYTES,
 } from "./sandbox-security";
 import {
   collectLogsBounded,
@@ -34,6 +36,7 @@ export type SandboxSession = {
   readFile(path: string): Promise<string | null>;
   readFileBytes?(path: string, maxBytes: number): Promise<Buffer | null>;
   writeFile(path: string, content: string): Promise<void>;
+  writeScratchFile?(filename: string, bytes: Buffer): Promise<string>;
   stop(): Promise<void>;
 };
 
@@ -206,6 +209,19 @@ export async function createVercelSandboxSession(opts: {
       await sandbox.writeFiles([
         { path: resolved, content: Buffer.from(safeContent, "utf8") },
       ]);
+    },
+    async writeScratchFile(filename: string, bytes: Buffer) {
+      const resolved = resolveScratchAttachmentPath(filename);
+      if (bytes.byteLength > MAX_ATTACHMENT_WRITE_BYTES) {
+        throw new Error("Attachment exceeds the sandbox write cap");
+      }
+      await sandbox.runCommand({
+        cmd: "mkdir",
+        args: ["-p", "/tmp/busyboy-attachments"],
+        timeoutMs: 15_000,
+      });
+      await sandbox.writeFiles([{ path: resolved, content: bytes }]);
+      return resolved;
     },
     async stop() {
       if (stopped) return;

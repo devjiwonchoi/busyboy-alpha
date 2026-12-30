@@ -5,7 +5,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 ## Architecture
 
 - UI: Next.js App Router, React 19, Tailwind v4 layout utilities, Vercel Labs UI SDK (`@ui-sdk/react`, `@ui-sdk/core`).
-- Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay.
+- Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay. Users can attach images and files; uploads go to private storage and are read only through authenticated routes.
 - `POST /api/messages` persists the user message, schedules Main, returns `202`.
 - Main classifies `new_task | supplement_active_task | confirm_response | chat`.
 - Tasks store `{ intention, end_state, steps[], priority, projectId? }` in the flat `tasks` table.
@@ -46,7 +46,7 @@ Security regressions that must stay covered: unauthenticated `401` on API/SSE, c
 
 ## Env
 
-See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, and optional `GITHUB_APP_*` / `GITHUB_TOKEN` values.
+See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, and private Blob settings (`BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID`) for chat attachments.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

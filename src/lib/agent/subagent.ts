@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createScopedDb } from "../db/scoped";
+import { getAttachmentBytes } from "../attachments/storage";
 import {
   getDefaultRepoUrl,
   getSandboxMaxSteps,
@@ -207,6 +208,13 @@ async function runSandboxSubAgent(
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
+  const storedAttachments = await db.listTaskAttachments(taskId);
+  const attachments = [];
+  for (const row of storedAttachments) {
+    const bytes = await getAttachmentBytes(row.storageKey);
+    if (!bytes) continue;
+    attachments.push({ id: row.id, filename: row.filename, bytes });
+  }
   const result = await runner({
     taskId,
     userId,
@@ -223,6 +231,7 @@ async function runSandboxSubAgent(
     model: options.model,
     githubToken: options.githubToken,
     fetchFn: options.fetchFn,
+    attachments,
   });
 
   if (result.memoryNote) {

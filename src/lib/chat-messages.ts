@@ -5,7 +5,28 @@ export type MergeableChatMessage = {
   kind: string;
   content: string;
   pending?: boolean;
+  attachments?: Array<{ id: string }>;
+  payload?: Record<string, unknown> | null;
 };
+
+function attachmentKey(message: MergeableChatMessage): string {
+  const fromField = message.attachments?.map((item) => item.id).join(",") ?? "";
+  if (fromField) return fromField;
+  const raw = message.payload?.attachments;
+  if (!Array.isArray(raw)) return "";
+  return raw
+    .map((item) =>
+      item && typeof item === "object" && "id" in item
+        ? String((item as { id: unknown }).id)
+        : "",
+    )
+    .filter(Boolean)
+    .join(",");
+}
+
+function sameUserTurn(left: MergeableChatMessage, right: MergeableChatMessage) {
+  return left.content === right.content && attachmentKey(left) === attachmentKey(right);
+}
 
 function isUserMessage(message: MergeableChatMessage) {
   return message.role === "user" || message.kind === "user";
@@ -16,12 +37,14 @@ export function mergeLoadedMessages<T extends MergeableChatMessage>(
   current: T[],
 ): T[] {
   const loadedIds = new Set(loaded.map((row) => row.id));
-  const persistedUserContents = new Set(
-    loaded.filter(isUserMessage).map((row) => row.content),
-  );
+  const persistedUsers = loaded.filter(isUserMessage);
   const extras = current.filter((row) => {
     if (loadedIds.has(row.id)) return false;
-    if (row.pending && isUserMessage(row) && persistedUserContents.has(row.content)) {
+    if (
+      row.pending &&
+      isUserMessage(row) &&
+      persistedUsers.some((loadedRow) => sameUserTurn(row, loadedRow))
+    ) {
       return false;
     }
     return true;

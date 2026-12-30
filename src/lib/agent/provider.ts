@@ -40,6 +40,15 @@ export type RecentMessage = {
   taskId: string | null;
 };
 
+export type ProviderAttachment = {
+  id: string;
+  filename: string;
+  contentType: string;
+  kind: "image" | "pdf" | "text";
+  bytes: Uint8Array;
+  text?: string;
+};
+
 export type TaskSummary = {
   id: string;
   intention: string;
@@ -116,17 +125,20 @@ export type AgentProvider = {
     awaiting: TaskSummary[];
     editingTasks: TaskSummary[];
     recentMessages: RecentMessage[];
+    attachments?: ProviderAttachment[];
   }): Promise<Classification>;
   decompose(input: {
     message: string;
     memories: string[];
     recentMessages: RecentMessage[];
     revision?: TaskRevision | null;
+    attachments?: ProviderAttachment[];
   }): Promise<Decomposition>;
   chat(input: {
     message: string;
     memories: string[];
     recentMessages: RecentMessage[];
+    attachments?: ProviderAttachment[];
   }): Promise<string>;
   runStep(input: {
     intention: string;

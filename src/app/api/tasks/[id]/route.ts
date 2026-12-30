@@ -1,3 +1,4 @@
+import { listPublicTaskAttachments } from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
 import { TaskUpdateError, updateTaskFields } from "@/lib/task-updates";
 import { patchTaskSchema } from "@/lib/validation";
@@ -16,7 +17,8 @@ export async function GET(
     }
     const parent = task.parentTaskId ? await db.getTask(task.parentTaskId) : null;
     const children = await db.listChildTasks(task.id);
-    return Response.json({ task, parent, children });
+    const attachments = await listPublicTaskAttachments(user.id, task.id);
+    return Response.json({ task: { ...task, attachments }, parent, children });
   });
 }
 

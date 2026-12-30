@@ -1,14 +1,30 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const suite = process.env.PLAYWRIGHT_SUITE === "auth" ? "auth" : "mobile";
+const requested = process.env.PLAYWRIGHT_SUITE;
+const suite =
+  requested === "auth" || requested === "attachments" ? requested : "mobile";
 const isAuthSuite = suite === "auth";
-const port = isAuthSuite ? 3001 : 3000;
-const pgliteDir = isAuthSuite ? ".pglite-e2e-auth" : ".pglite-e2e-mobile";
+const isAttachmentSuite = suite === "attachments";
+const port = isAuthSuite ? 3001 : isAttachmentSuite ? 3002 : 3000;
+const pgliteDir = isAuthSuite
+  ? ".pglite-e2e-auth"
+  : isAttachmentSuite
+    ? ".pglite-e2e-attachments"
+    : ".pglite-e2e-mobile";
+const attachmentDir = isAuthSuite
+  ? ".attachments-e2e-auth"
+  : isAttachmentSuite
+    ? ".attachments-e2e-attachments"
+    : ".attachments-e2e-mobile";
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: isAuthSuite ? /auth\.spec\.ts/ : /(mobile|github)\.spec\.ts/,
+  testMatch: isAuthSuite
+    ? /auth\.spec\.ts/
+    : isAttachmentSuite
+      ? /attachments\.spec\.ts/
+      : /(mobile|github)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -22,7 +38,11 @@ export default defineConfig({
   },
   projects: [
     {
-      name: isAuthSuite ? "auth-chrome" : "mobile-chrome",
+      name: isAuthSuite
+        ? "auth-chrome"
+        : isAttachmentSuite
+          ? "attachments-chrome"
+          : "mobile-chrome",
       use: {
         ...devices["Pixel 5"],
         viewport: { width: 390, height: 844 },
@@ -31,8 +51,8 @@ export default defineConfig({
   ],
   webServer: {
     command: isAuthSuite
-      ? `rm -rf ${pgliteDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
-      : `rm -rf ${pgliteDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
+      ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
+      : `rm -rf ${pgliteDir} ${attachmentDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
     url: isAuthSuite ? `${baseURL}/sign-in` : baseURL,
     reuseExistingServer: isAuthSuite ? false : !process.env.CI,
     timeout: 120_000,
@@ -41,6 +61,8 @@ export default defineConfig({
       BUSYBOY_TEST_AUTH: isAuthSuite ? "0" : "1",
       BUSYBOY_AGENT_PROVIDER: "mock",
       BUSYBOY_PGLITE_DIR: pgliteDir,
+      BUSYBOY_ATTACHMENT_STORE: "local",
+      BUSYBOY_ATTACHMENT_DIR: attachmentDir,
       BUSYBOY_PGLITE_MEMORY: "",
       DATABASE_URL: "",
       ALLOWED_EMAILS: "tester@example.com,other@example.com",

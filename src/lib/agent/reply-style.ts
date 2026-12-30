@@ -43,6 +43,7 @@ export const CHAT_INSTRUCTIONS = [
   "Always reply in the same language the user wrote in: Korean for Korean messages, English for English messages.",
   "Use the recent conversation so follow-up references like \"아까 그거 말고 이걸로 해줘\" or \"방금 얘기한 거 정리해줘\" stay coherent.",
   "Have a natural conversation. Answer questions directly.",
+  "When the user attaches images or files, use them. Describe what you see in images and read attached documents.",
   "Never force task conversion, confirmation cards, or a rigid end-state format when the user is just chatting or asking a question.",
   REPLY_STYLE_GUIDE,
 ].join(" ");

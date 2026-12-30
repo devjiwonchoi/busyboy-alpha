@@ -160,6 +160,11 @@ export function createFakeSandboxSession(options?: {
       const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
       session.files.set(relative, content);
     },
+    async writeScratchFile(filename: string, bytes: Buffer) {
+      const resolved = `/tmp/busyboy-attachments/${filename}`;
+      session.files.set(resolved, bytes.toString("utf8"));
+      return resolved;
+    },
     async stop() {
       session.stopCount += 1;
       if (options?.failOnStop) {
