@@ -21,6 +21,8 @@ import {
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { MessageAttachments } from "@/components/message-attachments";
+import type { PublicAttachment } from "@/lib/attachments/limits";
 
 export type TaskDetailModel = {
   id: string;
@@ -36,6 +38,7 @@ export type TaskDetailModel = {
   tokensUsed?: number;
   costUsd?: number;
   editRequested?: boolean;
+  attachments?: PublicAttachment[];
 };
 
 const PICKER_CLASS =
@@ -176,6 +179,12 @@ export function TaskDetail({
           <MarkdownMessage className="leading-relaxed text-[var(--ui-foreground)]">
             {task.endState}
           </MarkdownMessage>
+
+          {task.attachments && task.attachments.length > 0 ? (
+            <div data-testid="task-attachments">
+              <MessageAttachments attachments={task.attachments} />
+            </div>
+          ) : null}
 
           {showRetry ? (
             <button

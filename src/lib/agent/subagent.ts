@@ -2,6 +2,10 @@ import "server-only";
 
 import { createScopedDb } from "../db/scoped";
 import {
+  assertOwnedStorageKey,
+  getAttachmentBytes,
+} from "../attachments/storage";
+import {
   getDefaultRepoUrl,
   getSandboxMaxSteps,
   getSandboxTimeoutMs,
@@ -207,6 +211,19 @@ async function runSandboxSubAgent(
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
+  const storedAttachments = await db.listTaskAttachments(taskId);
+  const attachments = [];
+  for (const row of storedAttachments) {
+    let storageKey: string;
+    try {
+      storageKey = assertOwnedStorageKey(userId, row.id, row.storageKey);
+    } catch {
+      continue;
+    }
+    const bytes = await getAttachmentBytes(storageKey);
+    if (!bytes) continue;
+    attachments.push({ id: row.id, filename: row.filename, bytes });
+  }
   const result = await runner({
     taskId,
     userId,
@@ -223,6 +240,7 @@ async function runSandboxSubAgent(
     model: options.model,
     githubToken: options.githubToken,
     fetchFn: options.fetchFn,
+    attachments,
   });
 
   if (result.memoryNote) {

@@ -1,9 +1,15 @@
 import { z } from "zod";
 import { TASK_PRIORITIES, TASK_STATUSES } from "./task-model";
 
-export const postMessageSchema = z.object({
-  content: z.string().trim().min(1).max(8000),
-});
+export const postMessageSchema = z
+  .object({
+    content: z.string().trim().max(8000).optional().default(""),
+    attachmentIds: z.array(z.string().trim().min(1).max(80)).max(8).optional().default([]),
+  })
+  .refine(
+    (value) => value.content.length > 0 || value.attachmentIds.length > 0,
+    { message: "Message is empty" },
+  );
 
 export const confirmSchema = z.object({
   action: z.enum(["approve", "edit", "hold"]),

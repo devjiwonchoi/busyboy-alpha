@@ -15,7 +15,19 @@ import {
   type ConfirmationDecision,
 } from "@/lib/confirmation-card";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { ComposerAttachments } from "@/components/composer-attachments";
+import { MessageAttachments } from "@/components/message-attachments";
 import { maxMessageSeq, mergeLoadedMessages } from "@/lib/chat-messages";
+import { attachmentsFromPayload } from "@/lib/attachments/public";
+import {
+  clientAttachmentError,
+  uploadAttachment,
+  type ComposerAttachment,
+} from "@/lib/attachments/client";
+import {
+  ATTACHMENT_STILL_UPLOADING,
+  type PublicAttachment,
+} from "@/lib/attachments/limits";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -27,8 +39,14 @@ type ChatMessage = {
   content: string;
   taskId?: string | null;
   payload?: Record<string, unknown> | null;
+  attachments?: PublicAttachment[];
   pending?: boolean;
 };
+
+function messageAttachments(message: ChatMessage): PublicAttachment[] {
+  if (message.attachments?.length) return message.attachments;
+  return attachmentsFromPayload(message.payload);
+}
 
 type TaskRow = TaskDetailModel & {
   editRequested?: boolean;
@@ -60,6 +78,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [tasksReady, setTasksReady] = useState(false);
   const [draft, setDraft] = useState("");
+  const [composerAttachments, setComposerAttachments] = useState<ComposerAttachment[]>(
+    [],
+  );
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
@@ -182,7 +204,18 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         setMessages((current) => {
           if (current.some((row) => row.id === data.id)) return current;
           const withoutPending = current.filter(
-            (row) => !(row.pending && row.content === data.content && data.role === "user"),
+            (row) =>
+              !(
+                row.pending &&
+                row.content === data.content &&
+                data.role === "user" &&
+                messageAttachments(row)
+                  .map((item) => item.id)
+                  .join(",") ===
+                  messageAttachments(data)
+                    .map((item) => item.id)
+                    .join(",")
+              ),
           );
           return [...withoutPending, data];
         });
@@ -231,23 +264,119 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     };
   }, [view]);
 
+  const uploadHeaders = useMemo(() => {
+    const next: Record<string, string> = {};
+    if (testAuth) next["x-test-user-id"] = "tester";
+    return next;
+  }, [testAuth]);
+
+  function addComposerFiles(files: File[]) {
+    setAttachmentError(null);
+    setComposerAttachments((current) => {
+      const next = [...current];
+      for (const file of files) {
+        if (next.some((item) => item.file === file)) continue;
+        const error = clientAttachmentError(file, next.length);
+        if (error) {
+          setAttachmentError(error);
+          continue;
+        }
+        const localId = crypto.randomUUID();
+        const previewUrl = file.type.startsWith("image/")
+          ? URL.createObjectURL(file)
+          : null;
+        next.push({
+          localId,
+          file,
+          previewUrl,
+          progress: 0,
+          status: "uploading",
+        });
+        void uploadAttachment(file, uploadHeaders, (progress) => {
+          setComposerAttachments((rows) =>
+            rows.map((row) =>
+              row.localId === localId ? { ...row, progress } : row,
+            ),
+          );
+        })
+          .then((uploaded) => {
+            setComposerAttachments((rows) =>
+              rows.map((row) =>
+                row.localId === localId
+                  ? { ...row, status: "ready", progress: 100, uploaded }
+                  : row,
+              ),
+            );
+          })
+          .catch((uploadError: unknown) => {
+            const message =
+              uploadError instanceof Error
+                ? uploadError.message
+                : "Upload failed. Try again.";
+            setAttachmentError(message);
+            setComposerAttachments((rows) =>
+              rows.map((row) =>
+                row.localId === localId
+                  ? { ...row, status: "error", error: message }
+                  : row,
+              ),
+            );
+          });
+      }
+      return next;
+    });
+  }
+
+  function removeComposerAttachment(localId: string) {
+    setComposerAttachments((current) => {
+      const target = current.find((item) => item.localId === localId);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return current.filter((item) => item.localId !== localId);
+    });
+  }
+
   async function send(content: string) {
     const text = content.trim();
-    if (!text) return;
+    if (composerAttachments.some((item) => item.status === "uploading")) {
+      setAttachmentError(ATTACHMENT_STILL_UPLOADING);
+      return;
+    }
+    if (composerAttachments.some((item) => item.status === "error")) {
+      setAttachmentError(
+        composerAttachments.find((item) => item.status === "error")?.error ??
+          "Upload failed. Try again.",
+      );
+      return;
+    }
+    const ready = composerAttachments.filter(
+      (item) => item.status === "ready" && item.uploaded,
+    );
+    if (!text && ready.length === 0) return;
+    const attachments = ready.map((item) => item.uploaded!);
     const optimistic: ChatMessage = {
       id: `optimistic-${crypto.randomUUID()}`,
       role: "user",
       kind: "user",
       content: text,
+      attachments,
+      payload: attachments.length > 0 ? { attachments } : null,
       pending: true,
     };
     pinnedToBottom.current = true;
     setMessages((current) => [...current, optimistic]);
     setDraft("");
+    setAttachmentError(null);
+    for (const item of composerAttachments) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    setComposerAttachments([]);
     await fetch("/api/messages", {
       method: "POST",
       headers,
-      body: JSON.stringify({ content: text }),
+      body: JSON.stringify({
+        content: text,
+        attachmentIds: attachments.map((item) => item.id),
+      }),
     });
   }
 
@@ -474,24 +603,35 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </main>
 
         <form
-          className="mt-auto flex shrink-0 items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           onSubmit={(event) => {
             event.preventDefault();
             void send(draft);
           }}
         >
-          <Textarea
-            aria-label="Message"
-            className="min-h-11 flex-1"
-            style={{ minHeight: 44 }}
-            value={draft}
-            onValueChange={setDraft}
-            submitShortcut="enter"
-            placeholder="Send a goal or a note"
-          />
-          <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
-            Send
-          </Button>
+          <ComposerAttachments
+            items={composerAttachments}
+            error={attachmentError}
+            pasteTarget={() =>
+              document.querySelector('textarea[aria-label="Message"]')
+            }
+            onAdd={addComposerFiles}
+            onRemove={removeComposerAttachment}
+            onReject={setAttachmentError}
+          >
+            <Textarea
+              aria-label="Message"
+              className="min-h-11 flex-1"
+              style={{ minHeight: 44 }}
+              value={draft}
+              onValueChange={setDraft}
+              submitShortcut="enter"
+              placeholder="Send a goal or a note"
+            />
+            <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
+              Send
+            </Button>
+          </ComposerAttachments>
         </form>
       </div>
 
@@ -584,9 +724,12 @@ function ChatRow({
             message.pending ? "opacity-80" : ""
           }`}
         >
-          <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-            {message.content}
-          </p>
+          {message.content ? (
+            <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+              {message.content}
+            </p>
+          ) : null}
+          <MessageAttachments attachments={messageAttachments(message)} tone="user" />
         </div>
       </article>
     );

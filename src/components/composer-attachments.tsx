@@ -1,0 +1,142 @@
+"use client";
+
+import {
+  FileInput,
+  FileInputDropzone,
+  FileInputItem,
+  FileInputItemRemove,
+  FileInputList,
+  FileInputTrigger,
+} from "@ui-sdk/react/file-input";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack,
+} from "@ui-sdk/react/progress";
+import { FormError } from "@/components/form-error";
+import {
+  ATTACHMENT_ACCEPT,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from "@/lib/attachments/limits";
+import type { ComposerAttachment } from "@/lib/attachments/client";
+import type { ReactNode } from "react";
+
+export function ComposerAttachments({
+  items,
+  error,
+  pasteTarget,
+  onAdd,
+  onRemove,
+  onReject,
+  children,
+}: {
+  items: ComposerAttachment[];
+  error: string | null;
+  pasteTarget: () => HTMLTextAreaElement | null;
+  onAdd: (files: File[]) => void;
+  onRemove: (localId: string) => void;
+  onReject: (message: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <FileInput
+      multiple
+      value={items.map((item) => item.file)}
+      accept={ATTACHMENT_ACCEPT}
+      maxFiles={MAX_ATTACHMENTS_PER_MESSAGE}
+      maxSize={MAX_ATTACHMENT_BYTES}
+      onReject={(rejected) => {
+        const first = rejected[0];
+        if (!first) return;
+        if (first.reasons.includes("file-too-large")) {
+          onReject("File is too large (max 10 MB).");
+          return;
+        }
+        if (first.reasons.includes("too-many-files")) {
+          onReject("You can attach up to 8 files.");
+          return;
+        }
+        onReject("That file type isn't supported.");
+      }}
+      onValueChange={(files, details) => {
+        if (details.added.length > 0) onAdd(details.added);
+        if (details.removed.length > 0) {
+          for (const file of details.removed) {
+            const match = items.find((item) => item.file === file);
+            if (match) onRemove(match.localId);
+          }
+        }
+      }}
+    >
+      <FileInputDropzone
+        pasteTarget={pasteTarget}
+        target="document"
+        className="flex w-full flex-col gap-2"
+      >
+        {error ? (
+          <FormError data-testid="attachment-error">{error}</FormError>
+        ) : null}
+        {items.length > 0 ? (
+          <FileInputList
+            aria-label="Attachments"
+            data-testid="composer-attachments"
+            className="flex flex-wrap gap-2"
+          >
+            <FileInputItem className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] px-2 py-1">
+              {({ file }) => {
+                const item = items.find((row) => row.file === file);
+                return (
+                  <span
+                    data-testid="composer-attachment"
+                    data-status={item?.status ?? "uploading"}
+                    className="flex items-center gap-2"
+                  >
+                    {item?.previewUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.previewUrl}
+                        alt=""
+                        className="h-10 w-10 rounded object-cover"
+                      />
+                    ) : (
+                      <span className="max-w-32 truncate text-sm">{file.name}</span>
+                    )}
+                    {item?.status === "uploading" ? (
+                      <Progress
+                        value={item.progress}
+                        aria-label={`Uploading ${file.name}`}
+                        className="w-16"
+                      >
+                        <ProgressTrack>
+                          <ProgressIndicator />
+                        </ProgressTrack>
+                      </Progress>
+                    ) : null}
+                    <FileInputItemRemove
+                      className="min-h-11 min-w-11"
+                      style={{ minHeight: 44, minWidth: 44 }}
+                    >
+                      ×
+                    </FileInputItemRemove>
+                  </span>
+                );
+              }}
+            </FileInputItem>
+          </FileInputList>
+        ) : null}
+        <div className="flex items-end gap-2">
+          <FileInputTrigger
+            data-testid="attach-button"
+            aria-label="Attach files"
+            className="min-h-11 min-w-11"
+            style={{ minHeight: 44, minWidth: 44 }}
+          >
+            Attach
+          </FileInputTrigger>
+          {children}
+        </div>
+      </FileInputDropzone>
+    </FileInput>
+  );
+}
