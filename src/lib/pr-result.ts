@@ -13,7 +13,7 @@ export function withPullRequestUrl(
   if (!url) return text;
   if (text.includes(url)) return text;
   const body = text.trim();
-  return body ? `${pullRequestLine(url)}\n\n${body}` : pullRequestLine(url);
+  return body ? `${body}\n${url}` : pullRequestLine(url);
 }
 
 export function githubPullUrls(text: string): string[] {

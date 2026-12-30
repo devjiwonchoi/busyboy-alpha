@@ -149,14 +149,14 @@ describe("sandbox worker PR flow", () => {
       true,
     );
     expect(output).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
-    expect(output.startsWith("Pull request: https://github.com/devjiwonchoi/busyboy-alpha/pull/42")).toBe(
-      true,
-    );
+    expect(output.startsWith("Documented GitHub App setup in README.md.")).toBe(true);
+    expect(output).not.toContain("Commands run:");
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("done");
     expect(finished?.result).toContain(
       "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
     );
+    expect(finished?.result).toContain("Commands run:");
     const result = (await db.listMessages()).find((row) => row.kind === "result");
     expect(result?.content).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
     expect(result?.payload).toMatchObject({

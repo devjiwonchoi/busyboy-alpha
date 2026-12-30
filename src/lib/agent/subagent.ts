@@ -23,7 +23,10 @@ import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
 import { runWithUsageContext } from "../usage-context";
-import { withPullRequestUrl } from "../pr-result";
+import {
+  composeChatTaskResult,
+  composeTaskDetailResult,
+} from "../task-result";
 import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
 
 export class UnapprovedTaskError extends Error {
@@ -145,12 +148,14 @@ async function runMockSubAgent(userId: string, taskId: string) {
   }
 
   const finished = await db.getTask(taskId);
-  const summary = finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
-    ? withPullRequestUrl(
-        `Done. ${finished.endState ?? ""}`.trim(),
-        "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
-      )
-    : `Done. ${finished?.endState ?? ""}`.trim();
+  const prUrl = finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
+    ? "https://github.com/devjiwonchoi/busyboy-alpha/pull/22"
+    : null;
+  const summary = composeChatTaskResult({
+    narrative: `Done. ${finished?.endState ?? ""}`.trim(),
+    fallbackOutcome: "Done.",
+    prUrl,
+  });
   await completeTaskAndFanOut(userId, taskId, summary);
   await db.insertTaskEvent({
     taskId,
@@ -165,9 +170,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
     payload: {
       end_state: finished?.endState,
       result: summary,
-      prUrl: finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
-        ? "https://github.com/devjiwonchoi/busyboy-alpha/pull/22"
-        : null,
+      prUrl,
     },
   });
   return summary;
@@ -249,23 +252,29 @@ async function runSandboxSubAgent(
     prUrl: result.prUrl,
     prNote: result.prNote,
   });
-  const publishedOutput = withPullRequestUrl(result.output, result.prUrl);
+  const chatResult = result.output;
+  const detailResult =
+    result.detail ||
+    composeTaskDetailResult({
+      chatResult,
+      commandsRun: result.commandsRun,
+      diffStat: result.diffStat,
+    });
 
   if (unmet) {
-    const content = withPullRequestUrl(
-      [unmet, "", publishedOutput].filter(Boolean).join("\n"),
-      result.prUrl,
-    );
+    const chatError = [unmet, chatResult].filter(Boolean).join("\n");
+    const detailError = [unmet, detailResult].filter(Boolean).join("\n\n");
     await db.updateTask(taskId, {
       status: "needs_you",
-      result: content,
+      result: detailError,
     });
     await db.insertTaskEvent({
       taskId,
       type: "incomplete",
       payload: {
         error: unmet,
-        result: result.output,
+        result: chatResult,
+        detail: detailResult,
         prUrl: result.prUrl,
         changedFiles: result.changedFiles,
         commandsRun: result.commandsRun,
@@ -274,26 +283,27 @@ async function runSandboxSubAgent(
     await db.insertMessage({
       role: "assistant",
       kind: "error",
-      content,
+      content: chatError,
       taskId,
       payload: {
         errorName: "UnmetEndStateError",
         end_state: task.endState,
-        result: result.output,
+        result: chatResult,
         prUrl: result.prUrl,
         changedFiles: result.changedFiles,
         commandsRun: result.commandsRun,
       },
     });
-    return content;
+    return chatError;
   }
 
-  await completeTaskAndFanOut(userId, taskId, publishedOutput);
+  await completeTaskAndFanOut(userId, taskId, detailResult);
   await db.insertTaskEvent({
     taskId,
     type: "completed",
     payload: {
-      result: publishedOutput,
+      result: chatResult,
+      detail: detailResult,
       prUrl: result.prUrl,
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
@@ -302,18 +312,18 @@ async function runSandboxSubAgent(
   await db.insertMessage({
     role: "assistant",
     kind: "result",
-    content: publishedOutput,
+    content: chatResult,
     taskId,
     payload: {
       end_state: task.endState,
-      result: publishedOutput,
+      result: chatResult,
       prUrl: result.prUrl,
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
       memoryNote: result.memoryNote,
     },
   });
-  return publishedOutput;
+  return chatResult;
 }
 
 export async function runSubAgent(

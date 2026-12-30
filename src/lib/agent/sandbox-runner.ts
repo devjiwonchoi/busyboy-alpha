@@ -19,7 +19,12 @@ import {
   type SandboxSession,
 } from "./sandbox";
 import { exportSandboxChangeSet } from "./sandbox-export";
-import { withPullRequestUrl } from "../pr-result";
+import {
+  composeChatTaskResult,
+  composeTaskDetailResult,
+  stripMemoryNote,
+} from "../task-result";
+import { SANDBOX_WORKER_STYLE } from "./reply-style";
 import {
   MAX_FILE_BYTES,
   MAX_FILE_PATH_CHARS,
@@ -77,9 +82,11 @@ export type SandboxRunInput = {
 
 export type SandboxRunResult = {
   output: string;
+  detail: string;
   memoryNote: string;
   changedFiles: string[];
   commandsRun: string[];
+  diffStat: string;
   prUrl: string | null;
   prNote: string | null;
 };
@@ -391,8 +398,7 @@ export async function runTaskInSandbox(
         "If the end state requires a pull request or a code/docs change, you must actually edit the files before finishing.",
         "When you modify code, run verification commands such as pnpm typecheck or pnpm test when relevant.",
         "Stay within the given end state. Do not print secrets.",
-        "When finished, summarize what you verified and which files changed.",
-        "End your final message with a single line: MEMORY_NOTE: <concise finding for sibling agents>.",
+        SANDBOX_WORKER_STYLE,
       ].join(" "),
       prompt: [
         `Intention: ${input.intention}`,
@@ -431,26 +437,36 @@ export async function runTaskInSandbox(
         : modelText.slice(0, 280),
     );
 
-    const outputParts = [
-      pr.prUrl ? null : pr.note,
-      modelText.replace(MEMORY_NOTE_PATTERN, "").trim(),
+    const narrative = stripMemoryNote(modelText);
+    const redactedCommands = commandsRun.map((command) => redactSandboxText(command));
+    const diffStat = diff.stdout.trim();
+    const fallbackOutcome =
       changedFiles.length > 0
-        ? `Changed files:\n${changedFiles.map((file) => `- ${file}`).join("\n")}`
-        : "Changed files: (none)",
-      diff.stdout.trim() ? `Diff stat:\n${diff.stdout.trim()}` : null,
-      commandsRun.length > 0
-        ? `Commands run:\n${commandsRun.map((command) => `- ${redactSandboxText(command)}`).join("\n")}`
-        : null,
-    ].filter(Boolean);
+        ? `Updated ${changedFiles.join(", ")}.`
+        : "Sandbox run finished.";
+    const output = composeChatTaskResult({
+      narrative,
+      fallbackOutcome,
+      prUrl: pr.prUrl,
+      changedFiles,
+      note: pr.prUrl ? null : pr.note,
+    });
 
     return {
-      output: withPullRequestUrl(
-        truncateSandboxText(outputParts.join("\n\n"), 8_000),
-        pr.prUrl,
+      output,
+      detail: truncateSandboxText(
+        composeTaskDetailResult({
+          chatResult: output,
+          narrative,
+          diffStat,
+          commandsRun: redactedCommands,
+        }),
+        8_000,
       ),
       memoryNote,
       changedFiles,
-      commandsRun: commandsRun.map((command) => redactSandboxText(command)),
+      commandsRun: redactedCommands,
+      diffStat,
       prUrl: pr.prUrl,
       prNote: pr.note,
     };
