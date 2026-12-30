@@ -13,16 +13,19 @@ const GITHUB_PULL_URL =
 
 const DefaultLink = defaultComponents.a;
 
-function MarkdownLink({
-  href,
-  node: _node,
-  ...props
-}: ComponentProps<"a"> & ExtraProps) {
+function omitNode<T extends ExtraProps>(props: T): Omit<T, "node"> {
+  const rest = { ...props };
+  delete rest.node;
+  return rest;
+}
+
+function MarkdownLink(props: ComponentProps<"a"> & ExtraProps) {
+  const { href, ...rest } = omitNode(props);
   const isPullRequest =
     typeof href === "string" && GITHUB_PULL_URL.test(href);
   return (
     <DefaultLink
-      {...props}
+      {...rest}
       href={href}
       target="_blank"
       rel="noopener noreferrer"
@@ -31,17 +34,13 @@ function MarkdownLink({
   );
 }
 
-function MarkdownStrong({
-  children,
-  className,
-  node: _node,
-  ...props
-}: ComponentProps<"strong"> & ExtraProps) {
+function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
+  const { children, className, ...rest } = omitNode(props);
   return (
     <strong
       className={className ?? "font-semibold"}
       data-streamdown="strong"
-      {...props}
+      {...rest}
     >
       {children}
     </strong>
