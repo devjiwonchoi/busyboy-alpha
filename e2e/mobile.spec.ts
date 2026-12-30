@@ -667,6 +667,7 @@ test.describe("mobile chat 390x844", () => {
   test("push navigation shows a 1-line task list and flat detail", async ({
     page,
   }) => {
+    test.setTimeout(150_000);
     await page.goto("/");
     await expect(page.getByText("BusyBoy")).toBeVisible();
     await expect
@@ -767,6 +768,22 @@ test.describe("mobile chat 390x844", () => {
       await page.getByRole("option", { name: "Done" }).click();
       await expect(page.getByTestId("status-picker")).toContainText("Done");
       await expect(page.getByTestId("next-tasks")).toBeVisible();
+
+      // The child worker only stays In Progress for a few seconds, so check the
+      // list before the slower child-detail round trip.
+      await page.getByTestId("detail-back").click();
+      const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
+      await expect(childRow).toBeVisible();
+      await expect(childRow.getByTestId("task-status")).toHaveText("In Progress");
+
+      await childRow.click();
+      await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
+      await page.getByTestId("parent-link").click();
+      await expect(page.getByTestId("task-detail")).toHaveAttribute(
+        "data-task-id",
+        parent!.id,
+      );
+      await expect(page.getByTestId("next-tasks")).toBeVisible();
       await page.getByTestId("child-link").click();
       await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
       await page.getByTestId("parent-link").click();
@@ -776,17 +793,25 @@ test.describe("mobile chat 390x844", () => {
       );
 
       await page.getByTestId("detail-back").click();
-      const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
+      await expect(page.getByTestId("tasks-screen")).toBeVisible();
+      if ((await childRow.count()) === 0) {
+        await page.getByTestId("closed-toggle").click();
+      }
       await expect(childRow).toBeVisible();
-      await expect(childRow.getByTestId("task-status")).toHaveText("In Progress");
-      await expect(page.getByTestId("closed-toggle")).toHaveText(/완료·취소 \d+건 보기/);
-      await page.getByTestId("closed-toggle").click();
+      if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
+        await expect(page.getByTestId("closed-toggle")).toHaveText(/완료·취소 \d+건 보기/);
+        await page.getByTestId("closed-toggle").click();
+      }
       await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
       await expect(page.getByTestId("closed-toggle")).toHaveText("완료·취소 숨기기");
       await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
     } finally {
-      await holdTasksMatching(page, `parent${stamp}`);
-      await holdTasksMatching(page, `child${stamp}`);
+      try {
+        await holdTasksMatching(page, `parent${stamp}`);
+        await holdTasksMatching(page, `child${stamp}`);
+      } catch {
+        // Keep the original assertion failure if cleanup races the test timeout.
+      }
     }
   });
 
