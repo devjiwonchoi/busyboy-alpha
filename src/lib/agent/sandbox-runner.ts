@@ -19,11 +19,16 @@ import {
   type SandboxSession,
 } from "./sandbox";
 import { exportSandboxChangeSet } from "./sandbox-export";
+import { readPullRequestStatus } from "../github-pr-status";
 import {
   composeChatTaskResult,
   composeTaskDetailResult,
+  defaultNextLine,
   stripMemoryNote,
+  type StructuredTaskResult,
 } from "../task-result";
+import { generateTaskOutcome } from "./outcome";
+import { prefersKorean } from "./language";
 import { SANDBOX_WORKER_STYLE } from "./reply-style";
 import {
   MAX_FILE_BYTES,
@@ -77,6 +82,10 @@ export type SandboxRunInput = {
     providerMetadata?: unknown;
     steps?: unknown;
   }>;
+  generateOutcomeFn?: (input: {
+    prompt: string;
+    instructions: string;
+  }) => Promise<{ outcome?: string; text?: string }>;
   model?: Parameters<typeof generateText>[0]["model"];
   githubToken?: string | null;
   fetchFn?: typeof fetch;
@@ -97,6 +106,7 @@ export type SandboxRunResult = {
   diffStat: string;
   prUrl: string | null;
   prNote: string | null;
+  structured: StructuredTaskResult;
 };
 
 function workspaceRootOf(session: SandboxSession): string {
@@ -474,27 +484,70 @@ export async function runTaskInSandbox(
     const narrative = stripMemoryNote(modelText);
     const redactedCommands = commandsRun.map((command) => redactSandboxText(command));
     const diffStat = diff.stdout.trim();
-    const fallbackOutcome =
-      changedFiles.length > 0
-        ? `Updated ${changedFiles.join(", ")}.`
-        : "Sandbox run finished.";
-    const output = composeChatTaskResult({
-      narrative,
-      fallbackOutcome,
+    const korean = prefersKorean(input.intention, input.endState);
+    const prStatus = pr.prUrl
+      ? await readPullRequestStatus({
+          prUrl: pr.prUrl,
+          token: githubToken,
+          fetchFn: input.fetchFn ?? fetch,
+        })
+      : null;
+    const structured: StructuredTaskResult = {
+      outcome: await generateTaskOutcome({
+        intention: input.intention,
+        endState: input.endState,
+        kind: "done",
+        prUrl: pr.prUrl,
+        prState: prStatus?.prState ?? (pr.prUrl ? "unknown" : "none"),
+        ciState: prStatus?.ciState ?? (pr.prUrl ? "unknown" : "none"),
+        prTitle: prStatus?.title,
+        prSummary: prStatus?.body,
+        diffSummary:
+          changedFiles.length > 0
+            ? `${changedFiles.length} path(s) updated`
+            : "no file changes",
+        narrative,
+        generateOutcomeFn: input.generateOutcomeFn,
+        allowModel: !input.generateTextFn && process.env.VITEST !== "true",
+        model: input.model,
+        oidcToken: input.oidcToken,
+        taskId: input.taskId,
+      }),
       prUrl: pr.prUrl,
-      changedFiles,
-      note: pr.prUrl ? null : pr.note,
-    });
+      prState: prStatus?.prState ?? (pr.prUrl ? "unknown" : "none"),
+      ciState: prStatus?.ciState ?? (pr.prUrl ? "unknown" : "none"),
+      next: defaultNextLine({
+        kind: "done",
+        korean,
+        prUrl: pr.prUrl,
+        prState: prStatus?.prState ?? (pr.prUrl ? "unknown" : "none"),
+        ciState: prStatus?.ciState ?? (pr.prUrl ? "unknown" : "none"),
+      }),
+      kind: "done",
+      korean,
+    };
+    if (!pr.prUrl && pr.note) {
+      structured.next = korean
+        ? "변경은 준비됐지만 PR을 열지 못했어요. 설정을 확인해 주세요."
+        : "The change is ready, but the pull request could not be opened.";
+    }
+    const output = composeChatTaskResult(structured);
 
     return {
       output,
       detail: truncateSandboxText(
-        composeTaskDetailResult({
-          chatResult: output,
-          narrative,
-          diffStat,
-          commandsRun: redactedCommands,
-        }),
+        [
+          composeTaskDetailResult({
+            chatResult: output,
+            narrative,
+            changedFiles,
+            diffStat,
+            commandsRun: redactedCommands,
+          }),
+          pr.note,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         8_000,
       ),
       memoryNote,
@@ -503,6 +556,7 @@ export async function runTaskInSandbox(
       diffStat,
       prUrl: pr.prUrl,
       prNote: pr.note,
+      structured,
     };
   } finally {
     try {

@@ -30,7 +30,12 @@ import { runWithUsageContext } from "../usage-context";
 import {
   composeChatTaskResult,
   composeTaskDetailResult,
+  defaultNextLine,
+  fallbackOutcome,
+  type StructuredTaskResult,
 } from "../task-result";
+import { generateTaskOutcome } from "./outcome";
+import { prefersKorean } from "./language";
 import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
 
 export class UnapprovedTaskError extends Error {
@@ -44,10 +49,49 @@ export type RunSubAgentOptions = {
   sandboxFactory?: CreateSandboxSession;
   runTaskInSandbox?: typeof runTaskInSandbox;
   generateTextFn?: SandboxRunInput["generateTextFn"];
+  generateOutcomeFn?: SandboxRunInput["generateOutcomeFn"];
   model?: SandboxRunInput["model"];
   githubToken?: string | null;
   fetchFn?: typeof fetch;
 };
+
+function structuredResult(input: {
+  intention: string;
+  endState: string;
+  kind: StructuredTaskResult["kind"];
+  outcome?: string;
+  prUrl?: string | null;
+  prState?: StructuredTaskResult["prState"];
+  ciState?: StructuredTaskResult["ciState"];
+  next?: string | null;
+}): StructuredTaskResult {
+  const korean = prefersKorean(input.intention, input.endState);
+  return {
+    outcome:
+      input.outcome ??
+      fallbackOutcome({
+        kind: input.kind,
+        korean,
+        prUrl: input.prUrl,
+        ciState: input.ciState,
+      }),
+    prUrl: input.prUrl ?? null,
+    prState: input.prState ?? (input.prUrl ? "unknown" : "none"),
+    ciState: input.ciState ?? (input.prUrl ? "unknown" : "none"),
+    next:
+      input.next === undefined
+        ? defaultNextLine({
+            kind: input.kind,
+            korean,
+            prUrl: input.prUrl,
+            prState: input.prState ?? (input.prUrl ? "unknown" : "none"),
+            ciState: input.ciState ?? (input.prUrl ? "unknown" : "none"),
+          })
+        : input.next,
+    kind: input.kind,
+    korean,
+  };
+}
 
 async function markTaskFailed(
   userId: string,
@@ -55,7 +99,14 @@ async function markTaskFailed(
   error: unknown,
 ) {
   const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
   const formatted = formatErrorForUser(error);
+  const structured = structuredResult({
+    intention: task?.intention ?? "",
+    endState: task?.endState ?? "",
+    kind: "failed",
+  });
+  const chat = composeChatTaskResult(structured);
   await db.updateTask(taskId, { status: "needs_you", result: formatted.content });
   await db.insertTaskEvent({
     taskId,
@@ -70,12 +121,13 @@ async function markTaskFailed(
     await db.insertMessage({
       role: "assistant",
       kind: "error",
-      content: formatted.content,
+      content: chat,
       taskId,
       payload: {
         errorName: formatted.errorName,
         statusCode: formatted.statusCode ?? null,
         message: formatted.message,
+        structured,
       },
     });
   } catch (insertError) {
@@ -152,19 +204,44 @@ async function runMockSubAgent(userId: string, taskId: string) {
   }
 
   const finished = await db.getTask(taskId);
-  const prUrl = finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
+  const wantsPr = Boolean(finished?.intention.includes(FORCE_PR_RESULT_INTENTION));
+  const prUrl = wantsPr
     ? "https://github.com/devjiwonchoi/busyboy-alpha/pull/22"
     : null;
-  const summary = composeChatTaskResult({
-    narrative: `Done. ${finished?.endState ?? ""}`.trim(),
-    fallbackOutcome: "Done.",
+  const outcome = await generateTaskOutcome({
+    intention: finished?.intention ?? "",
+    endState: finished?.endState ?? "",
+    kind: "done",
     prUrl,
+    prState: prUrl ? "open" : "none",
+    ciState: prUrl ? "pending" : "none",
+    diffSummary: wantsPr ? "1 path updated" : "no file changes",
+    allowModel: false,
   });
-  await completeTaskAndFanOut(userId, taskId, summary);
+  const structured = structuredResult({
+    intention: finished?.intention ?? "",
+    endState: finished?.endState ?? "",
+    kind: "done",
+    outcome,
+    prUrl,
+    prState: prUrl ? "open" : "none",
+    ciState: prUrl ? "pending" : "none",
+  });
+  const summary = composeChatTaskResult(structured);
+  const detail = wantsPr
+    ? composeTaskDetailResult({
+        chatResult: summary,
+        narrative: finished?.endState ?? "",
+        changedFiles: ["README.md"],
+        diffStat: " README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
+        commandsRun: ["write_file README.md", "pnpm test"],
+      })
+    : summary;
+  await completeTaskAndFanOut(userId, taskId, detail);
   await db.insertTaskEvent({
     taskId,
     type: "completed",
-    payload: { result: summary },
+    payload: { result: summary, detail, prUrl, structured },
   });
   await db.insertMessage({
     role: "assistant",
@@ -175,6 +252,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
       end_state: finished?.endState,
       result: summary,
       prUrl,
+      structured,
     },
   });
   return summary;
@@ -237,6 +315,7 @@ async function runSandboxSubAgent(
     maxSteps: getSandboxMaxSteps(),
     sandboxFactory: options.sandboxFactory,
     generateTextFn: options.generateTextFn,
+    generateOutcomeFn: options.generateOutcomeFn,
     model: options.model,
     githubToken: options.githubToken,
     fetchFn: options.fetchFn,
@@ -270,17 +349,25 @@ async function runSandboxSubAgent(
     prUrl: result.prUrl,
     prNote: result.prNote,
   });
-  const chatResult = result.output;
   const detailResult =
     result.detail ||
     composeTaskDetailResult({
-      chatResult,
+      chatResult: result.output,
+      changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
       diffStat: result.diffStat,
     });
 
   if (unmet) {
-    const chatError = [unmet, chatResult].filter(Boolean).join("\n");
+    const structured = structuredResult({
+      intention: task.intention,
+      endState: task.endState,
+      kind: "needs_you",
+      prUrl: result.prUrl,
+      prState: result.structured?.prState,
+      ciState: result.structured?.ciState,
+    });
+    const chatError = composeChatTaskResult(structured);
     const detailError = [unmet, detailResult].filter(Boolean).join("\n\n");
     await db.updateTask(taskId, {
       status: "needs_you",
@@ -291,11 +378,12 @@ async function runSandboxSubAgent(
       type: "incomplete",
       payload: {
         error: unmet,
-        result: chatResult,
+        result: chatError,
         detail: detailResult,
         prUrl: result.prUrl,
         changedFiles: result.changedFiles,
         commandsRun: result.commandsRun,
+        structured,
       },
     });
     await db.insertMessage({
@@ -306,15 +394,18 @@ async function runSandboxSubAgent(
       payload: {
         errorName: "UnmetEndStateError",
         end_state: task.endState,
-        result: chatResult,
+        result: chatError,
         prUrl: result.prUrl,
         changedFiles: result.changedFiles,
         commandsRun: result.commandsRun,
+        structured,
       },
     });
     return chatError;
   }
 
+  const structured = result.structured;
+  const chatResult = composeChatTaskResult(structured);
   await completeTaskAndFanOut(userId, taskId, detailResult);
   await db.insertTaskEvent({
     taskId,
@@ -325,6 +416,7 @@ async function runSandboxSubAgent(
       prUrl: result.prUrl,
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
+      structured,
     },
   });
   await db.insertMessage({
@@ -339,6 +431,7 @@ async function runSandboxSubAgent(
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
       memoryNote: result.memoryNote,
+      structured,
     },
   });
   return chatResult;

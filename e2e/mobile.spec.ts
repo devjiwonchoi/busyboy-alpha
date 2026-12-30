@@ -149,7 +149,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(card.getByTestId("confirm-edit")).toHaveCount(0);
     await expect(card.getByTestId("confirm-hold")).toHaveCount(0);
     await expect(
-      page.getByTestId("result-card").filter({ hasText: "slow decided checklist" }),
+      page.getByTestId("result-card").filter({ hasText: "The requested work is finished." }),
     ).toBeVisible({ timeout: 45_000 });
     await shot(page, "mobile_approve_card_immediate.png", { fullPage: false, scale: "css" });
   });
@@ -211,9 +211,10 @@ test.describe("mobile chat 390x844", () => {
 
     const errorBubble = page
       .getByTestId("chat-bubble-error")
-      .filter({ hasText: "Forced worker failure" });
+      .filter({ hasText: "The task could not be finished." });
     await expect(errorBubble.first()).toBeVisible({ timeout: 45_000 });
     await expect(errorBubble.first()).toContainText(/Error/);
+    await expect(errorBubble.first()).not.toContainText("Forced worker failure");
 
     const listed = await page.request.get("/api/tasks");
     const payload = (await listed.json()) as {
@@ -234,6 +235,10 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.goto(`/tasks/${task!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
+      await page.getByTestId("task-work-log-toggle").click();
+      await expect(page.getByTestId("task-deliverable")).toContainText(
+        "Forced worker failure",
+      );
       await expect(page.getByTestId("task-retry")).toHaveText("다시 시도");
       await shot(page, "mobile_task_retry.png", { fullPage: false, scale: "css" });
       await page.getByTestId("task-retry").click();
@@ -249,7 +254,7 @@ test.describe("mobile chat 390x844", () => {
               (row) =>
                 row.taskId === task!.id &&
                 row.kind === "error" &&
-                row.content.includes("Forced worker failure"),
+                row.content.includes("The task could not be finished."),
             ).length;
           },
           { timeout: 45_000 },
@@ -347,12 +352,23 @@ test.describe("mobile chat 390x844", () => {
     await card.getByTestId("confirm-approve").click();
     const result = page.getByTestId("result-card").last();
     await expect(result).toBeVisible();
+    await expect(result).toContainText("Opened a pull request with the requested change.");
     const prLink = result.getByTestId("pr-link");
     await expect(prLink).toHaveAttribute(
       "href",
       "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
     );
+    await expect(prLink).toHaveText("PR #22");
     await expect(prLink).toBeVisible();
+    await expect(result).not.toContainText("README.md");
+    await expect(result).not.toContainText("Commands run:");
+    await expect(result).not.toContainText("files changed");
+    await expect(result).not.toContainText("Sandbox run finished");
+    const chatLines = ((await result.innerText()) ?? "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && line !== "Result");
+    expect(chatLines.length).toBeLessThanOrEqual(3);
     await shot(page, "mobile_pr_url_chat.png", { fullPage: false, scale: "css" });
 
     const listed = await page.request.get("/api/tasks");
@@ -363,8 +379,15 @@ test.describe("mobile chat 390x844", () => {
     expect(task?.result).toContain(
       "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
     );
+    expect(task?.result).toContain("Changed files:");
+    expect(task?.result).toContain("README.md");
+    expect(task?.result).toContain("Commands run:");
     await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-work-log")).toBeVisible();
+    await page.getByTestId("task-work-log-toggle").click();
     await expect(page.getByTestId("task-deliverable").getByTestId("pr-link")).toBeVisible();
+    await expect(page.getByTestId("task-deliverable")).toContainText("README.md");
+    await expect(page.getByTestId("task-deliverable")).toContainText("Commands run:");
   });
 
   test("approved task completes end-to-end and renders its deliverable", async ({
@@ -382,11 +405,12 @@ test.describe("mobile chat 390x844", () => {
     await expect(card.getByTestId("confirm-approve")).toBeVisible();
     await card.getByTestId("confirm-approve").click();
 
-    const result = page.getByTestId("result-card").filter({ hasText: goal });
+    const result = page.getByTestId("result-card").last();
     await expect(result).toBeVisible();
     await expect(result).toContainText("Result");
-    await expect(result).toContainText(/Done\./);
-    await expect(result).toContainText(/launch checklist/i);
+    await expect(result).toContainText("The requested work is finished.");
+    await expect(result).not.toContainText("Commands run:");
+    await expect(result).not.toContainText("Sandbox run finished");
     await expect(page.getByLabel("Message")).toBeEnabled();
     await shot(page, "mobile_approved_task_deliverable.png");
   });
@@ -450,9 +474,9 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByText("Approved. Work is starting.")).toHaveCount(
         approvedBefore + 1,
       );
-      await expect(
-        page.getByTestId("result-card").filter({ hasText: /carry-on only/i }),
-      ).toBeVisible();
+      await expect(page.getByTestId("result-card").last()).toContainText(
+        "The requested work is finished.",
+      );
       await shot(page, "mobile_multitask_edit_loop.png");
     } finally {
       await holdTasksMatching(page, `pack${stamp}`);

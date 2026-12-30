@@ -215,9 +215,11 @@ describe("runTaskInSandbox", () => {
     expect(session.commands.join("\n")).not.toContain("x-access-token");
     expect(result.changedFiles.length).toBeGreaterThan(0);
     expect(result.memoryNote.length).toBeGreaterThan(0);
-    expect(result.output).toMatch(/GitHub write access/);
+    expect(result.prNote).toMatch(/GitHub write access/);
+    expect(result.output).not.toMatch(/GitHub write access/);
     expect(result.output).not.toMatch(/Commands run:/);
     expect(result.detail).toMatch(/Commands run:/);
+    expect(result.detail).toMatch(/GitHub write access/);
     expect(session.stopCount).toBe(1);
   });
 });
@@ -274,8 +276,10 @@ describe("runSubAgent sandbox integration", () => {
       }) as never,
     });
 
-    expect(output).toContain("Updated README.");
+    expect(output).toContain("The requested work is finished.");
+    expect(output).not.toContain("Updated README.");
     expect(output).not.toContain("Commands run:");
+    expect(output).not.toContain("README.md");
     expect(session.stopCount).toBe(1);
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("done");
@@ -291,9 +295,10 @@ describe("runSubAgent sandbox integration", () => {
     ).toBe(true);
     const messages = await db.listMessages();
     const deliverable = messages.find((row) => row.kind === "result");
-    expect(deliverable?.content).toContain("Updated README.");
+    expect(deliverable?.content).toContain("The requested work is finished.");
     expect(deliverable?.content).not.toContain("Commands run:");
     expect(deliverable?.content).not.toContain("pwd");
+    expect(deliverable?.content).not.toContain("README.md");
     expect(deliverable?.payload).toMatchObject({
       changedFiles: ["README.md"],
     });
@@ -329,9 +334,11 @@ describe("runSubAgent sandbox integration", () => {
     expect(failed?.status).not.toBe("canceled");
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
-    expect(error?.content).toContain("sandbox worker failed");
-    expect(error?.content).toContain("[redacted]");
-    expect(error?.content).not.toContain("ghp_secretvalue123");
+    expect(error?.content).toContain("The task could not be finished.");
+    expect(error?.content).not.toContain("sandbox worker failed");
+    expect(failed?.result).toContain("sandbox worker failed");
+    expect(failed?.result).toContain("[redacted]");
+    expect(failed?.result).not.toContain("ghp_secretvalue123");
   });
 
   it("lets a failed sandbox task be approved again", async () => {
