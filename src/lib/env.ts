@@ -130,3 +130,39 @@ export function isGitHubAppConfigured(): boolean {
 export function githubInstallStateSecret(): string {
   return process.env.BETTER_AUTH_SECRET?.trim() ?? "";
 }
+
+export function slackClientId(): string {
+  return process.env.SLACK_CLIENT_ID?.trim() ?? "";
+}
+
+export function slackClientSecret(): string {
+  return process.env.SLACK_CLIENT_SECRET?.trim() ?? "";
+}
+
+export function isSlackConnectorConfigured(): boolean {
+  return Boolean(slackClientId() && slackClientSecret());
+}
+
+export function isConnectorMockEnabled(): boolean {
+  if (isProductionRuntime()) return false;
+  return process.env.BUSYBOY_CONNECTOR_MOCK === "1" || isTestAuthEnabled();
+}
+
+export function publicAppOrigin(request?: Request): string {
+  const configured = process.env.BETTER_AUTH_URL?.trim();
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // Fall through to the request origin when BETTER_AUTH_URL is invalid.
+    }
+  }
+  const vercel = process.env.VERCEL_URL?.trim();
+  if (vercel) {
+    return `https://${vercel.replace(/^https?:\/\//, "")}`;
+  }
+  if (request) {
+    return new URL(request.url).origin;
+  }
+  return "http://localhost:3000";
+}

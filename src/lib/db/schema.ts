@@ -237,6 +237,88 @@ export const userSettings = pgTable("user_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const connectorOauthClients = pgTable(
+  "connector_oauth_clients",
+  {
+    id: text("id").primaryKey(),
+    connectorId: text("connector_id").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    clientId: text("client_id").notNull(),
+    clientSecretEnc: text("client_secret_enc"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("connector_oauth_clients_connector_redirect_idx").on(
+      table.connectorId,
+      table.redirectUri,
+    ),
+  ],
+);
+
+export const connectorConnections = pgTable(
+  "connector_connections",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    connectorId: text("connector_id").notNull(),
+    accountName: text("account_name").notNull(),
+    accountId: text("account_id"),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    refreshTokenEnc: text("refresh_token_enc"),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    scopes: text("scopes"),
+    status: text("status").notNull().default("connected"),
+    clientId: text("client_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("connector_connections_user_id_idx").on(table.userId),
+    uniqueIndex("connector_connections_user_connector_idx").on(
+      table.userId,
+      table.connectorId,
+    ),
+  ],
+);
+
+export const connectorOauthPending = pgTable(
+  "connector_oauth_pending",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    connectorId: text("connector_id").notNull(),
+    state: text("state").notNull().unique(),
+    codeVerifierEnc: text("code_verifier_enc").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("connector_oauth_pending_user_id_idx").on(table.userId),
+    index("connector_oauth_pending_expires_idx").on(table.expiresAt),
+  ],
+);
+
+export const connectorActions = pgTable(
+  "connector_actions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    connectorId: text("connector_id").notNull(),
+    toolName: text("tool_name").notNull(),
+    args: jsonb("args").$type<Record<string, unknown>>().notNull(),
+    summary: text("summary").notNull(),
+    status: text("status").notNull(),
+    result: text("result"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("connector_actions_user_id_idx").on(table.userId),
+    index("connector_actions_user_status_idx").on(table.userId, table.status),
+  ],
+);
+
 export type UsageRole = "main" | "worker" | "sandbox";
 
 export type { TaskPriority, TaskStatus } from "../task-model";

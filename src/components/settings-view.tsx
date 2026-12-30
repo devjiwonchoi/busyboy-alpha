@@ -50,6 +50,50 @@ type GithubStatusPayload = {
   fallbackPatConfigured: boolean;
 };
 
+type ConnectorStatusView = {
+  id: string;
+  name: string;
+  configured: boolean;
+  status: "disconnected" | "connected" | "needs_reconnect" | "not_configured";
+  accountName: string | null;
+};
+
+function parseConnectorStatus(value: unknown): ConnectorStatusView[] | null {
+  if (!value || typeof value !== "object") return null;
+  const body = value as { connectors?: unknown };
+  if (!Array.isArray(body.connectors)) return null;
+  const connectors: ConnectorStatusView[] = [];
+  for (const row of body.connectors) {
+    if (!row || typeof row !== "object") return null;
+    const item = row as {
+      id?: unknown;
+      name?: unknown;
+      configured?: unknown;
+      status?: unknown;
+      accountName?: unknown;
+    };
+    if (typeof item.id !== "string" || !item.id) return null;
+    if (typeof item.name !== "string" || !item.name) return null;
+    if (typeof item.configured !== "boolean") return null;
+    if (
+      item.status !== "disconnected" &&
+      item.status !== "connected" &&
+      item.status !== "needs_reconnect" &&
+      item.status !== "not_configured"
+    ) {
+      return null;
+    }
+    connectors.push({
+      id: item.id,
+      name: item.name,
+      configured: item.configured,
+      status: item.status,
+      accountName: typeof item.accountName === "string" ? item.accountName : null,
+    });
+  }
+  return connectors;
+}
+
 function matchesQuery(model: CatalogModel, query: string) {
   if (!query) return true;
   const haystack = `${model.id} ${model.name} ${model.ownedBy}`.toLowerCase();
@@ -131,7 +175,37 @@ export function SettingsView({
   const [gatewayKey, setGatewayKey] = useState("");
   const [gatewayKeyBusy, setGatewayKeyBusy] = useState(false);
   const [gatewayKeyError, setGatewayKeyError] = useState("");
+  const [connectors, setConnectors] = useState<ConnectorStatusView[] | null>(null);
+  const [connectorError, setConnectorError] = useState("");
+  const [connectorBusyId, setConnectorBusyId] = useState("");
   const settingsEpoch = useRef(0);
+
+  async function loadConnectors() {
+    const response = await fetch("/api/connectors", { headers }).catch(() => null);
+    if (!response) {
+      setConnectors(null);
+      setConnectorError("연결 상태를 불러오지 못했습니다.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as
+      | { error?: string }
+      | null;
+    if (!response.ok) {
+      setConnectors(null);
+      setConnectorError(
+        body?.error || `연결 상태를 불러오지 못했습니다. (${response.status})`,
+      );
+      return;
+    }
+    const parsed = parseConnectorStatus(body);
+    if (!parsed) {
+      setConnectors(null);
+      setConnectorError("연결 상태를 불러오지 못했습니다.");
+      return;
+    }
+    setConnectors(parsed);
+    setConnectorError("");
+  }
 
   async function loadGithubStatus() {
     const response = await fetch("/api/github/status", { headers }).catch(() => null);
@@ -169,12 +243,42 @@ export function SettingsView({
       setLoading(true);
       setLoadError("");
       setGithubError("");
-      const [settingsRes, modelsRes, githubRes] = await Promise.all([
+      const [settingsRes, modelsRes, githubRes, connectorsRes] = await Promise.all([
         fetch("/api/settings", { headers }),
         fetch("/api/models", { headers }),
         fetch("/api/github/status", { headers }),
-      ]).catch(() => [null, null, null] as const);
+        fetch("/api/connectors", { headers }),
+      ]).catch(() => [null, null, null, null] as const);
       if (cancelled) return;
+
+      const connectorQueryError =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("connectorError")
+          : null;
+      if (!connectorsRes) {
+        setConnectors(null);
+        setConnectorError(connectorQueryError || "연결 상태를 불러오지 못했습니다.");
+      } else {
+        const connectorsBody = (await connectorsRes.json().catch(() => null)) as
+          | { error?: string }
+          | null;
+        if (!connectorsRes.ok) {
+          setConnectors(null);
+          setConnectorError(
+            connectorsBody?.error ||
+              `연결 상태를 불러오지 못했습니다. (${connectorsRes.status})`,
+          );
+        } else {
+          const parsedConnectors = parseConnectorStatus(connectorsBody);
+          if (!parsedConnectors) {
+            setConnectors(null);
+            setConnectorError("연결 상태를 불러오지 못했습니다.");
+          } else {
+            setConnectors(parsedConnectors);
+            setConnectorError(connectorQueryError || "");
+          }
+        }
+      }
 
       if (!githubRes) {
         setGithub(null);
@@ -309,6 +413,28 @@ export function SettingsView({
     setGatewayKey("");
     setGatewayKeyBusy(false);
     setSaveState("saved");
+  }
+
+  async function disconnectConnector(connectorId: string) {
+    setConnectorBusyId(connectorId);
+    setConnectorError("");
+    const response = await fetch(`/api/connectors/${connectorId}`, {
+      method: "DELETE",
+      headers,
+    }).catch(() => null);
+    if (!response) {
+      setConnectorBusyId("");
+      setConnectorError("연결을 해제하지 못했습니다.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      setConnectorBusyId("");
+      setConnectorError(body?.error || `연결을 해제하지 못했습니다. (${response.status})`);
+      return;
+    }
+    await loadConnectors();
+    setConnectorBusyId("");
   }
 
   async function disconnectGithub(installationId: string) {
@@ -540,6 +666,72 @@ export function SettingsView({
             >
               Clear
             </button>
+          </div>
+        </section>
+
+        <section
+          data-testid="settings-connections"
+          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+        >
+          <h2 className="text-sm font-medium">Connections</h2>
+          {loading && !connectors && !connectorError ? (
+            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">불러오는 중…</p>
+          ) : null}
+          {connectorError ? (
+            <FormError data-testid="settings-connections-error">{connectorError}</FormError>
+          ) : null}
+          <div className="mt-2 flex flex-col">
+            {(connectors ?? []).map((connector) => (
+              <div
+                key={connector.id}
+                data-testid={`settings-connector-${connector.id}`}
+                className="flex min-h-11 items-center justify-between gap-2 py-1"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm">{connector.name}</p>
+                  <p
+                    data-testid={`settings-connector-${connector.id}-status`}
+                    className="truncate text-xs text-[var(--ui-muted-foreground)]"
+                  >
+                    {connector.status === "not_configured"
+                      ? "Not configured"
+                      : connector.status === "needs_reconnect"
+                        ? `Reconnect ${connector.accountName ?? connector.name}`
+                        : connector.status === "connected"
+                          ? connector.accountName
+                          : "Not connected"}
+                  </p>
+                </div>
+                {connector.status === "not_configured" ? (
+                  <span
+                    data-testid={`settings-connector-${connector.id}-unconfigured`}
+                    className="shrink-0 text-xs text-[var(--ui-muted-foreground)]"
+                  >
+                    Not configured
+                  </span>
+                ) : connector.status === "connected" ? (
+                  <button
+                    type="button"
+                    data-testid={`settings-connector-${connector.id}-disconnect`}
+                    className="min-h-11 shrink-0 px-2 text-sm"
+                    style={{ minHeight: 44 }}
+                    disabled={connectorBusyId === connector.id}
+                    onClick={() => void disconnectConnector(connector.id)}
+                  >
+                    {connectorBusyId === connector.id ? "Disconnecting…" : "Disconnect"}
+                  </button>
+                ) : (
+                  <a
+                    href={`/api/connectors/${connector.id}/connect`}
+                    data-testid={`settings-connector-${connector.id}-connect`}
+                    className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm"
+                    style={{ minHeight: 44 }}
+                  >
+                    {connector.status === "needs_reconnect" ? "Reconnect" : "Connect"}
+                  </a>
+                )}
+              </div>
+            ))}
           </div>
         </section>
 

@@ -3,6 +3,9 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
+  connectorActions,
+  connectorConnections,
+  connectorOauthPending,
   githubInstallations,
   memories,
   messages,
@@ -353,6 +356,30 @@ export function createScopedDb(userId: string) {
       return rows[0] ?? null;
     },
 
+    async setLatestConfirmationDecisionById(
+      messageId: string,
+      decision: "approve" | "edit" | "hold" | null,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.userId, uid), eq(messages.id, messageId)))
+        .limit(1);
+      const current = rows[0];
+      if (!current) return null;
+      const payload = {
+        ...(current.payload ?? {}),
+        decision,
+      };
+      const updated = await db
+        .update(messages)
+        .set({ payload })
+        .where(and(eq(messages.userId, uid), eq(messages.id, current.id)))
+        .returning();
+      return updated[0] ?? null;
+    },
+
     async setLatestConfirmationDecision(
       taskId: string,
       decision: "approve" | "edit" | "hold" | null,
@@ -689,6 +716,245 @@ export function createScopedDb(userId: string) {
         aiGatewayApiKeyEnc: nextKeyEnc,
         updatedAt,
       };
+    },
+
+    async listConnectorConnections() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(connectorConnections)
+        .where(eq(connectorConnections.userId, uid))
+        .orderBy(asc(connectorConnections.createdAt));
+    },
+
+    async getConnectorConnection(connectorId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(connectorConnections)
+        .where(
+          and(
+            eq(connectorConnections.userId, uid),
+            eq(connectorConnections.connectorId, connectorId),
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async upsertConnectorConnection(input: {
+      connectorId: string;
+      accountName: string;
+      accountId?: string | null;
+      accessTokenEnc: string;
+      refreshTokenEnc?: string | null;
+      tokenExpiresAt?: Date | null;
+      scopes?: string | null;
+      status?: string;
+      clientId?: string | null;
+    }) {
+      const db = await getDb();
+      const existing = await this.getConnectorConnection(input.connectorId);
+      const now = new Date();
+      if (existing) {
+        const rows = await db
+          .update(connectorConnections)
+          .set({
+            accountName: input.accountName,
+            accountId: input.accountId ?? existing.accountId,
+            accessTokenEnc: input.accessTokenEnc,
+            refreshTokenEnc:
+              input.refreshTokenEnc !== undefined
+                ? input.refreshTokenEnc
+                : existing.refreshTokenEnc,
+            tokenExpiresAt:
+              input.tokenExpiresAt !== undefined
+                ? input.tokenExpiresAt
+                : existing.tokenExpiresAt,
+            scopes: input.scopes !== undefined ? input.scopes : existing.scopes,
+            status: input.status ?? "connected",
+            clientId: input.clientId !== undefined ? input.clientId : existing.clientId,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(connectorConnections.userId, uid),
+              eq(connectorConnections.connectorId, input.connectorId),
+            ),
+          )
+          .returning();
+        return rows[0] ?? existing;
+      }
+      const row = {
+        id: newId(),
+        userId: uid,
+        connectorId: input.connectorId,
+        accountName: input.accountName,
+        accountId: input.accountId ?? null,
+        accessTokenEnc: input.accessTokenEnc,
+        refreshTokenEnc: input.refreshTokenEnc ?? null,
+        tokenExpiresAt: input.tokenExpiresAt ?? null,
+        scopes: input.scopes ?? null,
+        status: input.status ?? "connected",
+        clientId: input.clientId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(connectorConnections).values(row);
+      return row;
+    },
+
+    async markConnectorNeedsReconnect(connectorId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(connectorConnections)
+        .set({ status: "needs_reconnect", updatedAt: new Date() })
+        .where(
+          and(
+            eq(connectorConnections.userId, uid),
+            eq(connectorConnections.connectorId, connectorId),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async deleteConnectorConnection(connectorId: string) {
+      const db = await getDb();
+      const rows = await db
+        .delete(connectorConnections)
+        .where(
+          and(
+            eq(connectorConnections.userId, uid),
+            eq(connectorConnections.connectorId, connectorId),
+          ),
+        )
+        .returning({ id: connectorConnections.id });
+      return rows.length > 0;
+    },
+
+    async insertConnectorOauthPending(input: {
+      connectorId: string;
+      state: string;
+      codeVerifierEnc: string;
+      redirectUri: string;
+      expiresAt: Date;
+    }) {
+      const db = await getDb();
+      const row = {
+        id: newId(),
+        userId: uid,
+        connectorId: input.connectorId,
+        state: input.state,
+        codeVerifierEnc: input.codeVerifierEnc,
+        redirectUri: input.redirectUri,
+        expiresAt: input.expiresAt,
+        createdAt: new Date(),
+      };
+      await db.insert(connectorOauthPending).values(row);
+      return row;
+    },
+
+    async getConnectorOauthPending(state: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(connectorOauthPending)
+        .where(
+          and(
+            eq(connectorOauthPending.userId, uid),
+            eq(connectorOauthPending.state, state),
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async deleteConnectorOauthPending(state: string) {
+      const db = await getDb();
+      await db
+        .delete(connectorOauthPending)
+        .where(
+          and(
+            eq(connectorOauthPending.userId, uid),
+            eq(connectorOauthPending.state, state),
+          ),
+        );
+    },
+
+    async insertConnectorAction(input: {
+      connectorId: string;
+      toolName: string;
+      args: Record<string, unknown>;
+      summary: string;
+      status?: string;
+    }) {
+      const db = await getDb();
+      const now = new Date();
+      const row = {
+        id: newId(),
+        userId: uid,
+        connectorId: input.connectorId,
+        toolName: input.toolName,
+        args: input.args,
+        summary: input.summary,
+        status: input.status ?? "needs_you",
+        result: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(connectorActions).values(row);
+      return row;
+    },
+
+    async getConnectorAction(actionId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(connectorActions)
+        .where(and(eq(connectorActions.userId, uid), eq(connectorActions.id, actionId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async listPendingConnectorActions() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(connectorActions)
+        .where(
+          and(eq(connectorActions.userId, uid), eq(connectorActions.status, "needs_you")),
+        )
+        .orderBy(asc(connectorActions.createdAt));
+    },
+
+    async updateConnectorAction(
+      actionId: string,
+      patch: Partial<{ status: string; result: string | null }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(connectorActions)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(connectorActions.userId, uid), eq(connectorActions.id, actionId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async claimConnectorAction(actionId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(connectorActions)
+        .set({ status: "approved", updatedAt: new Date() })
+        .where(
+          and(
+            eq(connectorActions.userId, uid),
+            eq(connectorActions.id, actionId),
+            eq(connectorActions.status, "needs_you"),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
     },
   };
 }

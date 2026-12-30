@@ -25,6 +25,13 @@ import {
   stripMemoryNote,
 } from "../task-result";
 import { SANDBOX_WORKER_STYLE } from "./reply-style";
+import { queueConnectorWrite } from "../connectors/actions";
+import {
+  connectorToolKind,
+  connectorToolSchemas,
+  executeConnectorTool,
+  type ConnectorToolName,
+} from "../connectors/tools";
 import {
   MAX_FILE_BYTES,
   MAX_FILE_PATH_CHARS,
@@ -65,6 +72,7 @@ export type SandboxRunInput = {
       write_file: {
         execute: (input: { path: string; content: string }) => Promise<unknown>;
       };
+      [key: string]: unknown;
     };
     [key: string]: unknown;
   }) => Promise<{
@@ -378,6 +386,7 @@ export async function runTaskInSandbox(
           return { path: resolved, bytes: Buffer.byteLength(content, "utf8") };
         },
       }),
+      ...connectorSandboxTools(input.userId),
     };
 
     const result = await generate({
@@ -393,6 +402,7 @@ export async function runTaskInSandbox(
         "You are a BusyBoy SubAgent executing an approved task inside an isolated Linux sandbox.",
         `The repository is already cloned at ${workspaceRoot} on branch ${branch}.`,
         "Use read_file, write_file, and run_shell to inspect the repo and make the requested file changes.",
+        "Connected Notion and Slack tools run on the trusted server. Read tools execute immediately. Write tools only queue a Needs You approval card. Connector tokens are never available in the sandbox.",
         "Do not run gh, git commit, git push, or git checkout. GitHub CLI is not authenticated.",
         "The harness exports your file changes and publishes them from the trusted app server.",
         "If the end state requires a pull request or a code/docs change, you must actually edit the files before finishing.",
@@ -477,6 +487,43 @@ export async function runTaskInSandbox(
       // Cleanup must still run, and a double-stop must not hide the original error.
     }
   }
+}
+
+function connectorSandboxTools(userId?: string) {
+  if (!userId) return {};
+  const make = (toolName: ConnectorToolName) =>
+    tool({
+      description:
+        connectorToolKind(toolName) === "write"
+          ? `${toolName} queues a connector write for user approval on the trusted server.`
+          : `${toolName} reads connected data through the trusted server.`,
+      inputSchema: connectorToolSchemas[toolName] as never,
+      execute: async (args: Record<string, unknown>) => {
+        if (connectorToolKind(toolName) === "write") {
+          const action = await queueConnectorWrite({
+            userId,
+            toolName,
+            args,
+          });
+          return { pendingApproval: true, summary: action.summary };
+        }
+        return executeConnectorTool({
+          userId,
+          toolName,
+          args,
+        });
+      },
+    });
+  return {
+    notion_search: make("notion_search"),
+    notion_read_page: make("notion_read_page"),
+    notion_create_page: make("notion_create_page"),
+    notion_update_page: make("notion_update_page"),
+    slack_search: make("slack_search"),
+    slack_read_channel: make("slack_read_channel"),
+    slack_read_thread: make("slack_read_thread"),
+    slack_send_message: make("slack_send_message"),
+  };
 }
 
 export { SandboxSecurityError };

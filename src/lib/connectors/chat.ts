@@ -1,0 +1,240 @@
+import "server-only";
+
+import { generateText, stepCountIs, tool } from "ai";
+import { getAgentProvider } from "../agent/get-provider";
+import { getGatewayModel } from "../agent/gateway-provider";
+import { CHAT_INSTRUCTIONS } from "../agent/reply-style";
+import type { RecentMessage } from "../agent/provider";
+import { agentProviderName } from "../env";
+import { recordGenerateTextUsage } from "../usage";
+import { getActiveGatewayModelId } from "../agent/model-context";
+import { createScopedDb } from "../db/scoped";
+import { queueConnectorWrite } from "./actions";
+import {
+  isConnectorReadIntent,
+  isConnectorWriteIntent,
+  mentionsConnector,
+  parseMockConnectorWrite,
+} from "./intent";
+import { listConnectorStatuses } from "./status";
+import {
+  connectorToolKind,
+  connectorToolSchemas,
+  executeConnectorTool,
+  type ConnectorToolName,
+} from "./tools";
+
+function formatRecent(recentMessages: RecentMessage[]): string {
+  if (recentMessages.length === 0) return "(none)";
+  return recentMessages
+    .map((row) => `${row.role}/${row.kind}: ${row.content}`)
+    .join("\n");
+}
+
+async function connectedIds(userId: string) {
+  const statuses = await listConnectorStatuses(userId);
+  return new Set(
+    statuses.filter((row) => row.status === "connected").map((row) => row.id),
+  );
+}
+
+async function mockConnectorChat(input: {
+  userId: string;
+  message: string;
+  memories: string[];
+  recentMessages: RecentMessage[];
+}): Promise<string | null> {
+  if (!mentionsConnector(input.message)) return null;
+  const connected = await connectedIds(input.userId);
+  if (isConnectorWriteIntent(input.message)) {
+    const parsed = parseMockConnectorWrite(input.message);
+    if (!parsed) return "Tell me what to post or create, and I will ask you to approve it.";
+    const connectorId = parsed.toolName.startsWith("slack_") ? "slack" : "notion";
+    if (!connected.has(connectorId)) {
+      return `Connect ${connectorId === "slack" ? "Slack" : "Notion"} in Settings first.`;
+    }
+    const action = await queueConnectorWrite({
+      userId: input.userId,
+      toolName: parsed.toolName,
+      args: parsed.args,
+    });
+    return `Needs You: ${action.summary}`;
+  }
+
+  if (/\bslack\b|슬랙/i.test(input.message)) {
+    if (!connected.has("slack")) return "Connect Slack in Settings first.";
+    if (/thread|스레드/i.test(input.message)) {
+      return executeConnectorTool({
+        userId: input.userId,
+        toolName: "slack_read_thread",
+        args: { channel: "general", threadTs: "1.0" },
+      });
+    }
+    if (/channel|채널|read|읽어/i.test(input.message)) {
+      return executeConnectorTool({
+        userId: input.userId,
+        toolName: "slack_read_channel",
+        args: { channel: "general" },
+      });
+    }
+    return executeConnectorTool({
+      userId: input.userId,
+      toolName: "slack_search",
+      args: { query: input.message },
+    });
+  }
+
+  if (!connected.has("notion")) return "Connect Notion in Settings first.";
+  if (/read|page|페이지|열어/i.test(input.message)) {
+    return executeConnectorTool({
+      userId: input.userId,
+      toolName: "notion_read_page",
+      args: { pageId: "roadmap" },
+    });
+  }
+  return executeConnectorTool({
+    userId: input.userId,
+    toolName: "notion_search",
+    args: { query: input.message },
+  });
+}
+
+function makeTools(userId: string, pendingWrites: string[]) {
+  const readOrQueue = (toolName: ConnectorToolName) =>
+    tool({
+      description:
+        connectorToolKind(toolName) === "write"
+          ? `${toolName} queues a write for user approval. It does not execute until the user approves.`
+          : `${toolName} reads connected workspace data.`,
+      inputSchema: connectorToolSchemas[toolName] as never,
+      execute: async (args: Record<string, unknown>) => {
+        if (connectorToolKind(toolName) === "write") {
+          const action = await queueConnectorWrite({
+            userId,
+            toolName,
+            args,
+          });
+          pendingWrites.push(action.summary);
+          return {
+            pendingApproval: true,
+            summary: action.summary,
+          };
+        }
+        return executeConnectorTool({
+          userId,
+          toolName,
+          args,
+        });
+      },
+    });
+
+  return {
+    notion_search: readOrQueue("notion_search"),
+    notion_read_page: readOrQueue("notion_read_page"),
+    notion_create_page: readOrQueue("notion_create_page"),
+    notion_update_page: readOrQueue("notion_update_page"),
+    slack_search: readOrQueue("slack_search"),
+    slack_read_channel: readOrQueue("slack_read_channel"),
+    slack_read_thread: readOrQueue("slack_read_thread"),
+    slack_send_message: readOrQueue("slack_send_message"),
+  };
+}
+
+export async function runConnectorAwareChat(input: {
+  userId: string;
+  message: string;
+  memories: string[];
+  recentMessages: RecentMessage[];
+  fallbackReply?: string;
+}): Promise<string> {
+  if (agentProviderName() === "mock") {
+    const mocked = await mockConnectorChat(input);
+    if (mocked) return mocked;
+    return (
+      input.fallbackReply ??
+      (await getAgentProvider().chat({
+        message: input.message,
+        memories: input.memories,
+        recentMessages: input.recentMessages,
+      }))
+    );
+  }
+
+  const connected = await connectedIds(input.userId);
+  if (connected.size === 0) {
+    if (mentionsConnector(input.message)) {
+      const wantsSlack = /\bslack\b|슬랙/i.test(input.message);
+      const wantsNotion = /\bnotion\b|노션/i.test(input.message);
+      if (wantsSlack && wantsNotion) {
+        return "Connect Notion or Slack in Settings first.";
+      }
+      if (wantsSlack) return "Connect Slack in Settings first.";
+      if (wantsNotion) return "Connect Notion in Settings first.";
+    }
+    return (
+      input.fallbackReply ??
+      (await getAgentProvider().chat({
+        message: input.message,
+        memories: input.memories,
+        recentMessages: input.recentMessages,
+      }))
+    );
+  }
+
+  const pendingWrites: string[] = [];
+  const tools = makeTools(input.userId, pendingWrites);
+  const availableTools = Object.fromEntries(
+    Object.entries(tools).filter(([name]) =>
+      name.startsWith("slack_") ? connected.has("slack") : connected.has("notion"),
+    ),
+  );
+
+  const result = await generateText({
+    model: getGatewayModel(),
+    instructions: [
+      CHAT_INSTRUCTIONS,
+      "You can use connected Notion and Slack tools.",
+      "Use read tools immediately for search and reading.",
+      "Write tools only queue an approval card. Never claim a Slack post or Notion edit already happened unless a tool result says it executed.",
+      "If a connector needs reconnect, tell the user to reconnect it in Settings.",
+    ].join(" "),
+    tools: availableTools,
+    stopWhen: stepCountIs(6),
+    prompt: [
+      `Memories: ${input.memories.join("\n") || "(none)"}`,
+      `Recent conversation:\n${formatRecent(input.recentMessages)}`,
+      `Message: ${input.message}`,
+    ].join("\n"),
+  });
+  await recordGenerateTextUsage(result, {
+    role: "main",
+    model: getActiveGatewayModelId(),
+  });
+  if (pendingWrites.length > 0) {
+    return `Needs You: ${pendingWrites.join(" ")}`;
+  }
+  return result.text.trim() || "Done.";
+}
+
+export async function maybeApplyConnectorConfirmResponse(input: {
+  userId: string;
+  message: string;
+  confirmAction?: "approve" | "edit" | "hold";
+}): Promise<boolean> {
+  const db = createScopedDb(input.userId);
+  const pending = await db.listPendingConnectorActions();
+  if (pending.length === 0) return false;
+  const action = pending[pending.length - 1];
+  if (!action) return false;
+  if (input.confirmAction === "edit") return false;
+  const { applyConnectorActionDecision } = await import("./actions");
+  const decision = input.confirmAction === "hold" ? "hold" : "approve";
+  await applyConnectorActionDecision({
+    userId: input.userId,
+    actionId: action.id,
+    decision,
+  });
+  return true;
+}
+
+export { isConnectorReadIntent, isConnectorWriteIntent, mentionsConnector };

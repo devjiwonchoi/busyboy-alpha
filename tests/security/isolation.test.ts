@@ -4,6 +4,8 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { GET as getUsage } from "@/app/api/usage/route";
+import { GET as getConnectors } from "@/app/api/connectors/route";
+import { encryptSecret } from "@/lib/settings-crypto";
 import { recordUsage } from "@/lib/usage";
 import { authedRequest } from "../helpers";
 
@@ -97,5 +99,33 @@ describe("cross-user isolation", () => {
     expect(await alice.getGithubInstallation("22")).toBeNull();
     expect(await bob.deleteGithubInstallation("11")).toBe(false);
     expect(await alice.getGithubInstallation("11")).not.toBeNull();
+  });
+
+  it("never returns another user's connector accounts or tokens", async () => {
+    const alice = createScopedDb("alice");
+    const bob = createScopedDb("bob");
+    await alice.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "alice-workspace",
+      accessTokenEnc: encryptSecret("alice-secret-token"),
+    });
+    await bob.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "bob-workspace",
+      accessTokenEnc: encryptSecret("bob-secret-token"),
+    });
+
+    const response = await getConnectors(
+      authedRequest("http://localhost/api/connectors", { userId: "alice" }),
+    );
+    const body = (await response.json()) as {
+      connectors: Array<{ id: string; accountName: string | null }>;
+    };
+    const serialized = JSON.stringify(body);
+    expect(serialized).toContain("alice-workspace");
+    expect(serialized).not.toContain("bob-workspace");
+    expect(serialized).not.toContain("alice-secret-token");
+    expect(serialized).not.toContain("bob-secret-token");
+    expect(await bob.getConnectorConnection("slack")).toBeNull();
   });
 });

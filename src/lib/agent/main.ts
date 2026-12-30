@@ -20,6 +20,11 @@ import { startApprovedTask } from "./start-task";
 import { extractGithubRepoFullName } from "./sandbox-security";
 import { runWithUsageContext } from "../usage-context";
 import { runWithUserGatewayKey } from "../ai-gateway-key";
+import {
+  maybeApplyConnectorConfirmResponse,
+  mentionsConnector,
+  runConnectorAwareChat,
+} from "../connectors/chat";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -204,20 +209,32 @@ async function routeMainMessage(
   const targetHint = classification.targetTaskId ?? mentioned?.id;
   const korean = prefersKorean(content);
 
-  if (classification.kind === "chat") {
-    const memories = (await db.listMemories("global")).map((row) => row.content);
-    const reply =
-      classification.reply ??
-      (await provider.chat({ message: content, memories, recentMessages }));
-    await db.insertMessage({
-      role: "assistant",
-      kind: "assistant",
-      content: reply,
-    });
-    return;
+  if (classification.kind === "chat" || mentionsConnector(content)) {
+    if (classification.kind !== "confirm_response") {
+      const memories = (await db.listMemories("global")).map((row) => row.content);
+      const reply = await runConnectorAwareChat({
+        userId,
+        message: content,
+        memories,
+        recentMessages,
+        fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
+      });
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: reply,
+      });
+      return;
+    }
   }
 
   if (classification.kind === "confirm_response") {
+    const handledConnector = await maybeApplyConnectorConfirmResponse({
+      userId,
+      message: content,
+      confirmAction: classification.confirmAction,
+    });
+    if (handledConnector) return;
     const target =
       findOwnedTask(targetHint, [awaiting, editingTasks, heldTasks], allTasks) ??
       awaiting[0] ??

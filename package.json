@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.181",
+    "@ai-sdk/mcp": "^2.0.122",
     "@electric-sql/pglite": "^0.6.4",
     "@neondatabase/serverless": "^1.2.2",
     "@streamdown/code": "^2.0.2",

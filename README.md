@@ -18,6 +18,26 @@ Keep the client secret and private key in the deployment's server-side environme
 
 In your GitHub App settings, set **Callback URL** to `https://<배포-도메인>/api/github/callback`, replacing `<배포-도메인>` with your deployment domain. Enable **Request user authorization (OAuth) during installation** so the callback receives an authorization code.
 
+## Connectors
+
+Settings > Connections can link Notion and Slack. Tokens stay on the server, encrypted with the same AES-256-GCM settings pattern used for the AI Gateway key. Reads can run inline in chat. Writes that leave BusyBoy wait for a Needs You approval card.
+
+### Notion
+
+Notion uses the official remote MCP server at `https://mcp.notion.com/mcp` with OAuth, PKCE, and dynamic client registration. No extra BusyBoy environment variables are required. The callback URL is `https://<deploy-domain>/api/connectors/notion/callback`.
+
+### Slack
+
+Slack uses the official remote MCP server at `https://mcp.slack.com/mcp`. Slack does not support dynamic client registration, so create an internal or Marketplace Slack app first:
+
+1. Create an internal or Marketplace Slack app and enable **Slack Model Context Protocol (MCP) Server** under Agents.
+2. Add user token scopes: `search:read.public`, `search:read.private`, `search:read.mpim`, `search:read.im`, `search:read.files`, `search:read.users`, `channels:history`, `groups:history`, `mpim:history`, `im:history`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `chat:write`, `users:read`.
+3. Add redirect URL `https://busyboy-alpha.vercel.app/api/connectors/slack/callback` (and `http://localhost:3000/api/connectors/slack/callback` for local dev).
+4. Enable PKCE on the Slack app under OAuth & Permissions. BusyBoy sends a PKCE S256 challenge on every connect.
+5. Set `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET` on the BusyBoy deployment.
+
+Until those env vars are set, Settings shows Slack as **Not configured**.
+
 ## CI
 
 `quality` runs on every push and pull request and stays secret-free. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.

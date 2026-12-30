@@ -24,6 +24,7 @@ export const CLASSIFY_INSTRUCTIONS = [
   REPLY_STYLE_GUIDE,
   "Return one kind: chat, new_task, supplement_active_task, confirm_response, or revise_task.",
   "Choose chat for greetings (안녕, 안녕?, 안녕하세요, 하이, ㅎㅇ, hi, hello, hey), laughter (ㅋㅋ, ㅎㅎ), thanks (고마워, 감사, thanks), casual talk, questions, check-ins, opinions, brainstorming, acknowledgements, or short/ambiguous messages that do not clearly ask BusyBoy to execute work or create a deliverable.",
+  "Choose chat when the user asks to search, read, or look up Notion or Slack, or asks to post a Slack message or create/edit a Notion page. Those connector reads happen inline, and connector writes wait for a Needs You approval card.",
   "Choose new_task ONLY when the user gives a clear actionable goal, to-do, or request to do, build, research, plan, write, organize, or otherwise produce something, and they are not revising an existing pending or editing task.",
   "Choose confirm_response when a task is awaiting confirmation, editing, or held and the user is answering that card. Korean or English both count: 응, 좋아, 진행해, 승인, approve, yes, 보류, hold, 수정, edit.",
   "Set confirmAction to approve, hold, or edit when kind is confirm_response.",

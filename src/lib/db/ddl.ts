@@ -169,6 +169,64 @@ CREATE TABLE IF NOT EXISTS user_settings (
   ai_gateway_api_key_enc text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS connector_oauth_clients (
+  id text PRIMARY KEY,
+  connector_id text NOT NULL,
+  redirect_uri text NOT NULL,
+  client_id text NOT NULL,
+  client_secret_enc text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS connector_oauth_clients_connector_redirect_idx
+  ON connector_oauth_clients(connector_id, redirect_uri);
+
+CREATE TABLE IF NOT EXISTS connector_connections (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  connector_id text NOT NULL,
+  account_name text NOT NULL,
+  account_id text,
+  access_token_enc text NOT NULL,
+  refresh_token_enc text,
+  token_expires_at timestamptz,
+  scopes text,
+  status text NOT NULL DEFAULT 'connected',
+  client_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS connector_connections_user_id_idx ON connector_connections(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS connector_connections_user_connector_idx
+  ON connector_connections(user_id, connector_id);
+
+CREATE TABLE IF NOT EXISTS connector_oauth_pending (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  connector_id text NOT NULL,
+  state text NOT NULL UNIQUE,
+  code_verifier_enc text NOT NULL,
+  redirect_uri text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS connector_oauth_pending_user_id_idx ON connector_oauth_pending(user_id);
+CREATE INDEX IF NOT EXISTS connector_oauth_pending_expires_idx ON connector_oauth_pending(expires_at);
+
+CREATE TABLE IF NOT EXISTS connector_actions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  connector_id text NOT NULL,
+  tool_name text NOT NULL,
+  args jsonb NOT NULL,
+  summary text NOT NULL,
+  status text NOT NULL,
+  result text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS connector_actions_user_id_idx ON connector_actions(user_id);
+CREATE INDEX IF NOT EXISTS connector_actions_user_status_idx ON connector_actions(user_id, status);
 `;
 
 export const EMAIL_VERIFIED_TYPE_SQL = `

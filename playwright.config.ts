@@ -8,7 +8,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: isAuthSuite ? /auth\.spec\.ts/ : /(mobile|github)\.spec\.ts/,
+  testMatch: isAuthSuite ? /auth\.spec\.ts/ : /(mobile|github|z-connectors)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -53,6 +53,9 @@ export default defineConfig({
       GITHUB_APP_ID: "",
       GITHUB_APP_PRIVATE_KEY: "",
       GITHUB_APP_SLUG: "",
+      BUSYBOY_CONNECTOR_MOCK: "1",
+      SLACK_CLIENT_ID: "",
+      SLACK_CLIENT_SECRET: "",
     },
   },
 });

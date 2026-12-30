@@ -4,6 +4,7 @@ import { matchTaskByRef } from "../task-model";
 import { recordMockUsage } from "../usage";
 import { containsHangul } from "./language";
 import { isCasualChatOnly } from "./phatic";
+import { mentionsConnector } from "../connectors/intent";
 import type {
   AgentProvider,
   Classification,
@@ -129,6 +130,9 @@ function classifyHeuristic(input: {
   const confirmPool = [...awaiting, ...editingTasks];
 
   if (isCasualChatOnly(trimmed) && confirmPool.length === 0) {
+    return { kind: "chat" };
+  }
+  if (mentionsConnector(trimmed) && confirmPool.length === 0) {
     return { kind: "chat" };
   }
   const referenced = matchTaskByRef(trimmed, [

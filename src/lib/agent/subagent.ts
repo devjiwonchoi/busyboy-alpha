@@ -28,6 +28,9 @@ import {
   composeTaskDetailResult,
 } from "../task-result";
 import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
+import { mentionsConnector } from "../connectors/intent";
+import { executeConnectorTool } from "../connectors/tools";
+import { queueConnectorWrite } from "../connectors/actions";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -134,6 +137,43 @@ async function runMockSubAgent(userId: string, taskId: string) {
         projectId: current.projectId,
         content: result.finding,
       });
+    }
+
+    if (mentionsConnector(`${current.intention}\n${current.endState}\n${steps[index] ?? ""}`)) {
+      try {
+        if (/\bslack\b|슬랙/i.test(current.intention) && /post|send|올려|보내/i.test(current.intention)) {
+          await queueConnectorWrite({
+            userId,
+            toolName: "slack_send_message",
+            args: { channel: "general", text: current.endState },
+          });
+        } else if (/\bslack\b|슬랙/i.test(`${current.intention} ${steps[index] ?? ""}`)) {
+          const slackRead = await executeConnectorTool({
+            userId,
+            toolName: "slack_search",
+            args: { query: current.intention.slice(0, 200) },
+          });
+          await writeProjectFinding(db, current.projectId, slackRead.slice(0, 500));
+        } else if (/\bnotion\b|노션/i.test(`${current.intention} ${steps[index] ?? ""}`)) {
+          const notionRead = await executeConnectorTool({
+            userId,
+            toolName: "notion_search",
+            args: { query: current.intention.slice(0, 200) },
+          });
+          await writeProjectFinding(db, current.projectId, notionRead.slice(0, 500));
+        }
+      } catch (connectorError) {
+        await db.insertTaskEvent({
+          taskId,
+          type: "connector_error",
+          payload: {
+            error:
+              connectorError instanceof Error
+                ? connectorError.message
+                : "Connector tool failed",
+          },
+        });
+      }
     }
 
     await db.updateTask(taskId, {
