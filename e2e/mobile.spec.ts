@@ -4,22 +4,46 @@ import path from "node:path";
 
 const artifacts = "/opt/cursor/artifacts";
 
+const testApiHeaders = {
+  "x-test-user-id": "tester",
+  "Cache-Control": "no-cache",
+};
+
+async function listTasks(page: import("@playwright/test").Page) {
+  const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, {
+    headers: testApiHeaders,
+  });
+  expect(listed.ok()).toBe(true);
+  return (await listed.json()) as {
+    tasks: Array<{ id: string; intention: string; status: string }>;
+  };
+}
+
 async function holdTasksMatching(
   page: import("@playwright/test").Page,
   needle: string,
 ) {
-  const headers = { "x-test-user-id": "tester" };
-  const listed = await page.request.get("/api/tasks", { headers });
-  const payload = (await listed.json()) as {
-    tasks: Array<{ id: string; intention: string; status: string }>;
-  };
+  const payload = await listTasks(page);
   for (const task of payload.tasks) {
     if (!task.intention.includes(needle)) continue;
     if (task.status !== "needs_you" && task.status !== "in_progress") continue;
-    await page.request.post(`/api/tasks/${task.id}/confirm`, {
-      headers,
+    const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
+      headers: testApiHeaders,
       data: { action: "hold" },
     });
+    expect(held.ok()).toBe(true);
+  }
+}
+
+async function holdActiveTasks(page: import("@playwright/test").Page) {
+  const payload = await listTasks(page);
+  for (const task of payload.tasks) {
+    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
+    const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
+      headers: testApiHeaders,
+      data: { action: "hold" },
+    });
+    expect(held.ok()).toBe(true);
   }
 }
 
@@ -1123,13 +1147,10 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
+    await holdActiveTasks(page);
     await expect
       .poll(async () => {
-        const listed = await page.request.get("/api/tasks");
-        if (!listed.ok()) return -1;
-        const payload = (await listed.json()) as {
-          tasks: Array<{ status: string }>;
-        };
+        const payload = await listTasks(page);
         return payload.tasks.filter(
           (task) => task.status === "needs_you" || task.status === "in_progress",
         ).length;
