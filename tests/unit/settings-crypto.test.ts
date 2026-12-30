@@ -33,11 +33,61 @@ describe("settings encryption", () => {
     expect(encryptSecret(plaintext)).not.toBe(encrypted);
   });
 
+  function flipFirstBit(encoded: string): string {
+    const bytes = Buffer.from(encoded, "base64url");
+    expect(bytes.length).toBeGreaterThan(0);
+    bytes[0] ^= 0x01;
+    return bytes.toString("base64url");
+  }
+
+  function nonCanonicalAlias(encoded: string): string {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const decoded = Buffer.from(encoded, "base64url");
+    const last = encoded.at(-1);
+    for (const char of alphabet) {
+      if (char === last) continue;
+      const candidate = `${encoded.slice(0, -1)}${char}`;
+      if (
+        candidate !== encoded &&
+        Buffer.from(candidate, "base64url").equals(decoded)
+      ) {
+        return candidate;
+      }
+    }
+    throw new Error("expected an unused-bit base64url alias");
+  }
+
   it("rejects tampered ciphertext", () => {
     const encrypted = encryptSecret("vck_live_example_key_abcd");
     const [iv, tag, data] = encrypted.split(".");
-    const tampered = `${iv}.${tag}.${data?.slice(0, -2)}aa`;
-    expect(() => decryptSecret(tampered)).toThrow(SettingsEncryptionError);
+    expect(iv && tag && data).toBeTruthy();
+
+    const flippedCiphertext = flipFirstBit(data!);
+    const flippedTag = flipFirstBit(tag!);
+    expect(Buffer.from(flippedCiphertext, "base64url")).not.toEqual(
+      Buffer.from(data!, "base64url"),
+    );
+    expect(Buffer.from(flippedTag, "base64url")).not.toEqual(
+      Buffer.from(tag!, "base64url"),
+    );
+
+    const tamperedCiphertext = `${iv}.${tag}.${flippedCiphertext}`;
+    const tamperedTag = `${iv}.${flippedTag}.${data}`;
+    expect(tamperedCiphertext).not.toBe(encrypted);
+    expect(tamperedTag).not.toBe(encrypted);
+    expect(() => decryptSecret(tamperedCiphertext)).toThrow(SettingsEncryptionError);
+    expect(() => decryptSecret(tamperedTag)).toThrow(SettingsEncryptionError);
+
+    const aliasedCiphertext = `${iv}.${tag}.${nonCanonicalAlias(data!)}`;
+    const aliasedTag = `${iv}.${nonCanonicalAlias(tag!)}.${data}`;
+    expect(Buffer.from(aliasedCiphertext.split(".")[2]!, "base64url")).toEqual(
+      Buffer.from(data!, "base64url"),
+    );
+    expect(Buffer.from(aliasedTag.split(".")[1]!, "base64url")).toEqual(
+      Buffer.from(tag!, "base64url"),
+    );
+    expect(() => decryptSecret(aliasedCiphertext)).toThrow(SettingsEncryptionError);
+    expect(() => decryptSecret(aliasedTag)).toThrow(SettingsEncryptionError);
   });
 
   it("prefers SETTINGS_ENCRYPTION_KEY over BETTER_AUTH_SECRET", () => {

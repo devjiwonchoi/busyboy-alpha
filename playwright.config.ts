@@ -24,7 +24,7 @@ export default defineConfig({
     ? /auth\.spec\.ts/
     : isAttachmentSuite
       ? /attachments\.spec\.ts/
-      : /(mobile|github)\.spec\.ts/,
+      : /(mobile|github|z-connectors)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -75,6 +75,9 @@ export default defineConfig({
       GITHUB_APP_ID: "",
       GITHUB_APP_PRIVATE_KEY: "",
       GITHUB_APP_SLUG: "",
+      BUSYBOY_CONNECTOR_MOCK: "1",
+      SLACK_CLIENT_ID: "",
+      SLACK_CLIENT_SECRET: "",
     },
   },
 });

@@ -35,6 +35,11 @@ import {
 import { extractGithubRepoFullName } from "./sandbox-security";
 import { runWithUsageContext } from "../usage-context";
 import { runWithUserGatewayKey } from "../ai-gateway-key";
+import {
+  mentionsConnector,
+  resolveConnectorConfirmResponse,
+  runConnectorAwareChat,
+} from "../connectors/chat";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -219,15 +224,17 @@ async function routeMainMessage(
       ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
       : content;
   const recentMessages = recentHistory(history, message.id);
-  const [activeTasks, awaiting, editingTasks, heldTasks, allTasks] = await Promise.all([
-    db.listActiveTasks(),
-    db.listAwaitingConfirmation(),
-    db.listEditingTasks(),
-    db.listHeldTasks(),
-    db.listTasks(),
-  ]);
+  const [activeTasks, awaiting, editingTasks, heldTasks, allTasks, pendingConnectors] =
+    await Promise.all([
+      db.listActiveTasks(),
+      db.listAwaitingConfirmation(),
+      db.listEditingTasks(),
+      db.listHeldTasks(),
+      db.listTasks(),
+      db.listPendingConnectorActions(),
+    ]);
   const provider = getAgentProvider();
-  const classification = applyPhaticGuard(
+  let classification = applyPhaticGuard(
     typed,
     await provider.classify({
       message: classifyMessage,
@@ -236,31 +243,53 @@ async function routeMainMessage(
       editingTasks: editingTasks.map(toSummary),
       recentMessages,
     }),
-    awaiting.length + editingTasks.length + heldTasks.length,
+    awaiting.length + editingTasks.length + heldTasks.length + pendingConnectors.length,
   );
+  const typedConfirm = userTypedConfirmAction(typed);
+  if (
+    typedConfirm &&
+    pendingConnectors.length > 0 &&
+    classification.kind !== "confirm_response"
+  ) {
+    classification = {
+      kind: "confirm_response",
+      confirmAction: typedConfirm,
+      targetTaskId: classification.targetTaskId,
+    };
+  }
   const mentioned = matchTaskByRef(content, allTasks);
   const targetHint = classification.targetTaskId ?? mentioned?.id;
   const korean = prefersKorean(content);
 
-  if (classification.kind === "chat") {
+  if (
+    classification.kind === "chat" ||
+    (mentionsConnector(content) && classification.kind !== "confirm_response")
+  ) {
     const memories = (await db.listMemories("global")).map((row) => row.content);
     // Classification never sees attachment bytes. A classifier reply cannot
     // describe an image or file, so chat must run whenever attachments exist.
-    const reply =
-      attachments.length > 0
+    const reply = mentionsConnector(content)
+      ? await runConnectorAwareChat({
+          userId,
+          message: content,
+          memories,
+          recentMessages,
+          fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
+        })
+      : attachments.length > 0
         ? await provider.chat({
             message: content,
             memories,
             recentMessages,
             attachments,
           })
-        : (classification.reply ??
+        : (classification.kind === "chat" ? classification.reply : undefined) ??
           (await provider.chat({
             message: content,
             memories,
             recentMessages,
             attachments,
-          })));
+          }));
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
@@ -270,6 +299,21 @@ async function routeMainMessage(
   }
 
   if (classification.kind === "confirm_response") {
+    const connector = await resolveConnectorConfirmResponse({
+      userId,
+      message: typed,
+      confirmAction: typedConfirm ?? undefined,
+      hasTaskTarget: Boolean(classification.targetTaskId || mentioned),
+    });
+    if (connector.kind === "applied") return;
+    if (connector.kind === "clarify") {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: connector.message,
+      });
+      return;
+    }
     const target =
       findOwnedTask(targetHint, [awaiting, editingTasks, heldTasks], allTasks) ??
       awaiting[0] ??

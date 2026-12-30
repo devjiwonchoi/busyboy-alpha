@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("connectors 390x844", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("rejects unauthenticated connector requests", async ({ playwright, baseURL }) => {
+    for (const path of [
+      "/api/connectors",
+      "/api/connectors/notion/connect",
+      "/api/connectors/slack/connect",
+    ]) {
+      const request = await playwright.request.newContext({ baseURL });
+      const response = await request.get(path);
+      expect(response.status()).toBe(401);
+      await request.dispose();
+    }
+  });
+
+  test("settings lists Notion connect and Slack not configured", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    const connections = page.getByTestId("settings-connections");
+    await expect(connections).toBeVisible();
+    await expect(connections.getByRole("heading", { name: "Connections" })).toBeVisible();
+    await expect(page.getByTestId("settings-connector-notion-connect")).toHaveAttribute(
+      "href",
+      "/api/connectors/notion/connect",
+    );
+    await expect(page.getByTestId("settings-connector-slack-unconfigured")).toHaveText(
+      "Not configured",
+    );
+    await expect(page.getByTestId("settings-connector-slack-connect")).toHaveCount(0);
+  });
+
+  test("Notion connect redirects to the provider authorization URL", async ({
+    request,
+  }) => {
+    const response = await request.get("/api/connectors/notion/connect", {
+      headers: { "x-test-user-id": "tester" },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(302);
+    const location = response.headers().location ?? "";
+    expect(location).toMatch(/^https:\/\/(mcp\.notion\.com|api\.notion\.com|www\.notion\.so)\//);
+    expect(location).toContain("code_challenge");
+    expect(location).toContain("code_challenge_method=S256");
+    expect(location).toContain("state=");
+    const cookie = response.headers()["set-cookie"] ?? "";
+    expect(cookie).toContain("busyboy_connector_oauth_state");
+    expect(cookie.toLowerCase()).toContain("httponly");
+  });
+
+  test("Slack write stays gated behind a Needs You approval card", async ({ page }) => {
+    const headers = { "x-test-user-id": "tester" };
+    const seed = await page.request.post("/api/connectors/test-seed", {
+      headers,
+      data: { connectorId: "slack", accountName: "acme-slack" },
+    });
+    expect(seed.status()).toBe(200);
+
+    await page.goto("/");
+    await page.getByLabel("Message").fill("post to slack #general: hello from e2e");
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const card = page.getByTestId("connector-confirmation-card").last();
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    await expect(card.getByText("Needs You")).toBeVisible();
+    await expect(card.getByTestId("connector-confirm-destination")).toHaveText(
+      "Destination: Slack #general",
+    );
+    await expect(card.getByTestId("connector-confirm-body")).toHaveText("hello from e2e");
+    await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
+    await expect(
+      page.getByTestId("result-card").filter({ hasText: "Posted to Slack" }),
+    ).toHaveCount(0);
+
+    await card.getByTestId("connector-confirm-hold").click();
+    await expect(card.getByTestId("connector-confirm-approve")).toHaveCount(0);
+    await expect(
+      page.getByTestId("result-card").filter({ hasText: "Posted to Slack" }),
+    ).toHaveCount(0);
+
+    await page.getByLabel("Message").fill("post to slack #general: ship it");
+    await page.getByRole("button", { name: "Send" }).click();
+    const nextCard = page.getByTestId("connector-confirmation-card").last();
+    await expect(nextCard.getByTestId("connector-confirm-approve")).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect(nextCard.getByTestId("connector-confirm-destination")).toHaveText(
+      "Destination: Slack #general",
+    );
+    await expect(nextCard.getByTestId("connector-confirm-body")).toHaveText("ship it");
+    await nextCard.getByTestId("connector-confirm-approve").click();
+    await expect(page.getByTestId("result-card").last()).toContainText("Posted to Slack", {
+      timeout: 45_000,
+    });
+  });
+});

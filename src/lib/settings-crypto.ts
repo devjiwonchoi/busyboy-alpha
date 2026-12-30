@@ -32,6 +32,19 @@ function encryptionKey(): Buffer {
   );
 }
 
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+function decodeBase64UrlStrict(value: string): Buffer {
+  if (!BASE64URL_PATTERN.test(value)) {
+    throw new SettingsEncryptionError("Stored API key could not be decrypted");
+  }
+  const decoded = Buffer.from(value, "base64url");
+  if (decoded.toString("base64url") !== value) {
+    throw new SettingsEncryptionError("Stored API key could not be decrypted");
+  }
+  return decoded;
+}
+
 export function encryptSecret(plaintext: string): string {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(ALGORITHM, encryptionKey(), iv);
@@ -54,9 +67,9 @@ export function decryptSecret(payload: string): string {
   }
 
   try {
-    const iv = Buffer.from(ivPart, "base64url");
-    const tag = Buffer.from(tagPart, "base64url");
-    const encrypted = Buffer.from(dataPart, "base64url");
+    const iv = decodeBase64UrlStrict(ivPart);
+    const tag = decodeBase64UrlStrict(tagPart);
+    const encrypted = decodeBase64UrlStrict(dataPart);
     if (iv.length !== IV_BYTES || tag.length !== AUTH_TAG_BYTES) {
       throw new SettingsEncryptionError("Stored API key could not be decrypted");
     }

@@ -380,6 +380,61 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     });
   }
 
+  async function confirmConnector(actionId: string, action: "approve" | "hold") {
+    setPendingDecisions((current) => ({ ...current, [actionId]: action }));
+    setMessages((current) => {
+      const latestId = [...current]
+        .reverse()
+        .find(
+          (row) =>
+            row.kind === "confirmation" && row.payload?.connectorActionId === actionId,
+        )?.id;
+      if (!latestId) return current;
+      setDecidedMessages((decided) => ({ ...decided, [latestId]: action }));
+      return current.map((row) =>
+        row.id === latestId
+          ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
+          : row,
+      );
+    });
+    try {
+      const response = await fetch(`/api/connectors/actions/${actionId}/confirm`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action }),
+      });
+      if (!response.ok) {
+        setMessages((current) => {
+          const latestId = [...current]
+            .reverse()
+            .find(
+              (row) =>
+                row.kind === "confirmation" && row.payload?.connectorActionId === actionId,
+            )?.id;
+          if (!latestId) return current;
+          setDecidedMessages((decided) => {
+            const next = { ...decided };
+            delete next[latestId];
+            return next;
+          });
+          return current.map((row) => {
+            if (row.id !== latestId) return row;
+            const payload = { ...(row.payload ?? {}) };
+            delete payload.decision;
+            return { ...row, payload };
+          });
+        });
+      }
+      await Promise.all([refreshTasks(), refreshMessages()]);
+    } finally {
+      setPendingDecisions((current) => {
+        const next = { ...current };
+        delete next[actionId];
+        return next;
+      });
+    }
+  }
+
   async function confirm(taskId: string, action: ConfirmationDecision) {
     setPendingDecisions((current) => ({ ...current, [taskId]: action }));
     setTasks((current) =>
@@ -596,6 +651,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 pendingDecisions={pendingDecisions}
                 decidedMessages={decidedMessages}
                 onConfirm={confirm}
+                onConfirmConnector={confirmConnector}
               />
             ))}
             <div ref={bottomRef} className="h-px w-full shrink-0" />
@@ -706,6 +762,7 @@ function ChatRow({
   pendingDecisions,
   decidedMessages,
   onConfirm,
+  onConfirmConnector,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
@@ -714,6 +771,7 @@ function ChatRow({
   pendingDecisions: Record<string, ConfirmationDecision>;
   decidedMessages: Record<string, ConfirmationDecision>;
   onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
+  onConfirmConnector: (actionId: string, action: "approve" | "hold") => Promise<void>;
 }) {
   if (isUserMessage(message)) {
     return (
@@ -738,7 +796,17 @@ function ChatRow({
   return (
     <article className="flex w-full flex-col items-start gap-1">
       <span className="px-1 text-xs text-[var(--ui-muted-foreground)]">BusyBoy</span>
-      {message.kind === "confirmation" && message.taskId ? (
+      {message.kind === "confirmation" &&
+      typeof message.payload?.connectorActionId === "string" ? (
+        <ConnectorConfirmationCard
+          message={message}
+          pendingDecision={
+            pendingDecisions[String(message.payload.connectorActionId)] ?? null
+          }
+          localDecision={decidedMessages[message.id] ?? null}
+          onConfirm={onConfirmConnector}
+        />
+      ) : message.kind === "confirmation" && message.taskId ? (
         <ConfirmationCard
           message={message}
           messages={messages}
@@ -782,6 +850,81 @@ function ChatRow({
         </div>
       )}
     </article>
+  );
+}
+
+function ConnectorConfirmationCard({
+  message,
+  pendingDecision,
+  localDecision,
+  onConfirm,
+}: {
+  message: ChatMessage;
+  pendingDecision: ConfirmationDecision | null;
+  localDecision: ConfirmationDecision | null;
+  onConfirm: (actionId: string, action: "approve" | "hold") => Promise<void>;
+}) {
+  const actionId = String(message.payload?.connectorActionId ?? "");
+  const summary =
+    typeof message.payload?.summary === "string"
+      ? message.payload.summary
+      : message.content;
+  const destination =
+    typeof message.payload?.destination === "string" ? message.payload.destination : "";
+  const body = typeof message.payload?.body === "string" ? message.payload.body : "";
+  const decision =
+    pendingDecision ??
+    (isConfirmationDecision(message.payload?.decision)
+      ? message.payload.decision
+      : localDecision);
+  const showActions = !decision;
+  return (
+    <section
+      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      data-testid="connector-confirmation-card"
+      data-action-id={actionId}
+    >
+      <strong>Needs You</strong>
+      <p className="leading-relaxed">{summary}</p>
+      {destination ? (
+        <p className="text-sm" data-testid="connector-confirm-destination">
+          Destination: {destination}
+        </p>
+      ) : null}
+      <pre
+        className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm"
+        data-testid="connector-confirm-body"
+      >
+        {body}
+      </pre>
+      {showActions ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="connector-confirm-approve"
+            onClick={() => onConfirm(actionId, "approve")}
+          >
+            Approve
+          </Button>
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="connector-confirm-hold"
+            onClick={() => onConfirm(actionId, "hold")}
+          >
+            Hold
+          </Button>
+        </div>
+      ) : (
+        <p
+          data-testid="connector-confirm-decided"
+          className="text-sm font-medium text-[var(--ui-muted-foreground)]"
+        >
+          {decision === "approve" ? "승인됨" : "보류됨"}
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -13,6 +13,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 - Workers run only after approval, through the Workflow SDK (`workflows/run-task.ts`) with an in-process fallback.
 - When sandbox execution is enabled, approved tasks run in an ephemeral `@vercel/sandbox` Linux VM (`persistent: false`) with shell/file tools. Local/CI mock mode keeps the deterministic `provider.runStep` path.
 - GitHub access prefers a GitHub App installation: each sandbox run mints a 1-hour token scoped to one `owner/repo`. Callback linking requires GitHub user-to-server OAuth so a signed-in user can only attach installations they can access. `GITHUB_TOKEN` may publish the default repo only after the same live collaborator write-permission revalidation; it never bypasses membership.
+- Third-party connectors live in `src/lib/connectors`. Notion uses MCP OAuth with dynamic client registration. Slack uses MCP OAuth with `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`. Tokens are AES-256-GCM encrypted per user. Main chat can read connected tools and queues writes behind a Needs You card. Sandbox and mock workers do not receive connector tools; task-scoped worker access is a follow-up. Tokens never enter the sandbox.
 - Model access goes through `AgentProvider` so Gateway, subscriptions, or BYOK can swap later.
 - Memory scopes: `global`, `project`, `temp`. Concurrent project workers write findings and pull `created_at > last_seen_at` at each step boundary.
 - Every app query goes through `createScopedDb(userId)`.
@@ -46,7 +47,7 @@ Security regressions that must stay covered: unauthenticated `401` on API/SSE, c
 
 ## Env
 
-See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, and private Blob settings (`BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC) for chat attachments.
+See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, optional `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`, and private Blob settings (`BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC) for chat attachments.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

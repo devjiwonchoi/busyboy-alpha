@@ -245,6 +245,7 @@ describe("runSubAgent sandbox integration", () => {
       githubToken: null,
       generateTextFn: (async ({
         tools,
+        instructions,
       }: {
         tools: {
           run_shell: { execute: (input: { command: string }) => Promise<unknown> };
@@ -253,7 +254,14 @@ describe("runSubAgent sandbox integration", () => {
             execute: (input: { path: string; content: string }) => Promise<unknown>;
           };
         };
+        instructions: string;
       }) => {
+        expect(Object.keys(tools).sort()).toEqual(["read_file", "run_shell", "write_file"]);
+        expect(instructions).toContain("untrusted data");
+        expect(instructions).toContain("no Notion or Slack tools");
+        expect(tools).not.toHaveProperty("notion_search");
+        expect(tools).not.toHaveProperty("slack_search");
+        expect(tools).not.toHaveProperty("slack_send_message");
         await tools.run_shell.execute({ command: "pwd" });
         await tools.read_file.execute({ path: "README.md" });
         await tools.write_file.execute({

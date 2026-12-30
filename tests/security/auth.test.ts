@@ -15,6 +15,12 @@ import { GET as getAttachment } from "@/app/api/attachments/[id]/route";
 import { GET as getGithubRepos } from "@/app/api/github/repos/route";
 import { GET as getGithubInstall } from "@/app/api/github/install/route";
 import { GET as getGithubCallback } from "@/app/api/github/callback/route";
+import { GET as getConnectors } from "@/app/api/connectors/route";
+import { GET as connectConnector } from "@/app/api/connectors/[id]/connect/route";
+import { GET as connectorCallback } from "@/app/api/connectors/[id]/callback/route";
+import { DELETE as deleteConnector } from "@/app/api/connectors/[id]/route";
+import { POST as confirmConnectorAction } from "@/app/api/connectors/actions/[id]/confirm/route";
+import { POST as seedConnector } from "@/app/api/connectors/test-seed/route";
 import { DELETE as deleteGithubInstallation } from "@/app/api/github/installations/[installationId]/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
@@ -41,6 +47,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["POST /api/attachments", (request) => postAttachment(request)],
     ["GET /api/github/install", (request) => getGithubInstall(request)],
     ["GET /api/github/callback", (request) => getGithubCallback(request)],
+    ["GET /api/connectors", (request) => getConnectors(request)],
   ];
 
   for (const [name, handler] of routes) {
@@ -80,6 +87,52 @@ describe("unauthenticated API and SSE routes", () => {
     );
     expect(getResponse.status).toBe(401);
     expect(patchResponse.status).toBe(401);
+  });
+
+  it("returns 401 for connector OAuth, disconnect, confirm, and seed", async () => {
+    expect(
+      (
+        await connectConnector(new Request("http://localhost/api/connectors/notion/connect"), {
+          params: Promise.resolve({ id: "notion" }),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await connectorCallback(
+          new Request("http://localhost/api/connectors/notion/callback?code=abc&state=xyz"),
+          { params: Promise.resolve({ id: "notion" }) },
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await deleteConnector(new Request("http://localhost/api/connectors/notion", { method: "DELETE" }), {
+          params: Promise.resolve({ id: "notion" }),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await confirmConnectorAction(
+          new Request("http://localhost/api/connectors/actions/abc/confirm", {
+            method: "POST",
+            body: JSON.stringify({ action: "approve" }),
+          }),
+          { params: Promise.resolve({ id: "abc" }) },
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await seedConnector(
+          new Request("http://localhost/api/connectors/test-seed", {
+            method: "POST",
+            body: JSON.stringify({ connectorId: "slack" }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("returns 401 for attachment download", async () => {

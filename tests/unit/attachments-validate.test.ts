@@ -132,6 +132,13 @@ describe("typed confirmation is independent of attachments", () => {
     expect(isUserOriginatedApproval("")).toBe(false);
     expect(isUserOriginatedApproval("(attachment)")).toBe(false);
     expect(userTypedConfirmAction("hold the login plan")).toBe("hold");
+    expect(userTypedConfirmAction("hold this action; do not approve it")).toBe("hold");
+    expect(userTypedConfirmAction("don't approve")).toBeNull();
+    expect(userTypedConfirmAction("do not approve it")).toBeNull();
+    expect(userTypedConfirmAction("승인하지 마")).toBeNull();
+    expect(userTypedConfirmAction("승인 안 해")).toBeNull();
+    expect(userTypedConfirmAction('the note said "approve"')).toBeNull();
+    expect(isUserOriginatedApproval("#2 approve")).toBe(true);
   });
 });
 
