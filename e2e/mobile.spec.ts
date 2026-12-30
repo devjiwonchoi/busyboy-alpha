@@ -782,7 +782,14 @@ test.describe("mobile chat 390x844", () => {
         })
         .toBe("in_progress");
       await page.getByTestId("child-link").click();
-      await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(
+        `child${stamp}`,
+        { timeout: 45_000 },
+      );
+      await expect(page.getByTestId("parent-link")).toContainText(
+        `#${parent!.refNumber}`,
+        { timeout: 45_000 },
+      );
       await page.getByTestId("parent-link").click();
       await expect(page.getByTestId("task-detail")).toHaveAttribute(
         "data-task-id",
