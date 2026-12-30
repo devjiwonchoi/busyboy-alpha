@@ -440,6 +440,69 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_sse_reconnect.png");
   });
 
+  test("assistant markdown renders formatting and does not execute HTML", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Message").fill("__BUSYBOY_MARKDOWN_CHAT__");
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const bubble = page
+      .getByTestId("chat-bubble-agent")
+      .filter({ hasText: "bold" });
+    await expect(bubble).toBeVisible();
+    await expect(bubble.locator("strong")).toContainText("bold");
+    await expect(bubble.locator("code").filter({ hasText: /^code$/ })).toBeVisible();
+    await expect(bubble.locator("li")).toHaveCount(2);
+    await expect(bubble.locator("li").nth(0)).toContainText("first item");
+    await expect(bubble.locator("li").nth(1)).toContainText("second item");
+
+    const codeBlock = bubble.locator('[data-streamdown="code-block"]');
+    await expect(codeBlock).toBeVisible();
+    await expect(codeBlock).toContainText("const answer");
+    await expect
+      .poll(async () => codeBlock.locator("span[style]").count())
+      .toBeGreaterThan(0);
+    await expect(
+      codeBlock.getByRole("button", { name: /copy/i }),
+    ).toBeVisible();
+
+    await expect(bubble.locator("script")).toHaveCount(0);
+    await expect(bubble.locator("img")).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __busyboyXss?: boolean }).__busyboyXss,
+      ),
+    ).toBeUndefined();
+
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      const block = document.querySelector(
+        '[data-testid="chat-bubble-agent"] [data-streamdown="code-block"]',
+      );
+      return {
+        scrollWidth: root.scrollWidth,
+        clientWidth: root.clientWidth,
+        blockOverflowX: block ? getComputedStyle(block).overflowX : "",
+      };
+    });
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    expect(["auto", "scroll"]).toContain(overflow.blockOverflowX);
+
+    await shot(page, "mobile_markdown_chat.png", {
+      fullPage: false,
+      scale: "css",
+    });
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(bubble.locator("strong")).toContainText("bold");
+    await shot(page, "mobile_markdown_chat_dark.png", {
+      fullPage: false,
+      scale: "css",
+    });
+  });
+
   test("renders user and agent bubbles like a messenger chat", async ({ page }) => {
     await page.goto("/");
     const hello = `hello bubbles ${Date.now()}`;

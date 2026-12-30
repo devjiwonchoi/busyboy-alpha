@@ -191,6 +191,9 @@ function classifyHeuristic(input: {
 }
 
 function chatReply(message: string): string {
+  if (message.includes(MARKDOWN_CHAT_MESSAGE)) {
+    return MARKDOWN_CHAT_REPLY;
+  }
   if (containsHangul(message)) {
     return "안녕! 편하게 말해줘. 궁금한 게 있으면 물어보고, 할 일이 있으면 목표를 알려줘.";
   }
@@ -245,6 +248,20 @@ export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
 export const FORCE_SLOW_PLAN_INTENTION = "__BUSYBOY_SLOW_PLAN__";
 export const FORCE_PR_RESULT_INTENTION = "__BUSYBOY_PR_RESULT__";
+export const MARKDOWN_CHAT_MESSAGE = "__BUSYBOY_MARKDOWN_CHAT__";
+export const MARKDOWN_CHAT_REPLY = [
+  "Here is **bold** text and inline `code`.",
+  "",
+  "- first item",
+  "- second item",
+  "",
+  "```ts",
+  "const answer: number = 42;",
+  "const veryLongIdentifierNameThatShouldScrollInsideTheBubbleRatherThanOverflowTheViewport = 42;",
+  "```",
+  "",
+  '<script>window.__busyboyXss = true</script>',
+].join("\n");
 
 export const mockProvider: AgentProvider = {
   async classify({ message, activeTasks, awaiting, editingTasks }) {

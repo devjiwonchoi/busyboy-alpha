@@ -14,7 +14,7 @@ import {
   shouldShowConfirmationActions,
   type ConfirmationDecision,
 } from "@/lib/confirmation-card";
-import { splitTextWithPullUrls } from "@/lib/pr-result";
+import { MarkdownMessage } from "@/components/markdown-message";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -614,33 +614,33 @@ function ChatRow({
         <section
           data-testid="chat-bubble-error"
           role="alert"
-          className="max-w-[90%] rounded-2xl rounded-bl-sm border border-red-600 bg-red-50 px-3.5 py-2.5 text-red-950"
+          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-red-600 bg-red-50 px-3.5 py-2.5 text-red-950"
         >
           <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
             Error · 에러
           </strong>
-          <p className="mt-2 font-mono text-sm whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+          <MarkdownMessage className="mt-2 text-sm leading-relaxed">
             {message.content}
-          </p>
+          </MarkdownMessage>
         </section>
       ) : message.kind === "result" ? (
         <section
           data-testid="result-card"
-          className="max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
         >
           <strong className="text-sm">Result</strong>
-          <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-            <LinkedText text={message.content} />
-          </p>
+          <MarkdownMessage className="mt-1 leading-relaxed">
+            {message.content}
+          </MarkdownMessage>
         </section>
       ) : (
         <div
           data-testid="chat-bubble-agent"
-          className="max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
         >
-          <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+          <MarkdownMessage className="leading-relaxed">
             {message.content}
-          </p>
+          </MarkdownMessage>
         </div>
       )}
     </article>
@@ -701,17 +701,17 @@ function ConfirmationCard({
 
   return (
     <section
-      className="flex max-w-[90%] flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
       data-testid="confirmation-card"
       data-task-id={taskId}
     >
       <strong>Confirm end state</strong>
-      <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-        {endState}
-      </p>
+      <MarkdownMessage className="leading-relaxed">{endState}</MarkdownMessage>
       <ol className="list-decimal pl-5">
         {steps.map((step) => (
-          <li key={step}>{step}</li>
+          <li key={step}>
+            <MarkdownMessage>{step}</MarkdownMessage>
+          </li>
         ))}
       </ol>
       {showActions ? (
@@ -753,25 +753,3 @@ function ConfirmationCard({
   );
 }
 
-function LinkedText({ text }: { text: string }) {
-  return (
-    <>
-      {splitTextWithPullUrls(text).map((part, index) =>
-        part.type === "url" ? (
-          <a
-            key={`${part.value}-${index}`}
-            data-testid="pr-link"
-            href={part.value}
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
-          >
-            {part.value}
-          </a>
-        ) : (
-          <span key={`${part.value}-${index}`}>{part.value}</span>
-        ),
-      )}
-    </>
-  );
-}
