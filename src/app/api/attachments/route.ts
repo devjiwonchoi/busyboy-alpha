@@ -15,12 +15,17 @@ import {
 import { createScopedDb } from "@/lib/db/scoped";
 import { newId } from "@/lib/ids";
 import { rateLimit } from "@/lib/rate-limit";
+import { isTrustedMutationOrigin } from "@/lib/request-origin";
 import { withAuth } from "@/lib/with-auth";
 
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
   return withAuth(request, async (user) => {
+    if (!isTrustedMutationOrigin(request)) {
+      return Response.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const limited = rateLimit(`attachments:${user.id}`, 40);
     if (!limited.ok) {
       return Response.json({ error: "Rate limit exceeded" }, { status: 429 });
@@ -35,6 +40,9 @@ export async function POST(request: Request) {
     const file = form?.get("file");
     if (!(file instanceof File)) {
       return Response.json({ error: "Choose a file to attach." }, { status: 400 });
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      return Response.json({ error: "File is too large (max 10 MB)." }, { status: 413 });
     }
 
     try {

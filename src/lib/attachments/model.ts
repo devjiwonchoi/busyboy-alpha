@@ -3,7 +3,7 @@ import "server-only";
 import { createScopedDb } from "../db/scoped";
 import { MAX_EXTRACTED_TEXT_CHARS, type PublicAttachment } from "./limits";
 import { toPublicAttachment } from "./public";
-import { getAttachmentBytes } from "./storage";
+import { assertOwnedStorageKey, getAttachmentBytes } from "./storage";
 
 export type ModelAttachment = PublicAttachment & {
   bytes: Uint8Array;
@@ -37,7 +37,13 @@ export async function loadModelAttachments(
   for (const id of attachmentIds) {
     const row = await db.getAttachment(id);
     if (!row) continue;
-    const bytes = await getAttachmentBytes(row.storageKey);
+    let storageKey: string;
+    try {
+      storageKey = assertOwnedStorageKey(userId, row.id, row.storageKey);
+    } catch {
+      continue;
+    }
+    const bytes = await getAttachmentBytes(storageKey);
     if (!bytes) continue;
     const publicRow = toPublicAttachment(row);
     const text =

@@ -36,6 +36,21 @@ const TEXT_EXTENSIONS = new Set([
   "xml",
 ]);
 
+const BLOCKED_EXTENSIONS = new Set([
+  "html",
+  "htm",
+  "xhtml",
+  "svg",
+  "shtml",
+  "mhtml",
+]);
+
+const BLOCKED_DECLARED_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+]);
+
 const IMAGE_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -146,6 +161,10 @@ export function validateAttachmentBytes(input: {
 
   const filename = sanitizeAttachmentFilename(input.filename);
   const declared = (input.declaredType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const ext = attachmentExtension(filename);
+  if (BLOCKED_EXTENSIONS.has(ext) || BLOCKED_DECLARED_TYPES.has(declared)) {
+    throw new AttachmentValidationError(ATTACHMENT_TYPE_REJECTED);
+  }
   const sniffed = sniffContentType(bytes);
 
   if (sniffed) {
@@ -173,7 +192,6 @@ export function validateAttachmentBytes(input: {
     };
   }
 
-  const ext = attachmentExtension(filename);
   const declaredText =
     declared.startsWith("text/") ||
     declared === "application/json" ||

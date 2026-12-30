@@ -12,7 +12,11 @@ import {
   validateAttachmentBytes,
 } from "@/lib/attachments/validate";
 import { resolveScratchAttachmentPath } from "@/lib/agent/sandbox-security";
-import { attachmentStorageKey } from "@/lib/attachments/storage";
+import {
+  assertOwnedStorageKey,
+  attachmentStorageKey,
+} from "@/lib/attachments/storage";
+import { isTrustedMutationOrigin } from "@/lib/request-origin";
 
 const PNG = Buffer.from(
   "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
@@ -39,6 +43,23 @@ describe("attachment validation", () => {
         declaredType: "image/png",
       }),
     ).toThrow(AttachmentValidationError);
+  });
+
+  it("rejects html and svg uploads even when declared as text", () => {
+    expect(() =>
+      validateAttachmentBytes({
+        bytes: Buffer.from("<html><script>alert(1)</script></html>"),
+        filename: "page.html",
+        declaredType: "text/plain",
+      }),
+    ).toThrow(ATTACHMENT_TYPE_REJECTED);
+    expect(() =>
+      validateAttachmentBytes({
+        bytes: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
+        filename: "icon.svg",
+        declaredType: "image/svg+xml",
+      }),
+    ).toThrow(ATTACHMENT_TYPE_REJECTED);
   });
 
   it("rejects oversized files", () => {
@@ -90,5 +111,26 @@ describe("attachment path safety", () => {
     expect(resolveScratchAttachmentPath("abc-shot.png")).toBe(
       "/tmp/busyboy-attachments/abc-shot.png",
     );
+    expect(() =>
+      assertOwnedStorageKey("alice", "abc", "users/bob/abc"),
+    ).toThrow(/invalid/);
+    expect(assertOwnedStorageKey("alice", "abc", "users/alice/abc")).toBe(
+      "users/alice/abc",
+    );
+  });
+});
+
+describe("attachment mutation origin", () => {
+  it("allows same-host uploads and rejects a foreign Origin", () => {
+    const allowed = new Request("http://localhost/api/attachments", {
+      method: "POST",
+      headers: { origin: "http://localhost", host: "localhost" },
+    });
+    const blocked = new Request("http://localhost/api/attachments", {
+      method: "POST",
+      headers: { origin: "https://evil.example", host: "localhost" },
+    });
+    expect(isTrustedMutationOrigin(allowed)).toBe(true);
+    expect(isTrustedMutationOrigin(blocked)).toBe(false);
   });
 });

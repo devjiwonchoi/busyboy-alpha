@@ -86,4 +86,44 @@ describe("attachment security", () => {
     expect(response.status).toBe(413);
     expect(((await response.json()) as { error: string }).error).toMatch(/too large/i);
   });
+
+  it("rejects cross-origin uploads", async () => {
+    const form = new FormData();
+    form.set("file", new File([PNG], "shot.png", { type: "image/png" }));
+    const response = await postAttachment(
+      authedRequest("http://localhost/api/attachments", {
+        method: "POST",
+        userId: "tester",
+        headers: { origin: "https://evil.example" },
+        body: form,
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects html uploads and serves owned files with nosniff", async () => {
+    const html = await postAttachment(
+      uploadRequest(
+        "tester",
+        new File(["<html><script>alert(1)</script></html>"], "page.html", {
+          type: "text/html",
+        }),
+      ),
+    );
+    expect(html.status).toBe(400);
+
+    const uploaded = await postAttachment(
+      uploadRequest("tester", new File([PNG], "shot.png", { type: "image/png" })),
+    );
+    const body = (await uploaded.json()) as { attachment: { id: string } };
+    const download = await getAttachment(
+      authedRequest(`http://localhost/api/attachments/${body.attachment.id}`, {
+        userId: "tester",
+      }),
+      { params: Promise.resolve({ id: body.attachment.id }) },
+    );
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-security-policy")).toContain("sandbox");
+    expect(download.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+  });
 });

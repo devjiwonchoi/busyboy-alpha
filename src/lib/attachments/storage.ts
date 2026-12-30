@@ -1,10 +1,10 @@
 import "server-only";
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { get, put } from "@vercel/blob";
 import { isProductionRuntime } from "../env";
-import { ATTACHMENT_STORAGE_UNAVAILABLE } from "./limits";
+import { ATTACHMENT_STORAGE_UNAVAILABLE, MAX_ATTACHMENT_BYTES } from "./limits";
 
 const STORAGE_KEY = /^users\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9-]{1,80}$/;
 
@@ -34,6 +34,46 @@ export function assertStorageKey(key: string): string {
   return key;
 }
 
+export function assertOwnedStorageKey(
+  userId: string,
+  attachmentId: string,
+  key: string,
+): string {
+  const expected = attachmentStorageKey(userId, attachmentId);
+  if (assertStorageKey(key) !== expected) {
+    throw new AttachmentStorageError("Attachment path is invalid", 400);
+  }
+  return expected;
+}
+
+async function readStreamBounded(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<Buffer | null> {
+  const reader = stream.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      if (total + value.byteLength > maxBytes) {
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+      total += value.byteLength;
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // Stream cleanup must not hide the bounded-read result.
+    }
+  }
+  return Buffer.concat(chunks, total);
+}
+
 function blobConfigured(): boolean {
   return Boolean(
     process.env.BLOB_READ_WRITE_TOKEN?.trim() || process.env.BLOB_STORE_ID?.trim(),
@@ -41,7 +81,9 @@ function blobConfigured(): boolean {
 }
 
 function shouldUseLocalStore(): boolean {
-  if (process.env.BUSYBOY_ATTACHMENT_STORE === "local") return true;
+  if (process.env.BUSYBOY_ATTACHMENT_STORE === "local") {
+    return process.env.VERCEL !== "1";
+  }
   if (blobConfigured()) return false;
   return !isProductionRuntime();
 }
@@ -88,7 +130,12 @@ export async function getAttachmentBytes(key: string): Promise<Buffer | null> {
   const safe = assertStorageKey(key);
   if (shouldUseLocalStore()) {
     try {
-      return await readFile(/* turbopackIgnore: true */ localPath(safe));
+      const filePath = localPath(safe);
+      const info = await stat(/* turbopackIgnore: true */ filePath);
+      if (!info.isFile() || info.size > MAX_ATTACHMENT_BYTES) return null;
+      const bytes = await readFile(/* turbopackIgnore: true */ filePath);
+      if (bytes.byteLength > MAX_ATTACHMENT_BYTES) return null;
+      return bytes;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
@@ -99,12 +146,5 @@ export async function getAttachmentBytes(key: string): Promise<Buffer | null> {
   }
   const result = await get(safe, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const chunks: Buffer[] = [];
-  const reader = result.stream.getReader();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks);
+  return readStreamBounded(result.stream, MAX_ATTACHMENT_BYTES);
 }

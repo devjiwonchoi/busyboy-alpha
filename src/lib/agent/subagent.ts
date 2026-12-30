@@ -1,7 +1,10 @@
 import "server-only";
 
 import { createScopedDb } from "../db/scoped";
-import { getAttachmentBytes } from "../attachments/storage";
+import {
+  assertOwnedStorageKey,
+  getAttachmentBytes,
+} from "../attachments/storage";
 import {
   getDefaultRepoUrl,
   getSandboxMaxSteps,
@@ -211,7 +214,13 @@ async function runSandboxSubAgent(
   const storedAttachments = await db.listTaskAttachments(taskId);
   const attachments = [];
   for (const row of storedAttachments) {
-    const bytes = await getAttachmentBytes(row.storageKey);
+    let storageKey: string;
+    try {
+      storageKey = assertOwnedStorageKey(userId, row.id, row.storageKey);
+    } catch {
+      continue;
+    }
+    const bytes = await getAttachmentBytes(storageKey);
     if (!bytes) continue;
     attachments.push({ id: row.id, filename: row.filename, bytes });
   }
