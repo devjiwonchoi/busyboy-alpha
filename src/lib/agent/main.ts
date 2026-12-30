@@ -302,7 +302,7 @@ async function routeMainMessage(
     const connector = await resolveConnectorConfirmResponse({
       userId,
       message: typed,
-      confirmAction: classification.confirmAction,
+      confirmAction: typedConfirm ?? undefined,
       hasTaskTarget: Boolean(classification.targetTaskId || mentioned),
     });
     if (connector.kind === "applied") return;

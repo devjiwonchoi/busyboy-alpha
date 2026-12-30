@@ -421,6 +421,19 @@ describe("connector layer", () => {
       (await db.listMessages()).some((row) => row.content === CONNECTOR_CONFIRM_CLARIFY),
     ).toBe(true);
 
+    vi.spyOn(mockProvider, "classify").mockResolvedValue({
+      kind: "confirm_response",
+      confirmAction: "approve",
+    });
+    const quoted = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `look at connector action ${queued.id}`,
+    });
+    await runMainRouter("tester", quoted.id);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+
     const explicit = await db.insertMessage({
       role: "user",
       kind: "user",

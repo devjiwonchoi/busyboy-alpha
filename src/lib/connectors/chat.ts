@@ -1,6 +1,7 @@
 import "server-only";
 
 import { generateText, stepCountIs, tool } from "ai";
+import { userTypedConfirmAction } from "../agent/confirm-intent";
 import { getAgentProvider } from "../agent/get-provider";
 import { getGatewayModel } from "../agent/gateway-provider";
 import { CHAT_INSTRUCTIONS } from "../agent/reply-style";
@@ -241,16 +242,17 @@ export async function resolveConnectorConfirmResponse(input: {
     (input.message.match(CONNECTOR_ACTION_ID) ?? []).map((id) => id.toLowerCase()),
   );
   const referenced = pending.filter((row) => mentionedIds.has(row.id.toLowerCase()));
+  const typedDecision = userTypedConfirmAction(input.message);
 
   if (referenced.length === 1 && !input.hasTaskTarget) {
-    if (input.confirmAction !== "approve" && input.confirmAction !== "hold") {
+    if (typedDecision !== "approve" && typedDecision !== "hold") {
       return { kind: "clarify", message: CONNECTOR_CONFIRM_CLARIFY };
     }
     const { applyConnectorActionDecision } = await import("./actions");
     await applyConnectorActionDecision({
       userId: input.userId,
       actionId: referenced[0]!.id,
-      decision: input.confirmAction,
+      decision: typedDecision,
     });
     return { kind: "applied" };
   }
