@@ -213,9 +213,21 @@ export function TaskDetail({
           </ol>
 
           {task.result ? (
-            <div data-testid="task-deliverable" className="min-w-0 leading-relaxed">
-              <MarkdownMessage>{task.result}</MarkdownMessage>
-            </div>
+            <details
+              data-testid="task-work-log"
+              className="min-w-0 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 dark:border-white/10 dark:bg-zinc-950/60"
+            >
+              <summary
+                data-testid="task-work-log-toggle"
+                className="min-h-11 cursor-pointer text-sm font-medium"
+                style={{ minHeight: 44 }}
+              >
+                작업 기록
+              </summary>
+              <div data-testid="task-deliverable" className="min-w-0 pt-2 leading-relaxed">
+                <MarkdownMessage>{task.result}</MarkdownMessage>
+              </div>
+            </details>
           ) : null}
 
           {childTasks.length > 0 ? (

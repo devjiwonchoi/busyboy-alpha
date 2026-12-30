@@ -71,12 +71,14 @@ describe("sandbox worker PR flow", () => {
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("needs_you");
     expect(finished?.status).not.toBe("done");
-    expect(output).toMatch(/end state was not met/i);
+    expect(output).toContain("목표 상태에 아직 도달하지 못했어요.");
+    expect(output).not.toMatch(/README\.md/);
     expect(session.commands.join("\n")).not.toMatch(/git push/);
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
-    expect(error?.content).toMatch(/changed no files|no pull request was opened/i);
-    expect(error?.content).toContain("PR is open");
+    expect(error?.content).toContain("목표 상태에 아직 도달하지 못했어요.");
+    expect(finished?.result).toMatch(/changed no files|no pull request was opened/i);
+    expect(finished?.result).toContain("PR is open");
     const events = await db.listTaskEvents(task.id);
     expect(events.some((event) => event.type === "completed")).toBe(false);
     expect(events.some((event) => event.type === "incomplete")).toBe(true);
@@ -148,9 +150,10 @@ describe("sandbox worker PR flow", () => {
     expect(github.calls.every((call) => call.auth === "Bearer ghs_installation_token")).toBe(
       true,
     );
-    expect(output).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
-    expect(output.startsWith("Documented GitHub App setup in README.md.")).toBe(true);
+    expect(output).toContain("[PR #42](https://github.com/devjiwonchoi/busyboy-alpha/pull/42)");
+    expect(output).not.toContain("README.md");
     expect(output).not.toContain("Commands run:");
+    expect(output.split("\n").filter(Boolean).length).toBeLessThanOrEqual(3);
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("done");
     expect(finished?.result).toContain(
@@ -203,10 +206,12 @@ describe("sandbox worker PR flow", () => {
     });
 
     expect(session.commands.join("\n")).not.toMatch(/git push/);
-    expect(output).toContain(
+    expect(output).toContain("The requested end state is not in place yet.");
+    expect(output).not.toContain("devjiwonchoi/busyboy-alpha");
+    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+    expect((await db.getTask(task.id))?.result).toContain(
       "GitHub write access for devjiwonchoi/busyboy-alpha is not available: no write token was minted for this run",
     );
-    expect((await db.getTask(task.id))?.status).toBe("needs_you");
   });
 
   it("retries a committed local diff by publishing through the Git Data API", async () => {
@@ -238,7 +243,7 @@ describe("sandbox worker PR flow", () => {
 
     expect(session.commands.join("\n")).not.toMatch(/git push/);
     expect(github.calls.some((call) => call.url.endsWith("/git/refs"))).toBe(true);
-    expect(output).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/7");
+    expect(output).toContain("[PR #7](https://github.com/devjiwonchoi/busyboy-alpha/pull/7)");
     expect((await db.getTask(task.id))?.status).toBe("done");
   });
 

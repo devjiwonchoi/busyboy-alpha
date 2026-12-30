@@ -1,20 +1,40 @@
 const MEMORY_NOTE_PATTERN = /(?:^|\n)MEMORY_NOTE:\s*[\s\S]*$/i;
 const HARNESS_LOG_PATTERN =
   /(?:^|\n)(?:Changed files:|Diff stat:|Commands run:)\s*/i;
-const MAX_CHANGED_FILES = 8;
 const MAX_OUTCOME_CHARS = 220;
+const MAX_NEXT_CHARS = 160;
+const GITHUB_PULL_URL =
+  /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([0-9]+)$/;
 
-export type ChatTaskResultInput = {
-  narrative: string;
-  fallbackOutcome: string;
-  prUrl?: string | null;
-  changedFiles?: string[];
-  note?: string | null;
+const FILE_PATH_PATTERN =
+  /(?:[A-Za-z][A-Za-z0-9_.-]*\/)+[A-Za-z0-9_.-]+|\b[A-Za-z0-9_.-]+\.(?:[cm]?[jt]sx?|json|md|css|scss|yml|yaml|toml|txt|py|go|rs|java|kt|rb|php|html|svg|png|jpe?g|gif|webp|lock|map)\b/i;
+const DIFF_STAT_PATTERN =
+  /\b\d+\s+files?\s+changed\b|\binsertions?\(\+\)|\bdeletions?\(-\)|(?:^|\n)\s*\S+\s+\|\s+\d+/i;
+const COMMAND_LOG_PATTERN =
+  /(?:^|\n)\s*(?:Commands run:|Diff stat:|Changed files:|\$\s+\S)|(?:^|\n)\s*(?:pnpm|npm|yarn|npx|git|gh)\s+\S+/i;
+const WORK_LOG_HEADER_PATTERN =
+  /(?:^|\n)\s*(?:#{1,6}\s+\S|Sandbox run finished\.?|Result\b)/i;
+const DONE_CLAIM_PATTERN =
+  /\b(?:done|complete(?:d)?|finished|merged)\b|완료(?:했|됐|되었|입니다)|마쳤|끝냈/i;
+
+export type PrState = "open" | "merged" | "closed" | "none" | "unknown";
+export type CiState = "passing" | "failing" | "pending" | "unknown" | "none";
+export type TaskChatKind = "done" | "failed" | "needs_you" | "retry";
+
+export type StructuredTaskResult = {
+  outcome: string;
+  prUrl: string | null;
+  prState: PrState;
+  ciState: CiState;
+  next: string | null;
+  kind?: TaskChatKind;
+  korean?: boolean;
 };
 
 export type TaskDetailResultInput = {
   chatResult: string;
   narrative?: string;
+  changedFiles?: string[];
   diffStat?: string | null;
   commandsRun?: string[];
 };
@@ -29,46 +49,177 @@ export function stripHarnessLogs(text: string): string {
   return (index >= 0 ? cleaned.slice(0, index) : cleaned).trim();
 }
 
-export function outcomeLine(narrative: string, fallback: string): string {
-  const cleaned = stripHarnessLogs(narrative);
-  const first =
-    cleaned
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .find(Boolean) ?? fallback.trim();
-  if (first.length <= MAX_OUTCOME_CHARS) return first;
-  return `${first.slice(0, MAX_OUTCOME_CHARS - 1).trimEnd()}…`;
+export function parseGithubPullUrl(prUrl: string | null | undefined): {
+  owner: string;
+  repo: string;
+  number: number;
+  url: string;
+} | null {
+  const url = prUrl?.trim() ?? "";
+  const match = url.match(GITHUB_PULL_URL);
+  if (!match) return null;
+  return {
+    owner: match[1] ?? "",
+    repo: match[2] ?? "",
+    number: Number(match[3]),
+    url,
+  };
 }
 
-function uniqueFiles(files: string[] | undefined): string[] {
-  const seen = new Set<string>();
-  const unique: string[] = [];
-  for (const file of files ?? []) {
-    const value = file.trim();
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    unique.push(value);
-    if (unique.length >= MAX_CHANGED_FILES) break;
+export function prMarkdownLink(prUrl: string): string | null {
+  const parsed = parseGithubPullUrl(prUrl);
+  if (!parsed) return null;
+  return `[PR #${parsed.number}](${parsed.url})`;
+}
+
+export function chatLineCount(text: string): number {
+  return text
+    .split(/\n/)
+    .map((line) => line.trim())
+    .filter(Boolean).length;
+}
+
+function withoutUrls(text: string): string {
+  return text
+    .replace(/\[[^\]]+\]\((https?:\/\/[^)]+)\)/g, "")
+    .replace(/https?:\/\/\S+/g, "");
+}
+
+export function chatContainsWorkLog(text: string): boolean {
+  const visible = withoutUrls(text);
+  return (
+    FILE_PATH_PATTERN.test(visible) ||
+    DIFF_STAT_PATTERN.test(visible) ||
+    COMMAND_LOG_PATTERN.test(visible) ||
+    WORK_LOG_HEADER_PATTERN.test(visible) ||
+    /Sandbox run finished/i.test(visible)
+  );
+}
+
+export function isSafeOutcomeSentence(text: string): boolean {
+  const value = text.trim();
+  if (!value) return false;
+  if (value.length > MAX_OUTCOME_CHARS) return false;
+  if (/\n/.test(value)) return false;
+  if (chatContainsWorkLog(value)) return false;
+  if (/https?:\/\//i.test(value)) return false;
+  return true;
+}
+
+export function isSafeNextLine(text: string): boolean {
+  const value = text.trim();
+  if (!value) return false;
+  if (value.length > MAX_NEXT_CHARS) return false;
+  if (/\n/.test(value)) return false;
+  if (chatContainsWorkLog(value)) return false;
+  return true;
+}
+
+function oneSentence(text: string): string {
+  const collapsed = text.trim().replace(/\s+/g, " ");
+  if (!collapsed) return collapsed;
+  const match = collapsed.match(/^(.+?[.!?。？！])(?:\s+|$)/);
+  return (match?.[1] ?? collapsed).trim();
+}
+
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function fallbackOutcome(input: {
+  kind?: TaskChatKind;
+  korean?: boolean;
+  prUrl?: string | null;
+  ciState?: CiState;
+}): string {
+  const korean = Boolean(input.korean);
+  const kind = input.kind ?? "done";
+  if (kind === "failed") {
+    return korean
+      ? "작업을 마치지 못했어요."
+      : "The task could not be finished.";
   }
-  return unique;
+  if (kind === "needs_you") {
+    return korean
+      ? "목표 상태에 아직 도달하지 못했어요."
+      : "The requested end state is not in place yet.";
+  }
+  if (kind === "retry") {
+    return korean ? "다시 시도할게요." : "Retrying the approved task.";
+  }
+  if (input.ciState === "failing") {
+    return korean
+      ? "변경은 반영했지만 CI가 실패해서 아직 끝난 상태가 아니에요."
+      : "The change is in place, but CI is failing so this is not finished.";
+  }
+  if (input.prUrl) {
+    return korean
+      ? "요청하신 변경을 반영한 PR을 열었어요."
+      : "Opened a pull request with the requested change.";
+  }
+  return korean ? "요청하신 작업을 마쳤어요." : "The requested work is finished.";
 }
 
-export function composeChatTaskResult(input: ChatTaskResultInput): string {
-  const outcome = outcomeLine(input.narrative, input.fallbackOutcome);
+export function defaultNextLine(input: {
+  kind?: TaskChatKind;
+  korean?: boolean;
+  prUrl?: string | null;
+  prState?: PrState;
+  ciState?: CiState;
+}): string | null {
+  const korean = Boolean(input.korean);
+  const kind = input.kind ?? "done";
+  if (kind === "failed" || kind === "needs_you") {
+    return korean
+      ? "다시 시도하거나 목표를 수정해 주세요."
+      : "Retry the task or edit the end state.";
+  }
+  if (input.ciState === "failing") {
+    return korean
+      ? "CI가 실패해서 아직 끝난 상태가 아니에요."
+      : "CI is failing, so this is still incomplete.";
+  }
+  if (input.prUrl && (input.prState === "open" || input.prState === "unknown")) {
+    return korean ? "PR을 확인해 주세요." : "Please review the pull request.";
+  }
+  return null;
+}
+
+function sanitizeOutcome(input: StructuredTaskResult): string {
+  const candidate = clip(oneSentence(input.outcome), MAX_OUTCOME_CHARS);
+  const claimsDone = DONE_CLAIM_PATTERN.test(candidate);
+  if (
+    isSafeOutcomeSentence(candidate) &&
+    !(input.ciState === "failing" && claimsDone) &&
+    !(input.kind === "needs_you" && claimsDone) &&
+    !(input.kind === "failed" && claimsDone)
+  ) {
+    return candidate;
+  }
+  return fallbackOutcome(input);
+}
+
+function sanitizeNext(input: StructuredTaskResult): string | null {
+  const fallback = defaultNextLine(input);
+  const candidate = input.next?.trim() ?? "";
+  if (candidate && isSafeNextLine(candidate)) {
+    if (input.ciState === "failing" && DONE_CLAIM_PATTERN.test(candidate)) {
+      return fallback;
+    }
+    return clip(candidate, MAX_NEXT_CHARS);
+  }
+  return fallback;
+}
+
+export function composeChatTaskResult(input: StructuredTaskResult): string {
+  const outcome = sanitizeOutcome(input);
   const lines = [outcome];
-  const prUrl = input.prUrl?.trim() ?? "";
-  if (prUrl && !outcome.includes(prUrl)) {
-    lines.push(prUrl);
-  }
-  const note = input.note?.trim() ?? "";
-  if (note && !prUrl && !outcome.includes(note)) {
-    lines.push(note);
-  }
-  const files = uniqueFiles(input.changedFiles);
-  if (files.length > 0) {
-    lines.push(files.map((file) => `- ${file}`).join("\n"));
-  }
-  return lines.filter(Boolean).join("\n");
+  const prLink = input.prUrl ? prMarkdownLink(input.prUrl) : null;
+  if (prLink) lines.push(prLink);
+  const next = sanitizeNext(input);
+  if (next) lines.push(next);
+  return lines.filter(Boolean).slice(0, 3).join("\n");
 }
 
 export function composeTaskDetailResult(input: TaskDetailResultInput): string {
@@ -76,6 +227,10 @@ export function composeTaskDetailResult(input: TaskDetailResultInput): string {
   const narrative = stripHarnessLogs(input.narrative ?? "");
   if (narrative && narrative !== input.chatResult.trim() && !input.chatResult.includes(narrative)) {
     parts.push(narrative);
+  }
+  const files = [...new Set((input.changedFiles ?? []).map((file) => file.trim()).filter(Boolean))];
+  if (files.length > 0) {
+    parts.push(`Changed files:\n${files.map((file) => `- ${file}`).join("\n")}`);
   }
   const diffStat = input.diffStat?.trim() ?? "";
   if (diffStat) {
@@ -96,4 +251,14 @@ export function chatResultHasCommandLog(text: string): boolean {
 
 export function detailResultHasCommands(text: string): boolean {
   return /(?:^|\n)Commands run:/i.test(text);
+}
+
+export function outcomeLine(narrative: string, fallback: string): string {
+  const cleaned = stripHarnessLogs(narrative);
+  const first =
+    cleaned
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .find(Boolean) ?? fallback.trim();
+  return clip(first, MAX_OUTCOME_CHARS);
 }
