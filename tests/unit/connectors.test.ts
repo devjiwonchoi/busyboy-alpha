@@ -25,8 +25,11 @@ import { listConnectorStatuses } from "@/lib/connectors/status";
 import {
   connectorToolKind,
   executeConnectorTool,
+  getValidAccessToken,
   hashConnectorArgs,
   previewConnectorWrite,
+  selectBoundConnectorCredential,
+  setConnectorWriteTokenSelectHookForTests,
 } from "@/lib/connectors/tools";
 import { MOCK_CONNECTOR_ACCESS_TOKEN, listMockConnectorWrites, resetMockConnectorWrites } from "@/lib/connectors/mock";
 import { applyConnectorActionDecision, queueConnectorWrite } from "@/lib/connectors/actions";
@@ -48,6 +51,7 @@ describe("connector layer", () => {
   });
 
   afterEach(() => {
+    setConnectorWriteTokenSelectHookForTests(null);
     vi.restoreAllMocks();
     if (originalSlackId === undefined) delete process.env.SLACK_CLIENT_ID;
     else process.env.SLACK_CLIENT_ID = originalSlackId;
@@ -580,6 +584,147 @@ describe("connector layer", () => {
     await db.deleteConnectorConnection("notion");
     expect((await db.getConnectorAction(next.id))?.status).toBe("expired");
     expect(listMockConnectorWrites()).toHaveLength(0);
+  });
+
+  it("does not execute a write with credentials from a reconnect between validation and token selection", async () => {
+    const db = createScopedDb("tester");
+    const first = await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accountId: "workspace-one",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
+    const queued = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "notion_create_page",
+      args: { title: "Race notes", content: "Do not publish with the reconnected workspace token." },
+    });
+    expect(queued.connectionGeneration).toBe(first.generation);
+
+    setConnectorWriteTokenSelectHookForTests(async () => {
+      await db.upsertConnectorConnection({
+        connectorId: "notion",
+        accountName: "Ada workspace",
+        accountId: "workspace-two",
+        accessTokenEnc: encryptSecret("mock-reconnected-workspace-token"),
+        rotateGeneration: true,
+      });
+    });
+
+    await expect(
+      applyConnectorActionDecision({
+        userId: "tester",
+        actionId: queued.id,
+        decision: "approve",
+      }),
+    ).rejects.toThrow(/connected workspace/);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("expired");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+    expect(
+      listMockConnectorWrites().some(
+        (write) => write.accessToken === "mock-reconnected-workspace-token",
+      ),
+    ).toBe(false);
+    expect(decryptSecret((await db.getConnectorConnection("notion"))!.accessTokenEnc)).toBe(
+      "mock-reconnected-workspace-token",
+    );
+  });
+
+  it("fails token refresh when the connection generation changes", async () => {
+    const db = createScopedDb("tester");
+    const first = await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accountId: "workspace-one",
+      accessTokenEnc: encryptSecret("live-workspace-one-token"),
+      refreshTokenEnc: encryptSecret("live-workspace-one-refresh"),
+      tokenExpiresAt: new Date(Date.now() - 1_000),
+      clientId: "notion-client",
+    });
+
+    const fetchFn: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known")) {
+        return Response.json({
+          issuer: "https://mcp.notion.com",
+          authorization_endpoint: "https://mcp.notion.com/authorize",
+          token_endpoint: "https://mcp.notion.com/token",
+          code_challenge_methods_supported: ["S256"],
+        });
+      }
+      if (url.includes("/token")) {
+        await db.upsertConnectorConnection({
+          connectorId: "notion",
+          accountName: "Ada workspace",
+          accountId: "workspace-two",
+          accessTokenEnc: encryptSecret("live-workspace-two-token"),
+          refreshTokenEnc: encryptSecret("live-workspace-two-refresh"),
+          tokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          rotateGeneration: true,
+        });
+        return Response.json({
+          access_token: "refreshed-workspace-one-token",
+          refresh_token: "refreshed-workspace-one-refresh",
+          expires_in: 3600,
+        });
+      }
+      throw new Error(`Unexpected connector fetch ${url}`);
+    };
+
+    await expect(
+      selectBoundConnectorCredential({
+        userId: "tester",
+        connectorId: "notion",
+        snapshot: {
+          id: first.id,
+          generation: first.generation,
+          accountId: first.accountId,
+        },
+        fetchFn,
+      }),
+    ).rejects.toThrow(/connected workspace/);
+    const current = await db.getConnectorConnection("notion");
+    expect(current?.generation).toBe(first.generation + 1);
+    expect(decryptSecret(current!.accessTokenEnc)).toBe("live-workspace-two-token");
+    await expect(getValidAccessToken("tester", "notion", fetchFn)).resolves.toBe(
+      "live-workspace-two-token",
+    );
+
+    await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accountId: "workspace-two",
+      accessTokenEnc: encryptSecret("live-workspace-two-token"),
+      refreshTokenEnc: encryptSecret("live-workspace-two-refresh"),
+      tokenExpiresAt: new Date(Date.now() - 1_000),
+      clientId: "notion-client",
+    });
+    const refreshOk: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known")) {
+        return Response.json({
+          issuer: "https://mcp.notion.com",
+          authorization_endpoint: "https://mcp.notion.com/authorize",
+          token_endpoint: "https://mcp.notion.com/token",
+          code_challenge_methods_supported: ["S256"],
+        });
+      }
+      if (url.includes("/token")) {
+        return Response.json({
+          access_token: "refreshed-workspace-two-token",
+          refresh_token: "refreshed-workspace-two-refresh",
+          expires_in: 3600,
+        });
+      }
+      throw new Error(`Unexpected connector fetch ${url}`);
+    };
+    await expect(getValidAccessToken("tester", "notion", refreshOk)).resolves.toBe(
+      "refreshed-workspace-two-token",
+    );
+    const refreshed = await db.getConnectorConnection("notion");
+    expect(refreshed?.generation).toBe(first.generation + 1);
+    expect(decryptSecret(refreshed!.accessTokenEnc)).toBe("refreshed-workspace-two-token");
+    expect(decryptSecret(refreshed!.refreshTokenEnc!)).toBe("refreshed-workspace-two-refresh");
   });
 
   it("isolates connector rows per user", async () => {

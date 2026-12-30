@@ -189,16 +189,51 @@ async function slackApiFallback(input: {
   throw new ConnectorToolError("Slack fallback does not support this tool", 400);
 }
 
-export async function getValidAccessToken(
+export type ConnectorConnectionSnapshot = {
+  id: string;
+  generation: number;
+  accountId: string | null;
+};
+
+export type BoundConnectorCredential = ConnectorConnectionSnapshot & {
+  accessToken: string;
+};
+
+type ConnectorConnectionRow = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof createScopedDb>["getConnectorConnection"]>>
+>;
+
+let connectorWriteTokenSelectHook: (() => Promise<void>) | null = null;
+
+export function setConnectorWriteTokenSelectHookForTests(
+  hook: (() => Promise<void>) | null,
+) {
+  if (process.env.VITEST !== "true") {
+    throw new Error("Connector write token hook is test-only");
+  }
+  connectorWriteTokenSelectHook = hook;
+}
+
+function connectionMatchesSnapshot(
+  connection: ConnectorConnectionRow | null,
+  snapshot: ConnectorConnectionSnapshot,
+): connection is ConnectorConnectionRow {
+  return Boolean(
+    connection &&
+      connection.status === "connected" &&
+      connection.id === snapshot.id &&
+      connection.generation === snapshot.generation &&
+      (connection.accountId ?? null) === (snapshot.accountId ?? null),
+  );
+}
+
+async function accessTokenFromConnection(
   userId: string,
   connectorId: ConnectorId,
-  fetchFn: typeof fetch = fetch,
+  connection: ConnectorConnectionRow,
+  fetchFn: typeof fetch,
 ): Promise<string> {
   const db = createScopedDb(userId);
-  const connection = await db.getConnectorConnection(connectorId);
-  if (!connection) {
-    throw new ConnectorToolError(`${getConnector(connectorId).name} is not connected`, 409);
-  }
   if (connection.status === "needs_reconnect") {
     throw new ConnectorToolError(
       `${getConnector(connectorId).name} needs reconnect`,
@@ -222,19 +257,24 @@ export async function getValidAccessToken(
       refreshToken: decryptSecret(connection.refreshTokenEnc!),
       fetchFn,
     });
-    await db.upsertConnectorConnection({
+    const saved = await db.updateConnectorTokensIfGeneration({
       connectorId,
-      accountName: connection.accountName,
-      accountId: connection.accountId,
+      connectionId: connection.id,
+      generation: connection.generation,
       accessTokenEnc: encryptSecret(refreshed.accessToken),
       refreshTokenEnc: refreshed.refreshToken
         ? encryptSecret(refreshed.refreshToken)
         : connection.refreshTokenEnc,
       tokenExpiresAt: refreshed.expiresAt,
       scopes: refreshed.scopes ?? connection.scopes,
-      status: "connected",
       clientId: connection.clientId,
     });
+    if (!saved) {
+      throw new ConnectorToolError(
+        "Connector approval no longer matches the connected workspace",
+        409,
+      );
+    }
     return refreshed.accessToken;
   } catch (error) {
     if (error instanceof ConnectorOauthError && error.message === "REAUTH_REQUIRED") {
@@ -248,16 +288,55 @@ export async function getValidAccessToken(
   }
 }
 
+export async function getValidAccessToken(
+  userId: string,
+  connectorId: ConnectorId,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const connection = await createScopedDb(userId).getConnectorConnection(connectorId);
+  if (!connection) {
+    throw new ConnectorToolError(`${getConnector(connectorId).name} is not connected`, 409);
+  }
+  return accessTokenFromConnection(userId, connectorId, connection, fetchFn);
+}
+
+export async function selectBoundConnectorCredential(input: {
+  userId: string;
+  connectorId: ConnectorId;
+  snapshot: ConnectorConnectionSnapshot;
+  fetchFn?: typeof fetch;
+}): Promise<BoundConnectorCredential> {
+  if (connectorWriteTokenSelectHook) {
+    await connectorWriteTokenSelectHook();
+  }
+  const connection = await createScopedDb(input.userId).getConnectorConnection(input.connectorId);
+  if (!connectionMatchesSnapshot(connection, input.snapshot)) {
+    throw new ConnectorToolError(
+      "Connector approval no longer matches the connected workspace",
+      409,
+    );
+  }
+  const accessToken = await accessTokenFromConnection(
+    input.userId,
+    input.connectorId,
+    connection,
+    input.fetchFn ?? fetch,
+  );
+  return {
+    id: connection.id,
+    generation: connection.generation,
+    accountId: connection.accountId ?? null,
+    accessToken,
+  };
+}
+
 export async function executeConnectorTool(input: {
   userId: string;
   toolName: ConnectorToolName;
   args: Record<string, unknown>;
   allowWrite?: boolean;
-  connectionSnapshot?: {
-    id: string;
-    generation: number;
-    accountId: string | null;
-  };
+  connectionSnapshot?: ConnectorConnectionSnapshot;
+  boundCredential?: BoundConnectorCredential;
   fetchFn?: typeof fetch;
 }): Promise<string> {
   const schema = connectorToolSchemas[input.toolName];
@@ -270,30 +349,47 @@ export async function executeConnectorTool(input: {
     throw new ConnectorToolError("Connector writes require approval", 409);
   }
   const connectorId = connectorIdForTool(input.toolName);
+  let accessToken: string;
   if (kind === "write") {
     const snapshot = input.connectionSnapshot;
-    const connection = await createScopedDb(input.userId).getConnectorConnection(connectorId);
-    if (
-      !snapshot ||
-      !connection ||
-      connection.status !== "connected" ||
-      connection.id !== snapshot.id ||
-      connection.generation !== snapshot.generation ||
-      (connection.accountId ?? null) !== (snapshot.accountId ?? null)
-    ) {
+    if (!snapshot) {
       throw new ConnectorToolError(
         "Connector approval no longer matches the connected workspace",
         409,
       );
     }
+    if (input.boundCredential) {
+      if (
+        input.boundCredential.id !== snapshot.id ||
+        input.boundCredential.generation !== snapshot.generation ||
+        (input.boundCredential.accountId ?? null) !== (snapshot.accountId ?? null)
+      ) {
+        throw new ConnectorToolError(
+          "Connector approval no longer matches the connected workspace",
+          409,
+        );
+      }
+      accessToken = input.boundCredential.accessToken;
+    } else {
+      accessToken = (
+        await selectBoundConnectorCredential({
+          userId: input.userId,
+          connectorId,
+          snapshot,
+          fetchFn: input.fetchFn,
+        })
+      ).accessToken;
+    }
+  } else {
+    accessToken = await getValidAccessToken(input.userId, connectorId, input.fetchFn);
   }
-  const accessToken = await getValidAccessToken(input.userId, connectorId, input.fetchFn);
   if (shouldUseMockConnector(accessToken)) {
     return executeMockConnectorTool({
       connectorId,
       toolName: input.toolName,
       args: parsed.data as Record<string, unknown>,
       write: kind === "write",
+      accessToken,
     });
   }
 

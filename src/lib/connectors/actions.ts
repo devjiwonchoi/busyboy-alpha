@@ -7,6 +7,7 @@ import {
   hashConnectorArgs,
   isConnectorToolName,
   previewConnectorWrite,
+  selectBoundConnectorCredential,
   type ConnectorToolName,
 } from "./tools";
 
@@ -106,16 +107,23 @@ export async function applyConnectorActionDecision(input: {
   }
   try {
     await assertDisplayedWrite(db, claimed);
+    const connectionSnapshot = {
+      id: claimed.connectionId,
+      generation: claimed.connectionGeneration,
+      accountId: claimed.accountId,
+    };
+    const boundCredential = await selectBoundConnectorCredential({
+      userId: input.userId,
+      connectorId: connectorIdForTool(claimed.toolName),
+      snapshot: connectionSnapshot,
+    });
     const result = await executeConnectorTool({
       userId: input.userId,
       toolName: claimed.toolName,
       args: claimed.args,
       allowWrite: true,
-      connectionSnapshot: {
-        id: claimed.connectionId,
-        generation: claimed.connectionGeneration,
-        accountId: claimed.accountId,
-      },
+      connectionSnapshot,
+      boundCredential,
     });
     const executed = await db.updateConnectorAction(claimed.id, {
       status: "executed",

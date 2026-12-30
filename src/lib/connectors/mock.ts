@@ -5,8 +5,12 @@ import type { ConnectorId } from "./types";
 
 export const MOCK_CONNECTOR_ACCESS_TOKEN = "mock-connector-access-token";
 
-const writes: Array<{ connectorId: ConnectorId; toolName: string; args: Record<string, unknown> }> =
-  [];
+const writes: Array<{
+  connectorId: ConnectorId;
+  toolName: string;
+  args: Record<string, unknown>;
+  accessToken: string;
+}> = [];
 
 export function resetMockConnectorWrites() {
   writes.length = 0;
@@ -25,12 +29,14 @@ export async function executeMockConnectorTool(input: {
   toolName: string;
   args: Record<string, unknown>;
   write: boolean;
+  accessToken: string;
 }): Promise<string> {
   if (input.write) {
     writes.push({
       connectorId: input.connectorId,
       toolName: input.toolName,
       args: input.args,
+      accessToken: input.accessToken,
     });
     if (input.toolName === "slack_send_message") {
       return `Posted to Slack ${String(input.args.channel ?? "")}: ${String(input.args.text ?? "")}`;

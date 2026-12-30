@@ -903,6 +903,44 @@ export function createScopedDb(userId: string) {
       return row;
     },
 
+    async updateConnectorTokensIfGeneration(input: {
+      connectorId: string;
+      connectionId: string;
+      generation: number;
+      accessTokenEnc: string;
+      refreshTokenEnc?: string | null;
+      tokenExpiresAt?: Date | null;
+      scopes?: string | null;
+      clientId?: string | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .update(connectorConnections)
+        .set({
+          accessTokenEnc: input.accessTokenEnc,
+          refreshTokenEnc:
+            input.refreshTokenEnc !== undefined
+              ? input.refreshTokenEnc
+              : undefined,
+          tokenExpiresAt:
+            input.tokenExpiresAt !== undefined ? input.tokenExpiresAt : undefined,
+          scopes: input.scopes !== undefined ? input.scopes : undefined,
+          clientId: input.clientId !== undefined ? input.clientId : undefined,
+          status: "connected",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(connectorConnections.userId, uid),
+            eq(connectorConnections.connectorId, input.connectorId),
+            eq(connectorConnections.id, input.connectionId),
+            eq(connectorConnections.generation, input.generation),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
+    },
+
     async markConnectorNeedsReconnect(connectorId: string) {
       const db = await getDb();
       const rows = await db
