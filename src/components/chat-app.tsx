@@ -398,11 +398,33 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       );
     });
     try {
-      await fetch(`/api/connectors/actions/${actionId}/confirm`, {
+      const response = await fetch(`/api/connectors/actions/${actionId}/confirm`, {
         method: "POST",
         headers,
         body: JSON.stringify({ action }),
       });
+      if (!response.ok) {
+        setMessages((current) => {
+          const latestId = [...current]
+            .reverse()
+            .find(
+              (row) =>
+                row.kind === "confirmation" && row.payload?.connectorActionId === actionId,
+            )?.id;
+          if (!latestId) return current;
+          setDecidedMessages((decided) => {
+            const next = { ...decided };
+            delete next[latestId];
+            return next;
+          });
+          return current.map((row) => {
+            if (row.id !== latestId) return row;
+            const payload = { ...(row.payload ?? {}) };
+            delete payload.decision;
+            return { ...row, payload };
+          });
+        });
+      }
       await Promise.all([refreshTasks(), refreshMessages()]);
     } finally {
       setPendingDecisions((current) => {

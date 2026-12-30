@@ -32,6 +32,7 @@ import { MOCK_CONNECTOR_ACCESS_TOKEN, listMockConnectorWrites, resetMockConnecto
 import { applyConnectorActionDecision, queueConnectorWrite } from "@/lib/connectors/actions";
 import { GET as listConnectors } from "@/app/api/connectors/route";
 import { GET as connectConnector } from "@/app/api/connectors/[id]/connect/route";
+import { POST as confirmConnectorAction } from "@/app/api/connectors/actions/[id]/confirm/route";
 import { authedRequest } from "../helpers";
 
 describe("connector layer", () => {
@@ -518,6 +519,14 @@ describe("connector layer", () => {
         decision: "approve",
       }),
     ).resolves.toMatchObject({ status: "expired" });
+    const expiredConfirm = await confirmConnectorAction(
+      authedRequest(`http://localhost/api/connectors/actions/${queued.id}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: queued.id }) },
+    );
+    expect(expiredConfirm.status).toBe(409);
     expect(listMockConnectorWrites()).toHaveLength(0);
 
     await db.updateConnectorAction(queued.id, { status: "needs_you" });

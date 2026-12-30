@@ -24,14 +24,22 @@ export async function POST(
         actionId: id,
         decision: parsed.data.action,
       });
+      const expected = parsed.data.action === "approve" ? "executed" : "held";
+      if (!action || action.status !== expected) {
+        return Response.json(
+          {
+            error:
+              "This connector write expired because the connection changed. Ask again after reconnecting.",
+          },
+          { status: 409 },
+        );
+      }
       return Response.json({
-        action: action
-          ? {
-              id: action.id,
-              status: action.status,
-              summary: action.summary,
-            }
-          : null,
+        action: {
+          id: action.id,
+          status: action.status,
+          summary: action.summary,
+        },
       });
     } catch (error) {
       return Response.json(
