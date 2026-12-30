@@ -927,7 +927,7 @@ export function createScopedDb(userId: string) {
           and(
             eq(connectorActions.userId, uid),
             eq(connectorActions.connectorId, connectorId),
-            inArray(connectorActions.status, ["needs_you", "held"]),
+            inArray(connectorActions.status, ["needs_you", "held", "approved"]),
           ),
         )
         .returning({ id: connectorActions.id });

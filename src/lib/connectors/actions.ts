@@ -75,7 +75,15 @@ export async function applyConnectorActionDecision(input: {
     return action;
   }
 
-  await assertDisplayedWrite(db, action);
+  try {
+    await assertDisplayedWrite(db, action);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Connector write failed";
+    if (/connected workspace/.test(message)) {
+      await db.updateConnectorAction(action.id, { status: "expired", result: message });
+    }
+    throw error;
+  }
 
   if (input.decision === "hold") {
     const held = await db.updateConnectorAction(action.id, { status: "held" });
@@ -103,6 +111,11 @@ export async function applyConnectorActionDecision(input: {
       toolName: claimed.toolName,
       args: claimed.args,
       allowWrite: true,
+      connectionSnapshot: {
+        id: claimed.connectionId,
+        generation: claimed.connectionGeneration,
+        accountId: claimed.accountId,
+      },
     });
     const executed = await db.updateConnectorAction(claimed.id, {
       status: "executed",
@@ -118,7 +131,11 @@ export async function applyConnectorActionDecision(input: {
     return executed;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Connector write failed";
-    await db.updateConnectorAction(claimed.id, { status: "needs_you", result: message });
+    const connectionChanged = /connected workspace/.test(message);
+    await db.updateConnectorAction(claimed.id, {
+      status: connectionChanged ? "expired" : "needs_you",
+      result: message,
+    });
     throw error;
   }
 }

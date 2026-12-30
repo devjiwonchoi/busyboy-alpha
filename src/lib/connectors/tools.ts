@@ -253,6 +253,11 @@ export async function executeConnectorTool(input: {
   toolName: ConnectorToolName;
   args: Record<string, unknown>;
   allowWrite?: boolean;
+  connectionSnapshot?: {
+    id: string;
+    generation: number;
+    accountId: string | null;
+  };
   fetchFn?: typeof fetch;
 }): Promise<string> {
   const schema = connectorToolSchemas[input.toolName];
@@ -265,6 +270,23 @@ export async function executeConnectorTool(input: {
     throw new ConnectorToolError("Connector writes require approval", 409);
   }
   const connectorId = connectorIdForTool(input.toolName);
+  if (kind === "write") {
+    const snapshot = input.connectionSnapshot;
+    const connection = await createScopedDb(input.userId).getConnectorConnection(connectorId);
+    if (
+      !snapshot ||
+      !connection ||
+      connection.status !== "connected" ||
+      connection.id !== snapshot.id ||
+      connection.generation !== snapshot.generation ||
+      (connection.accountId ?? null) !== (snapshot.accountId ?? null)
+    ) {
+      throw new ConnectorToolError(
+        "Connector approval no longer matches the connected workspace",
+        409,
+      );
+    }
+  }
   const accessToken = await getValidAccessToken(input.userId, connectorId, input.fetchFn);
   if (shouldUseMockConnector(accessToken)) {
     return executeMockConnectorTool({

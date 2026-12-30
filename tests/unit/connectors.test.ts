@@ -537,6 +537,36 @@ describe("connector layer", () => {
         decision: "approve",
       }),
     ).rejects.toThrow(/connected workspace/);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("expired");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+
+    const claimed = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "notion_create_page",
+      args: { title: "In flight", content: "Do not publish after a mid-approval reconnect." },
+    });
+    await db.claimConnectorAction(claimed.id);
+    await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accountId: "workspace-three",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+      rotateGeneration: true,
+    });
+    expect((await db.getConnectorAction(claimed.id))?.status).toBe("expired");
+    await expect(
+      executeConnectorTool({
+        userId: "tester",
+        toolName: "notion_create_page",
+        args: claimed.args,
+        allowWrite: true,
+        connectionSnapshot: {
+          id: claimed.connectionId,
+          generation: claimed.connectionGeneration,
+          accountId: claimed.accountId,
+        },
+      }),
+    ).rejects.toThrow(/connected workspace/);
     expect(listMockConnectorWrites()).toHaveLength(0);
 
     const next = await queueConnectorWrite({
@@ -544,7 +574,9 @@ describe("connector layer", () => {
       toolName: "notion_create_page",
       args: { title: "After reconnect", content: "This write belongs to the new connection." },
     });
-    expect(next.connectionGeneration).toBe(reconnected.generation);
+    expect(next.connectionGeneration).toBe(
+      (await db.getConnectorConnection("notion"))?.generation,
+    );
     await db.deleteConnectorConnection("notion");
     expect((await db.getConnectorAction(next.id))?.status).toBe("expired");
     expect(listMockConnectorWrites()).toHaveLength(0);
