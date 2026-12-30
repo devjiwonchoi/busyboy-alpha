@@ -552,6 +552,7 @@ async function insertConfirmationCard(
       steps: task.steps,
       priority: task.priority,
       refNumber: task.refNumber ?? null,
+      status: "needs_you",
     },
   });
 }

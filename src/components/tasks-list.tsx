@@ -1,5 +1,6 @@
 "use client";
 
+import { FormError } from "@/components/form-error";
 import { StatusPill } from "@/components/status-pill";
 import {
   isClosedStatus,
@@ -21,16 +22,22 @@ export type TaskListItem = {
 
 export function TasksList({
   tasks,
+  loading = false,
+  error = null,
   showClosed,
   onBack,
   onOpen,
   onToggleClosed,
+  onRetry,
 }: {
   tasks: TaskListItem[];
+  loading?: boolean;
+  error?: string | null;
   showClosed: boolean;
   onBack: () => void;
   onOpen: (taskId: string) => void;
   onToggleClosed: () => void;
+  onRetry?: () => void;
 }) {
   const closedCount = tasks.filter((task) => isClosedStatus(normalizeStatus(task.status))).length;
   const rows = sortTasks(visibleListTasks(tasks, showClosed));
@@ -55,7 +62,29 @@ export function TasksList({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {rows.length === 0 ? (
+        {loading ? (
+          <p
+            data-testid="tasks-loading"
+            className="px-1 py-6 text-sm text-zinc-500"
+          >
+            Loading tasks…
+          </p>
+        ) : error ? (
+          <div className="flex flex-col items-start gap-2 px-1 py-6">
+            <FormError data-testid="tasks-error">{error}</FormError>
+            {onRetry ? (
+              <button
+                type="button"
+                data-testid="tasks-retry"
+                className="min-h-11 text-sm text-[var(--ui-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={onRetry}
+              >
+                Retry
+              </button>
+            ) : null}
+          </div>
+        ) : rows.length === 0 ? (
           <p className="px-1 py-6 text-sm text-zinc-500">No tasks yet.</p>
         ) : (
           <ul

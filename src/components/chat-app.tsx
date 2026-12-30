@@ -2,21 +2,33 @@
 
 import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
+import { ComposerAttachments } from "@/components/composer-attachments";
+import { FormError } from "@/components/form-error";
+import { MarkdownMessage } from "@/components/markdown-message";
+import { MessageAttachments } from "@/components/message-attachments";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { TasksList } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
-import { workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
+import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import {
   confirmationDecision,
   isConfirmationDecision,
   shouldShowConfirmationActions,
   type ConfirmationDecision,
 } from "@/lib/confirmation-card";
-import { MarkdownMessage } from "@/components/markdown-message";
-import { ComposerAttachments } from "@/components/composer-attachments";
-import { MessageAttachments } from "@/components/message-attachments";
+import {
+  applyTaskEvent,
+  mergeTask,
+  taskFromConfirmation,
+} from "@/lib/live-tasks";
+import {
+  needsYouTaskCount,
+  workingTaskCount,
+  type TaskPriority,
+  type TaskStatus,
+} from "@/lib/task-model";
 import { maxMessageSeq, mergeLoadedMessages } from "@/lib/chat-messages";
 import { attachmentsFromPayload } from "@/lib/attachments/public";
 import {
@@ -77,6 +89,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [tasksReady, setTasksReady] = useState(false);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailSettledFor, setDetailSettledFor] = useState<string | null>(null);
+  const [detailNonce, setDetailNonce] = useState(0);
   const [draft, setDraft] = useState("");
   const [composerAttachments, setComposerAttachments] = useState<ComposerAttachment[]>(
     [],
@@ -94,6 +110,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   >({});
   const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
   const lastSeq = useRef(0);
+  const tasksEpoch = useRef(0);
+  const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
+  const tasksRefreshQueued = useRef(false);
+  const refreshTasksRef = useRef<() => Promise<boolean>>(async () => false);
   const streamRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -120,6 +140,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [testAuth]);
 
   const working = workingTaskCount(tasks);
+  const needsYou = needsYouTaskCount(tasks);
   const selectedTask = route.taskRouteId
     ? matchTaskRouteId(tasks, route.taskRouteId)
     : null;
@@ -132,23 +153,68 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     : [];
 
   const refreshTasks = useCallback(async () => {
-    const taskRes = await fetch("/api/tasks", { headers }).catch(() => null);
-    if (!taskRes?.ok) return;
-    const data = (await taskRes.json()) as { tasks: TaskRow[] };
-    setTasks(data.tasks);
-  }, [headers, setTasks]);
+    if (tasksRefreshInFlight.current) {
+      tasksRefreshQueued.current = true;
+      return tasksRefreshInFlight.current;
+    }
+    const run = (async () => {
+      const epoch = ++tasksEpoch.current;
+      try {
+        const taskRes = await clientFetch("/api/tasks", {
+          headers,
+          timeoutMs: CLIENT_GET_TIMEOUT_MS,
+        });
+        if (epoch !== tasksEpoch.current) return false;
+        if (!taskRes.ok) {
+          setTasksError("Could not load tasks.");
+          setTasksReady(true);
+          return false;
+        }
+        const data = (await taskRes.json()) as { tasks: TaskRow[] };
+        if (epoch !== tasksEpoch.current) return false;
+        setTasks(data.tasks);
+        setTasksError(null);
+        setTasksReady(true);
+        return true;
+      } catch {
+        if (epoch !== tasksEpoch.current) return false;
+        setTasksError("Could not load tasks.");
+        setTasksReady(true);
+        return false;
+      }
+    })();
+    tasksRefreshInFlight.current = run.finally(() => {
+      tasksRefreshInFlight.current = null;
+      if (tasksRefreshQueued.current) {
+        tasksRefreshQueued.current = false;
+        void refreshTasksRef.current();
+      }
+    });
+    return tasksRefreshInFlight.current;
+  }, [headers, setTasks, setTasksError, setTasksReady]);
+
+  useEffect(() => {
+    refreshTasksRef.current = refreshTasks;
+  }, [refreshTasks]);
 
   const refreshMessages = useCallback(async () => {
-    const messageRes = await fetch("/api/messages", { headers }).catch(() => null);
-    if (!messageRes?.ok) return;
-    const data = (await messageRes.json()) as { messages: ChatMessage[] };
-    setMessages((current) => mergeLoadedMessages(data.messages, current));
-    setDecidedMessages((current) => ({
-      ...current,
-      ...decidedFromMessages(data.messages),
-    }));
-    lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
-  }, [headers, setMessages]);
+    try {
+      const messageRes = await clientFetch("/api/messages", {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      });
+      if (!messageRes.ok) return;
+      const data = (await messageRes.json()) as { messages: ChatMessage[] };
+      setMessages((current) => mergeLoadedMessages(data.messages, current));
+      setDecidedMessages((current) => ({
+        ...current,
+        ...decidedFromMessages(data.messages),
+      }));
+      lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+    } catch {
+      // History refresh is best-effort; SSE remains the live path.
+    }
+  }, [headers, setDecidedMessages, setMessages]);
 
   useEffect(() => {
     if (testAuth) {
@@ -158,36 +224,31 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
-      const [messageRes, taskRes] = await Promise.all([
-        fetch("/api/messages", { headers }),
-        fetch("/api/tasks", { headers }),
-      ]).catch(() => [null, null] as const);
-      if (cancelled) return;
-      if (!messageRes || !taskRes) {
-        setTasksReady(true);
-        return;
-      }
-      if (messageRes.ok) {
+    async function loadMessages() {
+      try {
+        const messageRes = await clientFetch("/api/messages", {
+          headers,
+          timeoutMs: CLIENT_GET_TIMEOUT_MS,
+        });
+        if (cancelled || !messageRes.ok) return;
         const data = (await messageRes.json()) as { messages: ChatMessage[] };
+        if (cancelled) return;
         setMessages((current) => mergeLoadedMessages(data.messages, current));
         setDecidedMessages((current) => ({
           ...current,
           ...decidedFromMessages(data.messages),
         }));
         lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+      } catch {
+        // Chat history can retry through SSE reconnect.
       }
-      if (taskRes.ok) {
-        const data = (await taskRes.json()) as { tasks: TaskRow[] };
-        setTasks(data.tasks);
-      }
-      setTasksReady(true);
     }
-    void load();
+    void loadMessages();
+    void refreshTasks();
     return () => {
       cancelled = true;
     };
-  }, [headers]);
+  }, [headers, refreshTasks]);
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -219,11 +280,41 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           );
           return [...withoutPending, data];
         });
+        const liveTask = taskFromConfirmation(data);
+        const decided = isConfirmationDecision(data.payload?.decision);
+        if (liveTask && !decided) {
+          tasksEpoch.current += 1;
+          setTasks((current) =>
+            current.some((task) => task.id === liveTask.id)
+              ? current
+              : mergeTask(current, liveTask as TaskRow),
+          );
+          setTasksReady(true);
+          setTasksError(null);
+        }
+        if (data.kind === "confirmation" || data.taskId) {
+          void refreshTasks();
+        }
       });
       source.addEventListener("task_event", (event) => {
         lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || 0));
+        try {
+          const payload = JSON.parse((event as MessageEvent).data) as {
+            taskId?: string;
+            type?: string;
+            payload?: Record<string, unknown> | null;
+          };
+          tasksEpoch.current += 1;
+          setTasks((current) => applyTaskEvent(current, payload));
+        } catch {
+          // Keep the subsequent refresh as the source of truth.
+        }
         void refreshTasks();
       });
+      source.onopen = () => {
+        void refreshTasks();
+        void refreshMessages();
+      };
       source.onerror = () => {
         source?.close();
         retry = window.setTimeout(connect, 800);
@@ -236,7 +327,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       source?.close();
       if (retry) window.clearTimeout(retry);
     };
-  }, [headers, refreshTasks]);
+  }, [headers, refreshMessages, refreshTasks]);
 
   useLayoutEffect(() => {
     if (view !== "chat") return;
@@ -370,7 +461,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     }
     setComposerAttachments([]);
-    await fetch("/api/messages", {
+    await clientFetch("/api/messages", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -437,6 +528,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   async function confirm(taskId: string, action: ConfirmationDecision) {
     setPendingDecisions((current) => ({ ...current, [taskId]: action }));
+    tasksEpoch.current += 1;
     setTasks((current) =>
       current.map((task) => {
         if (task.id !== taskId) return task;
@@ -462,7 +554,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       );
     });
     try {
-      const response = await fetch(`/api/tasks/${taskId}/confirm`, {
+      const response = await clientFetch(`/api/tasks/${taskId}/confirm`, {
         method: "POST",
         headers,
         body: JSON.stringify({ action }),
@@ -491,6 +583,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   async function retryTask(taskId: string) {
     setRetryingTaskId(taskId);
+    tasksEpoch.current += 1;
     setTasks((current) =>
       current.map((task) =>
         task.id === taskId
@@ -499,7 +592,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       ),
     );
     try {
-      const response = await fetch(`/api/tasks/${taskId}/retry`, {
+      const response = await clientFetch(`/api/tasks/${taskId}/retry`, {
         method: "POST",
         headers,
       });
@@ -525,10 +618,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     taskId: string,
     patch: { status?: TaskStatus; priority?: TaskPriority },
   ) {
+    tasksEpoch.current += 1;
     setTasks((current) =>
       current.map((task) => (task.id === taskId ? { ...task, ...patch } : task)),
     );
-    await fetch(`/api/tasks/${taskId}`, {
+    await clientFetch(`/api/tasks/${taskId}`, {
       method: "PATCH",
       headers,
       body: JSON.stringify(patch),
@@ -552,11 +646,64 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }
 
   useEffect(() => {
+    if (view !== "detail" || !route.taskRouteId || selectedTask) return;
+    let cancelled = false;
+    const routeId = route.taskRouteId;
+    async function loadDetail() {
+      try {
+        const response = await clientFetch(
+          `/api/tasks/${encodeURIComponent(routeId)}`,
+          { headers, timeoutMs: CLIENT_GET_TIMEOUT_MS },
+        );
+        if (cancelled) return;
+        if (response.status === 404) {
+          setDetailError(null);
+          setDetailSettledFor(routeId);
+          return;
+        }
+        if (!response.ok) {
+          setDetailError("Could not load task.");
+          setDetailSettledFor(routeId);
+          return;
+        }
+        const data = (await response.json()) as {
+          task: TaskRow;
+          parent?: TaskRow | null;
+          children?: TaskRow[];
+        };
+        if (cancelled) return;
+        setTasks((current) => {
+          let next = mergeTask(current, data.task);
+          if (data.parent) next = mergeTask(next, data.parent);
+          for (const child of data.children ?? []) {
+            next = mergeTask(next, child);
+          }
+          return next;
+        });
+        setTasksReady(true);
+        setDetailError(null);
+        setDetailSettledFor(routeId);
+      } catch {
+        if (cancelled) return;
+        setDetailError("Could not load task.");
+        setDetailSettledFor(routeId);
+      }
+    }
+    void loadDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers, route.taskRouteId, selectedTask, view, detailNonce]);
+
+  useEffect(() => {
     if (view !== "usage") return;
     let cancelled = false;
     async function loadUsage() {
       setUsageLoading(true);
-      const response = await fetch("/api/usage", { headers }).catch(() => null);
+      const response = await clientFetch("/api/usage", {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      }).catch(() => null);
       if (cancelled) return;
       if (response?.ok) {
         setUsage((await response.json()) as UsageSummaryView);
@@ -596,7 +743,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       >
         <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
           <span className="font-medium">BusyBoy</span>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-end gap-1">
             {copiedRef ? (
               <span
                 data-testid="ref-copied"
@@ -630,7 +777,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               style={{ minHeight: 44 }}
               onClick={openTasks}
             >
-              {working} working ›
+              <span data-testid="working-count">{working} working</span>
+              <span aria-hidden="true"> · </span>
+              <span data-testid="needs-you-count">{needsYou} Needs You</span>
+              <span aria-hidden="true"> ›</span>
             </button>
           </div>
         </header>
@@ -694,10 +844,17 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       {view === "tasks" ? (
         <TasksList
           tasks={tasks}
+          loading={!tasksReady}
+          error={tasksReady ? tasksError : null}
           showClosed={showClosed}
           onBack={() => router.push("/")}
           onOpen={openDetail}
           onToggleClosed={() => setShowClosed((current) => !current)}
+          onRetry={() => {
+            setTasksReady(false);
+            setTasksError(null);
+            void refreshTasks().finally(() => setTasksReady(true));
+          }}
         />
       ) : null}
 
@@ -745,9 +902,30 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               ‹ Tasks
             </button>
           </header>
-          <p className="px-4 py-3 text-sm text-[var(--ui-muted-foreground)]">
-            {tasksReady ? "Task not found." : "Loading task…"}
-          </p>
+          {detailError && detailSettledFor === route.taskRouteId ? (
+            <div className="flex flex-col items-start gap-2 px-4 py-3">
+              <FormError data-testid="task-load-error">{detailError}</FormError>
+              <button
+                type="button"
+                data-testid="task-load-retry"
+                className="min-h-11 text-sm text-[var(--ui-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={() => {
+                  setDetailError(null);
+                  setDetailSettledFor(null);
+                  setDetailNonce((current) => current + 1);
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            <p className="px-4 py-3 text-sm text-[var(--ui-muted-foreground)]">
+              {detailSettledFor === route.taskRouteId
+                ? "Task not found."
+                : "Loading task…"}
+            </p>
+          )}
         </div>
       ) : null}
     </div>

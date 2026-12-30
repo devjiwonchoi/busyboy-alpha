@@ -15,7 +15,10 @@ export async function GET(request: Request) {
     const db = createScopedDb(user.id);
     const rows = await db.listMessages();
     const messages = await hydrateMessageAttachments(user.id, rows);
-    return Response.json({ messages });
+    return Response.json(
+      { messages },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   });
 }
 
