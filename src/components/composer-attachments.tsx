@@ -42,6 +42,7 @@ export function ComposerAttachments({
   return (
     <FileInput
       multiple
+      className="w-full max-w-none"
       value={items.map((item) => item.file)}
       accept={ATTACHMENT_ACCEPT}
       maxFiles={MAX_ATTACHMENTS_PER_MESSAGE}
@@ -72,7 +73,7 @@ export function ComposerAttachments({
       <FileInputDropzone
         pasteTarget={pasteTarget}
         target="document"
-        className="flex w-full flex-col gap-2"
+        className="flex w-full max-w-none flex-col items-stretch gap-2 border-0 bg-transparent p-0 text-[var(--ui-foreground)]"
       >
         {error ? (
           <FormError data-testid="attachment-error">{error}</FormError>
@@ -97,7 +98,7 @@ export function ComposerAttachments({
                       <img
                         src={item.previewUrl}
                         alt=""
-                        className="h-10 w-10 rounded object-cover"
+                        className="h-auto max-h-16 w-auto max-w-24 rounded object-contain"
                       />
                     ) : (
                       <span className="max-w-32 truncate text-sm">{file.name}</span>
@@ -116,9 +117,7 @@ export function ComposerAttachments({
                     <FileInputItemRemove
                       className="min-h-11 min-w-11"
                       style={{ minHeight: 44, minWidth: 44 }}
-                    >
-                      ×
-                    </FileInputItemRemove>
+                    />
                   </span>
                 );
               }}

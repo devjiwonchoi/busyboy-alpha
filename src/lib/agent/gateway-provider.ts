@@ -113,7 +113,7 @@ function userPrompt(
     content.push({
       type: "file",
       mediaType: item.contentType,
-      data: item.bytes,
+      data: item.bytes instanceof Uint8Array ? item.bytes : new Uint8Array(item.bytes),
       filename: item.filename,
     });
     content.push({
