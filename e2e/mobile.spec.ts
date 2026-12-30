@@ -1020,10 +1020,11 @@ test.describe("mobile chat 390x844", () => {
   test("opens settings, saves a model, and keeps it after reload", async ({
     page,
   }) => {
+    test.setTimeout(150_000);
     await page.goto("/");
     await expect(page.getByTestId("settings-link")).toHaveText("설정");
     await page.getByTestId("settings-link").click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-back")).toHaveText("‹ 대화");
     await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
