@@ -1,6 +1,6 @@
 import { listPublicTaskAttachments } from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
-import { workingTaskCount } from "@/lib/task-model";
+import { activeTaskCount, workingTaskCount } from "@/lib/task-model";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
       })),
     );
     const working = workingTaskCount(rows);
-    const active = rows.filter((task) => task.status === "in_progress").length;
+    const active = activeTaskCount(rows);
     const awaiting = rows.filter(
       (task) => task.status === "needs_you" && !task.editRequested,
     ).length;

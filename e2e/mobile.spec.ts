@@ -682,7 +682,8 @@ test.describe("mobile chat 390x844", () => {
         ).length;
       })
       .toBe(0);
-    await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
+    await expect(page.getByTestId("working-count")).toHaveText("0 working");
+    await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
     await expect(page.getByRole("navigation")).toHaveCount(0);
 
     const stamp = Date.now();
@@ -695,7 +696,11 @@ test.describe("mobile chat 390x844", () => {
       await expect(
         page.getByTestId("confirmation-card").filter({ hasText: `parent${stamp}` }),
       ).toBeVisible();
-      await expect(page.getByTestId("working-link")).toHaveText(/1 working/);
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("1 Needs You");
+      const counts = await page.request.get("/api/tasks");
+      expect(counts.ok()).toBe(true);
+      expect(await counts.json()).toMatchObject({ working: 1, active: 0, awaiting: 1 });
 
       await page.getByLabel("Message").fill(childGoal);
       await page.getByRole("button", { name: "Send" }).click();

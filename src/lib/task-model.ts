@@ -198,6 +198,14 @@ export function workingTaskCount(tasks: Array<{ status: string }>): number {
   return tasks.filter((task) => isWorkingStatus(normalizeStatus(task.status))).length;
 }
 
+export function activeTaskCount(tasks: Array<{ status: string }>): number {
+  return tasks.filter((task) => normalizeStatus(task.status) === "in_progress").length;
+}
+
+export function needsYouTaskCount(tasks: Array<{ status: string }>): number {
+  return tasks.filter((task) => normalizeStatus(task.status) === "needs_you").length;
+}
+
 export function taskTitle(task: { intention?: string | null; endState?: string | null }): string {
   const intention = task.intention?.trim();
   if (intention) return intention.split("\n")[0] ?? intention;

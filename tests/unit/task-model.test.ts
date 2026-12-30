@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeTaskCount,
   compareTasks,
   matchTaskByRef,
+  needsYouTaskCount,
   normalizePriority,
   normalizeStatus,
   parseTaskRefs,
@@ -54,5 +56,14 @@ describe("task model", () => {
     expect(resolveTargetTaskId("#2", tasks)).toBe("b");
     expect(visibleListTasks(tasks, false).map((row) => row.id)).toEqual(["a"]);
     expect(workingTaskCount(tasks)).toBe(1);
+  });
+
+  it("counts active and needs-you tasks separately without changing the working total", () => {
+    const tasks = ["in_progress", "running", "pending_confirmation", "todo", "done", "canceled"]
+      .map((status) => ({ status }));
+
+    expect(activeTaskCount(tasks)).toBe(2);
+    expect(needsYouTaskCount(tasks)).toBe(1);
+    expect(workingTaskCount(tasks)).toBe(3);
   });
 });

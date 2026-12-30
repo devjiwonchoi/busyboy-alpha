@@ -651,6 +651,60 @@ export async function mintInstallationTokenForRepo(input: {
   });
 }
 
+export function parseGithubPullRequest(value: unknown) {
+  if (typeof value !== "string") return null;
+  const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/.exec(value.trim());
+  if (!match) return null;
+  try {
+    const repo = parseGithubRepoFullName(match[1]);
+    return { ...repo, number: match[2], url: match[0] };
+  } catch {
+    return null;
+  }
+}
+
+type GithubPullRequest = NonNullable<ReturnType<typeof parseGithubPullRequest>>;
+
+export async function fetchGithubPullRequestState(userId: string, pr: GithubPullRequest) {
+  const { owner, repo, number } = pr;
+  const signal = AbortSignal.timeout(5000);
+  const fetchFn: FetchFn = (url, init) =>
+    githubAppFetch()(url, { ...init, signal, cache: "no-store", redirect: "error" });
+  const read = (token?: string | null) => githubJson<{
+    state?: string;
+    merged?: boolean;
+  }>(`${GITHUB_API}/repos/${owner}/${repo}/pulls/${number}`, {
+    headers: token ? { ...GITHUB_HEADERS, Authorization: `Bearer ${token}` } : GITHUB_HEADERS,
+  }, fetchFn);
+
+  try {
+    let response = await read();
+    if ([401, 403, 404, 429].includes(response.status)) {
+      // Private PRs use the same live repository authorization as publishing.
+      let token: string | null;
+      if (isGitHubAppConfigured() && (await createScopedDb(userId).listGithubInstallations()).length > 0) {
+        const access = await resolveRepoAccessForUser({ userId, owner, repo, fetchFn });
+        token = await mintInstallationAccessToken({
+          installationId: access.installationId,
+          repositories: [access.repo],
+          permissions: { pull_requests: "read" },
+          fetchFn,
+        });
+      } else {
+        token = await resolveSandboxGithubToken({ userId, owner, repo, fetchFn });
+      }
+      if (token) response = await read(token);
+    }
+    if (response.status !== 200) return "unknown";
+    if (response.body?.merged === true) return "merged";
+    if (response.body?.state === "open") return "open";
+    if (response.body?.state === "closed" && response.body.merged === false) return "closed";
+  } catch {
+    // Unavailable is not the same as closed (or any other PR state).
+  }
+  return "unknown";
+}
+
 export async function listInstallationRepos(
   installationId: string,
   fetchFn: FetchFn = githubAppFetch(),
