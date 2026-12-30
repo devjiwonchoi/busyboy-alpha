@@ -35,18 +35,6 @@ async function holdTasksMatching(
   }
 }
 
-async function holdActiveTasks(page: import("@playwright/test").Page) {
-  const payload = await listTasks(page);
-  for (const task of payload.tasks) {
-    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
-    const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
-      headers: testApiHeaders,
-      data: { action: "hold" },
-    });
-    expect(held.ok()).toBe(true);
-  }
-}
-
 function renderedHasText(value: string) {
   return value.replaceAll("__", "");
 }
@@ -1147,7 +1135,6 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
-    await holdActiveTasks(page);
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -1159,7 +1146,8 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("working-count")).toHaveText("0 working");
     await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
 
-    const goal = `Write a slow live counter ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    const stamp = Date.now();
+    const goal = `Write a slow live counter ${stamp} __BUSYBOY_SLOW_TASK__`;
     try {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
@@ -1178,7 +1166,9 @@ test.describe("mobile chat 390x844", () => {
       });
       await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
       await expect(
-        page.getByTestId("result-card").filter({ hasText: "slow live counter" }),
+        page
+          .getByTestId("result-card")
+          .filter({ hasText: `slow live counter ${stamp}` }),
       ).toBeVisible({ timeout: 45_000 });
       await expect(page.getByTestId("working-count")).toHaveText("0 working");
       await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
@@ -1186,6 +1176,62 @@ test.describe("mobile chat 390x844", () => {
         fullPage: false,
         scale: "css",
       });
+    } finally {
+      await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("holding an in-progress task keeps it held and clears the working count", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto("/");
+    const goal = `Write a slow stop-race checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    try {
+      await page.getByLabel("Message").fill(goal);
+      await page.getByRole("button", { name: "Send" }).click();
+      const card = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: renderedHasText(goal) });
+      await expect(card.getByTestId("confirm-approve")).toBeVisible({
+        timeout: 45_000,
+      });
+      await card.getByTestId("confirm-approve").click();
+      await expect(page.getByTestId("working-count")).toHaveText("1 working", {
+        timeout: 20_000,
+      });
+
+      let taskId = "";
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          const task = payload.tasks.find((row) => row.intention.includes(goal));
+          taskId = task?.id ?? "";
+          return task?.status ?? "";
+        })
+        .toBe("in_progress");
+      const held = await page.request.post(`/api/tasks/${taskId}/confirm`, {
+        headers: testApiHeaders,
+        data: { action: "hold" },
+      });
+      expect(held.ok()).toBe(true);
+
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.id === taskId)?.status ?? "";
+        })
+        .toBe("todo");
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+
+      await page.waitForTimeout(9_000);
+      const afterSlowStep = await listTasks(page);
+      expect(afterSlowStep.tasks.find((row) => row.id === taskId)?.status).toBe(
+        "todo",
+      );
+      await expect(page.getByTestId("working-count")).toHaveText("0 working");
+      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
     } finally {
       await holdTasksMatching(page, goal);
     }

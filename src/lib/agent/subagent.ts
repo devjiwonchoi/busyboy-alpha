@@ -49,12 +49,39 @@ export type RunSubAgentOptions = {
   fetchFn?: typeof fetch;
 };
 
+function isStoppedStatus(status: string) {
+  return status === "done" || status === "canceled" || status === "todo";
+}
+
+async function readRunningTask(
+  db: ReturnType<typeof createScopedDb>,
+  taskId: string,
+) {
+  const current = await db.getTask(taskId);
+  if (!current) {
+    throw new UnapprovedTaskError(taskId, "missing");
+  }
+  if (isStoppedStatus(current.status)) {
+    return { stopped: true as const, task: current };
+  }
+  if (current.status !== "in_progress") {
+    throw new UnapprovedTaskError(taskId, current.status);
+  }
+  return { stopped: false as const, task: current };
+}
+
 async function markTaskFailed(
   userId: string,
   taskId: string,
   error: unknown,
 ) {
   const db = createScopedDb(userId);
+  const current = await db.getTask(taskId);
+  // A hold, cancel, or completion can land while the worker is still in a step.
+  // Do not rewrite that terminal/held state back to Needs You.
+  if (!current || current.status !== "in_progress") {
+    return;
+  }
   const formatted = formatErrorForUser(error);
   await db.updateTask(taskId, { status: "needs_you", result: formatted.content });
   await db.insertTaskEvent({
@@ -100,16 +127,11 @@ async function runMockSubAgent(userId: string, taskId: string) {
   });
 
   for (let index = task.currentStep; index < steps.length; index += 1) {
-    const current = await db.getTask(taskId);
-    if (!current) {
-      throw new UnapprovedTaskError(taskId, "missing");
+    const running = await readRunningTask(db, taskId);
+    if (running.stopped) {
+      return running.task.result ?? "";
     }
-    if (current.status === "done" || current.status === "canceled") {
-      return current.result ?? "";
-    }
-    if (current.status !== "in_progress") {
-      throw new UnapprovedTaskError(taskId, current.status);
-    }
+    const current = running.task;
 
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
 
@@ -129,8 +151,12 @@ async function runMockSubAgent(userId: string, taskId: string) {
       totalSteps: steps.length,
       memories: [...globalMemories, ...shared],
     });
-    const recorded = await db.getTask(taskId);
-    tokens = Math.max(tokens + result.tokens, recorded?.tokensUsed ?? 0);
+    const afterStep = await readRunningTask(db, taskId);
+    if (afterStep.stopped) {
+      return afterStep.task.result ?? "";
+    }
+    const recorded = afterStep.task;
+    tokens = Math.max(tokens + result.tokens, recorded.tokensUsed ?? 0);
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
 
     if (result.finding) {
@@ -151,7 +177,11 @@ async function runMockSubAgent(userId: string, taskId: string) {
     });
   }
 
-  const finished = await db.getTask(taskId);
+  const finishedState = await readRunningTask(db, taskId);
+  if (finishedState.stopped) {
+    return finishedState.task.result ?? "";
+  }
+  const finished = finishedState.task;
   const prUrl = finished?.intention.includes(FORCE_PR_RESULT_INTENTION)
     ? "https://github.com/devjiwonchoi/busyboy-alpha/pull/22"
     : null;
@@ -245,6 +275,11 @@ async function runSandboxSubAgent(
 
   if (result.memoryNote) {
     await writeProjectFinding(db, task.projectId, result.memoryNote);
+  }
+
+  const afterSandbox = await readRunningTask(db, taskId);
+  if (afterSandbox.stopped) {
+    return afterSandbox.task.result ?? "";
   }
 
   await db.updateTask(taskId, {
