@@ -2,9 +2,40 @@
 @import "tailwindcss";
 @import "@ui-sdk/core/web.css" layer(components);
 
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/code/dist/*.js";
+
+@theme inline {
+  --color-background: var(--ui-background);
+  --color-foreground: var(--ui-foreground);
+  --color-card: var(--ui-background);
+  --color-card-foreground: var(--ui-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --color-border: var(--ui-border);
+  --color-input: var(--ui-input);
+  --color-primary: var(--ui-primary);
+  --color-primary-foreground: var(--ui-primary-foreground);
+  --color-sidebar: var(--ui-muted);
+  --color-sidebar-foreground: var(--ui-foreground);
+}
+
 html,
 body {
   height: 100dvh;
   margin: 0;
   overflow-x: hidden;
+}
+
+.markdown-message,
+.markdown-message [data-streamdown="code-block"],
+.markdown-message [data-streamdown="table-wrapper"],
+.markdown-message pre {
+  max-width: 100%;
+}
+
+.markdown-message [data-streamdown="code-block"],
+.markdown-message [data-streamdown="table-wrapper"],
+.markdown-message pre {
+  overflow-x: auto;
 }

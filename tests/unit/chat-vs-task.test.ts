@@ -61,6 +61,17 @@ describe("chat versus task routing", () => {
     },
   );
 
+  it("returns markdown chat content for the markdown mock prompt", async () => {
+    const { tasks, messages } = await route("__BUSYBOY_MARKDOWN_CHAT__");
+    expect(tasks).toHaveLength(0);
+    const reply = messages.find((row) => row.role === "assistant");
+    expect(reply?.kind).toBe("assistant");
+    expect(reply?.content).toContain("**bold**");
+    expect(reply?.content).toContain("`code`");
+    expect(reply?.content).toContain("```ts");
+    expect(reply?.content).toContain("<script>window.__busyboyXss = true</script>");
+  });
+
   it("never turns a bare acknowledgement into a new task", async () => {
     vi.spyOn(mockProvider, "classify").mockResolvedValue({ kind: "new_task" });
     const { tasks, messages } = await route("응");

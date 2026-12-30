@@ -20,7 +20,7 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
-import { splitTextWithPullUrls } from "@/lib/pr-result";
+import { MarkdownMessage } from "@/components/markdown-message";
 
 export type TaskDetailModel = {
   id: string;
@@ -173,9 +173,9 @@ export function TaskDetail({
             {formatTaskUsage(task.costUsd ?? 0, task.tokensUsed ?? 0)}
           </p>
 
-          <p className="whitespace-pre-wrap break-words leading-relaxed text-[var(--ui-foreground)]">
+          <MarkdownMessage className="leading-relaxed text-[var(--ui-foreground)]">
             {task.endState}
-          </p>
+          </MarkdownMessage>
 
           {showRetry ? (
             <button
@@ -198,18 +198,15 @@ export function TaskDetail({
                 <span aria-hidden className="text-zinc-500">
                   {index < task.currentStep ? "✓" : "·"}
                 </span>
-                <span>{step}</span>
+                <MarkdownMessage className="min-w-0 flex-1">{step}</MarkdownMessage>
               </li>
             ))}
           </ol>
 
           {task.result ? (
-            <p
-              data-testid="task-deliverable"
-              className="whitespace-pre-wrap break-words leading-relaxed"
-            >
-              <LinkedText text={task.result} />
-            </p>
+            <div data-testid="task-deliverable" className="min-w-0 leading-relaxed">
+              <MarkdownMessage>{task.result}</MarkdownMessage>
+            </div>
           ) : null}
 
           {childTasks.length > 0 ? (
@@ -232,28 +229,5 @@ export function TaskDetail({
         </section>
       </div>
     </div>
-  );
-}
-
-function LinkedText({ text }: { text: string }) {
-  return (
-    <>
-      {splitTextWithPullUrls(text).map((part, index) =>
-        part.type === "url" ? (
-          <a
-            key={`${part.value}-${index}`}
-            data-testid="pr-link"
-            href={part.value}
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
-          >
-            {part.value}
-          </a>
-        ) : (
-          <span key={`${part.value}-${index}`}>{part.value}</span>
-        ),
-      )}
-    </>
   );
 }
