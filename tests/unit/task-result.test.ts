@@ -5,55 +5,121 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { runSubAgent } from "@/lib/agent/subagent";
 import { createFakeSandboxSession, mockGithubPublishFetch } from "../fake-sandbox";
 import {
+  chatContainsWorkLog,
+  chatLineCount,
   chatResultHasCommandLog,
   composeChatTaskResult,
   composeTaskDetailResult,
   detailResultHasCommands,
 } from "@/lib/task-result";
 
+const PR_URL = "https://github.com/devjiwonchoi/busyboy-alpha/pull/42";
+
+function expectChatSafe(text: string) {
+  expect(chatLineCount(text)).toBeLessThanOrEqual(3);
+  expect(chatContainsWorkLog(text)).toBe(false);
+  expect(text).not.toMatch(/README\.md|src\/lib\/|package\.json/);
+  expect(text).not.toMatch(/\d+\s+files?\s+changed/i);
+  expect(text).not.toMatch(/insertions?\(\+\)|deletions?\(-\)/i);
+  expect(text).not.toMatch(/Commands run:|Diff stat:|Changed files:/i);
+  expect(text).not.toMatch(/Sandbox run finished/i);
+  expect(text).not.toMatch(/^#+\s/m);
+}
+
 describe("chat Result composer", () => {
-  it("leads with the outcome, then the PR link, and omits command logs", () => {
-    const url = "https://github.com/devjiwonchoi/busyboy-alpha/pull/42";
+  it("composes outcome, markdown PR link, and one next line from the struct", () => {
     const chat = composeChatTaskResult({
-      narrative: [
-        "Documented GitHub App setup in README.md.",
-        "Then I ran a long verification transcript.",
-        "Commands run:",
-        "- pnpm test",
-      ].join("\n"),
-      fallbackOutcome: "Updated README.md.",
-      prUrl: url,
-      changedFiles: ["README.md"],
+      outcome: "태스크 현황이 이제 PR의 실제 상태를 보여줘요.",
+      prUrl: PR_URL,
+      prState: "open",
+      ciState: "passing",
+      next: "PR을 확인해 주세요.",
+      korean: true,
     });
 
-    expect(chat.startsWith("Documented GitHub App setup in README.md.")).toBe(true);
-    expect(chat).toContain(url);
-    expect(chat).toContain("- README.md");
-    expect(chat).not.toContain("Commands run:");
-    expect(chat).not.toContain("pnpm test");
-    expect(chat).not.toContain("long verification transcript");
-    expect(chatResultHasCommandLog(chat)).toBe(false);
+    expect(chat).toBe(
+      [
+        "태스크 현황이 이제 PR의 실제 상태를 보여줘요.",
+        `[PR #42](${PR_URL})`,
+        "PR을 확인해 주세요.",
+      ].join("\n"),
+    );
+    expectChatSafe(chat);
   });
 
-  it("keeps commands and diff stat on the task detail result", () => {
+  it("never lets file paths, diff stats, or command logs through", () => {
     const chat = composeChatTaskResult({
-      narrative: "Updated README.md.",
-      fallbackOutcome: "Updated README.md.",
-      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
-      changedFiles: ["README.md"],
+      outcome: [
+        "Updated README.md and src/lib/task-result.ts.",
+        "8 files changed, 85 insertions(+), 9 deletions(-)",
+        "Commands run: pnpm test",
+      ].join("\n"),
+      prUrl: PR_URL,
+      prState: "open",
+      ciState: "passing",
+      next: "See src/lib/task-result.ts and run pnpm test",
+      kind: "done",
+    });
+
+    expect(chat.startsWith("Opened a pull request with the requested change.")).toBe(
+      true,
+    );
+    expect(chat).toContain(`[PR #42](${PR_URL})`);
+    expectChatSafe(chat);
+  });
+
+  it("uses a neutral fallback when outcome generation fails", () => {
+    const chat = composeChatTaskResult({
+      outcome: "",
+      prUrl: PR_URL,
+      prState: "open",
+      ciState: "pending",
+      next: null,
+      kind: "done",
+    });
+    expect(chat).toContain("Opened a pull request with the requested change.");
+    expect(chat).toContain(`[PR #42](${PR_URL})`);
+    expectChatSafe(chat);
+  });
+
+  it("says CI is failing and does not call the result done", () => {
+    const chat = composeChatTaskResult({
+      outcome: "The requested work is finished.",
+      prUrl: PR_URL,
+      prState: "open",
+      ciState: "failing",
+      next: "All done.",
+      kind: "done",
+    });
+    expect(chat).toMatch(/CI is failing/i);
+    expect(chat).not.toMatch(/\bdone\b/i);
+    expectChatSafe(chat);
+  });
+
+  it("keeps commands, files, and diff stat on the task detail result", () => {
+    const chat = composeChatTaskResult({
+      outcome: "Opened a pull request with the requested change.",
+      prUrl: PR_URL,
+      prState: "open",
+      ciState: "passing",
+      next: "Please review the pull request.",
     });
     const detail = composeTaskDetailResult({
       chatResult: chat,
-      narrative: "Updated README.md.",
+      narrative: "Updated the setup notes.",
+      changedFiles: ["README.md"],
       diffStat: " README.md | 2 +-",
       commandsRun: ["git checkout -b busyboy/task", "pnpm test"],
     });
 
     expect(detail).toContain(chat);
+    expect(detail).toContain("Changed files:");
+    expect(detail).toContain("README.md");
     expect(detail).toContain("Diff stat:");
     expect(detail).toContain("Commands run:");
     expect(detail).toContain("pnpm test");
     expect(detailResultHasCommands(detail)).toBe(true);
+    expect(chatResultHasCommandLog(chat)).toBe(false);
   });
 });
 
@@ -80,6 +146,9 @@ describe("sandbox chat vs task detail results", () => {
     const output = await runSubAgent("tester", task.id, {
       sandboxFactory: async () => session,
       githubToken: "ghs_installation_token",
+      generateOutcomeFn: async () => ({
+        outcome: "GitHub App setup is now documented for the team.",
+      }),
       generateTextFn: (async ({
         tools,
       }: {
@@ -109,20 +178,13 @@ describe("sandbox chat vs task detail results", () => {
     const finished = await db.getTask(task.id);
     const chat = (await db.listMessages()).find((row) => row.kind === "result");
     expect(output).toBe(chat?.content);
-    expect(chat?.content.startsWith("Documented GitHub App setup in README.md.")).toBe(
-      true,
-    );
-    expect(chat?.content).toContain(
-      "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
-    );
-    expect(chat?.content).toContain("- README.md");
-    expect(chat?.content).not.toContain("Commands run:");
-    expect(chat?.content).not.toContain("pnpm test");
-    expect(chat?.content).not.toContain("Diff stat:");
+    expect(chat?.content).toContain("GitHub App setup is now documented for the team.");
+    expect(chat?.content).toContain(`[PR #42](${PR_URL})`);
+    expectChatSafe(chat?.content ?? "");
     expect(finished?.result).toContain("Commands run:");
     expect(finished?.result).toContain("pnpm test");
-    expect(finished?.result).toContain(
-      "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
-    );
+    expect(finished?.result).toContain("Changed files:");
+    expect(finished?.result).toContain("README.md");
+    expect(finished?.result).toContain(PR_URL);
   });
 });

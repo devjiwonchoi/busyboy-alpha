@@ -61,10 +61,15 @@ describe("error messages", () => {
     const error = messages.find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
     expect(error?.taskId).toBe(task.id);
-    expect(error?.content).toContain("GatewayInternalServerError");
-    expect(error?.content).toContain("503");
-    expect(error?.content).toContain("Forced worker failure");
-    expect(error?.content).toContain("[redacted]");
+    expect(error?.content).toBe(
+      "The task could not be finished.\nRetry the task or edit the end state.",
+    );
+    expect(error?.content).not.toContain("Forced worker failure");
     expect(error?.content).not.toContain("postgres://user:s3cret@");
+    expect(failed?.result).toContain("GatewayInternalServerError");
+    expect(failed?.result).toContain("503");
+    expect(failed?.result).toContain("Forced worker failure");
+    expect(failed?.result).toContain("[redacted]");
+    expect(failed?.result).not.toContain("postgres://user:s3cret@");
   });
 });

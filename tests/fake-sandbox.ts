@@ -245,6 +245,27 @@ export function mockGithubPublishFetch(options?: {
     if (href.includes("/pulls?") && method === "GET") {
       return new Response(JSON.stringify([{ html_url: prUrl }]), { status: 200 });
     }
+    if (/\/pulls\/\d+$/.test(href) && method === "GET") {
+      return new Response(
+        JSON.stringify({
+          html_url: prUrl,
+          state: "open",
+          merged: false,
+          title: "BusyBoy change",
+          body: "Requested end state",
+          head: { sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" },
+        }),
+        { status: 200 },
+      );
+    }
+    if (href.includes("/check-runs") && method === "GET") {
+      return new Response(
+        JSON.stringify({
+          check_runs: [{ status: "completed", conclusion: "success" }],
+        }),
+        { status: 200 },
+      );
+    }
     return new Response(JSON.stringify({ message: `unexpected ${method} ${href}` }), {
       status: 500,
     });

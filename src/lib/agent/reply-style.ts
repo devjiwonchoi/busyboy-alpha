@@ -11,8 +11,8 @@ export const REPLY_STYLE_GUIDE = [
   "Use lists only for genuinely parallel items.",
   "Do not use headers in conversational replies.",
   "Plan and confirm cards: write the end state in one sentence, and keep each step to one short line.",
-  "Task results: one line outcome, then the PR link if any, then at most a short list of what changed.",
-  "Do not dump raw command logs in chat.",
+  "Task results: one outcome sentence, then the PR as a markdown link if any, then at most one next-step line.",
+  "Do not put file lists, diff stats, command logs, or headers in chat.",
   "Errors stay explicit and marked, but short: what failed and the next action.",
 ].join(" ");
 
@@ -74,9 +74,9 @@ export const RUN_STEP_INSTRUCTIONS = [
 ].join(" ");
 
 export const SANDBOX_WORKER_STYLE = [
-  "When finished, write a one-sentence outcome in the same language as the intention and end state.",
+  "When finished, write a one-sentence user-facing outcome in the same language as the intention and end state.",
   "If the intention is Korean, use warm, plain Korean 존댓말.",
-  "Do not list commands, diffs, or a long narrative; the harness records those for the task detail page.",
+  "Do not mention filenames, paths, commands, diffs, or a long narrative; the harness records those for the task detail page.",
   "End your final message with a single line: MEMORY_NOTE: <concise finding for sibling agents>.",
 ].join(" ");
 

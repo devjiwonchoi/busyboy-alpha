@@ -142,6 +142,6 @@ describe("retry approved Needs You tasks", () => {
 
     const retried = await retryApprovedTask("tester", task.id);
     expect(retried?.status).toBe("done");
-    expect(retried?.result).toMatch(/Done\./);
+    expect(retried?.result).toMatch(/requested work is finished/i);
   });
 });
