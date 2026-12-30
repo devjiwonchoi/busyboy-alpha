@@ -5,6 +5,7 @@ import { runMainRouter } from "@/lib/agent/main";
 import { hydrateMessageAttachments } from "@/lib/attachments/hydrate";
 import { toPublicAttachment } from "@/lib/attachments/public";
 import { createScopedDb } from "@/lib/db/scoped";
+import { isTestAuthEnabled } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
 import { postMessageSchema } from "@/lib/validation";
@@ -24,7 +25,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withAuth(request, async (user) => {
-    const limited = rateLimit(`messages:${user.id}`);
+    const limited = rateLimit(
+      `messages:${user.id}`,
+      isTestAuthEnabled() ? 300 : 30,
+    );
     if (!limited.ok) {
       return Response.json({ error: "Rate limit exceeded" }, { status: 429 });
     }
