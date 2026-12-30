@@ -248,6 +248,8 @@ describe("connector layer", () => {
     const preview = previewConnectorWrite("notion_create_page", args, "Ada workspace");
     expect(preview.destination).toBe("Notion workspace (Ada workspace)");
     expect(preview.body).toBe(args.content);
+    expect(preview.summary).toContain(args.content);
+    expect(preview.summary).toContain("Notion workspace (Ada workspace)");
 
     const queued = await queueConnectorWrite({
       userId: "tester",
@@ -262,6 +264,7 @@ describe("connector layer", () => {
       body: args.content,
       argsHash: hashConnectorArgs("notion_create_page", args),
     });
+    expect(String(card?.payload?.summary ?? "")).toContain(args.content);
 
     const update = await queueConnectorWrite({
       userId: "tester",

@@ -66,7 +66,9 @@ test.describe("connectors 390x844", () => {
     const card = page.getByTestId("connector-confirmation-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByText("Needs You")).toBeVisible();
-    await expect(card.getByTestId("connector-confirm-destination")).toHaveText("Slack #general");
+    await expect(card.getByTestId("connector-confirm-destination")).toHaveText(
+      "Destination: Slack #general",
+    );
     await expect(card.getByTestId("connector-confirm-body")).toHaveText("hello from e2e");
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
     await expect(
@@ -86,7 +88,7 @@ test.describe("connectors 390x844", () => {
       timeout: 45_000,
     });
     await expect(nextCard.getByTestId("connector-confirm-destination")).toHaveText(
-      "Slack #general",
+      "Destination: Slack #general",
     );
     await expect(nextCard.getByTestId("connector-confirm-body")).toHaveText("ship it");
     await nextCard.getByTestId("connector-confirm-approve").click();

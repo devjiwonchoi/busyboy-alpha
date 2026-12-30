@@ -866,7 +866,7 @@ function ConnectorConfirmationCard({
       <p className="leading-relaxed">{summary}</p>
       {destination ? (
         <p className="text-sm" data-testid="connector-confirm-destination">
-          {destination}
+          Destination: {destination}
         </p>
       ) : null}
       <pre

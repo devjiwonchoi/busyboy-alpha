@@ -10,6 +10,7 @@ import {
   type ConnectorToolName,
 } from "./tools";
 
+
 function freezeArgs(args: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
 }
@@ -130,11 +131,21 @@ async function assertDisplayedWrite(
         row.kind === "confirmation" && row.payload?.connectorActionId === action.id,
     );
   const displayedHash = card?.payload?.argsHash;
+  const connectorId =
+    typeof card?.payload?.connectorId === "string" ? card.payload.connectorId : "";
+  const connection = connectorId ? await db.getConnectorConnection(connectorId) : null;
+  const preview = isConnectorToolName(action.toolName)
+    ? previewConnectorWrite(action.toolName, action.args, connection?.accountName)
+    : null;
   if (
     !action.argsHash ||
     action.argsHash !== recomputed ||
     typeof displayedHash !== "string" ||
-    displayedHash !== recomputed
+    displayedHash !== recomputed ||
+    !preview ||
+    card?.payload?.destination !== preview.destination ||
+    card?.payload?.body !== preview.body ||
+    card?.payload?.summary !== preview.summary
   ) {
     throw new Error("Connector approval no longer matches the displayed write");
   }

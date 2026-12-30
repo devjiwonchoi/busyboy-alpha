@@ -336,7 +336,7 @@ export function previewConnectorWrite(
     const channel = String(args.channel ?? "").replace(/^#/, "") || "unknown";
     const body = String(args.text ?? "");
     return {
-      summary: `Post to Slack #${channel}`,
+      summary: `Post to Slack #${channel}: ${body}`,
       destination: `Slack #${channel}`,
       body,
     };
@@ -347,18 +347,21 @@ export function previewConnectorWrite(
     const workspace = accountName?.trim()
       ? `Notion workspace (${accountName.trim()})`
       : "Notion workspace";
+    const destination = parentId ? `Notion parent ${parentId}` : workspace;
+    const body = String(args.content ?? "");
     return {
-      summary: `Create Notion page “${title}”`,
-      destination: parentId ? `Notion parent ${parentId}` : workspace,
-      body: String(args.content ?? ""),
+      summary: `Create Notion page “${title}” in ${destination}: ${body}`,
+      destination,
+      body,
     };
   }
   if (toolName === "notion_update_page") {
     const pageId = String(args.pageId ?? "");
+    const body = String(args.content ?? "");
     return {
-      summary: `Update Notion page ${pageId}`,
+      summary: `Update Notion page ${pageId}: ${body}`,
       destination: `Notion page ${pageId}`,
-      body: String(args.content ?? ""),
+      body,
     };
   }
   return {
