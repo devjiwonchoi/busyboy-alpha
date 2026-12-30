@@ -24,7 +24,7 @@ In your GitHub App settings, set **Callback URL** to `https://<배포-도메인>
 
 ## Connectors
 
-Settings > Connections can link Notion and Slack. Tokens stay on the server, encrypted with the same AES-256-GCM settings pattern used for the AI Gateway key. Main chat can read connected workspaces inline. Writes that leave BusyBoy wait for a Needs You approval card that shows the destination and the full proposed content. Sandbox and mock workers do not receive connector tools. Task-scoped worker access is a follow-up.
+Settings > Connections can link Notion and Slack. Tokens stay on the server, encrypted with the same AES-256-GCM settings pattern used for the AI Gateway key. Main chat can read connected workspaces inline. Writes that leave BusyBoy wait for a Needs You approval card that shows the destination and the full proposed content. Only the card's Approve button can send that write. Reconnecting or disconnecting a connector expires any pending write from the previous connection. Sandbox and mock workers do not receive connector tools. Task-scoped worker access is a follow-up.
 
 ### Notion
 

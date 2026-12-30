@@ -24,13 +24,19 @@ export async function queueConnectorWrite(input: {
   const connectorId = connectorIdForTool(input.toolName);
   const args = freezeArgs(input.args);
   const connection = await db.getConnectorConnection(connectorId);
-  const preview = previewConnectorWrite(input.toolName, args, connection?.accountName);
+  if (!connection || connection.status !== "connected") {
+    throw new Error("Connector is not connected");
+  }
+  const preview = previewConnectorWrite(input.toolName, args, connection.accountName);
   const argsHash = hashConnectorArgs(input.toolName, args);
   const action = await db.insertConnectorAction({
     connectorId,
     toolName: input.toolName,
     args,
     argsHash,
+    connectionId: connection.id,
+    connectionGeneration: connection.generation,
+    accountId: connection.accountId,
     summary: preview.summary,
     status: "needs_you",
   });
@@ -41,6 +47,9 @@ export async function queueConnectorWrite(input: {
     payload: {
       connectorActionId: action.id,
       connectorId: action.connectorId,
+      connectionId: action.connectionId,
+      connectionGeneration: action.connectionGeneration,
+      accountId: action.accountId,
       toolName: action.toolName,
       summary: preview.summary,
       destination: preview.destination,
@@ -118,9 +127,13 @@ async function assertDisplayedWrite(
   db: ReturnType<typeof createScopedDb>,
   action: {
     id: string;
+    connectorId: string;
     toolName: string;
     args: Record<string, unknown>;
     argsHash: string;
+    connectionId: string;
+    connectionGeneration: number;
+    accountId: string | null;
   },
 ) {
   const recomputed = hashConnectorArgs(action.toolName, action.args);
@@ -131,12 +144,21 @@ async function assertDisplayedWrite(
         row.kind === "confirmation" && row.payload?.connectorActionId === action.id,
     );
   const displayedHash = card?.payload?.argsHash;
-  const connectorId =
-    typeof card?.payload?.connectorId === "string" ? card.payload.connectorId : "";
-  const connection = connectorId ? await db.getConnectorConnection(connectorId) : null;
+  const connection = await db.getConnectorConnection(action.connectorId);
   const preview = isConnectorToolName(action.toolName)
     ? previewConnectorWrite(action.toolName, action.args, connection?.accountName)
     : null;
+  if (
+    !connection ||
+    connection.status !== "connected" ||
+    connection.id !== action.connectionId ||
+    connection.generation !== action.connectionGeneration ||
+    (action.accountId ?? null) !== (connection.accountId ?? null) ||
+    card?.payload?.connectionId !== action.connectionId ||
+    card?.payload?.connectionGeneration !== action.connectionGeneration
+  ) {
+    throw new Error("Connector approval no longer matches the connected workspace");
+  }
   if (
     !action.argsHash ||
     action.argsHash !== recomputed ||

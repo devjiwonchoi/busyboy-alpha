@@ -11,7 +11,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     const json = (await request.json().catch(() => null)) as
-      | { connectorId?: string; accountName?: string }
+      | { connectorId?: string; accountName?: string; accountId?: string }
       | null;
     const connectorId = json?.connectorId?.trim() ?? "";
     if (!isConnectorId(connectorId)) {
@@ -21,9 +21,11 @@ export async function POST(request: Request) {
     const row = await db.upsertConnectorConnection({
       connectorId,
       accountName: json?.accountName?.trim() || `${connectorId}-test`,
+      accountId: json?.accountId?.trim() || `${connectorId}-test-account`,
       accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
       refreshTokenEnc: encryptSecret("mock-connector-refresh-token"),
       status: "connected",
+      rotateGeneration: true,
     });
     return Response.json({
       connectorId: row.connectorId,

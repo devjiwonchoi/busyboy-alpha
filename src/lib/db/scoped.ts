@@ -843,16 +843,22 @@ export function createScopedDb(userId: string) {
       scopes?: string | null;
       status?: string;
       clientId?: string | null;
+      rotateGeneration?: boolean;
     }) {
       const db = await getDb();
       const existing = await this.getConnectorConnection(input.connectorId);
       const now = new Date();
+      if (existing && input.rotateGeneration) {
+        await this.expirePendingConnectorActions(input.connectorId);
+      }
       if (existing) {
         const rows = await db
           .update(connectorConnections)
           .set({
             accountName: input.accountName,
-            accountId: input.accountId ?? existing.accountId,
+            accountId: input.rotateGeneration
+              ? (input.accountId ?? null)
+              : (input.accountId ?? existing.accountId),
             accessTokenEnc: input.accessTokenEnc,
             refreshTokenEnc:
               input.refreshTokenEnc !== undefined
@@ -865,6 +871,7 @@ export function createScopedDb(userId: string) {
             scopes: input.scopes !== undefined ? input.scopes : existing.scopes,
             status: input.status ?? "connected",
             clientId: input.clientId !== undefined ? input.clientId : existing.clientId,
+            generation: input.rotateGeneration ? existing.generation + 1 : existing.generation,
             updatedAt: now,
           })
           .where(
@@ -888,6 +895,7 @@ export function createScopedDb(userId: string) {
         scopes: input.scopes ?? null,
         status: input.status ?? "connected",
         clientId: input.clientId ?? null,
+        generation: 1,
         createdAt: now,
         updatedAt: now,
       };
@@ -910,7 +918,24 @@ export function createScopedDb(userId: string) {
       return rows[0] ?? null;
     },
 
+    async expirePendingConnectorActions(connectorId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(connectorActions)
+        .set({ status: "expired", updatedAt: new Date() })
+        .where(
+          and(
+            eq(connectorActions.userId, uid),
+            eq(connectorActions.connectorId, connectorId),
+            inArray(connectorActions.status, ["needs_you", "held"]),
+          ),
+        )
+        .returning({ id: connectorActions.id });
+      return rows.length;
+    },
+
     async deleteConnectorConnection(connectorId: string) {
+      await this.expirePendingConnectorActions(connectorId);
       const db = await getDb();
       const rows = await db
         .delete(connectorConnections)
@@ -978,6 +1003,9 @@ export function createScopedDb(userId: string) {
       toolName: string;
       args: Record<string, unknown>;
       argsHash: string;
+      connectionId: string;
+      connectionGeneration: number;
+      accountId?: string | null;
       summary: string;
       status?: string;
     }) {
@@ -990,6 +1018,9 @@ export function createScopedDb(userId: string) {
         toolName: input.toolName,
         args: input.args,
         argsHash: input.argsHash,
+        connectionId: input.connectionId,
+        connectionGeneration: input.connectionGeneration,
+        accountId: input.accountId ?? null,
         summary: input.summary,
         status: input.status ?? "needs_you",
         result: null,

@@ -1,6 +1,6 @@
 import { createScopedDb } from "@/lib/db/scoped";
 import { encryptSecret } from "@/lib/settings-crypto";
-import { readMcpAccountName } from "@/lib/connectors/mcp";
+import { readMcpAccountIdentity } from "@/lib/connectors/mcp";
 import {
   CONNECTOR_OAUTH_STATE_COOKIE,
   ConnectorOauthError,
@@ -54,22 +54,23 @@ export async function GET(
         cookieState,
         code,
       });
-      const accountName =
-        (await readMcpAccountName({
-          connectorId: id,
-          accessToken: tokens.accessToken,
-        })) || tokens.accountName;
+      const identity = await readMcpAccountIdentity({
+        connectorId: id,
+        accessToken: tokens.accessToken,
+      });
+      const accountName = identity.accountName || tokens.accountName;
       const db = createScopedDb(user.id);
       await db.upsertConnectorConnection({
         connectorId: id,
         accountName,
-        accountId: tokens.accountId,
+        accountId: identity.accountId || tokens.accountId,
         accessTokenEnc: encryptSecret(tokens.accessToken),
         refreshTokenEnc: tokens.refreshToken ? encryptSecret(tokens.refreshToken) : null,
         tokenExpiresAt: tokens.expiresAt,
         scopes: tokens.scopes,
         status: "connected",
         clientId: tokens.clientId,
+        rotateGeneration: true,
       });
       return redirectSettings(request);
     } catch (error) {

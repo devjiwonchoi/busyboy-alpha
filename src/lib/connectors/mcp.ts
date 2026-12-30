@@ -70,36 +70,59 @@ export async function callMcpTool(input: {
   }
 }
 
+function readString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export async function readMcpAccountIdentity(input: {
+  connectorId: ConnectorId;
+  accessToken: string;
+  fetchFn?: typeof fetch;
+}): Promise<{ accountName: string | null; accountId: string | null }> {
+  try {
+    if (input.connectorId !== "notion") {
+      return { accountName: null, accountId: null };
+    }
+    const text = await callMcpTool({
+      connectorId: "notion",
+      accessToken: input.accessToken,
+      names: ["notion-get-self", "notion-fetch"],
+      args: {},
+      fetchFn: input.fetchFn,
+    });
+    const parsed = JSON.parse(text) as {
+      user?: { id?: string; name?: string; email?: string };
+      workspace?: { id?: string; name?: string };
+      bot?: { workspace_id?: string; workspace_name?: string };
+      self?: {
+        user?: { id?: string; name?: string };
+        workspace?: { id?: string; name?: string };
+      };
+    };
+    return {
+      accountName:
+        readString(parsed.workspace?.name) ||
+        readString(parsed.bot?.workspace_name) ||
+        readString(parsed.self?.workspace?.name) ||
+        readString(parsed.user?.name) ||
+        readString(parsed.user?.email) ||
+        readString(parsed.self?.user?.name),
+      accountId:
+        readString(parsed.workspace?.id) ||
+        readString(parsed.bot?.workspace_id) ||
+        readString(parsed.self?.workspace?.id) ||
+        readString(parsed.user?.id) ||
+        readString(parsed.self?.user?.id),
+    };
+  } catch {
+    return { accountName: null, accountId: null };
+  }
+}
+
 export async function readMcpAccountName(input: {
   connectorId: ConnectorId;
   accessToken: string;
   fetchFn?: typeof fetch;
 }): Promise<string | null> {
-  try {
-    if (input.connectorId === "notion") {
-      const text = await callMcpTool({
-        connectorId: "notion",
-        accessToken: input.accessToken,
-        names: ["notion-get-self", "notion-fetch"],
-        args: input.connectorId === "notion" ? {} : { id: "self" },
-        fetchFn: input.fetchFn,
-      });
-      const parsed = JSON.parse(text) as {
-        user?: { name?: string; email?: string };
-        workspace?: { name?: string };
-        self?: { user?: { name?: string }; workspace?: { name?: string } };
-      };
-      return (
-        parsed.user?.name?.trim() ||
-        parsed.user?.email?.trim() ||
-        parsed.workspace?.name?.trim() ||
-        parsed.self?.user?.name?.trim() ||
-        parsed.self?.workspace?.name?.trim() ||
-        null
-      );
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return (await readMcpAccountIdentity(input)).accountName;
 }

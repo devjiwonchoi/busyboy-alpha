@@ -349,9 +349,10 @@ function parseTokenBody(
     (typeof body.email_domain === "string" && body.email_domain.trim()) ||
     getConnector(connectorId).name;
   const accountId = String(
-    (typeof body.user_id === "string" && body.user_id) ||
-      (typeof authedUser?.id === "string" && authedUser.id) ||
+    (typeof team?.id === "string" && team.id) ||
       (typeof body.workspace_id === "string" && body.workspace_id) ||
+      (typeof body.user_id === "string" && body.user_id) ||
+      (typeof authedUser?.id === "string" && authedUser.id) ||
       "",
   ).trim();
   return {

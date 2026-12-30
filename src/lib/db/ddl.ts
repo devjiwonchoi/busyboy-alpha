@@ -210,6 +210,7 @@ CREATE TABLE IF NOT EXISTS connector_connections (
   scopes text,
   status text NOT NULL DEFAULT 'connected',
   client_id text,
+  generation integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -237,6 +238,9 @@ CREATE TABLE IF NOT EXISTS connector_actions (
   tool_name text NOT NULL,
   args jsonb NOT NULL,
   args_hash text NOT NULL,
+  connection_id text NOT NULL,
+  connection_generation integer NOT NULL,
+  account_id text,
   summary text NOT NULL,
   status text NOT NULL,
   result text,
@@ -293,6 +297,21 @@ export const CONNECTOR_ACTION_ARGS_HASH_SQL = [
   `ALTER TABLE connector_actions ADD COLUMN IF NOT EXISTS args_hash text`,
   `UPDATE connector_actions SET args_hash = '' WHERE args_hash IS NULL`,
   `ALTER TABLE connector_actions ALTER COLUMN args_hash SET NOT NULL`,
+] as const;
+
+export const CONNECTOR_CONNECTION_GENERATION_SQL = [
+  `ALTER TABLE connector_connections ADD COLUMN IF NOT EXISTS generation integer`,
+  `UPDATE connector_connections SET generation = 1 WHERE generation IS NULL`,
+  `ALTER TABLE connector_connections ALTER COLUMN generation SET DEFAULT 1`,
+  `ALTER TABLE connector_connections ALTER COLUMN generation SET NOT NULL`,
+  `ALTER TABLE connector_actions ADD COLUMN IF NOT EXISTS connection_id text`,
+  `ALTER TABLE connector_actions ADD COLUMN IF NOT EXISTS connection_generation integer`,
+  `ALTER TABLE connector_actions ADD COLUMN IF NOT EXISTS account_id text`,
+  `UPDATE connector_actions SET connection_id = '' WHERE connection_id IS NULL`,
+  `UPDATE connector_actions SET connection_generation = 0 WHERE connection_generation IS NULL`,
+  `ALTER TABLE connector_actions ALTER COLUMN connection_id SET NOT NULL`,
+  `ALTER TABLE connector_actions ALTER COLUMN connection_generation SET NOT NULL`,
+  `UPDATE connector_actions SET status = 'expired' WHERE status IN ('needs_you', 'held') AND (connection_id = '' OR connection_generation = 0)`,
 ] as const;
 
 export const USER_SETTINGS_AI_GATEWAY_KEY_SQL =

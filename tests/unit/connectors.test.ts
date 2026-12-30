@@ -279,6 +279,12 @@ describe("connector layer", () => {
       body: "Replace the roadmap body.",
     });
 
+    await db.upsertConnectorConnection({
+      connectorId: "slack",
+      accountName: "acme",
+      accountId: "T-acme",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
     const slack = await queueConnectorWrite({
       userId: "tester",
       toolName: "slack_send_message",
@@ -392,8 +398,8 @@ describe("connector layer", () => {
       content: `approve connector action ${queued.id}`,
     });
     await runMainRouter("tester", explicit.id);
-    expect((await db.getConnectorAction(queued.id))?.status).toBe("executed");
-    expect(listMockConnectorWrites()).toHaveLength(1);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
+    expect(listMockConnectorWrites()).toHaveLength(0);
     expect((await db.getTask(second.id))?.status).toBe("needs_you");
   });
 
@@ -434,14 +440,105 @@ describe("connector layer", () => {
     expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
     expect(listMockConnectorWrites()).toHaveLength(0);
 
-    const explicit = await db.insertMessage({
+    const held = await db.insertMessage({
       role: "user",
       kind: "user",
-      content: `approve ${queued.id}`,
+      content: `hold this action ${queued.id}; do not approve it`,
     });
-    await runMainRouter("tester", explicit.id);
-    expect((await db.getConnectorAction(queued.id))?.status).toBe("executed");
+    await runMainRouter("tester", held.id);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("held");
+    expect(listMockConnectorWrites()).toHaveLength(0);
+
+    const again = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "slack_send_message",
+      args: { channel: "general", text: "still waiting" },
+    });
+    for (const content of [
+      `approve ${again.id}`,
+      "don't approve",
+      "do not approve it",
+      "승인하지 마",
+      "승인 안 해",
+    ]) {
+      vi.spyOn(mockProvider, "classify").mockResolvedValue({
+        kind: "confirm_response",
+        confirmAction: "approve",
+      });
+      const message = await db.insertMessage({
+        role: "user",
+        kind: "user",
+        content,
+      });
+      await runMainRouter("tester", message.id);
+      expect((await db.getConnectorAction(again.id))?.status).toBe("needs_you");
+      expect(listMockConnectorWrites()).toHaveLength(0);
+    }
+
+    await applyConnectorActionDecision({
+      userId: "tester",
+      actionId: again.id,
+      decision: "approve",
+    });
+    expect((await db.getConnectorAction(again.id))?.status).toBe("executed");
     expect(listMockConnectorWrites()).toHaveLength(1);
+  });
+
+  it("expires pending writes when the same Notion label reconnects or disconnects", async () => {
+    const db = createScopedDb("tester");
+    const first = await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accountId: "workspace-one",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+    });
+    const queued = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "notion_create_page",
+      args: { title: "Launch notes", content: "Do not publish after reconnect." },
+    });
+    expect(queued.connectionId).toBe(first.id);
+    expect(queued.connectionGeneration).toBe(first.generation);
+    expect(queued.accountId).toBe("workspace-one");
+
+    const reconnected = await db.upsertConnectorConnection({
+      connectorId: "notion",
+      accountName: "Ada workspace",
+      accountId: "workspace-two",
+      accessTokenEnc: encryptSecret(MOCK_CONNECTOR_ACCESS_TOKEN),
+      rotateGeneration: true,
+    });
+    expect(reconnected.id).toBe(first.id);
+    expect(reconnected.generation).toBe(first.generation + 1);
+    expect((await db.getConnectorAction(queued.id))?.status).toBe("expired");
+    await expect(
+      applyConnectorActionDecision({
+        userId: "tester",
+        actionId: queued.id,
+        decision: "approve",
+      }),
+    ).resolves.toMatchObject({ status: "expired" });
+    expect(listMockConnectorWrites()).toHaveLength(0);
+
+    await db.updateConnectorAction(queued.id, { status: "needs_you" });
+    await expect(
+      applyConnectorActionDecision({
+        userId: "tester",
+        actionId: queued.id,
+        decision: "approve",
+      }),
+    ).rejects.toThrow(/connected workspace/);
+    expect(listMockConnectorWrites()).toHaveLength(0);
+
+    const next = await queueConnectorWrite({
+      userId: "tester",
+      toolName: "notion_create_page",
+      args: { title: "After reconnect", content: "This write belongs to the new connection." },
+    });
+    expect(next.connectionGeneration).toBe(reconnected.generation);
+    await db.deleteConnectorConnection("notion");
+    expect((await db.getConnectorAction(next.id))?.status).toBe("expired");
+    expect(listMockConnectorWrites()).toHaveLength(0);
   });
 
   it("isolates connector rows per user", async () => {
