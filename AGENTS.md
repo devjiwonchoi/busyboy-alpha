@@ -46,7 +46,7 @@ Security regressions that must stay covered: unauthenticated `401` on API/SSE, c
 
 ## Env
 
-See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, and private Blob settings (`BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID`) for chat attachments.
+See `.env.example` for `DATABASE_URL`, `AI_GATEWAY_API_KEY`, `ALLOWED_EMAILS`, `CRON_SECRET`, auth secrets, optional `GITHUB_APP_*` / `GITHUB_TOKEN` values, and private Blob settings (`BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC) for chat attachments.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

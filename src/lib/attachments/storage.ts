@@ -3,7 +3,7 @@ import "server-only";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { get, put } from "@vercel/blob";
-import { isProductionRuntime } from "../env";
+import { getCapturedGatewayOidcToken } from "../agent/gateway-auth";
 import { ATTACHMENT_STORAGE_UNAVAILABLE, MAX_ATTACHMENT_BYTES } from "./limits";
 
 const STORAGE_KEY = /^users\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9-]{1,80}$/;
@@ -74,18 +74,51 @@ async function readStreamBounded(
   return Buffer.concat(chunks, total);
 }
 
+function blobStoreId(): string | undefined {
+  const value = process.env.BLOB_STORE_ID?.trim();
+  return value || undefined;
+}
+
+function blobReadWriteToken(): string | undefined {
+  const value = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  return value || undefined;
+}
+
 function blobConfigured(): boolean {
-  return Boolean(
-    process.env.BLOB_READ_WRITE_TOKEN?.trim() || process.env.BLOB_STORE_ID?.trim(),
-  );
+  return Boolean(blobReadWriteToken() || blobStoreId());
+}
+
+function isProductionDeployment(): boolean {
+  return process.env.VERCEL_ENV === "production";
+}
+
+function blobAuthOptions(): {
+  token?: string;
+  storeId?: string;
+  oidcToken?: string;
+} {
+  const storeId = blobStoreId();
+  const token = blobReadWriteToken();
+  const oidcToken =
+    getCapturedGatewayOidcToken() || process.env.VERCEL_OIDC_TOKEN?.trim() || undefined;
+  return {
+    ...(token ? { token } : {}),
+    ...(storeId ? { storeId } : {}),
+    ...(oidcToken ? { oidcToken } : {}),
+  };
+}
+
+export function resolveAttachmentStore(): "local" | "blob" | "unavailable" {
+  if (process.env.BUSYBOY_ATTACHMENT_STORE === "local" && process.env.VERCEL !== "1") {
+    return "local";
+  }
+  if (blobConfigured()) return "blob";
+  if (isProductionDeployment()) return "unavailable";
+  return "local";
 }
 
 function shouldUseLocalStore(): boolean {
-  if (process.env.BUSYBOY_ATTACHMENT_STORE === "local") {
-    return process.env.VERCEL !== "1";
-  }
-  if (blobConfigured()) return false;
-  return !isProductionRuntime();
+  return resolveAttachmentStore() === "local";
 }
 
 function localRoot(): string {
@@ -115,7 +148,7 @@ export async function putAttachmentBytes(
     await writeFile(/* turbopackIgnore: true */ filePath, bytes);
     return;
   }
-  if (!blobConfigured() && isProductionRuntime()) {
+  if (resolveAttachmentStore() === "unavailable") {
     throw new AttachmentStorageError(ATTACHMENT_STORAGE_UNAVAILABLE);
   }
   await put(safe, bytes, {
@@ -123,6 +156,7 @@ export async function putAttachmentBytes(
     contentType,
     addRandomSuffix: false,
     allowOverwrite: false,
+    ...blobAuthOptions(),
   });
 }
 
@@ -141,10 +175,14 @@ export async function getAttachmentBytes(key: string): Promise<Buffer | null> {
       throw error;
     }
   }
-  if (!blobConfigured() && isProductionRuntime()) {
+  if (resolveAttachmentStore() === "unavailable") {
     throw new AttachmentStorageError(ATTACHMENT_STORAGE_UNAVAILABLE);
   }
-  const result = await get(safe, { access: "private", useCache: false });
+  const result = await get(safe, {
+    access: "private",
+    useCache: false,
+    ...blobAuthOptions(),
+  });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   return readStreamBounded(result.stream, MAX_ATTACHMENT_BYTES);
 }

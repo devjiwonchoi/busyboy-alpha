@@ -4,6 +4,7 @@ import {
   contentDispositionFor,
   validateAttachmentBytes,
 } from "@/lib/attachments/validate";
+import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { createScopedDb } from "@/lib/db/scoped";
 import { withAuth } from "@/lib/with-auth";
 
@@ -33,7 +34,7 @@ export async function GET(
       return Response.json({ error: "Not found" }, { status: 404 });
     }
 
-    const bytes = await getAttachmentBytes(storageKey);
+    const bytes = await runWithGatewayAuth(request, () => getAttachmentBytes(storageKey));
     if (!bytes || bytes.byteLength > MAX_ATTACHMENT_BYTES) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }

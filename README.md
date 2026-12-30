@@ -6,7 +6,7 @@ See `AGENTS.md` for architecture, UI SDK usage, and test guardrails.
 
 ## Chat attachments
 
-Create a **private** Vercel Blob store and connect it to the BusyBoy project. Set `BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC on Vercel. Local and CI use on-disk storage when those values are unset. Files stay private and are served only through authenticated `/api/attachments/[id]` routes.
+Create a **private** Vercel Blob store and connect it to the BusyBoy project. Set `BLOB_READ_WRITE_TOKEN`, or `BLOB_STORE_ID` with OIDC on Vercel (`BLOB_WEBHOOK_PUBLIC_KEY` is added with the store connection). Production and preview both use that store. Local and CI use on-disk storage when those values are unset. Files stay private and are served only through authenticated `/api/attachments/[id]` routes.
 
 ## GitHub App setup
 

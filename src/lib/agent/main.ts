@@ -28,6 +28,10 @@ import type {
   TaskSummary,
 } from "./provider";
 import { startApprovedTask } from "./start-task";
+import {
+  isUserOriginatedApproval,
+  userTypedConfirmAction,
+} from "./confirm-intent";
 import { extractGithubRepoFullName } from "./sandbox-security";
 import { runWithUsageContext } from "../usage-context";
 import { runWithUserGatewayKey } from "../ai-gateway-key";
@@ -149,6 +153,9 @@ function copyFor(korean: boolean) {
       : "Send the change you want. I will update the end state and ask again.",
     approved: korean ? "승인했어요. 작업을 시작할게요." : "Approved. Work is starting.",
     retrying: korean ? "다시 시도할게요." : "Retrying the approved task.",
+    needTypedApproval: korean
+      ? "작업을 시작하려면 확인 카드에서 승인하거나, 승인한다고 직접 입력해 주세요."
+      : "To start the task, approve it on the confirmation card or type that you approve.",
   };
 }
 
@@ -205,9 +212,8 @@ async function routeMainMessage(
     userId,
     stored.map((row) => row.id),
   );
-  const content =
-    message.content.trim() ||
-    (publicAttachments.length > 0 ? "(attachment)" : message.content);
+  const typed = message.content.trim();
+  const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
   const recentMessages = recentHistory(history, message.id);
   const [activeTasks, awaiting, editingTasks, heldTasks, allTasks] = await Promise.all([
     db.listActiveTasks(),
@@ -218,14 +224,13 @@ async function routeMainMessage(
   ]);
   const provider = getAgentProvider();
   const classification = applyPhaticGuard(
-    content,
+    typed,
     await provider.classify({
       message: content,
       activeTasks: activeTasks.map(toSummary),
       awaiting: [...awaiting, ...heldTasks].map(toSummary),
       editingTasks: editingTasks.map(toSummary),
       recentMessages,
-      attachments,
     }),
     awaiting.length + editingTasks.length + heldTasks.length,
   );
@@ -265,12 +270,32 @@ async function routeMainMessage(
       });
       return;
     }
+    const typedAction = userTypedConfirmAction(typed);
+    const action = classification.confirmAction ?? "approve";
+    if (action === "approve" && !isUserOriginatedApproval(typed)) {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: copyFor(korean).needTypedApproval,
+        taskId: target.id,
+      });
+      return;
+    }
+    if ((action === "hold" || action === "edit") && typedAction !== action) {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: copyFor(korean).needTypedApproval,
+        taskId: target.id,
+      });
+      return;
+    }
     await applyConfirmation(
       userId,
       target.id,
-      classification.confirmAction ?? "approve",
+      action === "approve" ? "approve" : (typedAction ?? action),
       undefined,
-      content,
+      typed || content,
     );
     return;
   }

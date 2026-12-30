@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   ATTACHMENT_TOO_LARGE,
   ATTACHMENT_TYPE_REJECTED,
@@ -15,7 +15,12 @@ import { resolveScratchAttachmentPath } from "@/lib/agent/sandbox-security";
 import {
   assertOwnedStorageKey,
   attachmentStorageKey,
+  resolveAttachmentStore,
 } from "@/lib/attachments/storage";
+import {
+  isUserOriginatedApproval,
+  userTypedConfirmAction,
+} from "@/lib/agent/confirm-intent";
 import { isTrustedMutationOrigin } from "@/lib/request-origin";
 
 const PNG = Buffer.from(
@@ -117,6 +122,68 @@ describe("attachment path safety", () => {
     expect(assertOwnedStorageKey("alice", "abc", "users/alice/abc")).toBe(
       "users/alice/abc",
     );
+  });
+});
+
+describe("typed confirmation is independent of attachments", () => {
+  it("accepts typed approval and ignores attachment placeholders", () => {
+    expect(isUserOriginatedApproval("approve")).toBe(true);
+    expect(isUserOriginatedApproval("응")).toBe(true);
+    expect(isUserOriginatedApproval("")).toBe(false);
+    expect(isUserOriginatedApproval("(attachment)")).toBe(false);
+    expect(userTypedConfirmAction("hold the login plan")).toBe("hold");
+  });
+});
+
+describe("attachment store selection", () => {
+  const keys = [
+    "BUSYBOY_ATTACHMENT_STORE",
+    "BLOB_READ_WRITE_TOKEN",
+    "BLOB_STORE_ID",
+    "VERCEL",
+    "VERCEL_ENV",
+  ] as const;
+  const env = process.env as Record<string, string | undefined>;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const previousNode = process.env.NODE_ENV;
+
+  afterEach(() => {
+    for (const key of keys) {
+      const value = previous[key];
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
+    env.NODE_ENV = previousNode;
+  });
+
+  it("uses Blob when BLOB_STORE_ID is set, including preview", () => {
+    delete process.env.BUSYBOY_ATTACHMENT_STORE;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    process.env.BLOB_STORE_ID = "store_123";
+    env.VERCEL = "1";
+    env.VERCEL_ENV = "preview";
+    env.NODE_ENV = "production";
+    expect(resolveAttachmentStore()).toBe("blob");
+  });
+
+  it("does not fail closed on preview when Blob is unset", () => {
+    delete process.env.BUSYBOY_ATTACHMENT_STORE;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.BLOB_STORE_ID;
+    env.VERCEL = "1";
+    env.VERCEL_ENV = "preview";
+    env.NODE_ENV = "production";
+    expect(resolveAttachmentStore()).toBe("local");
+  });
+
+  it("fails closed on production when Blob is unset", () => {
+    delete process.env.BUSYBOY_ATTACHMENT_STORE;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.BLOB_STORE_ID;
+    env.VERCEL = "1";
+    env.VERCEL_ENV = "production";
+    env.NODE_ENV = "production";
+    expect(resolveAttachmentStore()).toBe("unavailable");
   });
 });
 

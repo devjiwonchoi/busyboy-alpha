@@ -14,6 +14,7 @@ import {
 } from "@/lib/attachments/validate";
 import { createScopedDb } from "@/lib/db/scoped";
 import { newId } from "@/lib/ids";
+import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { isTrustedMutationOrigin } from "@/lib/request-origin";
 import { withAuth } from "@/lib/with-auth";
@@ -54,7 +55,9 @@ export async function POST(request: Request) {
       });
       const id = newId();
       const storageKey = attachmentStorageKey(user.id, id);
-      await putAttachmentBytes(storageKey, validated.bytes, validated.contentType);
+      await runWithGatewayAuth(request, () =>
+        putAttachmentBytes(storageKey, validated.bytes, validated.contentType),
+      );
       const db = createScopedDb(user.id);
       const row = await db.insertAttachment({
         id,
