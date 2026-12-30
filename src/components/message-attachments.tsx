@@ -41,7 +41,7 @@ export function MessageAttachments({
             <img
               src={attachmentHref(item.id)}
               alt={item.filename}
-              className="h-20 w-20 object-cover"
+              className="block h-auto max-h-60 w-auto max-w-[min(100%,18rem)] object-contain"
               onLoad={(event) => {
                 event.currentTarget.dataset.loaded = "true";
               }}

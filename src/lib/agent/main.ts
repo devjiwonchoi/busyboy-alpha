@@ -214,6 +214,10 @@ async function routeMainMessage(
   );
   const typed = message.content.trim();
   const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
+  const classifyMessage =
+    publicAttachments.length > 0
+      ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
+      : content;
   const recentMessages = recentHistory(history, message.id);
   const [activeTasks, awaiting, editingTasks, heldTasks, allTasks] = await Promise.all([
     db.listActiveTasks(),
@@ -226,7 +230,7 @@ async function routeMainMessage(
   const classification = applyPhaticGuard(
     typed,
     await provider.classify({
-      message: content,
+      message: classifyMessage,
       activeTasks: activeTasks.map(toSummary),
       awaiting: [...awaiting, ...heldTasks].map(toSummary),
       editingTasks: editingTasks.map(toSummary),
@@ -240,14 +244,23 @@ async function routeMainMessage(
 
   if (classification.kind === "chat") {
     const memories = (await db.listMemories("global")).map((row) => row.content);
+    // Classification never sees attachment bytes. A classifier reply cannot
+    // describe an image or file, so chat must run whenever attachments exist.
     const reply =
-      classification.reply ??
-      (await provider.chat({
-        message: content,
-        memories,
-        recentMessages,
-        attachments,
-      }));
+      attachments.length > 0
+        ? await provider.chat({
+            message: content,
+            memories,
+            recentMessages,
+            attachments,
+          })
+        : (classification.reply ??
+          (await provider.chat({
+            message: content,
+            memories,
+            recentMessages,
+            attachments,
+          })));
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",

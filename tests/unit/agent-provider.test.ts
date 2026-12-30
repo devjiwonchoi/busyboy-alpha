@@ -63,6 +63,14 @@ describe("agentProviderName", () => {
     process.env.VERCEL = "1";
     expect(agentProviderName()).toBe("mock");
   });
+
+  it('honors an explicit gateway override even when test auth is on', () => {
+    clearProviderEnv();
+    process.env.BUSYBOY_TEST_AUTH = "1";
+    process.env.BUSYBOY_AGENT_PROVIDER = "gateway";
+    setEnv("NODE_ENV", "test");
+    expect(agentProviderName()).toBe("gateway");
+  });
 });
 
 describe("gatewayModel", () => {

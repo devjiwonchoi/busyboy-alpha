@@ -37,6 +37,7 @@ export const CLASSIFY_INSTRUCTIONS = [
   "Never convert a greeting, thanks, laughter, or other phatic short message into a task. Messages such as 안녕?, 하이, hello, hi, 고마워, ㅋㅋ, 응, ㅇㅇ, and 네 are chat unless the user is answering an awaiting confirmation card.",
   "Always return targetTaskId, confirmAction, and reply. Use null for unused fields.",
   "When kind is chat, keep reply short and follow the style guide.",
+  "If the prompt says the user attached files, do not answer questions about those files. Leave reply null for chat so the chat model can inspect the attachments.",
 ].join(" ");
 
 export const CHAT_INSTRUCTIONS = [

@@ -4,7 +4,7 @@ import path from "node:path";
 
 const artifacts = "/opt/cursor/artifacts";
 const PNG = Buffer.from(
-  "89504e470d0a1a0a0000000d4948445200000020000000200806000000737a7af4000000304944415478daedce210100000803308a5080fe854802316e26e657db7349252020202020202020202020202020900e3c13839c79a87562320000000049454e44ae426082",
+  "89504e470d0a1a0a0000000d4948445200000190000000c80802000000497720b5000002054944415478daedd4310d00000804b1778244b4e208150c244daae0864bf500bc100900c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c803b0b54bb90955ffcbe6d0000000049454e44ae426082",
   "hex",
 );
 
@@ -31,8 +31,25 @@ test.describe("chat attachments 390x844", () => {
     page,
   }) => {
     await page.goto("/");
+    await page.reload();
     await expect(page.getByLabel("Message")).toBeEnabled();
     await expect(page.getByTestId("attach-button")).toBeVisible();
+    const send = page.getByRole("button", { name: "Send" });
+    const sendBorder = await send.evaluate((node) => getComputedStyle(node).borderTopWidth);
+    expect(Number.parseFloat(sendBorder)).toBeGreaterThan(0);
+    const composerBox = page.locator("form").filter({ has: page.getByLabel("Message") });
+    const dropzone = composerBox.locator("[data-slot='file-input-dropzone']");
+    const dropBorder = await dropzone.evaluate(
+      (node) => getComputedStyle(node).borderTopStyle,
+    );
+    expect(dropBorder).not.toBe("dashed");
+    const fileInputWidth = await composerBox
+      .locator("[data-slot='file-input']")
+      .evaluate((node) => node.getBoundingClientRect().width);
+    const formWidth = await composerBox.evaluate(
+      (node) => node.getBoundingClientRect().width,
+    );
+    expect(fileInputWidth).toBeGreaterThan(formWidth - 32);
 
     const filename = `shot-${Date.now()}.png`;
     await page.locator('input[type="file"]').setInputFiles({
@@ -45,6 +62,9 @@ test.describe("chat attachments 390x844", () => {
       "data-status",
       "ready",
     );
+    const remove = page.getByTestId("composer-attachment").locator("[data-slot='file-input-item-remove']");
+    await expect(remove).toHaveCount(1);
+    await expect(remove).toHaveText("");
     await expect(page.getByLabel("Message")).toBeEnabled();
 
     const text = `look at this ${Date.now()}`;
@@ -57,7 +77,20 @@ test.describe("chat attachments 390x844", () => {
     await expect(thumb).toBeVisible();
     await expect
       .poll(async () => thumb.evaluate((node: HTMLImageElement) => node.naturalWidth))
-      .toBeGreaterThan(0);
+      .toBe(400);
+    const thumbBox = await thumb.evaluate((node: HTMLImageElement) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        width: rect.width,
+        height: rect.height,
+        naturalWidth: node.naturalWidth,
+        naturalHeight: node.naturalHeight,
+      };
+    });
+    expect(thumbBox.naturalHeight).toBe(200);
+    expect(thumbBox.width / thumbBox.height).toBeGreaterThan(1.8);
+    expect(thumbBox.width / thumbBox.height).toBeLessThan(2.2);
+    expect(Math.abs(thumbBox.width - thumbBox.height)).toBeGreaterThan(20);
     await expect(page.getByTestId("chat-bubble-agent").last()).toContainText(
       `I can see ${filename}.`,
     );
