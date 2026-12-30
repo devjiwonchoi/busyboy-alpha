@@ -36,7 +36,9 @@ describe("settings encryption", () => {
   it("rejects tampered ciphertext", () => {
     const encrypted = encryptSecret("vck_live_example_key_abcd");
     const [iv, tag, data] = encrypted.split(".");
-    const tampered = `${iv}.${tag}.${data?.slice(0, -2)}aa`;
+    const suffix = data?.endsWith("aa") ? "bb" : "aa";
+    const tampered = `${iv}.${tag}.${data?.slice(0, -2)}${suffix}`;
+    expect(tampered).not.toBe(encrypted);
     expect(() => decryptSecret(tampered)).toThrow(SettingsEncryptionError);
   });
 
