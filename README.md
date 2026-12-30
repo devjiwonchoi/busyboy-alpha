@@ -4,6 +4,20 @@ Mobile-first BusyBoy v0: chat stays open while Main routes work, confirmation ca
 
 See `AGENTS.md` for architecture, UI SDK usage, and test guardrails.
 
+## GitHub App setup
+
+Set these environment variables on the BusyBoy deployment using values from your GitHub App:
+
+- `GITHUB_APP_ID`: The App ID used as the issuer when authenticating as the GitHub App.
+- `GITHUB_APP_SLUG`: The slug in the app's `github.com/apps/<slug>` URL, used to build the installation link.
+- `GITHUB_APP_CLIENT_ID`: The OAuth client ID used to exchange a GitHub authorization code for a user access token.
+- `GITHUB_APP_CLIENT_SECRET`: The OAuth client secret used to authenticate that token exchange.
+- `GITHUB_APP_PRIVATE_KEY`: The GitHub App's generated PEM private key, used to sign app authentication JWTs; accepts real line breaks or literal `\n` sequences.
+
+Keep the client secret and private key in the deployment's server-side environment settings; do not commit them.
+
+In your GitHub App settings, set **Callback URL** to `https://<배포-도메인>/api/github/callback`, replacing `<배포-도메인>` with your deployment domain. Enable **Request user authorization (OAuth) during installation** so the callback receives an authorization code.
+
 ## CI
 
 `quality` runs on every push and pull request and stays secret-free. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.
