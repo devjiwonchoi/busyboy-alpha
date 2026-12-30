@@ -23,6 +23,10 @@ async function holdTasksMatching(
   }
 }
 
+function renderedHasText(value: string) {
+  return value.replaceAll("__", "");
+}
+
 async function shot(
   page: import("@playwright/test").Page,
   name: string,
@@ -186,7 +190,9 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a failing report __BUSYBOY_FORCE_WORKER_ERROR__ ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    const card = page
+      .getByTestId("confirmation-card")
+      .filter({ hasText: renderedHasText(goal) });
     await expect(card.getByTestId("confirm-approve")).toBeVisible();
     await card.getByTestId("confirm-approve").click();
 
@@ -296,7 +302,9 @@ test.describe("mobile chat 390x844", () => {
         await page.waitForTimeout(150);
       }
 
-      const secondCard = page.getByTestId("confirmation-card").filter({ hasText: second });
+      const secondCard = page
+        .getByTestId("confirmation-card")
+        .filter({ hasText: renderedHasText(second) });
       await expect(secondCard.getByTestId("confirm-approve")).toBeVisible({
         timeout: 20_000,
       });
@@ -319,7 +327,9 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a GitHub App env vars note ${Date.now()} __BUSYBOY_PR_RESULT__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+    const card = page
+      .getByTestId("confirmation-card")
+      .filter({ hasText: renderedHasText(goal) });
     await expect(card.getByTestId("confirm-approve")).toBeVisible();
     await card.getByTestId("confirm-approve").click();
     const result = page.getByTestId("result-card").last();
