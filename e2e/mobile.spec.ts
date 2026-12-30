@@ -32,12 +32,23 @@ async function shot(
   name: string,
   options?: { fullPage?: boolean; scale?: "css" | "device" },
 ) {
-  fs.mkdirSync(artifacts, { recursive: true });
-  await page.screenshot({
-    path: path.join(artifacts, name),
+  const shotOptions = {
     fullPage: options?.fullPage ?? true,
     scale: options?.scale,
-  });
+  } as const;
+  try {
+    fs.mkdirSync(artifacts, { recursive: true });
+    await page.screenshot({
+      path: path.join(artifacts, name),
+      ...shotOptions,
+    });
+  } catch {
+    fs.mkdirSync("test-results", { recursive: true });
+    await page.screenshot({
+      path: path.join("test-results", name),
+      ...shotOptions,
+    });
+  }
 }
 
 test.describe("mobile chat 390x844", () => {

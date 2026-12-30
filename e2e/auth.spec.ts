@@ -9,8 +9,16 @@ const PASSWORD = "correct-horse-battery";
 const WRONG_PASSWORD = "wrong-password-value";
 
 async function shot(page: Page, name: string) {
-  fs.mkdirSync(artifacts, { recursive: true });
-  await page.screenshot({ path: path.join(artifacts, name), fullPage: true });
+  try {
+    fs.mkdirSync(artifacts, { recursive: true });
+    await page.screenshot({ path: path.join(artifacts, name), fullPage: true });
+  } catch {
+    fs.mkdirSync("test-results", { recursive: true });
+    await page.screenshot({
+      path: path.join("test-results", name),
+      fullPage: true,
+    });
+  }
 }
 
 async function submitSignIn(page: Page, email: string, password: string) {
