@@ -8,7 +8,7 @@ import { connectorOauthClients } from "../db/schema";
 import { createScopedDb } from "../db/scoped";
 import { slackClientId, slackClientSecret } from "../env";
 import { newId } from "../ids";
-import { connectorFetch } from "./allowlist";
+import { assertConnectorOauthUrl, connectorFetch } from "./allowlist";
 import { getConnector } from "./registry";
 import type { ConnectorId, ConnectorTokenSet, OauthServerMetadata } from "./types";
 
@@ -163,6 +163,16 @@ export async function discoverOauthMetadata(
   if (!methods.includes("S256")) {
     throw new ConnectorOauthError(`${connector.name} OAuth does not support PKCE S256`, 502);
   }
+  try {
+    assertConnectorOauthUrl(connectorId, "issuer", issuer);
+    assertConnectorOauthUrl(connectorId, "authorization", authorizationEndpoint);
+    assertConnectorOauthUrl(connectorId, "token", tokenEndpoint);
+    if (registrationEndpoint) {
+      assertConnectorOauthUrl(connectorId, "registration", registrationEndpoint);
+    }
+  } catch {
+    throw new ConnectorOauthError(`${connector.name} OAuth metadata could not be loaded`, 502);
+  }
   return {
     issuer,
     authorizationEndpoint,
@@ -281,7 +291,11 @@ export function buildAuthorizationUrl(input: {
   connectorId: ConnectorId;
 }): string {
   const connector = getConnector(input.connectorId);
-  const url = new URL(input.metadata.authorizationEndpoint);
+  const url = assertConnectorOauthUrl(
+    input.connectorId,
+    "authorization",
+    input.metadata.authorizationEndpoint,
+  );
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", input.clientId);
   url.searchParams.set("redirect_uri", input.redirectUri);

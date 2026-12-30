@@ -3,6 +3,7 @@ import {
   connectorOauthStateCookie,
   startConnectorOauth,
 } from "@/lib/connectors/oauth";
+import { assertConnectorOauthUrl } from "@/lib/connectors/allowlist";
 import { isConnectorId } from "@/lib/connectors/types";
 import { publicAppOrigin } from "@/lib/env";
 import { withAuth } from "@/lib/with-auth";
@@ -22,10 +23,15 @@ export async function GET(
         connectorId: id,
         origin: publicAppOrigin(request),
       });
+      const authorizationUrl = assertConnectorOauthUrl(
+        id,
+        "authorization",
+        started.authorizationUrl,
+      ).toString();
       return new Response(null, {
         status: 302,
         headers: {
-          Location: started.authorizationUrl,
+          Location: authorizationUrl,
           "Set-Cookie": connectorOauthStateCookie(started.state),
         },
       });

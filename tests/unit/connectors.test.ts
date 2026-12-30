@@ -6,6 +6,7 @@ import { decryptSecret, encryptSecret } from "@/lib/settings-crypto";
 import {
   allowedConnectorHosts,
   assertAllowedConnectorUrl,
+  assertConnectorOauthUrl,
 } from "@/lib/connectors/allowlist";
 import {
   buildAuthorizationUrl,
@@ -51,6 +52,19 @@ describe("connector layer", () => {
     );
     expect(() => assertAllowedConnectorUrl("http://mcp.notion.com/mcp")).toThrow(/HTTPS/);
     expect(() => assertAllowedConnectorUrl("https://evil.example/mcp")).toThrow(/not allowed/);
+    expect(() =>
+      assertConnectorOauthUrl("notion", "authorization", "https://evil.example/authorize"),
+    ).toThrow(/not allowed/);
+    expect(() =>
+      assertConnectorOauthUrl("slack", "authorization", "https://mcp.slack.com/authorize"),
+    ).toThrow(/not allowed/);
+    expect(
+      assertConnectorOauthUrl(
+        "slack",
+        "authorization",
+        "https://slack.com/oauth/v2_user/authorize",
+      ).hostname,
+    ).toBe("slack.com");
   });
 
   it("creates PKCE S256 pairs and signed OAuth state", () => {

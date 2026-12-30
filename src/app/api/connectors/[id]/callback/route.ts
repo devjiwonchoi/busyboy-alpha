@@ -9,10 +9,11 @@ import {
   readCookie,
 } from "@/lib/connectors/oauth";
 import { isConnectorId } from "@/lib/connectors/types";
+import { publicAppOrigin } from "@/lib/env";
 import { withAuth } from "@/lib/with-auth";
 
 function redirectSettings(request: Request, error?: string): Response {
-  const url = new URL("/settings", request.url);
+  const url = new URL("/settings", publicAppOrigin(request));
   if (error) url.searchParams.set("connectorError", error);
   return new Response(null, {
     status: 302,

@@ -1,5 +1,5 @@
 import { createScopedDb } from "@/lib/db/scoped";
-import { isConnectorMockEnabled, isTestAuthEnabled } from "@/lib/env";
+import { isConnectorMockEnabled, isProductionRuntime, isTestAuthEnabled } from "@/lib/env";
 import { encryptSecret } from "@/lib/settings-crypto";
 import { MOCK_CONNECTOR_ACCESS_TOKEN } from "@/lib/connectors/mock";
 import { isConnectorId } from "@/lib/connectors/types";
@@ -7,7 +7,7 @@ import { withAuth } from "@/lib/with-auth";
 
 export async function POST(request: Request) {
   return withAuth(request, async (user) => {
-    if (!isTestAuthEnabled() || !isConnectorMockEnabled()) {
+    if (isProductionRuntime() || !isTestAuthEnabled() || !isConnectorMockEnabled()) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     const json = (await request.json().catch(() => null)) as
