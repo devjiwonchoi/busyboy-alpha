@@ -122,11 +122,20 @@ function classifyHeuristic(input: {
   activeTasks: TaskSummary[];
   awaiting: TaskSummary[];
   editingTasks: TaskSummary[];
+  otherTasks: TaskSummary[];
 }): Classification {
-  const { message, activeTasks, awaiting, editingTasks } = input;
+  const { message, activeTasks, awaiting, editingTasks, otherTasks } = input;
   const trimmed = message.trim();
   const text = trimmed.toLowerCase();
   const confirmPool = [...awaiting, ...editingTasks];
+  const knownTasks = [...activeTasks, ...confirmPool, ...otherTasks];
+
+  if (/^(?:check |show (?:me )?)?(?:(?:my |the )?(?:tasks? |pr )?(?:status|progress)\b|(?:태스크|작업)\s*현황)|\b(?:status|progress)\s+(?:of|on|for)\b|\b(?:is|was|has)\b.*\b(?:pr|pull request)\b.*\b(?:open|merged|closed)\b|(?:진행\s*상황|머지됐|병합됐)/i.test(trimmed)) {
+    return {
+      kind: "task_status",
+      targetTaskId: matchTaskByRef(trimmed, knownTasks)?.id ?? bestTaskMatch(trimmed, knownTasks)?.id,
+    };
+  }
 
   if (isCasualChatOnly(trimmed) && confirmPool.length === 0) {
     return { kind: "chat" };
@@ -264,7 +273,7 @@ export const MARKDOWN_CHAT_REPLY = [
 ].join("\n");
 
 export const mockProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting, editingTasks, attachments }) {
+  async classify({ message, activeTasks, awaiting, editingTasks, otherTasks = [], attachments }) {
     void attachments;
     const visible = message;
     if (visible.trim() === FORCE_ROUTER_ERROR_MESSAGE) {
@@ -286,6 +295,7 @@ export const mockProvider: AgentProvider = {
       activeTasks,
       awaiting,
       editingTasks,
+      otherTasks,
     });
   },
 

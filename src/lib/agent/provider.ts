@@ -11,6 +11,7 @@ export const classificationSchema = z.object({
     "supplement_active_task",
     "confirm_response",
     "revise_task",
+    "task_status",
     "chat",
   ]),
   confirmAction: z.enum(["approve", "edit", "hold"]).nullable(),
@@ -124,6 +125,7 @@ export type AgentProvider = {
     activeTasks: TaskSummary[];
     awaiting: TaskSummary[];
     editingTasks: TaskSummary[];
+    otherTasks?: TaskSummary[];
     recentMessages: RecentMessage[];
     attachments?: ProviderAttachment[];
   }): Promise<Classification>;

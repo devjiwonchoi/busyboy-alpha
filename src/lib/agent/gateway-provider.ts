@@ -143,11 +143,12 @@ export {
 };
 
 export const gatewayProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting, editingTasks, recentMessages }) {
+  async classify({ message, activeTasks, awaiting, editingTasks, otherTasks = [], recentMessages }) {
     const prompt = [
       formatTasks("Awaiting confirmation", awaiting),
       formatTasks("Active tasks", activeTasks),
       formatTasks("Editing tasks", editingTasks),
+      formatTasks("Other recent tasks", otherTasks),
       `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
       `Message: ${message}`,
     ].join("\n");

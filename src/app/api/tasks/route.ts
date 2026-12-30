@@ -14,7 +14,7 @@ export async function GET(request: Request) {
       })),
     );
     const working = workingTaskCount(rows);
-    const active = rows.filter((task) => task.status === "in_progress").length;
+    const active = working;
     const awaiting = rows.filter(
       (task) => task.status === "needs_you" && !task.editRequested,
     ).length;

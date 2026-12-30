@@ -7,7 +7,7 @@ import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { TasksList } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
-import { workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
+import { needsYouTaskCount, workingTaskCount, type TaskPriority, type TaskStatus } from "@/lib/task-model";
 import {
   confirmationDecision,
   isConfirmationDecision,
@@ -120,6 +120,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [testAuth]);
 
   const working = workingTaskCount(tasks);
+  const needsYou = needsYouTaskCount(tasks);
   const selectedTask = route.taskRouteId
     ? matchTaskRouteId(tasks, route.taskRouteId)
     : null;
@@ -541,7 +542,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       >
         <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
           <span className="font-medium">BusyBoy</span>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-end gap-1">
             {copiedRef ? (
               <span
                 data-testid="ref-copied"
@@ -575,7 +576,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               style={{ minHeight: 44 }}
               onClick={openTasks}
             >
-              {working} working ›
+              <span data-testid="working-count">{working} working</span>
+              <span aria-hidden="true"> · </span>
+              <span data-testid="needs-you-count">{needsYou} Needs You</span>
+              <span aria-hidden="true"> ›</span>
             </button>
           </div>
         </header>
