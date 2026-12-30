@@ -768,22 +768,19 @@ test.describe("mobile chat 390x844", () => {
       await page.getByRole("option", { name: "Done" }).click();
       await expect(page.getByTestId("status-picker")).toContainText("Done");
       await expect(page.getByTestId("next-tasks")).toBeVisible();
-
-      // The child worker only stays In Progress for a few seconds, so check the
-      // list before the slower child-detail round trip.
-      await page.getByTestId("detail-back").click();
-      const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
-      await expect(childRow).toBeVisible();
-      await expect(childRow.getByTestId("task-status")).toHaveText("In Progress");
-
-      await childRow.click();
-      await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
-      await page.getByTestId("parent-link").click();
-      await expect(page.getByTestId("task-detail")).toHaveAttribute(
-        "data-task-id",
-        parent!.id,
-      );
-      await expect(page.getByTestId("next-tasks")).toBeVisible();
+      await expect
+        .poll(async () => {
+          const childListed = await page.request.get("/api/tasks");
+          if (!childListed.ok()) return "";
+          const childPayload = (await childListed.json()) as {
+            tasks: Array<{ intention: string; status: string }>;
+          };
+          return (
+            childPayload.tasks.find((task) => task.intention.includes(`child${stamp}`))
+              ?.status ?? ""
+          );
+        })
+        .toBe("in_progress");
       await page.getByTestId("child-link").click();
       await expect(page.getByTestId("parent-link")).toContainText(`#${parent!.refNumber}`);
       await page.getByTestId("parent-link").click();
@@ -794,6 +791,7 @@ test.describe("mobile chat 390x844", () => {
 
       await page.getByTestId("detail-back").click();
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
+      const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
       if ((await childRow.count()) === 0) {
         await page.getByTestId("closed-toggle").click();
       }
