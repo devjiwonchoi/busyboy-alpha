@@ -111,9 +111,11 @@ jobs:
       - name: Open a GitHub issue when production smoke fails
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           DEPLOY_URL: ${{ needs.smoke.outputs.deploy_url || github.event.inputs.deploy_url || github.event.deployment_status.environment_url || 'https://busyboy-alpha.vercel.app' }}
           DEPLOY_SHA: ${{ needs.smoke.outputs.deploy_sha || github.event.deployment.sha || github.event.sha || github.sha }}
         run: |
+          title="Production smoke failed after deploy ${DEPLOY_SHA}"
           body=$(cat <<EOF
           Production smoke failed after a successful deployment.
 
@@ -124,6 +126,20 @@ jobs:
           Expected POST /api/auth/sign-in/email with a wrong password to return 401, and GET /api/health to return 200 after a trivial database query. This check leaves the deployment in place.
           EOF
           )
+          existing=$(gh issue list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --limit 100 \
+            --json number,title \
+            | jq -r --arg title "$title" '.[] | select(.title == $title) | .number' \
+            | head -n 1)
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --body "$body"
+            exit 0
+          fi
           gh issue create \
-            --title "Production smoke failed after deploy ${DEPLOY_SHA}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$title" \
             --body "$body"
