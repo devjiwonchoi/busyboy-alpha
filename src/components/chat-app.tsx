@@ -116,6 +116,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     [],
   );
   const [memoryLoading, setMemoryLoading] = useState(false);
+  const memoryRequest = useRef(0);
   const [memoryError, setMemoryError] = useState<string | null>(null);
   const [memoryLayer, setMemoryLayer] = useState<"all" | "global" | "agent" | "ephemeral">(
     "agent",
@@ -769,6 +770,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   ]);
 
   const refreshMemories = useCallback(async () => {
+    const requestId = ++memoryRequest.current;
     setMemoryLoading(true);
     try {
       const params = new URLSearchParams();
@@ -779,6 +781,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         headers,
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
+      if (requestId !== memoryRequest.current) return;
       if (!response.ok) {
         setMemoryError("Could not load memories.");
         return;
@@ -787,13 +790,17 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         memories: MemoryRow[];
         projects: Array<{ id: string; name: string }>;
       };
+      if (requestId !== memoryRequest.current) return;
       setMemories(data.memories);
       setMemoryProjects(data.projects);
       setMemoryError(null);
     } catch {
+      if (requestId !== memoryRequest.current) return;
       setMemoryError("Could not load memories.");
     } finally {
-      setMemoryLoading(false);
+      if (requestId === memoryRequest.current) {
+        setMemoryLoading(false);
+      }
     }
   }, [
     headers,

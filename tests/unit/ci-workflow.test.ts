@@ -21,6 +21,29 @@ describe("CI workflow credential isolation", () => {
       "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')",
     );
     expect(workflow).toContain("pnpm test:sandbox");
-    expect(workflow).toContain("Skipping real sandbox integration");
+    expect(workflow).toContain("sandbox-integration did not run");
+    expect(workflow).toContain("exit 1");
+    expect(workflow).not.toContain("Skipping real sandbox integration");
+    expect(workflow).not.toMatch(/Skipping real sandbox integration[\s\S]*exit 0/);
+  });
+
+  it("runs pull requests without duplicate branch pushes and cancels superseded PR runs", () => {
+    expect(workflow).toMatch(/push:\n\s+branches: \[main\]/);
+    expect(workflow).toContain("pull_request:");
+    expect(workflow).toContain("cancel-in-progress:");
+    expect(workflow).toContain("github.event.pull_request.number || github.ref");
+  });
+
+  it("keeps quality as the aggregate gate over the full parallel suite", () => {
+    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth]");
+    expect(workflow).toContain("if: always()");
+    expect(workflow).toContain("Require every CI job to succeed");
+    expect(workflow).toContain("node scripts/run-unit-shard.mjs");
+    expect(workflow).toContain("node scripts/run-e2e-shard.mjs");
+    expect(workflow).toContain("PLAYWRIGHT_SUITE=attachments pnpm test:e2e");
+    expect(workflow).toContain("PLAYWRIGHT_SUITE=auth pnpm test:e2e");
+    expect(workflow).toContain("pnpm typecheck");
+    expect(workflow).toContain("pnpm lint");
+    expect(workflow).toContain("pnpm build");
   });
 });

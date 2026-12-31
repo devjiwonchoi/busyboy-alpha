@@ -5,17 +5,25 @@ const suite =
   requested === "auth" || requested === "attachments" ? requested : "mobile";
 const isAuthSuite = suite === "auth";
 const isAttachmentSuite = suite === "attachments";
-const port = isAuthSuite ? 3001 : isAttachmentSuite ? 3002 : 3000;
+const shard = Number(process.env.PLAYWRIGHT_SHARD || "0");
+const shardSuffix = Number.isInteger(shard) && shard > 0 ? `-${shard}` : "";
+const port = isAuthSuite
+  ? 3001
+  : isAttachmentSuite
+    ? 3002
+    : Number.isInteger(shard) && shard > 0
+      ? 3100 + shard
+      : 3000;
 const pgliteDir = isAuthSuite
   ? ".pglite-e2e-auth"
   : isAttachmentSuite
     ? ".pglite-e2e-attachments"
-    : ".pglite-e2e-mobile";
+    : `.pglite-e2e-mobile${shardSuffix}`;
 const attachmentDir = isAuthSuite
   ? ".attachments-e2e-auth"
   : isAttachmentSuite
     ? ".attachments-e2e-attachments"
-    : ".attachments-e2e-mobile";
+    : `.attachments-e2e-mobile${shardSuffix}`;
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { resetE2eUserState } from "./reset-state";
 
 const artifacts = "/opt/cursor/artifacts";
 
@@ -87,6 +88,10 @@ async function shot(
 
 test.describe("mobile chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("router errors render a clearly marked error bubble with the real message", async ({
     page,
@@ -1416,9 +1421,9 @@ test.describe("mobile chat 390x844", () => {
     });
 
     await page.goto("/tasks");
+    await expect(page.getByTestId("tasks-loading")).toBeVisible();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByText("No tasks yet.")).toHaveCount(0);
-    await expect(page.getByTestId("tasks-loading")).toBeVisible();
     await expect(page.getByTestId("task-row").filter({ hasText: goal })).toBeVisible({
       timeout: 20_000,
     });
@@ -1427,6 +1432,7 @@ test.describe("mobile chat 390x844", () => {
       fullPage: false,
       scale: "css",
     });
+    await page.unroute(delayTasksList);
     await holdTasksMatching(page, goal);
   });
 
