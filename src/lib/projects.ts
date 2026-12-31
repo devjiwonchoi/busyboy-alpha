@@ -12,6 +12,7 @@ import {
   parseHandoffTargets,
 } from "./agent/project-intent";
 import { wakeProjectAgent } from "./agent/project-agent";
+import { withInReplyTo } from "./reply-progress";
 import {
   groupProjectWork,
   milestoneCompletion,
@@ -74,6 +75,7 @@ export async function insertProjectPlanCard(
     goal: string;
     completionCriterion: string;
     milestones: Array<{ title: string; tasks: Array<{ intention: string }> }>;
+    inReplyTo?: string;
   },
 ) {
   const db = createScopedDb(userId);
@@ -81,20 +83,31 @@ export async function insertProjectPlanCard(
     role: "assistant",
     kind: "assistant",
     content: `I asked the ${input.name} project agent to break the roadmap into milestones. Approve the plan card to start independent tasks.`,
+    payload: input.inReplyTo ? withInReplyTo(input.inReplyTo) : null,
   });
   const card = await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
     content: input.completionCriterion,
-    payload: {
-      projectPlanId: input.planId,
-      projectId: input.projectId,
-      name: input.name,
-      goal: input.goal,
-      completionCriterion: input.completionCriterion,
-      milestones: input.milestones,
-      status: "needs_you",
-    },
+    payload: input.inReplyTo
+      ? withInReplyTo(input.inReplyTo, {
+          projectPlanId: input.planId,
+          projectId: input.projectId,
+          name: input.name,
+          goal: input.goal,
+          completionCriterion: input.completionCriterion,
+          milestones: input.milestones,
+          status: "needs_you",
+        })
+      : {
+          projectPlanId: input.planId,
+          projectId: input.projectId,
+          name: input.name,
+          goal: input.goal,
+          completionCriterion: input.completionCriterion,
+          milestones: input.milestones,
+          status: "needs_you",
+        },
   });
   await emitProjectPlanNeedsYou({
     userId,
@@ -109,6 +122,7 @@ export async function applyProjectPlanConfirmation(
   userId: string,
   planId: string,
   action: "approve" | "edit" | "hold",
+  inReplyTo?: string,
 ) {
   const db = createScopedDb(userId);
   const plan = await db.getProjectPlan(planId);
@@ -124,6 +138,7 @@ export async function applyProjectPlanConfirmation(
       role: "assistant",
       kind: "status",
       content: `Held the ${project.name} roadmap. It will wait until you resume it.`,
+      payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
     });
     return db.getProjectPlan(planId);
   }
@@ -136,6 +151,7 @@ export async function applyProjectPlanConfirmation(
       role: "assistant",
       kind: "assistant",
       content: `Send the change you want for ${project.name}. I will update the roadmap and ask again.`,
+      payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
     });
     return db.getProjectPlan(planId);
   }
@@ -157,6 +173,7 @@ export async function applyProjectPlanConfirmation(
     role: "assistant",
     kind: "status",
     content: `Approved the ${project.name} roadmap. Independent tasks are starting.`,
+    payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
   });
   return db.getProjectPlan(planId);
 }
@@ -164,6 +181,7 @@ export async function applyProjectPlanConfirmation(
 export async function handoffBetweenProjects(
   userId: string,
   message: string,
+  inReplyTo?: string,
 ) {
   const db = createScopedDb(userId);
   const listed = await db.listListedProjects();
@@ -206,6 +224,7 @@ export async function handoffBetweenProjects(
     role: "assistant",
     kind: "assistant",
     content: `Handed context from ${from.name} to ${to.name}. The ${to.name} project agent can read it now.`,
+    payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
   });
   return handoff;
 }

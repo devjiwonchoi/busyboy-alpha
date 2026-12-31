@@ -1502,4 +1502,50 @@ test.describe("mobile chat 390x844", () => {
     await page.unroute(blockEvents);
     await holdTasksMatching(page, goal);
   });
+
+  test("shows a live reply status row and keeps the composer usable", async ({
+    page,
+  }) => {
+    await openChat(page);
+    const first = `Write a slow plan checklist ${Date.now()} __BUSYBOY_SLOW_PLAN__`;
+    const input = page.getByLabel("Message");
+    await input.fill(first);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const status = page.locator(
+      '[data-testid="reply-status-row"][data-reply-state="working"]',
+    );
+    await expect(status.first()).toBeVisible();
+    await expect(status.first().getByTestId("reply-status-avatar")).toBeVisible();
+    await expect(status.first().getByTestId("reply-status-text")).toContainText(
+      /Working on it|Thinking|Planning|Searching the web/,
+    );
+    await expect(input).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+    await shot(page, "mobile_reply_status_inflight.png", {
+      fullPage: false,
+      scale: "css",
+    });
+
+    const second = `hello while planning ${Date.now()}`;
+    await input.fill(second);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: second }),
+    ).toBeVisible();
+    await expect(input).toBeEnabled();
+
+    const card = page
+      .getByTestId("confirmation-card")
+      .filter({ hasText: "slow plan checklist" });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible();
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: first }),
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-testid="reply-status-row"][data-reply-state="working"]'),
+    ).toHaveCount(0);
+    await holdTasksMatching(page, "slow plan checklist");
+  });
 });

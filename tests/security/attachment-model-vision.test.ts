@@ -108,12 +108,15 @@ async function sendImageMessage(attachmentId: string, useOidc: boolean) {
   const db = createScopedDb("tester");
   await vi.waitFor(async () => {
     const rows = await db.listMessages();
-    expect(rows.some((row) => row.role === "assistant" || row.kind === "error")).toBe(
-      true,
-    );
+    expect(
+      rows.some(
+        (row) =>
+          (row.role === "assistant" && row.kind !== "status") || row.kind === "error",
+      ),
+    ).toBe(true);
   });
   const rows = await db.listMessages();
-  if (!rows.some((row) => row.role === "assistant")) {
+  if (!rows.some((row) => row.role === "assistant" && row.kind !== "status")) {
     await runWithCapturedGatewayAuth("oidc-test-token", () =>
       runMainRouter("tester", body.id),
     );
@@ -221,7 +224,9 @@ describe("production image attachments reach the chat model", () => {
     expect(parts[0]?.filename).toBe("shot-400x200.png");
     expect(Buffer.from(parts[0]!.data!).equals(PNG_400x200)).toBe(true);
 
-    const replies = (await db.listMessages()).filter((row) => row.role === "assistant");
+    const replies = (await db.listMessages()).filter(
+      (row) => row.role === "assistant" && row.kind !== "status",
+    );
     expect(replies.at(-1)?.content).toBe(CHAT_SEES_IMAGE);
     expect(replies.at(-1)?.content).not.toBe(CLASSIFY_BLIND_REPLY);
   });
@@ -282,7 +287,9 @@ describe("production image attachments reach the chat model", () => {
     expect(Buffer.from(parts[0]!.data!).equals(PNG_400x200)).toBe(true);
     expect(JSON.stringify(imageChat)).not.toContain("Memories:");
     expect(JSON.stringify(imageChat)).not.toContain("Recent conversation:");
-    const replies = (await db.listMessages()).filter((row) => row.role === "assistant");
+    const replies = (await db.listMessages()).filter(
+      (row) => row.role === "assistant" && row.kind !== "status",
+    );
     expect(replies.at(-1)?.content).toBe(CHAT_SEES_IMAGE);
   });
 });

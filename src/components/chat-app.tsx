@@ -12,6 +12,7 @@ import { ProjectDetail, type ProjectDetailModel } from "@/components/project-det
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppTabBar } from "@/components/app-tab-bar";
+import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import {
@@ -39,6 +40,11 @@ import {
   type TaskStatus,
 } from "@/lib/task-model";
 import { maxMessageSeq, mergeLoadedMessages } from "@/lib/chat-messages";
+import {
+  isReplyProgressMessage,
+  openReplyTurns,
+  statusFromTaskActivity,
+} from "@/lib/reply-progress";
 import { attachmentsFromPayload } from "@/lib/attachments/public";
 import {
   clientAttachmentError,
@@ -50,7 +56,15 @@ import {
   type PublicAttachment,
 } from "@/lib/attachments/limits";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 type ChatMessage = {
   id: string;
@@ -146,6 +160,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     Record<string, ConfirmationDecision>
   >({});
   const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
+  const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
+  const [taskActivity, setTaskActivity] = useState<
+    Record<string, { type?: string | null; loopPhase?: string | null }>
+  >({});
   const lastSeq = useRef(0);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
@@ -179,6 +197,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   const working = workingTaskCount(tasks);
   const needsYou = needsYouTaskCount(tasks);
+  const openTurns = openReplyTurns(messages);
+  const openTurnByUserId = new Map(
+    openTurns.map((turn) => [turn.userMessageId, turn]),
+  );
+  const workingTasks = tasks.filter((task) => task.status === "in_progress");
   const selectedTask = route.taskRouteId
     ? matchTaskRouteId(tasks, route.taskRouteId)
     : null;
@@ -360,6 +383,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           };
           tasksEpoch.current += 1;
           setTasks((current) => applyTaskEvent(current, payload));
+          if (payload.taskId) {
+            const loopPhase =
+              typeof payload.payload?.loopPhase === "string"
+                ? payload.payload.loopPhase
+                : null;
+            setTaskActivity((current) => ({
+              ...current,
+              [payload.taskId!]: { type: payload.type ?? null, loopPhase },
+            }));
+          }
         } catch {
           // Keep the subsequent refresh as the source of truth.
         }
@@ -386,7 +419,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   useLayoutEffect(() => {
     if (view !== "chat") return;
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
-  }, [messages, view]);
+  }, [messages, sendErrors, taskActivity, tasks, view]);
 
   useEffect(() => {
     if (view !== "chat" || focusedCard.current) return;
@@ -529,14 +562,31 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     }
     setComposerAttachments([]);
-    await clientFetch("/api/messages", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        content: text,
-        attachmentIds: attachments.map((item) => item.id),
-      }),
-    });
+    try {
+      const response = await clientFetch("/api/messages", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          content: text,
+          attachmentIds: attachments.map((item) => item.id),
+        }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setSendErrors((current) => ({
+          ...current,
+          [optimistic.id]: body?.error ?? "Could not send that message.",
+        }));
+      }
+    } catch (error) {
+      setSendErrors((current) => ({
+        ...current,
+        [optimistic.id]:
+          error instanceof Error ? error.message : "Could not send that message.",
+      }));
+    }
   }
 
   async function confirmConnector(actionId: string, action: "approve" | "hold") {
@@ -1094,18 +1144,46 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
         >
           <div ref={streamContentRef} className="flex flex-col gap-2.5">
-            {messages.map((message) => (
-              <ChatRow
-                key={message.id}
-                message={message}
-                messages={messages}
-                tasks={tasks}
-                tasksReady={tasksReady}
-                pendingDecisions={pendingDecisions}
-                decidedMessages={decidedMessages}
-                onConfirm={confirm}
-                onConfirmConnector={confirmConnector}
-                onConfirmProjectPlan={confirmProjectPlan}
+            {messages.map((message) => {
+              if (isReplyProgressMessage(message)) return null;
+              const openTurn = isUserMessage(message)
+                ? openTurnByUserId.get(message.id)
+                : undefined;
+              return (
+                <Fragment key={message.id}>
+                  <ChatRow
+                    message={message}
+                    messages={messages}
+                    tasks={tasks}
+                    tasksReady={tasksReady}
+                    pendingDecisions={pendingDecisions}
+                    decidedMessages={decidedMessages}
+                    onConfirm={confirm}
+                    onConfirmConnector={confirmConnector}
+                    onConfirmProjectPlan={confirmProjectPlan}
+                  />
+                  {openTurn ? (
+                    <ReplyStatusRow
+                      label={openTurn.label}
+                      searching={openTurn.searching}
+                      error={sendErrors[message.id] ?? null}
+                    />
+                  ) : sendErrors[message.id] ? (
+                    <ReplyStatusRow
+                      label=""
+                      error={sendErrors[message.id]}
+                    />
+                  ) : null}
+                </Fragment>
+              );
+            })}
+            {workingTasks.map((task) => (
+              <ReplyStatusRow
+                key={`task-progress-${task.id}`}
+                label={statusFromTaskActivity({
+                  eventType: taskActivity[task.id]?.type,
+                  loopPhase: taskActivity[task.id]?.loopPhase ?? task.loopPhase ?? null,
+                })}
               />
             ))}
             <div ref={bottomRef} className="h-px w-full shrink-0" />
@@ -1345,6 +1423,8 @@ function ChatRow({
   onConfirmConnector: (actionId: string, action: "approve" | "hold") => Promise<void>;
   onConfirmProjectPlan: (planId: string, action: ConfirmationDecision) => Promise<void>;
 }) {
+  if (isReplyProgressMessage(message)) return null;
+
   if (isUserMessage(message)) {
     return (
       <article className="flex w-full justify-end" data-message-id={message.id}>
@@ -1362,6 +1442,14 @@ function ChatRow({
           <MessageAttachments attachments={messageAttachments(message)} tone="user" />
         </div>
       </article>
+    );
+  }
+
+  if (message.kind === "error") {
+    return (
+      <div data-message-id={message.id}>
+        <ReplyStatusRow label="" error={message.content} />
+      </div>
     );
   }
 
@@ -1424,19 +1512,6 @@ function ChatRow({
           localDecision={decidedMessages[message.id] ?? null}
           onConfirm={onConfirm}
         />
-      ) : message.kind === "error" ? (
-        <section
-          data-testid="chat-bubble-error"
-          role="alert"
-          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-red-600 bg-red-50 px-3.5 py-2.5 text-red-950"
-        >
-          <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
-            Error
-          </strong>
-          <MarkdownMessage className="mt-2 text-sm leading-relaxed">
-            {message.content}
-          </MarkdownMessage>
-        </section>
       ) : message.kind === "result" ? (
         <section
           data-testid="result-card"
@@ -1452,13 +1527,6 @@ function ChatRow({
             </div>
           ) : null}
         </section>
-      ) : message.kind === "status" && message.payload?.webSearch === true ? (
-        <p
-          data-testid="web-search-status"
-          className="px-1 text-sm text-[var(--ui-muted-foreground)]"
-        >
-          {message.content}
-        </p>
       ) : (
         <div
           data-testid="chat-bubble-agent"

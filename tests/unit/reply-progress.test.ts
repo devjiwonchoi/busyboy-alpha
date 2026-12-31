@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import {
+  openReplyTurns,
+  replyProgressLabel,
+  statusFromTaskActivity,
+} from "@/lib/reply-progress";
+
+describe("reply progress", () => {
+  it("falls back to Working on it for an unknown phase", () => {
+    expect(replyProgressLabel("nope")).toBe("Working on it");
+    expect(replyProgressLabel("searching")).toBe("Searching the web…");
+  });
+
+  it("keeps one open turn per unanswered user message", () => {
+    const turns = openReplyTurns([
+      { id: "u1", role: "user", kind: "user", content: "first" },
+      {
+        id: "s1",
+        role: "assistant",
+        kind: "status",
+        content: "Thinking",
+        payload: { replyProgress: true, inReplyTo: "u1", phase: "thinking" },
+      },
+      { id: "u2", role: "user", kind: "user", content: "second" },
+      {
+        id: "s2",
+        role: "assistant",
+        kind: "status",
+        content: "Searching the web…",
+        payload: {
+          replyProgress: true,
+          inReplyTo: "u2",
+          phase: "searching",
+          webSearch: true,
+        },
+      },
+    ]);
+    expect(turns).toEqual([
+      { userMessageId: "u1", label: "Thinking", searching: false },
+      { userMessageId: "u2", label: "Searching the web…", searching: true },
+    ]);
+  });
+
+  it("closes the matching turn when a reply carries inReplyTo", () => {
+    const turns = openReplyTurns([
+      { id: "u1", role: "user", kind: "user", content: "first" },
+      { id: "u2", role: "user", kind: "user", content: "second" },
+      {
+        id: "a2",
+        role: "assistant",
+        kind: "assistant",
+        content: "reply two",
+        payload: { inReplyTo: "u2" },
+      },
+    ]);
+    expect(turns.map((turn) => turn.userMessageId)).toEqual(["u1"]);
+  });
+
+  it("does not let a task follow-up close a later unanswered chat turn", () => {
+    const turns = openReplyTurns([
+      { id: "u1", role: "user", kind: "user", content: "plan this" },
+      {
+        id: "c1",
+        role: "assistant",
+        kind: "confirmation",
+        content: "end state",
+        taskId: "t1",
+        payload: { inReplyTo: "u1" },
+      },
+      { id: "u2", role: "user", kind: "user", content: "hello" },
+      {
+        id: "r1",
+        role: "assistant",
+        kind: "result",
+        content: "done",
+        taskId: "t1",
+      },
+    ]);
+    expect(turns.map((turn) => turn.userMessageId)).toEqual(["u2"]);
+  });
+
+  it("maps worker loop phases onto live status labels", () => {
+    expect(statusFromTaskActivity({ loopPhase: "implement" })).toBe("Writing code");
+    expect(statusFromTaskActivity({ loopPhase: "publish" })).toBe("Opening PR");
+    expect(statusFromTaskActivity({ eventType: "started" })).toBe("Working on it");
+  });
+});

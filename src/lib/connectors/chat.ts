@@ -172,6 +172,7 @@ export async function runConnectorAwareChat(input: {
   recentMessages: RecentMessage[];
   fallbackReply?: string;
   retrieval?: PublicWebRetrieval;
+  inReplyTo?: string;
 }): Promise<string> {
   const retrieval = input.retrieval ?? EMPTY_RETRIEVAL;
   if (agentProviderName() === "mock") {
@@ -184,6 +185,7 @@ export async function runConnectorAwareChat(input: {
       recentMessages: input.recentMessages,
       fallbackReply: input.fallbackReply,
       retrieval,
+      inReplyTo: input.inReplyTo,
     });
     return chat.text;
   }
@@ -206,12 +208,13 @@ export async function runConnectorAwareChat(input: {
       recentMessages: input.recentMessages,
       fallbackReply: input.fallbackReply,
       retrieval,
+      inReplyTo: input.inReplyTo,
     });
     return chat.text;
   }
 
   if (retrieval.searched) {
-    await insertWebSearchStatus(input.userId);
+    await insertWebSearchStatus(input.userId, input.inReplyTo);
   }
   if (retrieval.failed) {
     return WEB_SEARCH_UNAVAILABLE;
@@ -268,6 +271,7 @@ export async function resolveConnectorConfirmResponse(input: {
   message: string;
   confirmAction?: "approve" | "edit" | "hold";
   hasTaskTarget: boolean;
+  inReplyTo?: string;
 }): Promise<
   | { kind: "none" }
   | { kind: "applied" }
@@ -289,6 +293,7 @@ export async function resolveConnectorConfirmResponse(input: {
       userId: input.userId,
       actionId: referenced[0]!.id,
       decision: "hold",
+      inReplyTo: input.inReplyTo,
     });
     return { kind: "applied" };
   }

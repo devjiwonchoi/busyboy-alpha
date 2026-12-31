@@ -40,7 +40,9 @@ describe("chat versus task routing", () => {
       const { tasks, messages } = await route(content);
       expect(tasks).toHaveLength(0);
       expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
-      const reply = messages.find((row) => row.role === "assistant");
+      const reply = messages.find(
+        (row) => row.role === "assistant" && row.kind === "assistant",
+      );
       expect(reply?.kind).toBe("assistant");
       expect(reply?.content.trim().length).toBeGreaterThan(0);
       if (containsHangul(content)) {
@@ -56,7 +58,9 @@ describe("chat versus task routing", () => {
       const { tasks, messages } = await route(content);
       expect(tasks).toHaveLength(0);
       expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
-      const reply = messages.find((row) => row.role === "assistant");
+      const reply = messages.find(
+        (row) => row.role === "assistant" && row.kind === "assistant",
+      );
       expect(reply?.kind).toBe("assistant");
     },
   );
@@ -64,7 +68,9 @@ describe("chat versus task routing", () => {
   it("returns markdown chat content for the markdown mock prompt", async () => {
     const { tasks, messages } = await route("__BUSYBOY_MARKDOWN_CHAT__");
     expect(tasks).toHaveLength(0);
-    const reply = messages.find((row) => row.role === "assistant");
+    const reply = messages.find(
+      (row) => row.role === "assistant" && row.kind === "assistant",
+    );
     expect(reply?.kind).toBe("assistant");
     expect(reply?.content).toContain("**bold**");
     expect(reply?.content).toContain("`code`");
