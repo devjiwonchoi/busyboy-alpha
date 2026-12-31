@@ -626,9 +626,26 @@ test.describe("mobile chat 390x844", () => {
         await route.continue();
         return;
       }
-      const response = await route.fetch();
+      // Snapshot the body before the delay. A remount or service-worker claim
+      // can abort the in-flight request and dispose a live route.fetch() response.
+      let status = 200;
+      let headers: Record<string, string> = {};
+      let body = '{"messages":[]}';
+      try {
+        const response = await route.fetch();
+        status = response.status();
+        headers = response.headers();
+        body = await response.text();
+      } catch {
+        await route.abort().catch(() => undefined);
+        return;
+      }
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      await route.fulfill({ response });
+      try {
+        await route.fulfill({ status, headers, body });
+      } catch {
+        // The delayed request was aborted; a later history load still completes.
+      }
     });
 
     const first = `hello reconnect ${Date.now()}`;
