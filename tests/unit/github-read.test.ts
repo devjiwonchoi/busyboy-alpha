@@ -5,6 +5,7 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import {
   assertReadableRepoPath,
+  assertSafeRepoSearchQuery,
   gatherRepoCodeContext,
   listRepoTree,
   MAX_FILE_CHARS,
@@ -113,11 +114,18 @@ function githubFetch(options?: {
       );
     }
     if (href.includes("/search/code")) {
+      const q = new URL(href).searchParams.get("q") ?? "";
+      expect(q.endsWith(" repo:acme/sensitive-app")).toBe(true);
+      expect(q.match(/repo:/gi)).toHaveLength(1);
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        `Bearer ${READ_TOKEN}`,
+      );
       return new Response(
         JSON.stringify({
           items: [
             {
               path: "README.md",
+              repository: { full_name: "acme/sensitive-app" },
               text_matches: [{ fragment: `token ${READ_TOKEN} leaked` }],
             },
           ],
@@ -200,6 +208,133 @@ describe("read-only GitHub repository access", () => {
     expect(hits[0]?.path).toBe("README.md");
     expect(hits[0]?.snippet).not.toContain(READ_TOKEN);
     expect(hits[0]?.snippet).toContain("[redacted]");
+  });
+
+  it("rejects repository scope qualifier injection in search queries", async () => {
+    expect(() =>
+      assertSafeRepoSearchQuery("password repo:other/private-repo"),
+    ).toThrow(/scope qualifiers/);
+    expect(() => assertSafeRepoSearchQuery("secret ORG:acme")).toThrow(
+      /scope qualifiers/,
+    );
+    expect(() => assertSafeRepoSearchQuery("token user:octocat")).toThrow(
+      /scope qualifiers/,
+    );
+    expect(() => assertSafeRepoSearchQuery("key owner:acme")).toThrow(
+      /scope qualifiers/,
+    );
+
+    const fetchFn = (async (url) => {
+      throw new Error(`qualifier injection must not reach GitHub: ${String(url)}`);
+    }) as typeof fetch;
+
+    await expect(
+      searchRepoCode({
+        userId: "tester",
+        repoFullName: "acme/sensitive-app",
+        query: "leaked repo:other/private-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const context = await gatherRepoCodeContext({
+      userId: "tester",
+      repoFullName: "acme/sensitive-app",
+      message: "search leaked repo:other/private-repo",
+      fetchFn: githubFetch(),
+    });
+    expect(context?.searchHits).toEqual([]);
+    expect(context?.note ?? "").toMatch(/scope qualifiers/);
+  });
+
+  it("filters search hits whose repository identity is not the authorized repo", async () => {
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      if (href.includes("/access_tokens") || href.includes("/collaborators/")) {
+        return githubFetch()(url, init);
+      }
+      if (href.includes("/search/code")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                path: "secret.ts",
+                repository: { full_name: "other/private-repo" },
+                text_matches: [{ fragment: "cross-repo secret" }],
+              },
+              {
+                path: "missing-identity.ts",
+                text_matches: [{ fragment: "no repository field" }],
+              },
+              {
+                path: "README.md",
+                repository: { full_name: "Acme/Sensitive-App" },
+                text_matches: [{ fragment: "authorized snippet" }],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    const hits = await searchRepoCode({
+      userId: "tester",
+      repoFullName: "acme/sensitive-app",
+      query: "secret",
+      fetchFn,
+    });
+    expect(hits).toEqual([{ path: "README.md", snippet: "authorized snippet" }]);
+    expect(JSON.stringify(hits)).not.toContain("cross-repo secret");
+    expect(JSON.stringify(hits)).not.toContain("other/private-repo");
+  });
+
+  it("does not use the server PAT for code search", async () => {
+    delete process.env.GITHUB_APP_ID;
+    delete process.env.GITHUB_APP_PRIVATE_KEY;
+    delete process.env.GITHUB_APP_SLUG;
+    delete process.env.GITHUB_APP_CLIENT_ID;
+    delete process.env.GITHUB_APP_CLIENT_SECRET;
+    process.env.GITHUB_TOKEN = "ghp_broad_server_pat";
+    await createScopedDb("tester").upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "devjiwonchoi",
+      accountType: "User",
+      allowedRepos: ["devjiwonchoi/busyboy-alpha"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      const authorization = new Headers(init?.headers).get("authorization") ?? "";
+      if (authorization.includes("ghp_broad_server_pat") || href.includes("/search/code")) {
+        throw new Error(`PAT must not be used for code search: ${href}`);
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    await expect(
+      searchRepoCode({
+        userId: "tester",
+        repoFullName: "devjiwonchoi/busyboy-alpha",
+        query: "readme",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("searches with a repo-scoped installation token even when a PAT is configured", async () => {
+    process.env.GITHUB_TOKEN = "ghp_broad_server_pat";
+    const hits = await searchRepoCode({
+      userId: "tester",
+      repoFullName: "acme/sensitive-app",
+      query: "readme",
+      fetchFn: githubFetch(),
+    });
+    expect(hits[0]?.path).toBe("README.md");
   });
 
   it("gathers roadmap context from the repository tree and files", async () => {

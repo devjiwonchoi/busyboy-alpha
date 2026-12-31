@@ -753,6 +753,30 @@ export async function mintReadTokenForRepo(input: {
   return access.token;
 }
 
+export async function resolveAgentGithubSearchToken(input: {
+  userId: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fetchFn = input.fetchFn ?? githubAppFetch();
+  const db = createScopedDb(input.userId);
+  const installations = await db.listGithubInstallations();
+  if (installations.length === 0 || !isGitHubAppConfigured()) {
+    throw new GithubAppError(
+      "GitHub code search requires a repository-scoped installation token",
+      403,
+    );
+  }
+  return mintReadTokenForRepo({
+    userId: input.userId,
+    owner: parsed.owner,
+    repo: parsed.repo,
+    fetchFn,
+  });
+}
+
 export async function resolveAgentGithubReadToken(input: {
   userId: string;
   owner: string;

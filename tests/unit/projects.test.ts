@@ -358,7 +358,13 @@ describe("project agents reading the repository", () => {
       if (href.includes("/search/code")) {
         return new Response(
           JSON.stringify({
-            items: [{ path: "README.md", text_matches: [{ fragment: "Sensitive app" }] }],
+            items: [
+              {
+                path: "README.md",
+                repository: { full_name: "acme/sensitive-app" },
+                text_matches: [{ fragment: "Sensitive app" }],
+              },
+            ],
           }),
           { status: 200 },
         );

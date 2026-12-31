@@ -5,6 +5,7 @@ import {
   GithubAppError,
   listAccessibleGithubRepos,
   resolveAgentGithubReadToken,
+  resolveAgentGithubSearchToken,
 } from "./github-app";
 import {
   extractGithubRepoFullName,
@@ -24,6 +25,10 @@ export const MAX_FILE_CHARS = 8_000;
 export const MAX_SEARCH_RESULTS = 10;
 export const MAX_SEARCH_QUERY_CHARS = 200;
 export const MAX_PATH_CHARS = 512;
+
+const SCOPE_QUALIFIER =
+  /(?:^|[\s("'`]|NOT\s+)(?:repo|org|user|owner|enterprise)\s*:/i;
+const SCOPE_QUALIFIER_ANY = /(?:repo|org|user|owner|enterprise)\s*:/i;
 
 type FetchFn = typeof fetch;
 
@@ -180,6 +185,50 @@ export async function readRepoFile(input: {
   return { path, content: redactAndLimit(raw, token) };
 }
 
+export function assertSafeRepoSearchQuery(query: string): string {
+  const trimmed = query.trim().slice(0, MAX_SEARCH_QUERY_CHARS);
+  if (!trimmed) throw new GithubAppError("Search query is required", 400);
+  if (SCOPE_QUALIFIER.test(trimmed) || SCOPE_QUALIFIER_ANY.test(trimmed)) {
+    throw new GithubAppError(
+      "Search query cannot include repository scope qualifiers",
+      400,
+    );
+  }
+  const terms = trimmed.match(/[A-Za-z0-9_./-]+/g) ?? [];
+  const safe = terms.join(" ").trim();
+  if (!safe) throw new GithubAppError("Search query is required", 400);
+  return safe;
+}
+
+export function buildRepoScopedSearchQuery(
+  safeQuery: string,
+  owner: string,
+  repo: string,
+): string {
+  return `${safeQuery} repo:${owner}/${repo}`;
+}
+
+function searchHitRepoFullName(item: {
+  repository?: { full_name?: string; html_url?: string } | null;
+  html_url?: string;
+}): string | null {
+  const fullName = item.repository?.full_name?.trim();
+  if (fullName) {
+    try {
+      const parsed = parseGithubRepoFullName(fullName);
+      return `${parsed.owner}/${parsed.repo}`.toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+  const url = item.repository?.html_url ?? item.html_url ?? "";
+  const match = url.match(
+    /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/|$)/i,
+  );
+  if (!match?.[1] || !match[2]) return null;
+  return `${match[1]}/${match[2]}`.toLowerCase();
+}
+
 export async function searchRepoCode(input: {
   userId: string;
   repoFullName: string;
@@ -187,16 +236,18 @@ export async function searchRepoCode(input: {
   fetchFn?: FetchFn;
 }): Promise<Array<{ path: string; snippet: string }>> {
   const parsed = parseGithubRepoFullName(input.repoFullName);
-  const query = input.query.trim().slice(0, MAX_SEARCH_QUERY_CHARS);
-  if (!query) throw new GithubAppError("Search query is required", 400);
+  const authorizedRepo = `${parsed.owner}/${parsed.repo}`.toLowerCase();
+  const safeQuery = assertSafeRepoSearchQuery(input.query);
   const fetchFn = input.fetchFn ?? fetch;
-  const token = await resolveAgentGithubReadToken({
+  const token = await resolveAgentGithubSearchToken({
     userId: input.userId,
     owner: parsed.owner,
     repo: parsed.repo,
     fetchFn,
   });
-  const q = encodeURIComponent(`${query} repo:${parsed.owner}/${parsed.repo}`);
+  const q = encodeURIComponent(
+    buildRepoScopedSearchQuery(safeQuery, parsed.owner, parsed.repo),
+  );
   const response = await fetchFn(
     `${GITHUB_API}/search/code?q=${q}&per_page=${MAX_SEARCH_RESULTS}`,
     {
@@ -211,6 +262,8 @@ export async function searchRepoCode(input: {
   type SearchBody = {
     items?: Array<{
       path?: string;
+      html_url?: string;
+      repository?: { full_name?: string; html_url?: string } | null;
       text_matches?: Array<{ fragment?: string }>;
     }>;
   };
@@ -224,10 +277,13 @@ export async function searchRepoCode(input: {
   if (status !== 200 || !body) {
     throw new GithubAppError(`Could not search ${input.repoFullName}`, status || 502);
   }
-  return (body.items ?? []).slice(0, MAX_SEARCH_RESULTS).map((item) => ({
-    path: redactAndLimit(item.path ?? "", token),
-    snippet: redactAndLimit(item.text_matches?.[0]?.fragment ?? "", token),
-  }));
+  return (body.items ?? [])
+    .filter((item) => searchHitRepoFullName(item) === authorizedRepo)
+    .slice(0, MAX_SEARCH_RESULTS)
+    .map((item) => ({
+      path: redactAndLimit(item.path ?? "", token),
+      snippet: redactAndLimit(item.text_matches?.[0]?.fragment ?? "", token),
+    }));
 }
 
 export function mentionsRepoRead(message: string): boolean {
