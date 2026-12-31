@@ -333,8 +333,6 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id);
-CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_endpoint_idx
-  ON push_subscriptions(endpoint);
 
 CREATE TABLE IF NOT EXISTS notify_events (
   id text PRIMARY KEY,

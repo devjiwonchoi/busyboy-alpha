@@ -118,8 +118,25 @@ async function migrateTaskModel(
   }
 }
 
+async function runStatementsInPgliteTransaction(
+  db: PGlite,
+  statementsToRun: readonly string[],
+): Promise<void> {
+  await db.exec("BEGIN");
+  try {
+    for (const statement of statementsToRun) {
+      await db.query(statement);
+    }
+    await db.exec("COMMIT");
+  } catch (error) {
+    await db.exec("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+}
+
 async function runMigrations(
   query: (sqlText: string) => Promise<unknown>,
+  runInTransaction?: (statementsToRun: readonly string[]) => Promise<void>,
 ): Promise<void> {
   await migrateEmailVerifiedColumn(query);
   await migrateTaskModel(query);
@@ -141,8 +158,12 @@ async function runMigrations(
   }
   await query(ATTACHMENTS_PURPOSE_SQL);
   await query(PUSH_SUBSCRIPTIONS_TABLE_SQL);
-  for (const statement of PUSH_SUBSCRIPTIONS_INDEX_SQL) {
-    await query(statement);
+  if (runInTransaction) {
+    await runInTransaction(PUSH_SUBSCRIPTIONS_INDEX_SQL);
+  } else {
+    for (const statement of PUSH_SUBSCRIPTIONS_INDEX_SQL) {
+      await query(statement);
+    }
   }
   await query(NOTIFY_EVENTS_TABLE_SQL);
   for (const statement of NOTIFY_EVENTS_INDEX_SQL) {
@@ -174,16 +195,27 @@ export async function applyPendingAuthMigrations(): Promise<void> {
 export async function applyPendingMigrations(): Promise<void> {
   const store = getCache();
   if (store.pglite) {
-    await runMigrations(async (sqlText) => {
-      const result = await store.pglite!.query(sqlText);
-      return result.rows;
-    });
+    await runMigrations(
+      async (sqlText) => {
+        const result = await store.pglite!.query(sqlText);
+        return result.rows;
+      },
+      (statementsToRun) =>
+        runStatementsInPgliteTransaction(store.pglite!, statementsToRun),
+    );
     return;
   }
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
   const sql = neon(url);
-  await runMigrations(async (sqlText) => sql.query(sqlText));
+  await runMigrations(
+    async (sqlText) => sql.query(sqlText),
+    async (statementsToRun) => {
+      await sql.transaction((txn) =>
+        statementsToRun.map((statement) => txn.query(statement)),
+      );
+    },
+  );
 }
 
 async function createDb(): Promise<AppDb> {
@@ -225,12 +257,12 @@ export async function getDb(): Promise<AppDb> {
   return store.ready;
 }
 
-export async function resetDbForTests(): Promise<void> {
+export async function resetDbForTests(existing?: PGlite): Promise<void> {
   const store = getCache();
-  if (store.pglite) {
+  if (store.pglite && store.pglite !== existing) {
     await store.pglite.close().catch(() => undefined);
   }
-  cache.busyboyDb = {};
+  cache.busyboyDb = existing ? { pglite: existing } : {};
 }
 
 export { schema };
