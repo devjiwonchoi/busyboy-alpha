@@ -196,7 +196,7 @@ test.describe("real Better Auth 390x844", () => {
     await expect(keyInput).toHaveAttribute("type", "password");
     await expect(page.getByTestId("settings-gateway-key-save")).toBeEnabled();
     await page.getByTestId("settings-gateway-key-save").click();
-    await expect(page.getByTestId("settings-saved")).toHaveText("저장됨");
+    await expect(page.getByTestId("settings-saved")).toHaveText("Saved");
     await page.getByTestId("settings-gateway-key").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
       "Using your key ••••wxyz",

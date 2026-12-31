@@ -33,15 +33,14 @@ describe("chat Result composer", () => {
       prUrl: PR_URL,
       prState: "open",
       ciState: "passing",
-      next: "PR을 확인해 주세요.",
-      korean: true,
+      next: "Please review the pull request.",
     });
 
     expect(chat).toBe(
       [
         "태스크 현황이 이제 PR의 실제 상태를 보여줘요.",
         `[PR #42](${PR_URL})`,
-        "PR을 확인해 주세요.",
+        "Please review the pull request.",
       ].join("\n"),
     );
     expectChatSafe(chat);

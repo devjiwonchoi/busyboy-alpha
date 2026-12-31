@@ -749,7 +749,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 data-testid="ref-copied"
                 className="text-xs text-[var(--ui-muted-foreground)]"
               >
-                #{copiedRef} 참조됨 ✓
+                #{copiedRef} Referenced ✓
               </span>
             ) : null}
             <button
@@ -768,7 +768,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               style={{ minHeight: 44 }}
               onClick={() => router.push("/settings")}
             >
-              설정
+              Settings
             </button>
             <button
               type="button"
@@ -1001,7 +1001,7 @@ function ChatRow({
           className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-red-600 bg-red-50 px-3.5 py-2.5 text-red-950"
         >
           <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
-            Error · 에러
+            Error
           </strong>
           <MarkdownMessage className="mt-2 text-sm leading-relaxed">
             {message.content}
@@ -1099,7 +1099,7 @@ function ConnectorConfirmationCard({
           data-testid="connector-confirm-decided"
           className="text-sm font-medium text-[var(--ui-muted-foreground)]"
         >
-          {decision === "approve" ? "승인됨" : "보류됨"}
+          {decision === "approve" ? "Approved" : "Held"}
         </p>
       )}
     </section>
@@ -1107,9 +1107,9 @@ function ConnectorConfirmationCard({
 }
 
 function decidedLabel(decision: ConfirmationDecision): string {
-  if (decision === "approve") return "승인됨";
-  if (decision === "edit") return "수정 요청됨";
-  return "보류됨";
+  if (decision === "approve") return "Approved";
+  if (decision === "edit") return "Edit requested";
+  return "Held";
 }
 
 function ConfirmationCard({

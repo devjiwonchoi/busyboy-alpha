@@ -28,7 +28,6 @@ export type StructuredTaskResult = {
   ciState: CiState;
   next: string | null;
   kind?: TaskChatKind;
-  korean?: boolean;
 };
 
 export type TaskDetailResultInput = {
@@ -129,59 +128,43 @@ function clip(text: string, max: number): string {
 
 export function fallbackOutcome(input: {
   kind?: TaskChatKind;
-  korean?: boolean;
   prUrl?: string | null;
   ciState?: CiState;
 }): string {
-  const korean = Boolean(input.korean);
   const kind = input.kind ?? "done";
   if (kind === "failed") {
-    return korean
-      ? "작업을 마치지 못했어요."
-      : "The task could not be finished.";
+    return "The task could not be finished.";
   }
   if (kind === "needs_you") {
-    return korean
-      ? "목표 상태에 아직 도달하지 못했어요."
-      : "The requested end state is not in place yet.";
+    return "The requested end state is not in place yet.";
   }
   if (kind === "retry") {
-    return korean ? "다시 시도할게요." : "Retrying the approved task.";
+    return "Retrying the approved task.";
   }
   if (input.ciState === "failing") {
-    return korean
-      ? "변경은 반영했지만 CI가 실패해서 아직 끝난 상태가 아니에요."
-      : "The change is in place, but CI is failing so this is not finished.";
+    return "The change is in place, but CI is failing so this is not finished.";
   }
   if (input.prUrl) {
-    return korean
-      ? "요청하신 변경을 반영한 PR을 열었어요."
-      : "Opened a pull request with the requested change.";
+    return "Opened a pull request with the requested change.";
   }
-  return korean ? "요청하신 작업을 마쳤어요." : "The requested work is finished.";
+  return "The requested work is finished.";
 }
 
 export function defaultNextLine(input: {
   kind?: TaskChatKind;
-  korean?: boolean;
   prUrl?: string | null;
   prState?: PrState;
   ciState?: CiState;
 }): string | null {
-  const korean = Boolean(input.korean);
   const kind = input.kind ?? "done";
   if (kind === "failed" || kind === "needs_you") {
-    return korean
-      ? "다시 시도하거나 목표를 수정해 주세요."
-      : "Retry the task or edit the end state.";
+    return "Retry the task or edit the end state.";
   }
   if (input.ciState === "failing") {
-    return korean
-      ? "CI가 실패해서 아직 끝난 상태가 아니에요."
-      : "CI is failing, so this is still incomplete.";
+    return "CI is failing, so this is still incomplete.";
   }
   if (input.prUrl && (input.prState === "open" || input.prState === "unknown")) {
-    return korean ? "PR을 확인해 주세요." : "Please review the pull request.";
+    return "Please review the pull request.";
   }
   return null;
 }

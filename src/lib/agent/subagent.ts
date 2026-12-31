@@ -35,7 +35,6 @@ import {
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
-import { prefersKorean } from "./language";
 import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
 
 export class UnapprovedTaskError extends Error {
@@ -77,8 +76,6 @@ async function readRunningTask(
 }
 
 function structuredResult(input: {
-  intention: string;
-  endState: string;
   kind: StructuredTaskResult["kind"];
   outcome?: string;
   prUrl?: string | null;
@@ -86,13 +83,11 @@ function structuredResult(input: {
   ciState?: StructuredTaskResult["ciState"];
   next?: string | null;
 }): StructuredTaskResult {
-  const korean = prefersKorean(input.intention, input.endState);
   return {
     outcome:
       input.outcome ??
       fallbackOutcome({
         kind: input.kind,
-        korean,
         prUrl: input.prUrl,
         ciState: input.ciState,
       }),
@@ -103,14 +98,12 @@ function structuredResult(input: {
       input.next === undefined
         ? defaultNextLine({
             kind: input.kind,
-            korean,
             prUrl: input.prUrl,
             prState: input.prState ?? (input.prUrl ? "unknown" : "none"),
             ciState: input.ciState ?? (input.prUrl ? "unknown" : "none"),
           })
         : input.next,
     kind: input.kind,
-    korean,
   };
 }
 
@@ -128,8 +121,6 @@ async function markTaskFailed(
   }
   const formatted = formatErrorForUser(error);
   const structured = structuredResult({
-    intention: current.intention ?? "",
-    endState: current.endState ?? "",
     kind: "failed",
   });
   const chat = composeChatTaskResult(structured);
@@ -248,8 +239,6 @@ async function runMockSubAgent(userId: string, taskId: string) {
     allowModel: false,
   });
   const structured = structuredResult({
-    intention: finished?.intention ?? "",
-    endState: finished?.endState ?? "",
     kind: "done",
     outcome,
     prUrl,
@@ -394,8 +383,6 @@ async function runSandboxSubAgent(
 
   if (unmet) {
     const structured = structuredResult({
-      intention: task.intention,
-      endState: task.endState,
       kind: "needs_you",
       prUrl: result.prUrl,
       prState: result.structured?.prState,

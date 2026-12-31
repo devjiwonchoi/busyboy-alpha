@@ -71,12 +71,12 @@ describe("sandbox worker PR flow", () => {
     const finished = await db.getTask(task.id);
     expect(finished?.status).toBe("needs_you");
     expect(finished?.status).not.toBe("done");
-    expect(output).toContain("목표 상태에 아직 도달하지 못했어요.");
+    expect(output).toContain("The requested end state is not in place yet.");
     expect(output).not.toMatch(/README\.md/);
     expect(session.commands.join("\n")).not.toMatch(/git push/);
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
-    expect(error?.content).toContain("목표 상태에 아직 도달하지 못했어요.");
+    expect(error?.content).toContain("The requested end state is not in place yet.");
     expect(finished?.result).toMatch(/changed no files|no pull request was opened/i);
     expect(finished?.result).toContain("PR is open");
     const events = await db.listTaskEvents(task.id);

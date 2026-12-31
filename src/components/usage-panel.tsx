@@ -75,7 +75,7 @@ export function UsagePanel({
           style={{ minHeight: 44 }}
           onClick={onBack}
         >
-          ‹ 대화
+          ‹ Chat
         </button>
         <h1 className="text-center font-medium">Usage</h1>
         <span />

@@ -55,7 +55,7 @@ export function TasksList({
           style={{ minHeight: 44 }}
           onClick={onBack}
         >
-          ‹ 대화
+          ‹ Chat
         </button>
         <h1 className="text-center font-medium">Tasks</h1>
         <span />
@@ -125,7 +125,9 @@ export function TasksList({
           style={{ minHeight: 44 }}
           onClick={onToggleClosed}
         >
-          {showClosed ? "완료·취소 숨기기" : `완료·취소 ${closedCount}건 보기`}
+          {showClosed
+            ? "Hide done and canceled"
+            : `Show ${closedCount} done and canceled`}
         </button>
       ) : (
         <div className="h-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0" />
