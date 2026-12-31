@@ -1236,8 +1236,7 @@ test.describe("mobile chat 390x844", () => {
     page,
   }) => {
     test.setTimeout(150_000);
-    await page.goto("/");
-    await expect(page.getByTestId("chat-stream")).toBeVisible();
+    await openChat(page);
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -1252,10 +1251,10 @@ test.describe("mobile chat 390x844", () => {
     const stamp = Date.now();
     const goal = `Write a slow live counter ${stamp} __BUSYBOY_SLOW_TASK__`;
     try {
+      const resultsBefore = await page.getByTestId("result-card").count();
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
       await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
-      const resultsBefore = await page.getByTestId("result-card").count();
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
       });
