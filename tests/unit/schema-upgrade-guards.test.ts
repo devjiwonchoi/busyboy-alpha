@@ -31,6 +31,8 @@ describe("schema upgrade guards", () => {
     expect(smoke).toContain("steps.gate.outputs.run == 'true'");
     expect(smoke).toContain("node scripts/production-smoke.mjs");
     expect(smoke).toContain("gh issue create");
+    expect(smoke).toContain("gh issue list");
+    expect(smoke).toContain('--repo "$GITHUB_REPOSITORY"');
     expect(smoke).toContain("needs.smoke.result == 'failure'");
     expect(smoke).toContain("ref: main");
     expect(smoke).toContain("persist-credentials: false");
@@ -54,7 +56,10 @@ describe("schema upgrade guards", () => {
     );
     expect(script).toContain("/api/auth/sign-in/email");
     expect(script).toContain("signIn.status !== 401");
+    expect(script).toContain("signIn.status >= 500");
     expect(script).toContain("/api/health");
     expect(script).toContain("health.status !== 200");
+    expect(script).toContain("health.status >= 500");
+    expect(script).toMatch(/origin/);
   });
 });
