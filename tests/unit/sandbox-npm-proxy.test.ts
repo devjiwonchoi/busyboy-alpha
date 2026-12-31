@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   handleSandboxNpmProxy,
@@ -13,6 +15,9 @@ describe("sandbox npm download proxy", () => {
     const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe("https://registry.npmjs.org/playwright");
       expect(init?.method).toBe("GET");
+      expect(new Headers(init?.headers).get("accept")).toBe(
+        "application/vnd.npm.install-v1+json",
+      );
       return new Response('{"name":"playwright"}', {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -20,7 +25,10 @@ describe("sandbox npm download proxy", () => {
     });
 
     const downloaded = await handleSandboxNpmProxy(
-      new Request("https://registry.npmjs.org/playwright", { method: "GET" }),
+      new Request("https://registry.npmjs.org/playwright", {
+        method: "GET",
+        headers: { accept: "application/vnd.npm.install-v1+json" },
+      }),
       fetchFn as typeof fetch,
     );
     expect(downloaded.status).toBe(200);
@@ -46,6 +54,19 @@ describe("sandbox npm download proxy", () => {
       new Request("https://storage.googleapis.com/bucket/secret", { method: "GET" }),
     );
     expect(denied.status).toBe(403);
+  });
+
+  it("accepts forwarded registry paths on the proxy route", () => {
+    const route = path.resolve(
+      __dirname,
+      "../../src/app/api/sandbox/npm-registry/[[...path]]/route.ts",
+    );
+    expect(fs.existsSync(route)).toBe(true);
+    expect(
+      fs.existsSync(
+        path.resolve(__dirname, "../../src/app/api/sandbox/npm-registry/route.ts"),
+      ),
+    ).toBe(false);
   });
 
   it("keeps worker registry traffic on the download-only proxy", () => {

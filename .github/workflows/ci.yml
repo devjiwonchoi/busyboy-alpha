@@ -163,4 +163,18 @@ jobs:
             echo "::error title=sandbox-integration did not run::Vercel credentials are not configured on environment vercel-integration. The real sandbox harness was skipped, so this job fails instead of reporting success."
             exit 1
           fi
+          proxy_url="https://busyboy-alpha.vercel.app/api/sandbox/npm-registry/playwright"
+          ready=0
+          for _ in $(seq 1 60); do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "$proxy_url" || true)"
+            if [ "$code" = "403" ]; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error title=sandbox-integration proxy not ready::The download-only npm proxy did not become reachable on production."
+            exit 1
+          fi
           pnpm test:sandbox

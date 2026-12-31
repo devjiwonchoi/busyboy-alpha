@@ -124,11 +124,11 @@ export function previewAppInstallCommand(manager: "pnpm" | "yarn" | "npm"): stri
   if (manager === "yarn") {
     return "corepack enable >/dev/null 2>&1 || true; yarn install --ignore-scripts --frozen-lockfile || yarn install --ignore-scripts";
   }
-  return "npm install --ignore-scripts";
+  return "npm install --ignore-scripts --no-audit --no-fund";
 }
 
 export function previewPlaywrightInstallCommand(): string {
-  return `cd ${SANDBOX_PREVIEW_DIR} && npm install --ignore-scripts playwright@1.49.1 && npx playwright install chromium && touch .ready`;
+  return `cd ${SANDBOX_PREVIEW_DIR} && npm install --ignore-scripts --no-audit --no-fund playwright@1.49.1 && npx playwright install chromium && touch .ready`;
 }
 
 const UBUNTU_CHROMIUM_PACKAGES_T64 = [

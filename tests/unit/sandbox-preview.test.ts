@@ -20,8 +20,12 @@ describe("sandbox preview runtime install", () => {
   });
 
   it("installs preview packages without lifecycle scripts", () => {
-    expect(previewPlaywrightInstallCommand()).toContain("npm install --ignore-scripts playwright@1.49.1");
-    expect(previewAppInstallCommand("npm")).toBe("npm install --ignore-scripts");
+    expect(previewPlaywrightInstallCommand()).toContain(
+      "npm install --ignore-scripts --no-audit --no-fund playwright@1.49.1",
+    );
+    expect(previewAppInstallCommand("npm")).toBe(
+      "npm install --ignore-scripts --no-audit --no-fund",
+    );
     expect(previewAppInstallCommand("pnpm")).toContain("--ignore-scripts");
     expect(previewAppInstallCommand("yarn")).toContain("--ignore-scripts");
   });

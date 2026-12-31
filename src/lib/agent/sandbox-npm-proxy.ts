@@ -2,7 +2,6 @@ const READ_METHODS = new Set(["GET", "HEAD"]);
 const MAX_REDIRECTS = 3;
 const PASSTHROUGH_REQUEST_HEADERS = [
   "accept",
-  "accept-encoding",
   "accept-language",
   "if-none-match",
   "if-modified-since",
