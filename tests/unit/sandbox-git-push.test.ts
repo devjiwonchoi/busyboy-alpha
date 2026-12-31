@@ -8,12 +8,17 @@ type RecordedCommand = {
 };
 
 const recorded: RecordedCommand[] = [];
-const created: Array<{ source?: { username?: string; password?: string; url?: string } }> =
-  [];
+const created: Array<{
+  source?: { username?: string; password?: string; url?: string };
+  networkPolicy?: { allow?: Record<string, unknown> };
+}> = [];
 
 vi.mock("@vercel/sandbox", () => ({
   Sandbox: {
-    create: vi.fn(async (opts: { source?: { username?: string; password?: string; url?: string } }) => {
+    create: vi.fn(async (opts: {
+      source?: { username?: string; password?: string; url?: string };
+      networkPolicy?: { allow?: Record<string, unknown> };
+    }) => {
       created.push(opts);
       return {
         cwd: "/vercel",
@@ -65,6 +70,20 @@ describe("sandbox session never receives GitHub credentials", () => {
 
     expect(created[0]?.source?.username).toBeUndefined();
     expect(created[0]?.source?.password).toBeUndefined();
+    expect(created[0]?.networkPolicy?.allow).toBeDefined();
+    expect(created[0]?.networkPolicy?.allow).not.toHaveProperty(
+      "storage.googleapis.com",
+    );
+    expect(created[0]?.networkPolicy?.allow?.["registry.npmjs.org"]).toEqual([
+      { match: { method: ["GET", "HEAD"] }, transform: [] },
+      {
+        response: {
+          statusCode: 403,
+          body: "blocked",
+          contentType: "text/plain",
+        },
+      },
+    ]);
     expect("runGitPush" in session).toBe(false);
     expect(JSON.stringify(created)).not.toContain(token);
     expect(JSON.stringify(recorded)).not.toContain(token);

@@ -185,6 +185,7 @@ export async function createVercelSandboxSession(opts: {
     persistent: false,
     resources: { vcpus: opts.vcpus ?? 2 },
     timeout: opts.timeoutMs,
+    networkPolicy: SANDBOX_SETUP_NETWORK_POLICY,
     ...(repo
       ? {
           source: {
@@ -201,7 +202,7 @@ export async function createVercelSandboxSession(opts: {
     throw new Error("Sandbox cannot apply the worker network policy");
   }
   await sandbox.update({
-    networkPolicy: { allow: [...SANDBOX_SETUP_NETWORK_POLICY.allow] },
+    networkPolicy: SANDBOX_SETUP_NETWORK_POLICY,
   });
   let stopped = false;
   let previewCommand: { kill: (signal?: "SIGTERM" | "SIGKILL") => Promise<void> } | null =
@@ -317,7 +318,7 @@ export async function createVercelSandboxSession(opts: {
         throw new Error("Sandbox cannot apply the worker network policy");
       }
       await sandbox.update({
-        networkPolicy: { allow: [...SANDBOX_WORKER_NETWORK_POLICY.allow] },
+        networkPolicy: SANDBOX_WORKER_NETWORK_POLICY,
       });
     },
     async stop() {

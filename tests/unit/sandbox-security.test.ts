@@ -8,7 +8,9 @@ import {
   parseGithubHttpsRepo,
   parseGithubRepoFullName,
   resolveSandboxPath,
+  SANDBOX_SETUP_NETWORK_HOSTS,
   SANDBOX_SETUP_NETWORK_POLICY,
+  SANDBOX_WORKER_NETWORK_HOSTS,
   SANDBOX_WORKER_NETWORK_POLICY,
   sandboxCloneWorkspaceRoot,
   sandboxBranchName,
@@ -26,14 +28,27 @@ import { authedRequest } from "../helpers";
 
 describe("sandbox path and repo guards", () => {
   it("denies arbitrary worker egress while keeping package hosts reachable", () => {
-    expect(SANDBOX_SETUP_NETWORK_POLICY.allow).toContain("github.com");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).toContain("registry.npmjs.org");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("github.com");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("*");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("evil.example");
-    expect(SANDBOX_SETUP_NETWORK_POLICY.allow).toContain("storage.googleapis.com");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("storage.googleapis.com");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("cdn.playwright.dev");
+    expect(SANDBOX_SETUP_NETWORK_HOSTS).toContain("github.com");
+    expect(SANDBOX_WORKER_NETWORK_HOSTS).toContain("registry.npmjs.org");
+    expect(SANDBOX_WORKER_NETWORK_HOSTS).not.toContain("github.com");
+    expect(SANDBOX_WORKER_NETWORK_HOSTS).not.toContain("*");
+    expect(SANDBOX_WORKER_NETWORK_HOSTS).not.toContain("evil.example");
+    expect(SANDBOX_SETUP_NETWORK_HOSTS).not.toContain("storage.googleapis.com");
+    expect(SANDBOX_WORKER_NETWORK_HOSTS).not.toContain("storage.googleapis.com");
+    expect(SANDBOX_WORKER_NETWORK_HOSTS).not.toContain("cdn.playwright.dev");
+    expect(Object.keys(SANDBOX_SETUP_NETWORK_POLICY.allow)).not.toContain(
+      "storage.googleapis.com",
+    );
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
+      { match: { method: ["GET", "HEAD"] }, transform: [] },
+      {
+        response: {
+          statusCode: 403,
+          body: "blocked",
+          contentType: "text/plain",
+        },
+      },
+    ]);
   });
 
   it("keeps relative and in-root paths inside the cloned workspace", () => {

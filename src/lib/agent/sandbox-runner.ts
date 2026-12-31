@@ -564,9 +564,10 @@ export async function runTaskInSandbox(
         // Screenshot capture reports the missing runtime later.
       }
     }
-    if (session.restrictNetwork) {
-      await session.restrictNetwork();
+    if (!session.restrictNetwork) {
+      throw new Error("Sandbox cannot apply the worker network policy");
     }
+    await session.restrictNetwork();
 
     const githubRead =
       githubReadToken && repo.owner && repo.repo

@@ -36,13 +36,77 @@ type ResolvedTarget = {
 };
 
 function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'");
+  let out = "";
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.charCodeAt(index) !== 38) {
+      out += value[index];
+      continue;
+    }
+    const rest = value.slice(index, index + 6).toLowerCase();
+    if (rest.startsWith("&nbsp;")) {
+      out += " ";
+      index += 5;
+      continue;
+    }
+    if (rest.startsWith("&amp;")) {
+      out += "&";
+      index += 4;
+      continue;
+    }
+    if (rest.startsWith("&lt;")) {
+      out += "<";
+      index += 3;
+      continue;
+    }
+    if (rest.startsWith("&gt;")) {
+      out += ">";
+      index += 3;
+      continue;
+    }
+    if (rest.startsWith("&quot;")) {
+      out += '"';
+      index += 5;
+      continue;
+    }
+    if (rest.startsWith("&#39;")) {
+      out += "'";
+      index += 4;
+      continue;
+    }
+    out += "&";
+  }
+  return out;
+}
+
+function isHeadingTag(name: string): boolean {
+  return name.length === 2 && name.charCodeAt(0) === 104 && name.charCodeAt(1) >= 49 && name.charCodeAt(1) <= 54;
+}
+
+function collapseReadableText(value: string): string {
+  let out = "";
+  let pendingSpace = false;
+  let pendingNewlines = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 10) {
+      pendingSpace = false;
+      pendingNewlines += 1;
+      continue;
+    }
+    if (code === 9 || code === 13 || code === 32) {
+      if (pendingNewlines === 0) pendingSpace = true;
+      continue;
+    }
+    if (pendingNewlines > 0) {
+      if (out.length > 0) out += pendingNewlines >= 2 ? "\n\n" : "\n";
+      pendingNewlines = 0;
+    } else if (pendingSpace && out.length > 0) {
+      out += " ";
+    }
+    pendingSpace = false;
+    out += value[index];
+  }
+  return out;
 }
 
 function isTagNameChar(code: number): boolean {
@@ -137,7 +201,7 @@ export function htmlToReadableText(html: string): { title: string; content: stri
           tag.name === "tr" ||
           tag.name === "section" ||
           tag.name === "article" ||
-          /^h[1-6]$/.test(tag.name)))
+          isHeadingTag(tag.name)))
     ) {
       contentParts.push("\n");
     } else {
@@ -145,14 +209,8 @@ export function htmlToReadableText(html: string): { title: string; content: stri
     }
   }
 
-  const title = decodeHtmlEntities(titleParts.join(""))
-    .replace(/\s+/g, " ")
-    .trim();
-  const content = decodeHtmlEntities(contentParts.join(""))
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
+  const title = collapseReadableText(decodeHtmlEntities(titleParts.join("")));
+  const content = collapseReadableText(decodeHtmlEntities(contentParts.join("")));
   return { title, content };
 }
 
@@ -256,9 +314,13 @@ export async function fetchPublicWebPage(raw: string): Promise<PublicWebPage> {
     if (!contentTypeAllowed(response.contentType)) {
       throw new Error("Web page content type is not allowed");
     }
+    const boundedBody =
+      response.body.length > MAX_PARSE_CHARS
+        ? response.body.slice(0, MAX_PARSE_CHARS)
+        : response.body;
     const parsed = /html|xml/i.test(response.contentType ?? "text/html")
-      ? htmlToReadableText(response.body)
-      : { title: target.url.hostname, content: response.body.trim() };
+      ? htmlToReadableText(boundedBody)
+      : { title: target.url.hostname, content: boundedBody.trim() };
     const content = parsed.content.slice(0, MAX_TEXT_CHARS);
     if (!content) throw new Error("Web page could not be read");
     return {
