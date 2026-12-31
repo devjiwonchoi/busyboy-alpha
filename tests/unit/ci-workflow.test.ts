@@ -22,6 +22,8 @@ describe("CI workflow credential isolation", () => {
     );
     expect(workflow).toContain("pnpm test:sandbox");
     expect(workflow).toContain("sandbox-integration did not run");
+    expect(workflow).toContain("/api/sandbox/npm-registry/playwright");
+    expect(workflow).toContain("sandbox-integration proxy not ready");
     expect(workflow).toContain("exit 1");
     expect(workflow).not.toContain("Skipping real sandbox integration");
     expect(workflow).not.toMatch(/Skipping real sandbox integration[\s\S]*exit 0/);
