@@ -12,8 +12,12 @@ import {
 import { parseGithubPullUrl, type PrState } from "../task-result";
 import { containsHangul } from "./language";
 
-const STATUS_QUERY =
-  /(?:^|\b)(?:check |show (?:me )?)?(?:(?:my |the )?(?:tasks? |pr |pull request )?(?:status|progress)\b)|(?:태스크|작업)\s*현황|\b(?:status|progress)\s+(?:of|on|for)\b|\b(?:is|was|has|did)\b[\s\S]*\b(?:pr|pull request)\b[\s\S]*\b(?:open|merge|merged|closed)\b|(?:진행\s*상황|머지됐|병합됐|머지\s*됐)/i;
+const STATUS_QUERY_MAX_CHARS = 500;
+const STATUS_WORD = /\b(?:status|progress)\b/i;
+const STATUS_KO = /(?:태스크|작업)\s*현황|진행\s*상황|머지됐|병합됐|머지\s*됐/;
+const QUESTION_WORD = /\b(?:is|was|has|did)\b/i;
+const PULL_REQUEST = /\b(?:pr|pull request)\b/i;
+const PR_STATE = /\b(?:open|merge|merged|closed)\b/i;
 
 const KO_STATUS = {
   needs_you: "확인 대기",
@@ -51,7 +55,15 @@ type StatusHistoryRow = {
 };
 
 export function isTaskStatusQuery(message: string): boolean {
-  return STATUS_QUERY.test(message.trim());
+  const text = message.trim();
+  if (!text || text.length > STATUS_QUERY_MAX_CHARS) return false;
+  if (STATUS_WORD.test(text) || STATUS_KO.test(text)) return true;
+  const questionAt = text.search(QUESTION_WORD);
+  if (questionAt < 0) return false;
+  const afterQuestion = text.slice(questionAt);
+  const pullAt = afterQuestion.search(PULL_REQUEST);
+  if (pullAt < 0) return false;
+  return PR_STATE.test(afterQuestion.slice(pullAt));
 }
 
 function timedFetch(fetchFn: FetchFn): FetchFn {

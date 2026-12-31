@@ -32,6 +32,15 @@ describe("task status replies", () => {
     expect(isTaskStatusQuery("please merge the PR")).toBe(false);
   });
 
+  it("rejects a long status probe without stalling the matcher", () => {
+    const probe = `${"is pr ".repeat(1200)}!`;
+    const bounded = `${"is pr ".repeat(80)}!`;
+    const started = performance.now();
+    expect(isTaskStatusQuery(probe)).toBe(false);
+    expect(isTaskStatusQuery(bounded)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
   it("prefers a targeted task and otherwise lists unfinished work", () => {
     const tasks = [
       { id: "a", refNumber: 1, intention: "One", status: "needs_you" },
