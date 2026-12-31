@@ -11,6 +11,7 @@ import {
 
 const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 1_000_000;
+const MAX_PARSE_CHARS = 1_000_000;
 const MAX_TEXT_CHARS = 20_000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const ALLOWED_CONTENT_TYPES = [
@@ -44,23 +45,110 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&#39;/gi, "'");
 }
 
+function isTagNameChar(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57)
+  );
+}
+
+function readTag(
+  html: string,
+  start: number,
+): { name: string; closing: boolean; end: number } | null {
+  if (html.charCodeAt(start) !== 60) return null;
+  let index = start + 1;
+  let closing = false;
+  if (html.charCodeAt(index) === 47) {
+    closing = true;
+    index += 1;
+  }
+  const nameStart = index;
+  while (index < html.length && isTagNameChar(html.charCodeAt(index))) index += 1;
+  if (index === nameStart) return null;
+  const name = html.slice(nameStart, index).toLowerCase();
+  while (index < html.length && html.charCodeAt(index) !== 62) index += 1;
+  if (index >= html.length) return { name, closing, end: html.length };
+  return { name, closing, end: index + 1 };
+}
+
 export function htmlToReadableText(html: string): { title: string; content: string } {
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = decodeHtmlEntities(titleMatch?.[1] ?? "")
+  const input = html.length > MAX_PARSE_CHARS ? html.slice(0, MAX_PARSE_CHARS) : html;
+  let index = 0;
+  let inTitle = false;
+  let inHead = false;
+  let skipName: string | null = null;
+  const titleParts: string[] = [];
+  const contentParts: string[] = [];
+
+  const pushText = (text: string) => {
+    if (!text) return;
+    if (inTitle) titleParts.push(text);
+    else if (!skipName && !inHead) contentParts.push(text);
+  };
+
+  while (index < input.length) {
+    const nextTag = input.indexOf("<", index);
+    if (nextTag === -1) {
+      pushText(input.slice(index));
+      break;
+    }
+    if (nextTag > index) pushText(input.slice(index, nextTag));
+    if (input.startsWith("<!--", nextTag)) {
+      const commentEnd = input.indexOf("-->", nextTag + 4);
+      index = commentEnd === -1 ? input.length : commentEnd + 3;
+      continue;
+    }
+    const tag = readTag(input, nextTag);
+    if (!tag) {
+      pushText("<");
+      index = nextTag + 1;
+      continue;
+    }
+    if (tag.end >= input.length && input.charCodeAt(input.length - 1) !== 62) {
+      // Unterminated tag: drop the remainder instead of rescanning it.
+      break;
+    }
+    index = tag.end;
+    if (skipName) {
+      if (tag.closing && tag.name === skipName) skipName = null;
+      continue;
+    }
+    if (!tag.closing && (tag.name === "script" || tag.name === "style" || tag.name === "noscript")) {
+      skipName = tag.name;
+      continue;
+    }
+    if (tag.name === "head") {
+      inHead = !tag.closing;
+      continue;
+    }
+    if (tag.name === "title") {
+      inTitle = !tag.closing;
+      continue;
+    }
+    if (inHead) continue;
+    if (
+      tag.name === "br" ||
+      (tag.closing &&
+        (tag.name === "p" ||
+          tag.name === "div" ||
+          tag.name === "li" ||
+          tag.name === "tr" ||
+          tag.name === "section" ||
+          tag.name === "article" ||
+          /^h[1-6]$/.test(tag.name)))
+    ) {
+      contentParts.push("\n");
+    } else {
+      contentParts.push(" ");
+    }
+  }
+
+  const title = decodeHtmlEntities(titleParts.join(""))
     .replace(/\s+/g, " ")
     .trim();
-  const content = decodeHtmlEntities(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-      .replace(/<head[\s\S]*?<\/head>/gi, " ")
-      .replace(/<title[\s\S]*?<\/title>/gi, " ")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<\/(p|div|h[1-6]|li|tr|section|article|br)>/gi, "\n")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]+>/g, " "),
-  )
+  const content = decodeHtmlEntities(contentParts.join(""))
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/[ \t]{2,}/g, " ")

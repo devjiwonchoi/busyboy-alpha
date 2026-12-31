@@ -59,7 +59,7 @@ import {
   mentionsRepoRead,
 } from "../github-read";
 import { runWebAwareChat } from "./web-chat";
-import { retrievePublicWeb } from "./web-tools";
+import { retrievePublicWeb, type PublicWebRetrieval } from "./web-tools";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -181,12 +181,19 @@ export async function runMainRouter(userId: string, messageId: string) {
 
 async function runMainRouterInContext(userId: string, messageId: string) {
   const db = createScopedDb(userId);
-  const history = await db.listMainMessages();
-  const message = history.find((row) => row.id === messageId);
+  const message = await db.getMessage(messageId);
   if (!message) return;
+  if (message.thread && message.thread !== "main") return;
 
   try {
-    await routeMainMessage(userId, message, history);
+    const stored = await db.listMessageAttachments(message.id);
+    const typed = message.content.trim();
+    const content = typed || (stored.length > 0 ? "(attachment)" : message.content);
+    // Retrieve from the typed request before conversation history, memories,
+    // attachment bytes, or connector results are loaded.
+    const retrieval = await retrievePublicWeb(content);
+    const history = await db.listMainMessages();
+    await routeMainMessage(userId, message, history, retrieval);
   } catch (error) {
     console.error("[busyboy] Main router failed", error);
     const formatted = formatErrorForUser(error);
@@ -218,16 +225,21 @@ async function routeMainMessage(
     taskId: string | null;
     payload?: Record<string, unknown> | null;
   }>,
+  retrieval: PublicWebRetrieval,
 ) {
   const db = createScopedDb(userId);
   const stored = await db.listMessageAttachments(message.id);
   const publicAttachments = stored.map(toPublicAttachment);
-  const attachments = await loadModelAttachments(
-    userId,
-    stored.map((row) => row.id),
-  );
   const typed = message.content.trim();
   const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
+  let loadedAttachments: ProviderAttachment[] | null = null;
+  const modelAttachments = async () => {
+    loadedAttachments ??= await loadModelAttachments(
+      userId,
+      stored.map((row) => row.id),
+    );
+    return loadedAttachments;
+  };
   const classifyMessage =
     publicAttachments.length > 0
       ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
@@ -365,11 +377,12 @@ async function routeMainMessage(
       isCasualChatOnly(typed) &&
       classification.kind === "chat" &&
       Boolean(classification.reply) &&
-      attachments.length === 0;
-    const retrieval = casualChat
+      publicAttachments.length === 0;
+    const chatRetrieval = casualChat
       ? { searched: false, failed: false, sources: [], brief: "" }
-      : await retrievePublicWeb(content);
+      : retrieval;
     const memories = (await db.listMemories("global")).map((row) => row.content);
+    const attachments = await modelAttachments();
     const wantsRepoRead =
       mentionsRepoRead(content) || /\b(design|roadmap|milestone|architecture)\b/i.test(content);
     const code = wantsRepoRead
@@ -392,7 +405,7 @@ async function routeMainMessage(
         memories,
         recentMessages,
         fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
-        retrieval,
+        retrieval: chatRetrieval,
       });
       await db.insertMessage({
         role: "assistant",
@@ -414,7 +427,7 @@ async function routeMainMessage(
             recentMessages,
             attachments,
             fallbackReply,
-            retrieval,
+            retrieval: chatRetrieval,
           });
     await db.insertMessage({
       role: "assistant",
@@ -522,7 +535,13 @@ async function routeMainMessage(
       awaiting[0] ??
       null;
     if (!target) {
-      await createPendingTask(userId, content, recentMessages, publicAttachments, attachments);
+      await createPendingTask(
+        userId,
+        content,
+        recentMessages,
+        publicAttachments,
+        await modelAttachments(),
+      );
       return;
     }
     const nextIntention = `${target.intention}\n${content}`;
@@ -562,7 +581,7 @@ async function routeMainMessage(
         content,
         recentMessages,
         publicAttachments,
-        attachments,
+        await modelAttachments(),
       );
       return;
     }
@@ -573,7 +592,7 @@ async function routeMainMessage(
     content,
     recentMessages,
     publicAttachments,
-    attachments,
+    await modelAttachments(),
   );
 }
 

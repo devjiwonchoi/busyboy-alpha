@@ -697,6 +697,16 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(messages.seq));
     },
 
+    async getMessage(id: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.userId, uid), eq(messages.id, id)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
     async listProjectMessages(projectId: string) {
       const db = await getDb();
       return db

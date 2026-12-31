@@ -92,4 +92,14 @@ describe("public web fetch", () => {
       content: "App Router",
     });
   });
+
+  it("parses dense unmatched tags in linear time", async () => {
+    const { htmlToReadableText } = await import("@/lib/public-web-fetch");
+    const hostile = `${"<".repeat(200_000)}${"<div".repeat(50_000)}<title>Docs`;
+    const started = Date.now();
+    const parsed = htmlToReadableText(hostile);
+    expect(Date.now() - started).toBeLessThan(250);
+    expect(parsed.title).toBe("");
+    expect(parsed.content.length).toBeLessThan(hostile.length);
+  });
 });

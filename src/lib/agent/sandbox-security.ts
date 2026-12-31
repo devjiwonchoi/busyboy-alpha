@@ -32,10 +32,8 @@ export const MAX_GIT_TEXT_CHARS = 72;
 export const MAX_PR_BODY_CHARS = 4_000;
 
 /**
- * Worker egress after the repository is cloned. Package, OS, GitHub, and
- * Playwright hosts stay reachable so installs and previews still work.
- * Arbitrary attacker hosts are denied so a private attachment or memory
- * cannot be posted out through shell tools.
+ * Trusted setup egress: clone the repo and install Playwright before the
+ * model receives shell. Shared storage hosts are allowed only in this phase.
  */
 export const SANDBOX_SETUP_NETWORK_POLICY = {
   allow: [
@@ -61,17 +59,17 @@ export const SANDBOX_SETUP_NETWORK_POLICY = {
   ],
 } as const;
 
-/** After git setup, the worker keeps package hosts only. GitHub stays on the trusted server. */
+/**
+ * After trusted setup, model-directed commands keep package and OS hosts only.
+ * Shared storage and browser-download hosts are closed so a private worker
+ * cannot upload memories or attachments to an attacker-owned bucket.
+ */
 export const SANDBOX_WORKER_NETWORK_POLICY = {
   allow: [
     "registry.npmjs.org",
     "*.npmjs.org",
     "registry.yarnpkg.com",
     "repo.yarnpkg.com",
-    "cdn.playwright.dev",
-    "playwright.azureedge.net",
-    "playwright.download.prss.microsoft.com",
-    "storage.googleapis.com",
     "archive.ubuntu.com",
     "security.ubuntu.com",
     "ports.ubuntu.com",

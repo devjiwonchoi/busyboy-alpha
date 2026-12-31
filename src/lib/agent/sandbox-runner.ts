@@ -19,6 +19,7 @@ import { getGatewayModel } from "./gateway-provider";
 import {
   WEB_CHAT_INSTRUCTIONS,
   retrievePublicWeb,
+  type PublicWebRetrieval,
 } from "./web-tools";
 import { getActiveGatewayModelId } from "./model-context";
 import {
@@ -74,6 +75,7 @@ import {
 } from "./sandbox-images";
 import {
   capturePreviewScreenshot,
+  ensurePreviewRuntime,
   screenshotFilename,
   stopPreviewServer,
   type ScreenshotEvidence,
@@ -88,6 +90,7 @@ export type SandboxRunInput = {
   endState: string;
   steps: string[];
   typedRequest?: string;
+  retrieval?: PublicWebRetrieval;
   projectMemory: string[];
   repoUrl?: string;
   repoFullName?: string | null;
@@ -270,12 +273,15 @@ async function runGit(
   return session.runArgv("git", args);
 }
 
-function blockedWorkerCommand(command: string): string | null {
+export function blockedWorkerCommand(command: string): string | null {
   if (/(^|[^\w./-])gh(\s|$)/.test(command)) {
     return "GitHub CLI is not used in this sandbox. Edit files with patch_file or write_file; the harness exports the change set and publishes it from the app server.";
   }
   if (/\bgit\s+(commit|push|checkout|switch)\b/.test(command)) {
     return "Do not commit, push, or switch branches. Edit files with patch_file or write_file; the harness publishes the change set and opens the pull request.";
+  }
+  if (/storage\.googleapis\.com|storage\.cloud\.google\.com/i.test(command)) {
+    return "Shared cloud storage hosts are blocked for model-directed commands.";
   }
   return null;
 }
@@ -436,6 +442,12 @@ async function maybePublishPullRequest(input: {
 export async function runTaskInSandbox(
   input: SandboxRunInput,
 ): Promise<SandboxRunResult> {
+  const retrieval =
+    input.retrieval ??
+    (await retrievePublicWeb(
+      input.typedRequest ?? "",
+      input.oidcToken ?? getCapturedGatewayOidcToken(),
+    ));
   const timeoutMs = input.timeoutMs ?? getSandboxTimeoutMs();
   const maxSteps = input.maxSteps ?? getSandboxMaxSteps();
   const extractedRepo =
@@ -519,10 +531,6 @@ export async function runTaskInSandbox(
 
   try {
     const workspaceRoot = workspaceRootOf(session);
-    const retrieval = await retrievePublicWeb(
-      input.typedRequest ?? "",
-      input.oidcToken ?? getCapturedGatewayOidcToken(),
-    );
     const scratchFiles = await writeTaskAttachments(session, input.attachments ?? []);
     await assertGitWorkspace(session, commandsRun);
     const detectedBase = await detectBaseBranch(session, commandsRun);
@@ -543,6 +551,18 @@ export async function runTaskInSandbox(
       }
     } else {
       await ensureWorkingBranch(session, branch, commandsRun);
+    }
+    if (
+      !session.captureScreenshot &&
+      session.writePreviewFile &&
+      session.readPreviewFile &&
+      session.startBackground
+    ) {
+      try {
+        await ensurePreviewRuntime(session);
+      } catch {
+        // Screenshot capture reports the missing runtime later.
+      }
     }
     if (session.restrictNetwork) {
       await session.restrictNetwork();

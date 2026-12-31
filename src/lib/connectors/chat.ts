@@ -6,7 +6,6 @@ import {
   WEB_SEARCH_UNAVAILABLE,
   appendSourceLinks,
   labelUntrustedAssistantText,
-  retrievePublicWeb,
   type PublicWebRetrieval,
 } from "../agent/web-tools";
 import { insertWebSearchStatus, runWebAwareChat } from "../agent/web-chat";
@@ -32,6 +31,13 @@ import {
   executeConnectorTool,
   type ConnectorToolName,
 } from "./tools";
+
+const EMPTY_RETRIEVAL: PublicWebRetrieval = {
+  searched: false,
+  failed: false,
+  sources: [],
+  brief: "",
+};
 
 function formatRecent(recentMessages: RecentMessage[]): string {
   if (recentMessages.length === 0) return "(none)";
@@ -167,7 +173,7 @@ export async function runConnectorAwareChat(input: {
   fallbackReply?: string;
   retrieval?: PublicWebRetrieval;
 }): Promise<string> {
-  const retrieval = input.retrieval ?? (await retrievePublicWeb(input.message));
+  const retrieval = input.retrieval ?? EMPTY_RETRIEVAL;
   if (agentProviderName() === "mock") {
     const mocked = await mockConnectorChat(input);
     if (mocked) return mocked;
