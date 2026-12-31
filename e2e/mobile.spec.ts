@@ -100,7 +100,7 @@ test.describe("mobile chat 390x844", () => {
       .getByTestId("chat-bubble-error")
       .filter({ hasText: "GatewayAuthenticationError" });
     await expect(errorBubble).toBeVisible({ timeout: 45_000 });
-    await expect(errorBubble).toContainText(/Error/);
+    await expect(errorBubble.getByText("Error", { exact: true })).toBeVisible();
     await expect(errorBubble).toContainText("GatewayAuthenticationError");
     await expect(errorBubble).toContainText("Forced router failure");
     await expect(errorBubble).toContainText("[redacted]");
@@ -425,6 +425,62 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-deliverable").getByTestId("pr-link")).toBeVisible();
     await expect(page.getByTestId("task-deliverable")).toContainText("README.md");
     await expect(page.getByTestId("task-deliverable")).toContainText("Commands run:");
+  });
+
+  test("screenshot evidence appears on the result card and task detail", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a homepage visual check ${Date.now()} __BUSYBOY_SCREENSHOT_RESULT__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page
+      .getByTestId("confirmation-card")
+      .filter({ hasText: renderedHasText(goal) });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+    const result = page.getByTestId("result-card").last();
+    await expect(result).toBeVisible();
+    await expect(result.getByTestId("result-screenshot")).toBeVisible();
+    const chatThumb = result.getByTestId("attachment-image").locator("img");
+    await expect(chatThumb).toBeVisible();
+    await expect
+      .poll(async () => chatThumb.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBe(400);
+    await expect(result).not.toContainText("Commands run:");
+    await shot(page, "mobile_screenshot_result.png", { fullPage: false, scale: "css" });
+
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; refNumber: number }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task).toBeTruthy();
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-screenshots")).toBeVisible();
+    await expect(page.getByTestId("task-screenshots")).toContainText("Screenshots");
+    const detailThumb = page
+      .getByTestId("task-screenshots")
+      .getByTestId("attachment-image")
+      .locator("img");
+    await expect(detailThumb).toBeVisible();
+    await expect
+      .poll(async () => detailThumb.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBe(400);
+
+    const detail = await page.request.get(`/api/tasks/${task!.refNumber}`);
+    expect(detail.ok()).toBe(true);
+    const body = (await detail.json()) as {
+      task: { screenshots?: Array<{ id: string }> };
+    };
+    const shotId = body.task.screenshots?.[0]?.id;
+    expect(shotId).toBeTruthy();
+    const owner = await page.request.get(`/api/attachments/${shotId}`);
+    expect(owner.ok()).toBe(true);
+    const stranger = await page.request.get(`/api/attachments/${shotId}`, {
+      headers: { "x-test-user-id": "other" },
+    });
+    expect(stranger.status()).toBe(404);
   });
 
   test("approved task completes end-to-end and renders its deliverable", async ({
@@ -802,10 +858,10 @@ test.describe("mobile chat 390x844", () => {
       await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
       await expect(page.getByTestId("task-detail")).toBeVisible();
       await expect(page.getByTestId("detail-back")).toHaveText("‹ Tasks");
-      await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} reference`);
+      await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} Reference`);
       await expect(page.getByTestId("status-priority-line")).toBeVisible();
-      await expect(page.getByRole("button", { name: "완료" })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "대화 이어가기" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Continue chat" })).toHaveCount(0);
       await shot(page, "mobile_task_detail.png", { fullPage: false, scale: "css" });
 
       await page.getByTestId("priority-picker").click();
@@ -822,7 +878,7 @@ test.describe("mobile chat 390x844", () => {
         new RegExp(`#${parent!.refNumber}\\s*$`),
       );
       await expect(page.getByTestId("ref-copied")).toContainText(
-        `#${parent!.refNumber} referenced`,
+        `#${parent!.refNumber} Referenced`,
       );
 
       await page.getByTestId("working-link").click();
@@ -867,7 +923,7 @@ test.describe("mobile chat 390x844", () => {
       }
       await expect(childRow).toBeVisible();
       if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-        await expect(page.getByTestId("closed-toggle")).toHaveText(/Show \d+ done or canceled/);
+        await expect(page.getByTestId("closed-toggle")).toHaveText(/Show \d+ done and canceled/);
         await page.getByTestId("closed-toggle").click();
       }
       await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();

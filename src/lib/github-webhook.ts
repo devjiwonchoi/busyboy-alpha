@@ -117,7 +117,6 @@ export async function handleGithubWebhookEvent(input: {
       ciState: task.ciState === "passing" ? ("passing" as const) : ("unknown" as const),
       next: merged ? null : "Start a new task if this work is still needed.",
       kind: merged ? ("done" as const) : ("needs_you" as const),
-      korean: false,
     };
     const chat = composeChatTaskResult(structured);
 

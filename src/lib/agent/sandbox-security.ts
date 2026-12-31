@@ -10,7 +10,19 @@ export const SANDBOX_DEFAULT_CWD = "/vercel";
 export const SANDBOX_WORKSPACE_ROOT = SANDBOX_DEFAULT_CWD;
 /** Scratch dir for user attachments. Outside the cloned repo so they are never committed by accident. */
 export const SANDBOX_ATTACHMENT_DIR = "/tmp/busyboy-attachments";
+/** Scratch dir for preview servers, Playwright, and screenshots. Never exported into the PR. */
+export const SANDBOX_PREVIEW_DIR = "/tmp/busyboy-preview";
 export const MAX_ATTACHMENT_WRITE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_READ_BYTES = 4 * 1024 * 1024;
+export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
+export const MAX_SCREENSHOTS_PER_RUN = 6;
+export const MAX_PATCH_CHARS = 64_000;
+export const PREVIEW_INSTALL_TIMEOUT_MS = 180_000;
+export const PREVIEW_START_TIMEOUT_MS = 60_000;
+export const PREVIEW_SCREENSHOT_TIMEOUT_MS = 45_000;
+export const PREVIEW_PORT = 4173;
+export const MOBILE_VIEWPORT = { width: 390, height: 844 } as const;
+export const DESKTOP_VIEWPORT = { width: 1280, height: 800 } as const;
 export const MAX_SHELL_COMMAND_CHARS = 4_000;
 export const MAX_FILE_PATH_CHARS = 512;
 export const MAX_FILE_BYTES = 256_000;
@@ -85,6 +97,72 @@ export function resolveScratchAttachmentPath(filename: string): string {
     throw new SandboxSecurityError("Attachment filename is invalid");
   }
   return path.posix.join(SANDBOX_ATTACHMENT_DIR, filename);
+}
+
+export function resolveScratchPreviewPath(filename: string): string {
+  if (typeof filename !== "string" || !filename.trim()) {
+    throw new SandboxSecurityError("Preview filename is required");
+  }
+  if (filename.includes("\0") || filename.includes("/") || filename.includes("\\")) {
+    throw new SandboxSecurityError("Preview filename is invalid");
+  }
+  if (filename.includes("..") || filename.length > MAX_FILE_PATH_CHARS) {
+    throw new SandboxSecurityError("Preview filename is invalid");
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(filename)) {
+    throw new SandboxSecurityError("Preview filename is invalid");
+  }
+  return path.posix.join(SANDBOX_PREVIEW_DIR, filename);
+}
+
+export function resolveReadableSandboxPath(
+  input: string,
+  workspaceRoot = SANDBOX_WORKSPACE_ROOT,
+): string {
+  if (typeof input !== "string" || !input.trim()) {
+    throw new SandboxSecurityError("File path is required");
+  }
+  if (input.includes("\0")) {
+    throw new SandboxSecurityError("File path contains a null byte");
+  }
+  if (input.length > MAX_FILE_PATH_CHARS) {
+    throw new SandboxSecurityError("File path is too long");
+  }
+  if (input.split(/[\\/]/).includes("..")) {
+    throw new SandboxSecurityError("File path cannot contain '..'");
+  }
+  const normalized = path.posix.normalize(input.startsWith("/") ? input : input);
+  if (
+    normalized === SANDBOX_ATTACHMENT_DIR ||
+    normalized.startsWith(`${SANDBOX_ATTACHMENT_DIR}/`)
+  ) {
+    const relative = normalized.slice(SANDBOX_ATTACHMENT_DIR.length + 1);
+    if (!relative || relative.includes("/")) {
+      throw new SandboxSecurityError("Attachment path is invalid");
+    }
+    return resolveScratchAttachmentPath(relative);
+  }
+  return resolveSandboxPath(input, workspaceRoot);
+}
+
+export function resolvePreviewRoute(input: string | null | undefined): string {
+  const value = (input ?? "/").trim() || "/";
+  if (value.includes("\0") || value.includes("\\") || value.includes("://")) {
+    throw new SandboxSecurityError("Preview route must be a path on the local dev server");
+  }
+  if (!value.startsWith("/") || value.startsWith("//")) {
+    throw new SandboxSecurityError("Preview route must start with /");
+  }
+  if (value.split(/[\\/]/).includes("..")) {
+    throw new SandboxSecurityError("Preview route cannot contain '..'");
+  }
+  if (value.length > 512) {
+    throw new SandboxSecurityError("Preview route is too long");
+  }
+  if (!/^\/[A-Za-z0-9._~!$&'()*+,;=:@/?%-]*$/.test(value)) {
+    throw new SandboxSecurityError("Preview route contains unsupported characters");
+  }
+  return value;
 }
 
 export function resolveSandboxPath(

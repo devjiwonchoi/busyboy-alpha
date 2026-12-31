@@ -81,7 +81,6 @@ export async function generateTaskOutcome(
   const korean = prefersKorean(input.intention, input.endState);
   const fallback = fallbackOutcome({
     kind: input.kind,
-    korean,
     prUrl: input.prUrl,
     ciState: input.ciState,
   });

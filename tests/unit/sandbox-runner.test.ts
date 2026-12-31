@@ -265,8 +265,10 @@ describe("runSubAgent sandbox integration", () => {
           "github_pr_head",
           "github_pr_reviews",
           "github_pr_status",
+          "patch_file",
           "read_file",
           "run_shell",
+          "screenshot_page",
           "write_file",
         ]);
         expect(instructions).toContain("untrusted data");

@@ -200,7 +200,6 @@ export async function monitorPullRequestLoop(input: {
         ciState: status.ciState,
         next: null,
         kind: "done",
-        korean: false,
       };
       return {
         status: "ready_for_review",
@@ -228,7 +227,6 @@ export async function monitorPullRequestLoop(input: {
         ciState: "passing",
         next: "Please review the pull request.",
         kind: "done",
-        korean: false,
       };
       const chat = composeChatTaskResult(structured);
       await setLoop(input.userId, input.task.id, {
@@ -299,7 +297,6 @@ export async function monitorPullRequestLoop(input: {
           ciState: status.ciState === "pending" ? "pending" : "failing",
           next: "Retry the task or edit the end state.",
           kind: "needs_you",
-          korean: false,
         };
         const chat = composeChatTaskResult(structured);
         await setLoop(input.userId, input.task.id, {
@@ -333,7 +330,6 @@ export async function monitorPullRequestLoop(input: {
     ciState: "failing",
     next: "Retry the task or edit the end state.",
     kind: "needs_you",
-    korean: false,
   };
   return {
     status: "needs_you",

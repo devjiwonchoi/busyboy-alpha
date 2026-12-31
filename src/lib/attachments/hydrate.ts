@@ -26,6 +26,12 @@ export async function hydrateMessageAttachments<
 
 export async function listPublicTaskAttachments(userId: string, taskId: string) {
   const db = createScopedDb(userId);
-  const rows = await db.listTaskAttachments(taskId);
+  const rows = await db.listTaskAttachments(taskId, "upload");
+  return rows.map(toPublicAttachment);
+}
+
+export async function listPublicTaskScreenshots(userId: string, taskId: string) {
+  const db = createScopedDb(userId);
+  const rows = await db.listTaskAttachments(taskId, "screenshot");
   return rows.map(toPublicAttachment);
 }

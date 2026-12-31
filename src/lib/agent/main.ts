@@ -16,7 +16,7 @@ import {
 import { gatewayModel } from "../env";
 import { isAvailableModelId } from "../models";
 import { getAgentProvider } from "./get-provider";
-import { normalizeEndState, prefersKorean } from "./language";
+import { normalizeEndState } from "./language";
 import { compactPlanCopy } from "./reply-style";
 import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
 import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
@@ -141,28 +141,16 @@ function applyPhaticGuard(
   };
 }
 
-function copyFor(korean: boolean) {
-  return {
-    noAwaiting: korean
-      ? "확인할 작업이 없어요."
-      : "There is no task waiting for confirmation.",
-    supplemented: (intention: string) =>
-      korean
-        ? `“${intention}”에 그 내용을 추가했어요.`
-        : `Added that detail to “${intention}”.`,
-    held: korean
-      ? "보류했어요. 다시 진행할 때까지 기다릴게요."
-      : "Held. The task will wait until you resume it.",
-    edit: korean
-      ? "원하는 수정을 보내 주세요. 목표 상태를 고친 뒤 다시 확인할게요."
-      : "Send the change you want. I will update the end state and ask again.",
-    approved: korean ? "승인했어요. 작업을 시작할게요." : "Approved. Work is starting.",
-    retrying: korean ? "다시 시도할게요." : "Retrying the approved task.",
-    needTypedApproval: korean
-      ? "작업을 시작하려면 확인 카드에서 승인하거나, 승인한다고 직접 입력해 주세요."
-      : "To start the task, approve it on the confirmation card or type that you approve.",
-  };
-}
+const COPY = {
+  noAwaiting: "There is no task waiting for confirmation.",
+  supplemented: (intention: string) => `Added that detail to “${intention}”.`,
+  held: "Held. The task will wait until you resume it.",
+  edit: "Send the change you want. I will update the end state and ask again.",
+  approved: "Approved. Work is starting.",
+  retrying: "Retrying the approved task.",
+  needTypedApproval:
+    "To start the task, approve it on the confirmation card or type that you approve.",
+};
 
 export async function runMainRouter(userId: string, messageId: string) {
   return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
@@ -259,7 +247,6 @@ async function routeMainMessage(
   }
   const mentioned = matchTaskByRef(content, allTasks);
   const targetHint = classification.targetTaskId ?? mentioned?.id;
-  const korean = prefersKorean(content);
 
   if (
     classification.kind === "chat" ||
@@ -323,7 +310,7 @@ async function routeMainMessage(
       await db.insertMessage({
         role: "assistant",
         kind: "assistant",
-        content: copyFor(korean).noAwaiting,
+        content: COPY.noAwaiting,
       });
       return;
     }
@@ -333,7 +320,7 @@ async function routeMainMessage(
       await db.insertMessage({
         role: "assistant",
         kind: "assistant",
-        content: copyFor(korean).needTypedApproval,
+        content: COPY.needTypedApproval,
         taskId: target.id,
       });
       return;
@@ -342,7 +329,7 @@ async function routeMainMessage(
       await db.insertMessage({
         role: "assistant",
         kind: "assistant",
-        content: copyFor(korean).needTypedApproval,
+        content: COPY.needTypedApproval,
         taskId: target.id,
       });
       return;
@@ -351,8 +338,6 @@ async function routeMainMessage(
       userId,
       target.id,
       action === "approve" ? "approve" : (typedAction ?? action),
-      undefined,
-      typed || content,
     );
     return;
   }
@@ -381,9 +366,7 @@ async function routeMainMessage(
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
-      content: copyFor(prefersKorean(content, target.intention, target.endState)).supplemented(
-        target.intention,
-      ),
+      content: COPY.supplemented(target.intention),
       taskId: target.id,
     });
     return;
@@ -562,14 +545,12 @@ export async function applyConfirmation(
   taskId: string,
   action: "approve" | "edit" | "hold",
   edited?: { endState?: string; steps?: string[]; intention?: string },
-  languageSource?: string,
 ) {
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task) {
     throw new Error("Task not found");
   }
-  const copy = copyFor(prefersKorean(languageSource, task.intention, task.endState));
 
   if (action === "hold") {
     await db.updateTask(taskId, { status: "todo", editRequested: false });
@@ -578,7 +559,7 @@ export async function applyConfirmation(
     await db.insertMessage({
       role: "assistant",
       kind: "status",
-      content: copy.held,
+      content: COPY.held,
       taskId,
     });
     return db.getTask(taskId);
@@ -597,7 +578,7 @@ export async function applyConfirmation(
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
-      content: copy.edit,
+      content: COPY.edit,
       taskId,
     });
     return db.getTask(taskId);
@@ -640,7 +621,7 @@ export async function applyConfirmation(
   await db.insertMessage({
     role: "assistant",
     kind: "status",
-    content: copy.approved,
+    content: COPY.approved,
     taskId,
   });
   await startApprovedTask(userId, taskId);
@@ -681,11 +662,10 @@ export async function claimApprovedTaskRetry(userId: string, taskId: string) {
   }
   await db.setLatestConfirmationDecision(taskId, "approve");
   await db.insertTaskEvent({ taskId, type: "retried" });
-  const copy = copyFor(prefersKorean(task.intention, task.endState));
   await db.insertMessage({
     role: "assistant",
     kind: "status",
-    content: copy.retrying,
+    content: COPY.retrying,
     taskId,
   });
   return claimed;

@@ -1,11 +1,19 @@
 import type { SandboxSession } from "@/lib/agent/sandbox";
 
+const TINY_PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+  "hex",
+);
+
 export type FakeSandboxSession = SandboxSession & {
   commands: string[];
   files: Map<string, string>;
+  binaries: Map<string, Buffer>;
   original: Map<string, string>;
   modes: Map<string, string>;
   stopCount: number;
+  previewStops: number;
+  screenshots: number;
 };
 
 function stripGitSafeArgs(args: string[]): string[] {
@@ -70,9 +78,12 @@ export function createFakeSandboxSession(options?: {
   const session: FakeSandboxSession = {
     commands: [],
     files,
+    binaries: new Map(),
     original: new Map(files),
     modes: new Map(),
     stopCount: 0,
+    previewStops: 0,
+    screenshots: 0,
     workspaceRoot: "/vercel",
     async runShell(command: string) {
       session.commands.push(command);
@@ -150,9 +161,14 @@ export function createFakeSandboxSession(options?: {
     },
     async readFile(path: string) {
       const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
+      const binary = session.binaries.get(path) ?? session.binaries.get(relative);
+      if (binary) return binary.toString("utf8");
       return session.files.get(relative) ?? session.files.get(path) ?? null;
     },
     async readFileBytes(path: string) {
+      const relative = path.replace(/^\/vercel\/(?:busyboy-alpha\/)?/, "");
+      const binary = session.binaries.get(path) ?? session.binaries.get(relative);
+      if (binary) return binary;
       const content = await session.readFile(path);
       return content == null ? null : Buffer.from(content, "utf8");
     },
@@ -162,8 +178,26 @@ export function createFakeSandboxSession(options?: {
     },
     async writeScratchFile(filename: string, bytes: Buffer) {
       const resolved = `/tmp/busyboy-attachments/${filename}`;
+      session.binaries.set(resolved, bytes);
       session.files.set(resolved, bytes.toString("utf8"));
       return resolved;
+    },
+    async startBackground(command: string) {
+      session.commands.push(`background:${command}`);
+    },
+    async stopPreview() {
+      session.previewStops += 1;
+    },
+    async captureScreenshot(input) {
+      session.screenshots += 1;
+      return {
+        route: input.route,
+        viewport: input.viewport,
+        width: input.viewport === "desktop" ? 1280 : 390,
+        height: input.viewport === "desktop" ? 800 : 844,
+        mediaType: "image/png" as const,
+        bytes: TINY_PNG,
+      };
     },
     async stop() {
       session.stopCount += 1;

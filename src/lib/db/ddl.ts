@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   content_type text NOT NULL,
   size_bytes integer NOT NULL,
   kind text NOT NULL,
+  purpose text NOT NULL DEFAULT 'upload',
   storage_key text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -385,6 +386,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   content_type text NOT NULL,
   size_bytes integer NOT NULL,
   kind text NOT NULL,
+  purpose text NOT NULL DEFAULT 'upload',
   storage_key text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 )`;
@@ -395,6 +397,9 @@ export const ATTACHMENTS_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS attachments_task_id_idx ON attachments(task_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS attachments_storage_key_idx ON attachments(storage_key)`,
 ] as const;
+
+export const ATTACHMENTS_PURPOSE_SQL =
+  `ALTER TABLE attachments ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'upload'`;
 
 export const OWNER_USER_ID = "fi8jtKQ6fblQKmFCWmO4u5iFiyxe2OLU";
 

@@ -166,6 +166,7 @@ export const attachments = pgTable(
     contentType: text("content_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     kind: text("kind").notNull(),
+    purpose: text("purpose").notNull().default("upload"),
     storageKey: text("storage_key").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

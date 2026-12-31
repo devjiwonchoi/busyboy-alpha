@@ -125,7 +125,9 @@ export function TasksList({
           style={{ minHeight: 44 }}
           onClick={onToggleClosed}
         >
-          {showClosed ? "Hide done and canceled" : `Show ${closedCount} done or canceled`}
+          {showClosed
+            ? "Hide done and canceled"
+            : `Show ${closedCount} done and canceled`}
         </button>
       ) : (
         <div className="h-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0" />

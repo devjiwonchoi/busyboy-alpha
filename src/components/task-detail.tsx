@@ -45,6 +45,7 @@ export type TaskDetailModel = {
   ciState?: string | null;
   loopError?: string | null;
   headBranch?: string | null;
+  screenshots?: PublicAttachment[];
 };
 
 const PICKER_CLASS =
@@ -102,7 +103,7 @@ export function TaskDetail({
           style={{ minHeight: 44 }}
           onClick={onReference}
         >
-          {copied ? `#${task.refNumber} referenced ✓` : `#${task.refNumber} reference`}
+          {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
         </button>
       </header>
 
@@ -225,6 +226,13 @@ export function TaskDetail({
           {task.attachments && task.attachments.length > 0 ? (
             <div data-testid="task-attachments">
               <MessageAttachments attachments={task.attachments} />
+            </div>
+          ) : null}
+
+          {task.screenshots && task.screenshots.length > 0 ? (
+            <div data-testid="task-screenshots" className="flex flex-col gap-2">
+              <h2 className="text-sm text-zinc-500">Screenshots</h2>
+              <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
 
