@@ -117,14 +117,18 @@ async function readPackageJson(session: SandboxSession): Promise<{
   }
 }
 
-function installCommand(manager: "pnpm" | "yarn" | "npm"): string {
+export function previewAppInstallCommand(manager: "pnpm" | "yarn" | "npm"): string {
   if (manager === "pnpm") {
-    return "corepack enable >/dev/null 2>&1 || true; pnpm install --frozen-lockfile || pnpm install";
+    return "corepack enable >/dev/null 2>&1 || true; pnpm install --ignore-scripts --frozen-lockfile || pnpm install --ignore-scripts";
   }
   if (manager === "yarn") {
-    return "corepack enable >/dev/null 2>&1 || true; yarn install --frozen-lockfile || yarn install";
+    return "corepack enable >/dev/null 2>&1 || true; yarn install --ignore-scripts --frozen-lockfile || yarn install --ignore-scripts";
   }
-  return "npm install";
+  return "npm install --ignore-scripts";
+}
+
+export function previewPlaywrightInstallCommand(): string {
+  return `cd ${SANDBOX_PREVIEW_DIR} && npm install --ignore-scripts playwright@1.49.1 && npx playwright install chromium && touch .ready`;
 }
 
 const UBUNTU_CHROMIUM_PACKAGES_T64 = [
@@ -272,7 +276,7 @@ export async function ensurePreviewRuntime(session: SandboxSession): Promise<voi
   await session.writePreviewFile("screenshot.cjs", Buffer.from(PLAYWRIGHT_SCRIPT));
   await runOrThrow(
     session,
-    `cd ${SANDBOX_PREVIEW_DIR} && npm install playwright@1.49.1 && npx playwright install chromium && touch .ready`,
+    previewPlaywrightInstallCommand(),
     PREVIEW_INSTALL_TIMEOUT_MS,
     "Installing Playwright Chromium",
   );
@@ -294,7 +298,7 @@ export async function ensureAppPreview(session: SandboxSession): Promise<void> {
     if (!installed.stdout.includes("yes")) {
       await runOrThrow(
         session,
-        installCommand(manager),
+        previewAppInstallCommand(manager),
         PREVIEW_INSTALL_TIMEOUT_MS,
         "Installing app dependencies",
       );

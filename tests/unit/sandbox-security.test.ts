@@ -42,8 +42,15 @@ describe("sandbox path and repo guards", () => {
     expect(SANDBOX_SETUP_NETWORK_POLICY.allow["github.com"]).toEqual([]);
     expect(SANDBOX_SETUP_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
-    expect(SANDBOX_SETUP_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([]);
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([]);
+    expect(SANDBOX_SETUP_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
+    ]);
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
+    ]);
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["*.npmjs.org"]).toEqual([
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
+    ]);
   });
 
   it("keeps relative and in-root paths inside the cloned workspace", () => {
