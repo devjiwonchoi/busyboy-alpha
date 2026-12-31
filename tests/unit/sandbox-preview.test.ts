@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { previewSystemDepsInstallCommand } from "@/lib/agent/sandbox-preview";
+import {
+  previewAppInstallCommand,
+  previewPlaywrightInstallCommand,
+  previewSystemDepsInstallCommand,
+} from "@/lib/agent/sandbox-preview";
 import { MAX_SHELL_COMMAND_CHARS } from "@/lib/agent/sandbox-security";
 
 describe("sandbox preview runtime install", () => {
@@ -13,5 +17,12 @@ describe("sandbox preview runtime install", () => {
     expect(command).toContain("/etc/os-release");
     expect(command).not.toContain("xvfb");
     expect(command).not.toContain("storage.googleapis.com");
+  });
+
+  it("installs preview packages without lifecycle scripts", () => {
+    expect(previewPlaywrightInstallCommand()).toContain("npm install --ignore-scripts playwright@1.49.1");
+    expect(previewAppInstallCommand("npm")).toBe("npm install --ignore-scripts");
+    expect(previewAppInstallCommand("pnpm")).toContain("--ignore-scripts");
+    expect(previewAppInstallCommand("yarn")).toContain("--ignore-scripts");
   });
 });

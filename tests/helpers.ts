@@ -10,6 +10,10 @@ process.env.BUSYBOY_ATTACHMENT_STORE = "local";
 if (!process.env.BUSYBOY_ATTACHMENT_DIR?.startsWith(".attachments-test/")) {
   process.env.BUSYBOY_ATTACHMENT_DIR = ".attachments-test";
 }
+process.env.VAPID_PUBLIC_KEY =
+  "BJDMiHAhDNQdSMnzlHDCAGmUN5ZoX465wtJ0z4ewVB455EkNFueGYzcl3gWZHriXDq9HwzpXjuW1_nCYZN0WoLo";
+process.env.VAPID_PRIVATE_KEY = "3yZHnNtuIBCO-27NVvtLwKIdFRPtq3OxdhFfS4RSyAQ";
+process.env.VAPID_SUBJECT = "mailto:test@busyboy.local";
 process.env.GITHUB_APP_WEBHOOK_SECRET = "test-github-webhook-secret";
 
 export function authedRequest(

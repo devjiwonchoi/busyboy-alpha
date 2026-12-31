@@ -26,6 +26,14 @@ import { POST as seedConnector } from "@/app/api/connectors/test-seed/route";
 import { DELETE as deleteGithubInstallation } from "@/app/api/github/installations/[installationId]/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
+import { GET as notifyCron } from "@/app/api/cron/notify-reminders/route";
+import { GET as getNotifications } from "@/app/api/notifications/route";
+import {
+  DELETE as deletePushSubscription,
+  POST as postPushSubscription,
+} from "@/app/api/notifications/subscribe/route";
+import { POST as postTestNotification } from "@/app/api/notifications/test/route";
+import { PATCH as patchReminder } from "@/app/api/notifications/reminder/route";
 import { resetDbForTests } from "@/lib/db/client";
 import { isTestAuthEnabled } from "@/lib/env";
 import { authedRequest } from "../helpers";
@@ -51,6 +59,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/github/install", (request) => getGithubInstall(request)],
     ["GET /api/github/callback", (request) => getGithubCallback(request)],
     ["GET /api/connectors", (request) => getConnectors(request)],
+    ["GET /api/notifications", (request) => getNotifications(request)],
   ];
 
   for (const [name, handler] of routes) {
@@ -180,6 +189,50 @@ describe("unauthenticated API and SSE routes", () => {
   it("returns 401 for cron without secret", async () => {
     expect((await cleanupCron(new Request("http://localhost/api/cron/cleanup-temp-memory"))).status).toBe(401);
     expect((await compactCron(new Request("http://localhost/api/cron/compact-main"))).status).toBe(401);
+    expect((await notifyCron(new Request("http://localhost/api/cron/notify-reminders"))).status).toBe(401);
+  });
+
+  it("returns 401 for notification subscribe, test, and reminder routes", async () => {
+    expect(
+      (
+        await postPushSubscription(
+          new Request("http://localhost/api/notifications/subscribe", {
+            method: "POST",
+            body: JSON.stringify({
+              endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+              keys: { p256dh: "abc", auth: "def" },
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await deletePushSubscription(
+          new Request("http://localhost/api/notifications/subscribe", {
+            method: "DELETE",
+            body: JSON.stringify({ endpoint: "https://fcm.googleapis.com/fcm/send/abc" }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await postTestNotification(
+          new Request("http://localhost/api/notifications/test", { method: "POST" }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await patchReminder(
+          new Request("http://localhost/api/notifications/reminder", {
+            method: "PATCH",
+            body: JSON.stringify({ reminderMinutes: 15 }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("cannot enable test auth in production", () => {

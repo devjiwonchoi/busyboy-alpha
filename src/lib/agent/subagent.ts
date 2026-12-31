@@ -20,6 +20,11 @@ import { unmetSandboxEndState } from "./task-end-state";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
+import {
+  emitPrEvent,
+  emitTaskFailed,
+  emitTaskNeedsYou,
+} from "../notifications/emit";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
@@ -176,6 +181,12 @@ async function markTaskFailed(
   } catch (insertError) {
     console.error("[busyboy] Failed to write worker error reply", insertError);
   }
+  await emitTaskFailed({
+    userId,
+    taskId,
+    refNumber: current.refNumber,
+    detail: current.intention,
+  });
 }
 
 async function finishMockPullRequestLoop(
@@ -486,6 +497,16 @@ async function runMockSubAgent(userId: string, taskId: string) {
   if (chatScreenshot) {
     await db.bindAttachmentsToMessage([chatScreenshot.id], resultMessage.id);
   }
+  if (prUrl) {
+    await emitPrEvent({
+      userId,
+      type: "pr_ready",
+      taskId,
+      refNumber: finished?.refNumber,
+      detail: finished?.intention,
+      skipChatCard: true,
+    });
+  }
   return summary;
 }
 
@@ -701,7 +722,7 @@ async function runSandboxSubAgent(
         structured,
       },
     });
-    await db.insertMessage({
+    const errorMessage = await db.insertMessage({
       role: "assistant",
       kind: "error",
       content: chatError,
@@ -715,6 +736,13 @@ async function runSandboxSubAgent(
         commandsRun: result.commandsRun,
         structured,
       },
+    });
+    await emitTaskNeedsYou({
+      userId,
+      taskId,
+      refNumber: task.refNumber,
+      messageId: errorMessage.id,
+      detail: task.intention,
     });
     return chatError;
   }
@@ -846,6 +874,22 @@ async function runSandboxSubAgent(
   });
   if (chatScreenshot) {
     await db.bindAttachmentsToMessage([chatScreenshot.id], resultMessage.id);
+  }
+  if (result.prUrl) {
+    const prState = result.structured?.prState;
+    await emitPrEvent({
+      userId,
+      type:
+        prState === "merged"
+          ? "pr_merged"
+          : prState === "closed"
+            ? "pr_closed"
+            : "pr_ready",
+      taskId,
+      refNumber: task.refNumber,
+      detail: task.intention,
+      skipChatCard: prState !== "merged" && prState !== "closed",
+    });
   }
   return chatResult;
 }

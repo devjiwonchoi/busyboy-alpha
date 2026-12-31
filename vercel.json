@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/compact-main",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/notify-reminders",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

@@ -1,0 +1,26 @@
+import { createScopedDb } from "@/lib/db/scoped";
+import { clampReminderMinutes, DEFAULT_REMINDER_MINUTES } from "@/lib/notifications/types";
+import { isPushConfigured, vapidPublicKey } from "@/lib/notifications/vapid";
+import { withAuth } from "@/lib/with-auth";
+
+export async function GET(request: Request) {
+  return withAuth(request, async (user) => {
+    const db = createScopedDb(user.id);
+    const [settings, subscriptions] = await Promise.all([
+      db.getUserSettings(),
+      db.listPushSubscriptions(),
+    ]);
+    const configured = isPushConfigured();
+    return Response.json({
+      configured,
+      publicKey: configured ? vapidPublicKey() : null,
+      subscribed: subscriptions.length > 0,
+      subscriptionCount: subscriptions.length,
+      reminderMinutes: clampReminderMinutes(
+        settings?.reminderMinutes ?? DEFAULT_REMINDER_MINUTES,
+      ),
+      status: configured ? "ready" : "not_configured",
+      error: configured ? null : "Notifications not configured",
+    });
+  });
+}

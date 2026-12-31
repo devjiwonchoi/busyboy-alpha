@@ -10,6 +10,10 @@ import {
   selectBoundConnectorCredential,
   type ConnectorToolName,
 } from "./tools";
+import {
+  cancelNeedsYouReminders,
+  emitConnectorNeedsYou,
+} from "../notifications/emit";
 
 
 function freezeArgs(args: Record<string, unknown>): Record<string, unknown> {
@@ -41,7 +45,7 @@ export async function queueConnectorWrite(input: {
     summary: preview.summary,
     status: "needs_you",
   });
-  await db.insertMessage({
+  const card = await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
     content: preview.summary,
@@ -59,6 +63,12 @@ export async function queueConnectorWrite(input: {
       argsHash,
     },
   });
+  await emitConnectorNeedsYou({
+    userId: input.userId,
+    connectorActionId: action.id,
+    messageId: card.id,
+    detail: preview.summary,
+  });
   return action;
 }
 
@@ -75,6 +85,7 @@ export async function applyConnectorActionDecision(input: {
   if (action.status !== "needs_you") {
     return action;
   }
+  await cancelNeedsYouReminders(input.userId, { connectorActionId: action.id });
 
   try {
     await assertDisplayedWrite(db, action);

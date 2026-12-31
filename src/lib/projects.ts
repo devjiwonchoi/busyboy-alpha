@@ -1,6 +1,10 @@
 import "server-only";
 
 import { createScopedDb } from "./db/scoped";
+import {
+  cancelNeedsYouReminders,
+  emitProjectPlanNeedsYou,
+} from "./notifications/emit";
 import { writeLayeredMemory } from "./memory";
 import {
   extractProjectName,
@@ -78,7 +82,7 @@ export async function insertProjectPlanCard(
     kind: "assistant",
     content: `I asked the ${input.name} project agent to break the roadmap into milestones. Approve the plan card to start independent tasks.`,
   });
-  await db.insertMessage({
+  const card = await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
     content: input.completionCriterion,
@@ -91,6 +95,13 @@ export async function insertProjectPlanCard(
       milestones: input.milestones,
       status: "needs_you",
     },
+  });
+  await emitProjectPlanNeedsYou({
+    userId,
+    projectId: input.projectId,
+    projectPlanId: input.planId,
+    messageId: card.id,
+    detail: input.name,
   });
 }
 
@@ -108,6 +119,7 @@ export async function applyProjectPlanConfirmation(
   if (action === "hold") {
     await db.updateProjectPlan(planId, { status: "held" });
     await db.setProjectPlanDecision(planId, "hold");
+    await cancelNeedsYouReminders(userId, { projectPlanId: planId });
     await db.insertMessage({
       role: "assistant",
       kind: "status",
@@ -119,6 +131,7 @@ export async function applyProjectPlanConfirmation(
   if (action === "edit") {
     await db.updateProjectPlan(planId, { status: "needs_you" });
     await db.setProjectPlanDecision(planId, "edit");
+    await cancelNeedsYouReminders(userId, { projectPlanId: planId });
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
@@ -135,6 +148,7 @@ export async function applyProjectPlanConfirmation(
     throw new Error(`Cannot approve a project plan in status ${current?.status ?? "missing"}`);
   }
   await db.setProjectPlanDecision(planId, "approve");
+  await cancelNeedsYouReminders(userId, { projectPlanId: planId });
   await wakeProjectAgent(userId, project.id, {
     type: "plan_approved",
     planId,

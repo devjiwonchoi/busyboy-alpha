@@ -53,7 +53,7 @@ export default defineConfig({
         ? /upgrade\.spec\.ts/
         : isUpgradeBaseSuite
           ? /upgrade-base\.spec\.ts/
-          : /(mobile|github|z-connectors|loop|projects|web-search)\.spec\.ts/,
+          : /(mobile|github|z-connectors|loop|projects|web-search|notifications)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -117,6 +117,11 @@ export default defineConfig({
           GITHUB_APP_WEBHOOK_SECRET: "test-github-webhook-secret",
           SLACK_CLIENT_ID: "",
           SLACK_CLIENT_SECRET: "",
+          VAPID_PUBLIC_KEY:
+            "BJDMiHAhDNQdSMnzlHDCAGmUN5ZoX465wtJ0z4ewVB455EkNFueGYzcl3gWZHriXDq9HwzpXjuW1_nCYZN0WoLo",
+          VAPID_PRIVATE_KEY: "3yZHnNtuIBCO-27NVvtLwKIdFRPtq3OxdhFfS4RSyAQ",
+          VAPID_SUBJECT: "mailto:test@busyboy.local",
+          NODE_TLS_REJECT_UNAUTHORIZED: "0",
         },
       },
 });
