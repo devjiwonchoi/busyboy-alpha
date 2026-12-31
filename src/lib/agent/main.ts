@@ -181,26 +181,26 @@ async function runMainRouterInContext(userId: string, messageId: string) {
   const message = history.find((row) => row.id === messageId);
   if (!message) return;
 
+  try {
+    await routeMainMessage(userId, message, history);
+  } catch (error) {
+    console.error("[busyboy] Main router failed", error);
+    const formatted = formatErrorForUser(error);
     try {
-      await routeMainMessage(userId, message, history);
-    } catch (error) {
-      console.error("[busyboy] Main router failed", error);
-      const formatted = formatErrorForUser(error);
-      try {
-        await db.insertMessage({
-          role: "assistant",
-          kind: "error",
-          content: formatted.content,
-          payload: {
-            errorName: formatted.errorName,
-            statusCode: formatted.statusCode ?? null,
-            message: formatted.message,
-          },
-        });
-      } catch (insertError) {
-        console.error("[busyboy] Failed to write Main error reply", insertError);
-      }
+      await db.insertMessage({
+        role: "assistant",
+        kind: "error",
+        content: formatted.content,
+        payload: {
+          errorName: formatted.errorName,
+          statusCode: formatted.statusCode ?? null,
+          message: formatted.message,
+        },
+      });
+    } catch (insertError) {
+      console.error("[busyboy] Failed to write Main error reply", insertError);
     }
+  }
 }
 
 async function routeMainMessage(
@@ -389,7 +389,7 @@ async function routeMainMessage(
         await db.insertMessage({
           role: "assistant",
           kind: "assistant",
-          content: copyFor(korean).needTypedApproval,
+          content: COPY.needTypedApproval,
         });
         return;
       }
@@ -397,7 +397,7 @@ async function routeMainMessage(
         await db.insertMessage({
           role: "assistant",
           kind: "assistant",
-          content: copyFor(korean).needTypedApproval,
+          content: COPY.needTypedApproval,
         });
         return;
       }

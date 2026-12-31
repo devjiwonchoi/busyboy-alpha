@@ -3,6 +3,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { FormError } from "@/components/form-error";
+import { StatusPill } from "@/components/status-pill";
 import { taskTitle } from "@/lib/task-model";
 import { useRef, useState } from "react";
 
@@ -57,30 +58,21 @@ export type ProjectDetailModel = {
 
 function TaskLine({
   task,
-  dimmed,
   onOpenTask,
 }: {
   task: ProjectTask;
-  dimmed?: boolean;
   onOpenTask: (taskId: string) => void;
 }) {
   return (
     <button
       type="button"
       data-testid="project-task-row"
-      className={`flex min-h-[52px] w-full items-center gap-3 border-b border-black/6 px-1 py-3 text-left dark:border-white/8 ${
-        dimmed ? "text-zinc-400" : ""
-      }`}
+      className="flex min-h-[52px] w-full items-center gap-3 border-b border-black/6 px-1 py-3 text-left dark:border-white/8"
       style={{ minHeight: 52 }}
       onClick={() => onOpenTask(task.id)}
     >
-      <span
-        aria-hidden
-        className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-          dimmed ? "border border-zinc-300" : "bg-blue-500"
-        }`}
-      />
       <span className="min-w-0 flex-1 truncate text-[15px]">{taskTitle(task)}</span>
+      <StatusPill status={task.status} />
     </button>
   );
 }
@@ -109,10 +101,6 @@ export function ProjectDetail({
   const composerRef = useRef<HTMLDivElement | null>(null);
   const completed = detail?.project.milestoneCompleted ?? 0;
   const total = detail?.project.milestoneTotal ?? detail?.milestones.length ?? 0;
-  const now = detail?.now ?? [];
-  const next = detail?.next ?? [];
-  const remaining = detail?.remaining ?? [];
-  const done = detail?.done ?? [];
   const agentName = detail?.agent?.name ?? "Project agent";
 
   return (
@@ -207,23 +195,17 @@ export function ProjectDetail({
                 Approve the roadmap in chat to create milestones.
               </p>
             ) : (
-              <div data-testid="project-milestones" className="sr-only">
+              <div data-testid="project-milestones" className="flex flex-col gap-4">
                 {detail.milestones.map((milestone) => (
-                  <div key={milestone.id} data-testid="project-milestone">
-                    {milestone.title}
-                  </div>
+                  <section key={milestone.id} data-testid="project-milestone">
+                    <h2 className="px-1 text-[15px] font-medium">{milestone.title}</h2>
+                    {milestone.tasks.map((task) => (
+                      <TaskLine key={task.id} task={task} onOpenTask={onOpenTask} />
+                    ))}
+                  </section>
                 ))}
               </div>
             )}
-
-            <section data-testid="project-now">
-              {now.map((task) => (
-                <TaskLine key={task.id} task={task} onOpenTask={onOpenTask} />
-              ))}
-              {next.map((task) => (
-                <TaskLine key={task.id} task={task} dimmed onOpenTask={onOpenTask} />
-              ))}
-            </section>
 
             <section data-testid="project-more">
               <button
@@ -241,12 +223,6 @@ export function ProjectDetail({
                   <p data-testid="project-criterion" className="px-1 text-sm text-zinc-500">
                     {detail.project.completionCriterion || "No completion criterion yet."}
                   </p>
-                  {remaining.map((task) => (
-                    <TaskLine key={task.id} task={task} dimmed onOpenTask={onOpenTask} />
-                  ))}
-                  {done.map((task) => (
-                    <TaskLine key={task.id} task={task} dimmed onOpenTask={onOpenTask} />
-                  ))}
                   <div data-testid="project-decisions">
                     {detail.decisions.length === 0 ? (
                       <p className="px-1 text-sm text-zinc-500">No decisions yet.</p>

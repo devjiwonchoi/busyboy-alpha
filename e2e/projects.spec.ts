@@ -34,9 +34,9 @@ test.describe("projects and memory", () => {
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(page.getByTestId("project-goal")).toBeVisible();
     await expect(page.getByTestId("project-milestone")).toHaveCount(2);
+    await expect(page.getByTestId("project-task-row")).toHaveCount(3);
     await page.getByTestId("project-more-toggle").click();
     await expect(page.getByTestId("project-criterion")).toBeVisible();
-    await expect(page.getByTestId("project-task-row")).toHaveCount(3);
     await expect(page.getByTestId("project-summary")).toContainText("3/3 done");
     await expect(page.getByTestId("project-decisions")).toContainText(/decision|retro|roadmap|Approved|Created/i);
 
