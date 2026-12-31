@@ -7,7 +7,7 @@ const email = (process.env.BUSYBOY_E2E_EMAIL ?? "tester@example.com").trim().toL
 const password = process.env.BUSYBOY_E2E_PASSWORD ?? "correct-horse-battery";
 const dir = process.env.BUSYBOY_PGLITE_DIR?.trim() || ".pglite-e2e-upgrade";
 const schema = fs.readFileSync(
-  path.resolve("tests/fixtures/pre-change-schema.sql"),
+  path.resolve("tests/fixtures/pre-37-schema.sql"),
   "utf8",
 );
 

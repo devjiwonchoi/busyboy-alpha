@@ -12,6 +12,10 @@ const PRE_CHANGE_SCHEMA = fs.readFileSync(
   path.resolve(__dirname, "../fixtures/pre-change-schema.sql"),
   "utf8",
 );
+const PRE_37_SCHEMA = fs.readFileSync(
+  path.resolve(__dirname, "../fixtures/pre-37-schema.sql"),
+  "utf8",
+);
 
 async function columnNames(db: PGlite, table: string): Promise<string[]> {
   const result = await db.query<{ column_name: string }>(
@@ -102,6 +106,25 @@ describe("production schema upgrade", () => {
     expect(tasks).not.toContain("pr_url");
     expect(tasks).not.toContain("milestone_id");
     expect(tasks).not.toContain("typed_request");
+    await db.close();
+  });
+
+  it("applies SCHEMA_SQL to a pre-#37 database that has milestone_id and no pr_url", async () => {
+    const db = new PGlite();
+    await db.exec(PRE_37_SCHEMA);
+    const before = await columnNames(db, "tasks");
+    expect(before).toContain("milestone_id");
+    expect(before).not.toContain("pr_url");
+    expect(before).not.toContain("typed_request");
+    await db.exec(SCHEMA_SQL);
+    const afterBootstrap = await columnNames(db, "tasks");
+    expect(afterBootstrap).toContain("milestone_id");
+    expect(afterBootstrap).not.toContain("pr_url");
+    await bootstrapPglite(db);
+    const upgraded = await columnNames(db, "tasks");
+    expect(upgraded).toEqual(
+      expect.arrayContaining(["pr_url", "milestone_id", "typed_request", "loop_phase"]),
+    );
     await db.close();
   });
 

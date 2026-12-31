@@ -28,7 +28,7 @@ async function submitSignIn(page: Page, email: string, password: string) {
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("upgrade pre-#39 database 390x844", () => {
+test.describe("upgrade pre-#37 database 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("returns 401 for a wrong password after upgrading the old database", async ({
