@@ -549,8 +549,46 @@ WHERE target.id = numbered.id
   AND (target.ref_number IS NULL OR target.ref_number = 0)
 `;
 
-export const MESSAGE_TAINTED_SQL =
-  `ALTER TABLE messages ADD COLUMN IF NOT EXISTS tainted boolean NOT NULL DEFAULT false`;
+export const MESSAGE_TAINTED_MARKER_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS schema_markers (
+  id text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const MESSAGE_TAINTED_ADD_SQL =
+  `ALTER TABLE messages ADD COLUMN IF NOT EXISTS tainted boolean`;
+
+export const MESSAGE_TAINTED_MARKER_SELECT_SQL =
+  `SELECT id FROM schema_markers WHERE id = 'messages_tainted_provenance'`;
+
+export const MESSAGE_TAINTED_BACKFILL_SQL = `
+UPDATE messages
+SET tainted = CASE
+  WHEN role = 'user'
+   AND kind = 'user'
+   AND (
+     payload IS NULL
+     OR NOT (payload ? 'attachments')
+     OR payload->'attachments' = '[]'::jsonb
+   )
+   AND NOT EXISTS (
+     SELECT 1 FROM attachments
+     WHERE attachments.message_id = messages.id
+   )
+  THEN false
+  ELSE true
+END`;
+
+export const MESSAGE_TAINTED_NULL_SQL =
+  `UPDATE messages SET tainted = true WHERE tainted IS NULL`;
+
+export const MESSAGE_TAINTED_CONSTRAINT_SQL = [
+  `ALTER TABLE messages ALTER COLUMN tainted SET DEFAULT false`,
+  `ALTER TABLE messages ALTER COLUMN tainted SET NOT NULL`,
+] as const;
+
+export const MESSAGE_TAINTED_MARKER_INSERT_SQL =
+  `INSERT INTO schema_markers (id) VALUES ('messages_tainted_provenance') ON CONFLICT (id) DO NOTHING`;
 
 export const TASK_REF_CONSTRAINT_SQL = [
   `ALTER TABLE tasks ALTER COLUMN ref_number SET DEFAULT 0`,
