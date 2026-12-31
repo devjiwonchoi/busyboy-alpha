@@ -1,0 +1,99 @@
+name: Production smoke
+
+on:
+  deployment_status:
+  status:
+  workflow_dispatch:
+    inputs:
+      deploy_url:
+        description: Production URL to smoke
+        required: false
+        default: https://busyboy-alpha.vercel.app
+
+permissions:
+  contents: read
+  issues: write
+  deployments: read
+  statuses: read
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'deployment_status' &&
+        github.event.deployment_status.state == 'success' &&
+        (
+          github.event.deployment.environment == 'Production' ||
+          github.event.deployment.environment == 'production' ||
+          github.event.deployment_status.environment == 'Production' ||
+          github.event.deployment_status.environment == 'production'
+        )
+      ) ||
+      (
+        github.event_name == 'status' &&
+        github.event.state == 'success' &&
+        github.event.context == 'Vercel'
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Skip preview Vercel statuses
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          STATUS_SHA: ${{ github.event.sha }}
+        run: |
+          if [ "${EVENT_NAME}" != "status" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch origin main
+          if git merge-base --is-ancestor "${STATUS_SHA}" origin/main; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Vercel status ${STATUS_SHA} is not on main; skipping production smoke"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Smoke production sign-in and database health
+        if: steps.gate.outputs.run == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_URL: ${{ github.event.inputs.deploy_url }}
+          DEPLOYMENT_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+        run: |
+          if [ "${EVENT_NAME}" = "deployment_status" ]; then
+            DEPLOY_URL="${DEPLOYMENT_URL}"
+          elif [ -n "${INPUT_URL}" ]; then
+            DEPLOY_URL="${INPUT_URL}"
+          else
+            DEPLOY_URL="https://busyboy-alpha.vercel.app"
+          fi
+          if [ -z "${DEPLOY_URL}" ]; then
+            echo "::error title=production smoke::DEPLOY_URL is empty"
+            exit 1
+          fi
+          echo "Smoking ${DEPLOY_URL}"
+          DEPLOY_URL="${DEPLOY_URL}" node scripts/production-smoke.mjs
+      - name: Open a GitHub issue when production smoke fails
+        if: failure() && steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_URL: ${{ github.event.inputs.deploy_url || github.event.deployment_status.environment_url || 'https://busyboy-alpha.vercel.app' }}
+          DEPLOY_SHA: ${{ github.event.deployment.sha || github.event.sha || github.sha }}
+        run: |
+          body=$(cat <<EOF
+          Production smoke failed after a successful deployment.
+
+          - SHA: ${DEPLOY_SHA}
+          - URL: ${DEPLOY_URL}
+          - Workflow: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          Expected POST /api/auth/sign-in/email with a wrong password to return 401, and GET /api/health to return 200 after a trivial database query. This check leaves the deployment in place.
+          EOF
+          )
+          gh issue create \
+            --title "Production smoke failed after deploy ${DEPLOY_SHA}" \
+            --body "$body"

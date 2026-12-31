@@ -2,12 +2,16 @@ import { defineConfig, devices } from "@playwright/test";
 
 const requested = process.env.PLAYWRIGHT_SUITE;
 const suite =
-  requested === "auth" || requested === "attachments" || requested === "upgrade"
+  requested === "auth" ||
+  requested === "attachments" ||
+  requested === "upgrade" ||
+  requested === "upgrade-base"
     ? requested
     : "mobile";
 const isAuthSuite = suite === "auth";
 const isAttachmentSuite = suite === "attachments";
 const isUpgradeSuite = suite === "upgrade";
+const isUpgradeBaseSuite = suite === "upgrade-base";
 const shard = Number(process.env.PLAYWRIGHT_SHARD || "0");
 const shardSuffix = Number.isInteger(shard) && shard > 0 ? `-${shard}` : "";
 const port = isAuthSuite
@@ -16,9 +20,11 @@ const port = isAuthSuite
     ? 3002
     : isUpgradeSuite
       ? 3003
-      : Number.isInteger(shard) && shard > 0
-        ? 3100 + shard
-        : 3000;
+      : isUpgradeBaseSuite
+        ? 3004
+        : Number.isInteger(shard) && shard > 0
+          ? 3100 + shard
+          : 3000;
 const pgliteDir = isAuthSuite
   ? ".pglite-e2e-auth"
   : isAttachmentSuite
@@ -33,7 +39,9 @@ const attachmentDir = isAuthSuite
     : isUpgradeSuite
       ? ".attachments-e2e-upgrade"
       : `.attachments-e2e-mobile${shardSuffix}`;
-const baseURL = `http://127.0.0.1:${port}`;
+const baseURL = isUpgradeBaseSuite
+  ? process.env.UPGRADE_BASE_URL?.trim() || `http://127.0.0.1:${port}`
+  : `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -43,7 +51,9 @@ export default defineConfig({
       ? /attachments\.spec\.ts/
       : isUpgradeSuite
         ? /upgrade\.spec\.ts/
-        : /(mobile|github|z-connectors|loop|projects|web-search)\.spec\.ts/,
+        : isUpgradeBaseSuite
+          ? /upgrade-base\.spec\.ts/
+          : /(mobile|github|z-connectors|loop|projects|web-search)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -63,46 +73,50 @@ export default defineConfig({
           ? "attachments-chrome"
           : isUpgradeSuite
             ? "upgrade-chrome"
-            : "mobile-chrome",
+            : isUpgradeBaseSuite
+              ? "upgrade-base-chrome"
+              : "mobile-chrome",
       use: {
         ...devices["Pixel 5"],
         viewport: { width: 390, height: 844 },
       },
     },
   ],
-  webServer: {
-    command: isAuthSuite
-      ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
-      : isUpgradeSuite
-        ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-upgrade.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
-        : `rm -rf ${pgliteDir} ${attachmentDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
-    url: isAuthSuite || isUpgradeSuite ? `${baseURL}/sign-in` : baseURL,
-    reuseExistingServer: isAuthSuite || isUpgradeSuite ? false : !process.env.CI,
-    timeout: 120_000,
-    env: {
-      ...process.env,
-      BUSYBOY_TEST_AUTH: isAuthSuite || isUpgradeSuite ? "0" : "1",
-      BUSYBOY_AGENT_PROVIDER: "mock",
-      BUSYBOY_PGLITE_DIR: pgliteDir,
-      BUSYBOY_ATTACHMENT_STORE: "local",
-      BUSYBOY_ATTACHMENT_DIR: attachmentDir,
-      BUSYBOY_PGLITE_MEMORY: "",
-      DATABASE_URL: "",
-      ALLOWED_EMAILS: "tester@example.com,other@example.com",
-      CRON_SECRET: "test-cron-secret",
-      BETTER_AUTH_SECRET: "test-better-auth-secret-test-better-auth-secret",
-      BUSYBOY_SKIP_GATEWAY_KEY_VERIFY: "1",
-      BETTER_AUTH_URL: baseURL,
-      NODE_ENV: "development",
-      GITHUB_TOKEN: "",
-      GITHUB_APP_ID: "",
-      GITHUB_APP_PRIVATE_KEY: "",
-      GITHUB_APP_SLUG: "",
-      BUSYBOY_CONNECTOR_MOCK: "1",
-      BUSYBOY_GITHUB_MOCK: "1",
-      GITHUB_APP_WEBHOOK_SECRET: "test-github-webhook-secret",
-      SLACK_CLIENT_ID: "",
-      SLACK_CLIENT_SECRET: "",
-    },
-  },
+  webServer: isUpgradeBaseSuite
+    ? undefined
+    : {
+        command: isAuthSuite
+          ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
+          : isUpgradeSuite
+            ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-upgrade.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
+            : `rm -rf ${pgliteDir} ${attachmentDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
+        url: isAuthSuite || isUpgradeSuite ? `${baseURL}/sign-in` : baseURL,
+        reuseExistingServer: isAuthSuite || isUpgradeSuite ? false : !process.env.CI,
+        timeout: 120_000,
+        env: {
+          ...process.env,
+          BUSYBOY_TEST_AUTH: isAuthSuite || isUpgradeSuite ? "0" : "1",
+          BUSYBOY_AGENT_PROVIDER: "mock",
+          BUSYBOY_PGLITE_DIR: pgliteDir,
+          BUSYBOY_ATTACHMENT_STORE: "local",
+          BUSYBOY_ATTACHMENT_DIR: attachmentDir,
+          BUSYBOY_PGLITE_MEMORY: "",
+          DATABASE_URL: "",
+          ALLOWED_EMAILS: "tester@example.com,other@example.com",
+          CRON_SECRET: "test-cron-secret",
+          BETTER_AUTH_SECRET: "test-better-auth-secret-test-better-auth-secret",
+          BUSYBOY_SKIP_GATEWAY_KEY_VERIFY: "1",
+          BETTER_AUTH_URL: baseURL,
+          NODE_ENV: "development",
+          GITHUB_TOKEN: "",
+          GITHUB_APP_ID: "",
+          GITHUB_APP_PRIVATE_KEY: "",
+          GITHUB_APP_SLUG: "",
+          BUSYBOY_CONNECTOR_MOCK: "1",
+          BUSYBOY_GITHUB_MOCK: "1",
+          GITHUB_APP_WEBHOOK_SECRET: "test-github-webhook-secret",
+          SLACK_CLIENT_ID: "",
+          SLACK_CLIENT_SECRET: "",
+        },
+      },
 });
