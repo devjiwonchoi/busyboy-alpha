@@ -53,7 +53,7 @@ Security regressions that must stay covered: unauthenticated `401` on API/SSE, c
 
 Vitest files must not share process state. `tests/setup.ts` restores the mock/test env after every test, gives each worker its own `.attachments-test/worker-*` directory, waits for `scheduleBackground` work to finish, and closes the in-memory PGlite database after each file. Tests that mutate `process.env` still restore the keys they change. Do not write to a shared attachments path. Background work started by a route must be tracked through `scheduleBackground` so the next file does not inherit an in-flight query.
 
-Playwright mobile, GitHub, connector, and attachment suites share one Next server and PGlite directory per job. Each test must leave the signed-in tester with no `needs_you` or `in_progress` tasks and with default model settings. `e2e/reset-state.ts` holds leftover active tasks and clears model overrides after every test in those suites. Auth stays serial on its own server and database. New E2E files belong in the suite whose server they need, and they must clean up any durable state they write.
+Playwright mobile, GitHub, connector, project, and attachment suites share one Next server and PGlite directory per job. Each test must leave the signed-in tester with no `needs_you` or `in_progress` tasks and with default model settings. `e2e/reset-state.ts` holds leftover active tasks and clears model overrides after every test in those suites. Auth stays serial on its own server and database. New E2E files belong in the suite whose server they need, and they must clean up any durable state they write.
 
 ## Env
 
