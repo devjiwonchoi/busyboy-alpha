@@ -31,65 +31,47 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 export const MAX_GIT_TEXT_CHARS = 72;
 export const MAX_PR_BODY_CHARS = 4_000;
 
-const READ_METHODS = ["GET", "HEAD"] as const;
-const GIT_METHODS = ["GET", "HEAD", "POST"] as const;
-const BLOCKED_EGRESS_RESPONSE = {
-  statusCode: 403,
-  body: "blocked",
-  contentType: "text/plain",
-} as const;
+const PACKAGE_REGISTRY_HOSTS = new Set([
+  "registry.npmjs.org",
+  "*.npmjs.org",
+  "registry.yarnpkg.com",
+  "repo.yarnpkg.com",
+]);
 
-type SandboxNetworkRule =
-  | { match: { method: string[] }; transform: [] }
-  | { response: typeof BLOCKED_EGRESS_RESPONSE };
+type SandboxNetworkRule = [] | Array<{ forwardURL: string }>;
 
 type SandboxNetworkPolicy = {
-  allow: Record<string, SandboxNetworkRule[]>;
+  allow: Record<string, SandboxNetworkRule>;
 };
 
-function methodRestrictedPolicy(
-  hosts: readonly string[],
-  methodsForHost: (host: string) => readonly string[],
-  options?: { interceptHosts?: (host: string) => boolean },
-): SandboxNetworkPolicy {
+export function isPackageRegistryHost(host: string): boolean {
+  return PACKAGE_REGISTRY_HOSTS.has(host);
+}
+
+/** Download-only npm/yarn proxy. The sandbox firewall forwards registry traffic here. */
+export function sandboxNpmProxyUrl(): string {
+  const configured = process.env.BUSYBOY_SANDBOX_NPM_PROXY_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (productionHost) {
+    const host = productionHost.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    return `https://${host}/api/sandbox/npm-registry`;
+  }
+  return "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry";
+}
+
+function allowlistedPolicy(hosts: readonly string[]): SandboxNetworkPolicy {
   const allow: SandboxNetworkPolicy["allow"] = {};
+  const proxyUrl = sandboxNpmProxyUrl();
   for (const host of hosts) {
-    // Empty rules allow the domain through SNI matching without TLS
-    // interception. Git and distro package managers are unreliable when the
-    // firewall terminates TLS to enforce method matchers.
-    if (options?.interceptHosts && !options.interceptHosts(host)) {
-      allow[host] = [];
-      continue;
-    }
-    allow[host] = [
-      { match: { method: [...methodsForHost(host)] }, transform: [] },
-      { response: { ...BLOCKED_EGRESS_RESPONSE } },
-    ];
+    // Registry hosts can publish. Forward every registry request to a proxy
+    // that allows GET/HEAD only. Method matchers on the registry previously
+    // returned 403 for npm downloads, so the proxy enforces the write block.
+    // Other allowlisted hosts stay on SNI pass-through: git clone and HTTPS
+    // apt need that path, and those hosts are not package publish endpoints.
+    allow[host] = isPackageRegistryHost(host) ? [{ forwardURL: proxyUrl }] : [];
   }
   return { allow };
-}
-
-function isGitSetupHost(host: string): boolean {
-  return (
-    host === "github.com" ||
-    host === "codeload.github.com" ||
-    host === "*.githubusercontent.com"
-  );
-}
-
-function isOsPackageHost(host: string): boolean {
-  return (
-    host === "archive.ubuntu.com" ||
-    host === "security.ubuntu.com" ||
-    host === "ports.ubuntu.com" ||
-    host === "esm.ubuntu.com" ||
-    host === "deb.debian.org" ||
-    host === "security.debian.org"
-  );
-}
-
-function skipTlsInterception(host: string): boolean {
-  return isGitSetupHost(host) || isOsPackageHost(host);
 }
 
 /**
@@ -137,18 +119,14 @@ export const SANDBOX_WORKER_NETWORK_HOSTS = [
   "*.nodejs.org",
 ] as const;
 
-/** Setup downloads are read-only except Git HTTPS, which needs POST. */
-export const SANDBOX_SETUP_NETWORK_POLICY = methodRestrictedPolicy(
+/** Setup keeps git/apt reachable and sends registry traffic through the download-only proxy. */
+export const SANDBOX_SETUP_NETWORK_POLICY = allowlistedPolicy(
   SANDBOX_SETUP_NETWORK_HOSTS,
-  (host) => (isGitSetupHost(host) ? GIT_METHODS : READ_METHODS),
-  { interceptHosts: (host) => !skipTlsInterception(host) },
 );
 
-/** Model-directed worker traffic is read-only package and OS fetches. */
-export const SANDBOX_WORKER_NETWORK_POLICY = methodRestrictedPolicy(
+/** Worker registry traffic stays download-only; publish and other writes are rejected by the proxy. */
+export const SANDBOX_WORKER_NETWORK_POLICY = allowlistedPolicy(
   SANDBOX_WORKER_NETWORK_HOSTS,
-  () => READ_METHODS,
-  { interceptHosts: (host) => !isOsPackageHost(host) },
 );
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;

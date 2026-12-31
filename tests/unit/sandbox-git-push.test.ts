@@ -75,14 +75,7 @@ describe("sandbox session never receives GitHub credentials", () => {
       "storage.googleapis.com",
     );
     expect(created[0]?.networkPolicy?.allow?.["registry.npmjs.org"]).toEqual([
-      { match: { method: ["GET", "HEAD"] }, transform: [] },
-      {
-        response: {
-          statusCode: 403,
-          body: "blocked",
-          contentType: "text/plain",
-        },
-      },
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
     ]);
     expect("runGitPush" in session).toBe(false);
     expect(JSON.stringify(created)).not.toContain(token);

@@ -42,15 +42,14 @@ describe("sandbox path and repo guards", () => {
     expect(SANDBOX_SETUP_NETWORK_POLICY.allow["github.com"]).toEqual([]);
     expect(SANDBOX_SETUP_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
+    expect(SANDBOX_SETUP_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
+    ]);
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
-      { match: { method: ["GET", "HEAD"] }, transform: [] },
-      {
-        response: {
-          statusCode: 403,
-          body: "blocked",
-          contentType: "text/plain",
-        },
-      },
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
+    ]);
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["*.npmjs.org"]).toEqual([
+      { forwardURL: "https://busyboy-alpha.vercel.app/api/sandbox/npm-registry" },
     ]);
   });
 

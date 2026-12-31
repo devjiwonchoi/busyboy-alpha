@@ -531,7 +531,6 @@ export async function runTaskInSandbox(
 
   try {
     const workspaceRoot = workspaceRootOf(session);
-    const scratchFiles = await writeTaskAttachments(session, input.attachments ?? []);
     await assertGitWorkspace(session, commandsRun);
     const detectedBase = await detectBaseBranch(session, commandsRun);
     const reuseExisting = Boolean(input.reuseExisting && input.targetBranch);
@@ -568,6 +567,8 @@ export async function runTaskInSandbox(
       throw new Error("Sandbox cannot apply the worker network policy");
     }
     await session.restrictNetwork();
+    // Keep attachments off disk until trusted preview setup has finished.
+    const scratchFiles = await writeTaskAttachments(session, input.attachments ?? []);
 
     const githubRead =
       githubReadToken && repo.owner && repo.repo
