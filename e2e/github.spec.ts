@@ -168,7 +168,7 @@ test.describe("GitHub App API 390x844", () => {
     await page.goto("/");
     await page.getByTestId("settings-link").click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
-    await expect(page.getByText("메인 라우터 모델")).toBeVisible();
+    await expect(page.getByText("Main router model")).toBeVisible();
     const error = page.getByTestId("settings-github-error");
     await expect(error).toBeVisible();
     await expect(error).toHaveAttribute("role", "alert");

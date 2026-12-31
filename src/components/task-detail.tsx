@@ -96,7 +96,7 @@ export function TaskDetail({
           style={{ minHeight: 44 }}
           onClick={onReference}
         >
-          {copied ? `#${task.refNumber} 참조됨 ✓` : `#${task.refNumber} 참조`}
+          {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
         </button>
       </header>
 
@@ -195,7 +195,7 @@ export function TaskDetail({
               disabled={retrying}
               onClick={onRetry}
             >
-              {retrying ? "다시 시도 중…" : "다시 시도"}
+              {retrying ? "Retrying…" : "Retry"}
             </button>
           ) : null}
         </section>
@@ -222,7 +222,7 @@ export function TaskDetail({
                 className="min-h-11 cursor-pointer text-sm font-medium"
                 style={{ minHeight: 44 }}
               >
-                작업 기록
+                Work log
               </summary>
               <div data-testid="task-deliverable" className="min-w-0 pt-2 leading-relaxed">
                 <MarkdownMessage>{task.result}</MarkdownMessage>
@@ -232,7 +232,7 @@ export function TaskDetail({
 
           {childTasks.length > 0 ? (
             <div data-testid="next-tasks" className="flex flex-col gap-1 pt-2">
-              <h2 className="text-sm text-zinc-500">다음 작업</h2>
+              <h2 className="text-sm text-zinc-500">Next tasks</h2>
               {childTasks.map((child) => (
                 <button
                   key={child.id}

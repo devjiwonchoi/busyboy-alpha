@@ -26,7 +26,7 @@ const AI_GATEWAY_KEY_CREATE_URL =
   "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal";
 
 function gatewayKeyStatusText(settings: SettingsPayload | null) {
-  if (!settings) return "불러오는 중…";
+  if (!settings) return "Loading…";
   if (settings.aiGatewayKeyConfigured) {
     const suffix = settings.aiGatewayKeySuffix?.trim();
     return suffix ? `Using your key ••••${suffix}` : "Using your key";
@@ -184,7 +184,7 @@ export function SettingsView({
     const response = await fetch("/api/connectors", { headers }).catch(() => null);
     if (!response) {
       setConnectors(null);
-      setConnectorError("연결 상태를 불러오지 못했습니다.");
+      setConnectorError("Could not load connection status.");
       return;
     }
     const body = (await response.json().catch(() => null)) as
@@ -193,14 +193,14 @@ export function SettingsView({
     if (!response.ok) {
       setConnectors(null);
       setConnectorError(
-        body?.error || `연결 상태를 불러오지 못했습니다. (${response.status})`,
+        body?.error || `Could not load connection status. (${response.status})`,
       );
       return;
     }
     const parsed = parseConnectorStatus(body);
     if (!parsed) {
       setConnectors(null);
-      setConnectorError("연결 상태를 불러오지 못했습니다.");
+      setConnectorError("Could not load connection status.");
       return;
     }
     setConnectors(parsed);
@@ -211,7 +211,7 @@ export function SettingsView({
     const response = await fetch("/api/github/status", { headers }).catch(() => null);
     if (!response) {
       setGithub(null);
-      setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+      setGithubError("Could not load GitHub connection status.");
       return;
     }
     const body = (await response.json().catch(() => null)) as
@@ -222,14 +222,14 @@ export function SettingsView({
       setGithub(null);
       setGithubError(
         (body && "error" in body && body.error) ||
-          `GitHub 연결 상태를 불러오지 못했습니다. (${response.status})`,
+          `Could not load GitHub connection status. (${response.status})`,
       );
       return;
     }
     const parsed = parseGithubStatus(body);
     if (!parsed) {
       setGithub(null);
-      setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+      setGithubError("Could not load GitHub connection status.");
       return;
     }
     setGithub(parsed);
@@ -257,7 +257,7 @@ export function SettingsView({
           : null;
       if (!connectorsRes) {
         setConnectors(null);
-        setConnectorError(connectorQueryError || "연결 상태를 불러오지 못했습니다.");
+        setConnectorError(connectorQueryError || "Could not load connection status.");
       } else {
         const connectorsBody = (await connectorsRes.json().catch(() => null)) as
           | { error?: string }
@@ -266,13 +266,13 @@ export function SettingsView({
           setConnectors(null);
           setConnectorError(
             connectorsBody?.error ||
-              `연결 상태를 불러오지 못했습니다. (${connectorsRes.status})`,
+              `Could not load connection status. (${connectorsRes.status})`,
           );
         } else {
           const parsedConnectors = parseConnectorStatus(connectorsBody);
           if (!parsedConnectors) {
             setConnectors(null);
-            setConnectorError("연결 상태를 불러오지 못했습니다.");
+            setConnectorError("Could not load connection status.");
           } else {
             setConnectors(parsedConnectors);
             setConnectorError(connectorQueryError || "");
@@ -282,7 +282,7 @@ export function SettingsView({
 
       if (!githubRes) {
         setGithub(null);
-        setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+        setGithubError("Could not load GitHub connection status.");
       } else {
         const githubBody = (await githubRes.json().catch(() => null)) as
           | { error?: string }
@@ -291,13 +291,13 @@ export function SettingsView({
           setGithub(null);
           setGithubError(
             githubBody?.error ||
-              `GitHub 연결 상태를 불러오지 못했습니다. (${githubRes.status})`,
+              `Could not load GitHub connection status. (${githubRes.status})`,
           );
         } else {
           const parsed = parseGithubStatus(githubBody);
           if (!parsed) {
             setGithub(null);
-            setGithubError("GitHub 연결 상태를 불러오지 못했습니다.");
+            setGithubError("Could not load GitHub connection status.");
           } else {
             setGithub(parsed);
             setGithubError("");
@@ -306,7 +306,7 @@ export function SettingsView({
       }
 
       if (!settingsRes || !modelsRes) {
-        setLoadError("설정을 불러오지 못했습니다.");
+        setLoadError("Could not load settings.");
         setLoading(false);
         return;
       }
@@ -314,7 +314,7 @@ export function SettingsView({
         const body = (await settingsRes.json().catch(() => null)) as
           | { error?: string }
           | null;
-        setLoadError(body?.error || `설정을 불러오지 못했습니다. (${settingsRes.status})`);
+        setLoadError(body?.error || `Could not load settings. (${settingsRes.status})`);
         setLoading(false);
         return;
       }
@@ -322,7 +322,7 @@ export function SettingsView({
         const body = (await modelsRes.json().catch(() => null)) as
           | { error?: string }
           | null;
-        setLoadError(body?.error || `모델 목록을 불러오지 못했습니다. (${modelsRes.status})`);
+        setLoadError(body?.error || `Could not load models. (${modelsRes.status})`);
         setLoading(false);
         return;
       }
@@ -365,7 +365,7 @@ export function SettingsView({
     }).catch(() => null);
     if (!response) {
       setSaveState("error");
-      setSaveError("설정을 저장하지 못했습니다.");
+      setSaveError("Could not save settings.");
       return;
     }
     const body = (await response.json().catch(() => null)) as
@@ -373,7 +373,7 @@ export function SettingsView({
       | null;
     if (!response.ok || !body || body.error) {
       setSaveState("error");
-      setSaveError(body?.error || `설정을 저장하지 못했습니다. (${response.status})`);
+      setSaveError(body?.error || `Could not save settings. (${response.status})`);
       return;
     }
     settingsEpoch.current += 1;
@@ -394,7 +394,7 @@ export function SettingsView({
     if (!response) {
       setGatewayKeyBusy(false);
       setSaveState("error");
-      setGatewayKeyError("AI Gateway API key를 저장하지 못했습니다.");
+      setGatewayKeyError("Could not save the AI Gateway API key.");
       return;
     }
     const body = (await response.json().catch(() => null)) as
@@ -404,7 +404,7 @@ export function SettingsView({
       setGatewayKeyBusy(false);
       setSaveState("error");
       setGatewayKeyError(
-        body?.error || `AI Gateway API key를 저장하지 못했습니다. (${response.status})`,
+        body?.error || `Could not save the AI Gateway API key. (${response.status})`,
       );
       return;
     }
@@ -424,13 +424,13 @@ export function SettingsView({
     }).catch(() => null);
     if (!response) {
       setConnectorBusyId("");
-      setConnectorError("연결을 해제하지 못했습니다.");
+      setConnectorError("Could not disconnect.");
       return;
     }
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     if (!response.ok) {
       setConnectorBusyId("");
-      setConnectorError(body?.error || `연결을 해제하지 못했습니다. (${response.status})`);
+      setConnectorError(body?.error || `Could not disconnect. (${response.status})`);
       return;
     }
     await loadConnectors();
@@ -446,14 +446,14 @@ export function SettingsView({
     }).catch(() => null);
     if (!response) {
       setGithubBusyId("");
-      setGithubError("GitHub 연결을 해제하지 못했습니다.");
+      setGithubError("Could not disconnect GitHub.");
       return;
     }
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     if (!response.ok) {
       setGithubBusyId("");
       setGithubError(
-        body?.error || `GitHub 연결을 해제하지 못했습니다. (${response.status})`,
+        body?.error || `Could not disconnect GitHub. (${response.status})`,
       );
       return;
     }
@@ -474,9 +474,9 @@ export function SettingsView({
           style={{ minHeight: 44 }}
           onClick={onBack}
         >
-          ‹ 대화
+          ‹ Chat
         </button>
-        <h1 className="text-center font-medium">설정</h1>
+        <h1 className="text-center font-medium">Settings</h1>
         <span />
       </header>
 
@@ -486,7 +486,7 @@ export function SettingsView({
             data-testid="settings-loading"
             className="mb-3 text-sm text-[var(--ui-muted-foreground)]"
           >
-            불러오는 중…
+            Loading…
           </p>
         ) : null}
 
@@ -499,11 +499,11 @@ export function SettingsView({
             data-testid="settings-saved"
             className="mb-3 text-sm text-[var(--ui-muted-foreground)]"
           >
-            저장됨
+            Saved
           </p>
         ) : null}
         {saveState === "saving" ? (
-          <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">저장 중…</p>
+          <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">Saving…</p>
         ) : null}
         {saveError ? (
           <FormError data-testid="settings-error">{saveError}</FormError>
@@ -511,15 +511,15 @@ export function SettingsView({
 
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="main-model">
-            <FieldLabel>메인 라우터 모델</FieldLabel>
+            <FieldLabel>Main router model</FieldLabel>
             <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
-              현재 {settings?.effectiveMainModel ?? defaultModel ?? "기본값"}
+              Current {settings?.effectiveMainModel ?? defaultModel ?? "default"}
             </p>
             <Input
               data-testid="main-model-search"
               type="search"
-              aria-label="메인 라우터 모델 검색"
-              placeholder="모델 검색"
+              aria-label="Search main router models"
+              placeholder="Search models"
               value={mainQuery}
               onValueChange={setMainQuery}
             />
@@ -532,7 +532,7 @@ export function SettingsView({
               style={{ minHeight: 44 }}
               onClick={() => void save({ mainModel: null })}
             >
-              기본값 사용
+              Use default
               {settings?.mainModel == null ? " ✓" : ""}
             </button>
             {filteredMain.map((model) => (
@@ -559,15 +559,15 @@ export function SettingsView({
 
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="worker-model">
-            <FieldLabel>워커 모델</FieldLabel>
+            <FieldLabel>Worker model</FieldLabel>
             <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
-              현재 {settings?.effectiveWorkerModel ?? defaultModel ?? "기본값"}
+              Current {settings?.effectiveWorkerModel ?? defaultModel ?? "default"}
             </p>
             <Input
               data-testid="worker-model-search"
               type="search"
-              aria-label="워커 모델 검색"
-              placeholder="모델 검색"
+              aria-label="Search worker models"
+              placeholder="Search models"
               value={workerQuery}
               onValueChange={setWorkerQuery}
             />
@@ -580,7 +580,7 @@ export function SettingsView({
               style={{ minHeight: 44 }}
               onClick={() => void save({ workerModel: null })}
             >
-              메인 모델과 동일
+              Same as main model
               {settings?.workerModel == null ? " ✓" : ""}
             </button>
             {filteredWorker.map((model) => (
@@ -675,7 +675,7 @@ export function SettingsView({
         >
           <h2 className="text-sm font-medium">Connections</h2>
           {loading && !connectors && !connectorError ? (
-            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">불러오는 중…</p>
+            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">Loading…</p>
           ) : null}
           {connectorError ? (
             <FormError data-testid="settings-connections-error">{connectorError}</FormError>
@@ -741,7 +741,7 @@ export function SettingsView({
         >
           <h2 className="text-sm font-medium">GitHub</h2>
           {loading && !github && !githubError ? (
-            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">불러오는 중…</p>
+            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">Loading…</p>
           ) : null}
           {githubError ? (
             <FormError data-testid="settings-github-error">{githubError}</FormError>
@@ -831,7 +831,7 @@ export function SettingsView({
             style={{ minHeight: 44 }}
             onClick={onBack}
           >
-            대화로 돌아가기
+            Back to chat
           </Button>
         </div>
       </div>

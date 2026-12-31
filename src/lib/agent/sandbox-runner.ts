@@ -28,7 +28,6 @@ import {
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
-import { prefersKorean } from "./language";
 import { SANDBOX_WORKER_STYLE } from "./reply-style";
 import {
   MAX_FILE_BYTES,
@@ -484,7 +483,6 @@ export async function runTaskInSandbox(
     const narrative = stripMemoryNote(modelText);
     const redactedCommands = commandsRun.map((command) => redactSandboxText(command));
     const diffStat = diff.stdout.trim();
-    const korean = prefersKorean(input.intention, input.endState);
     const prStatus = pr.prUrl
       ? await readPullRequestStatus({
           prUrl: pr.prUrl,
@@ -518,18 +516,15 @@ export async function runTaskInSandbox(
       ciState: prStatus?.ciState ?? (pr.prUrl ? "unknown" : "none"),
       next: defaultNextLine({
         kind: "done",
-        korean,
         prUrl: pr.prUrl,
         prState: prStatus?.prState ?? (pr.prUrl ? "unknown" : "none"),
         ciState: prStatus?.ciState ?? (pr.prUrl ? "unknown" : "none"),
       }),
       kind: "done",
-      korean,
     };
     if (!pr.prUrl && pr.note) {
-      structured.next = korean
-        ? "변경은 준비됐지만 PR을 열지 못했어요. 설정을 확인해 주세요."
-        : "The change is ready, but the pull request could not be opened.";
+      structured.next =
+        "The change is ready, but the pull request could not be opened.";
     }
     const output = composeChatTaskResult(structured);
 
