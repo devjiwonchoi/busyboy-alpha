@@ -82,6 +82,11 @@ describe("production schema upgrade", () => {
     expect(added.has("projects.typed_request")).toBe(true);
     expect(added.has("messages.project_id")).toBe(true);
     expect(added.has("memories.task_id")).toBe(true);
+    expect(added.has("user_settings.reminder_minutes")).toBe(true);
+    expect(added.has("notify_events.project_plan_id")).toBe(true);
+    expect(SCHEMA_SQL).not.toMatch(/push_subscriptions_endpoint_idx/);
+    expect(SCHEMA_SQL).not.toMatch(/reminder_minutes/);
+    expect(SCHEMA_SQL).not.toMatch(/project_plan_id/);
 
     const created = schemaSqlCreateColumns(SCHEMA_SQL);
     const columnOffenders = [...added].filter((entry) => {
@@ -230,7 +235,13 @@ describe("production schema upgrade", () => {
       expect.arrayContaining(["args_hash", "connection_id", "connection_generation"]),
     );
     expect(await columnNames(db, "user_settings")).toEqual(
-      expect.arrayContaining(["ai_gateway_api_key_enc"]),
+      expect.arrayContaining(["ai_gateway_api_key_enc", "reminder_minutes"]),
+    );
+    expect(await columnNames(db, "push_subscriptions")).toEqual(
+      expect.arrayContaining(["endpoint", "p256dh", "auth"]),
+    );
+    expect(await columnNames(db, "notify_events")).toEqual(
+      expect.arrayContaining(["project_plan_id", "dedupe_key", "reminder_due_at"]),
     );
     await db.close();
   });

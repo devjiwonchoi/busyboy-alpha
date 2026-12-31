@@ -217,6 +217,20 @@ export async function updateTaskFields(
     },
   });
 
+  if (task.status === "needs_you" && updated.status !== "needs_you") {
+    const { cancelNeedsYouReminders } = await import("./notifications/emit");
+    await cancelNeedsYouReminders(userId, { taskId });
+  }
+  if (updated.status === "needs_you" && task.status !== "needs_you") {
+    const { emitTaskNeedsYou } = await import("./notifications/emit");
+    await emitTaskNeedsYou({
+      userId,
+      taskId,
+      refNumber: updated.refNumber,
+      detail: updated.intention,
+    });
+  }
+
   if (shouldStart) {
     await startPromotedTasks(userId, [taskId]);
     return db.getTask(taskId);

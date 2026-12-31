@@ -1,0 +1,222 @@
+import "server-only";
+
+import { createScopedDb } from "../db/scoped";
+import { chatCardText, notificationBody, notificationTitle, notificationUrl } from "./copy";
+import { sendPushToUser } from "./push";
+import {
+  clampReminderMinutes,
+  DEFAULT_REMINDER_MINUTES,
+  REMINDER_EVENT_TYPES,
+  type EmitUserEventInput,
+  type NotificationPayload,
+  type UserEventType,
+} from "./types";
+
+async function reminderMinutesFor(userId: string): Promise<number> {
+  const settings = await createScopedDb(userId).getUserSettings();
+  return clampReminderMinutes(settings?.reminderMinutes ?? DEFAULT_REMINDER_MINUTES);
+}
+
+function defaultDedupeKey(input: EmitUserEventInput): string | null {
+  if (input.dedupeKey?.trim()) return input.dedupeKey.trim();
+  if (input.connectorActionId) return `${input.type}:connector:${input.connectorActionId}`;
+  if (input.projectPlanId) return `${input.type}:plan:${input.projectPlanId}`;
+  if (input.taskId) return `${input.type}:task:${input.taskId}`;
+  return null;
+}
+
+export async function emitUserEvent(
+  userId: string,
+  input: EmitUserEventInput,
+): Promise<{ id: string; delivered: boolean } | null> {
+  try {
+    const db = createScopedDb(userId);
+    const title = input.title?.trim() || notificationTitle(input.type);
+    const body =
+      input.detail && input.title
+        ? input.detail.trim()
+        : notificationBody({
+            type: input.type,
+            refNumber: input.refNumber,
+            detail: input.detail,
+          });
+    const url = notificationUrl({
+      type: input.type,
+      refNumber: input.refNumber,
+      taskId: input.taskId,
+      messageId: input.messageId,
+    });
+    const reminderEligible =
+      input.reminder !== false && REMINDER_EVENT_TYPES.includes(input.type);
+    const minutes = reminderEligible ? await reminderMinutesFor(userId) : null;
+    const reminderDueAt =
+      reminderEligible && minutes !== null
+        ? new Date(Date.now() + minutes * 60_000)
+        : null;
+
+    const { row, inserted } = await db.insertNotifyEvent({
+      type: input.type,
+      title,
+      body,
+      url,
+      taskId: input.taskId,
+      projectId: input.projectId,
+      projectPlanId: input.projectPlanId,
+      connectorActionId: input.connectorActionId,
+      messageId: input.messageId,
+      dedupeKey: defaultDedupeKey(input),
+      reminderDueAt,
+    });
+    if (!inserted) {
+      return { id: row.id, delivered: false };
+    }
+
+    if (!input.skipChatCard) {
+      const card = await db.insertMessage({
+        role: "assistant",
+        kind: "status",
+        content: chatCardText({
+          type: input.type,
+          refNumber: input.refNumber,
+          detail: input.detail,
+        }),
+        taskId: input.taskId ?? null,
+        payload: {
+          eventType: input.type,
+          url,
+          taskId: input.taskId ?? null,
+          connectorActionId: input.connectorActionId ?? null,
+          refNumber: input.refNumber ?? null,
+        },
+      });
+      if (!input.messageId) {
+        input.messageId = card.id;
+      }
+    }
+
+    const payload: NotificationPayload = {
+      title,
+      body,
+      url: notificationUrl({
+        type: input.type,
+        refNumber: input.refNumber,
+        taskId: input.taskId,
+        messageId: input.messageId,
+      }),
+      eventType: input.type,
+      taskId: input.taskId ?? null,
+      messageId: input.messageId ?? null,
+    };
+    await sendPushToUser(userId, payload);
+    return { id: row.id, delivered: true };
+  } catch (error) {
+    console.error("[busyboy] Failed to emit user event", error);
+    return null;
+  }
+}
+
+export async function cancelNeedsYouReminders(
+  userId: string,
+  input: {
+    taskId?: string | null;
+    connectorActionId?: string | null;
+    projectPlanId?: string | null;
+  },
+): Promise<number> {
+  try {
+    return await createScopedDb(userId).markNotifyEventsAnswered(input);
+  } catch (error) {
+    console.error("[busyboy] Failed to cancel Needs You reminders", error);
+    return 0;
+  }
+}
+
+export async function emitTaskNeedsYou(input: {
+  userId: string;
+  taskId: string;
+  refNumber?: number | null;
+  messageId?: string | null;
+  detail?: string | null;
+  planChange?: boolean;
+}) {
+  return emitUserEvent(input.userId, {
+    type: input.planChange ? "plan_change" : "needs_you",
+    taskId: input.taskId,
+    refNumber: input.refNumber,
+    messageId: input.messageId,
+    detail: input.detail,
+    skipChatCard: true,
+    dedupeKey: `${input.planChange ? "plan_change" : "needs_you"}:task:${input.taskId}:${input.messageId ?? "card"}`,
+  });
+}
+
+export async function emitTaskFailed(input: {
+  userId: string;
+  taskId: string;
+  refNumber?: number | null;
+  detail?: string | null;
+}) {
+  return emitUserEvent(input.userId, {
+    type: "task_failed",
+    taskId: input.taskId,
+    refNumber: input.refNumber,
+    detail: input.detail,
+    skipChatCard: true,
+    dedupeKey: `task_failed:task:${input.taskId}:${Date.now()}`,
+  });
+}
+
+export async function emitPrEvent(input: {
+  userId: string;
+  type: Extract<UserEventType, "pr_ready" | "pr_merged" | "pr_closed">;
+  taskId: string;
+  refNumber?: number | null;
+  detail?: string | null;
+  skipChatCard?: boolean;
+}) {
+  return emitUserEvent(input.userId, {
+    type: input.type,
+    taskId: input.taskId,
+    refNumber: input.refNumber,
+    detail: input.detail,
+    skipChatCard: input.skipChatCard ?? input.type === "pr_ready",
+    reminder: false,
+    dedupeKey: `${input.type}:task:${input.taskId}`,
+  });
+}
+
+export async function emitConnectorNeedsYou(input: {
+  userId: string;
+  connectorActionId: string;
+  messageId?: string | null;
+  detail?: string | null;
+}) {
+  return emitUserEvent(input.userId, {
+    type: "needs_you",
+    connectorActionId: input.connectorActionId,
+    messageId: input.messageId,
+    detail: input.detail,
+    skipChatCard: true,
+    dedupeKey: `needs_you:connector:${input.connectorActionId}`,
+  });
+}
+
+export async function emitProjectPlanNeedsYou(input: {
+  userId: string;
+  projectId: string;
+  projectPlanId: string;
+  messageId?: string | null;
+  detail?: string | null;
+}) {
+  const name = input.detail?.trim() || "this project";
+  return emitUserEvent(input.userId, {
+    type: "needs_you",
+    projectId: input.projectId,
+    projectPlanId: input.projectPlanId,
+    messageId: input.messageId,
+    title: "Needs You",
+    detail: `Approve or edit the ${name} roadmap.`,
+    skipChatCard: true,
+    dedupeKey: `needs_you:plan:${input.projectPlanId}:${input.messageId ?? "card"}`,
+  });
+}
