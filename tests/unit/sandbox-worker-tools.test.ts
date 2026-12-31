@@ -1,0 +1,170 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import "../helpers";
+import { resetDbForTests } from "@/lib/db/client";
+import { runTaskInSandbox } from "@/lib/agent/sandbox-runner";
+import { imageToolModelOutput, sniffSandboxImage } from "@/lib/agent/sandbox-images";
+import { createFakeSandboxSession, mockGithubPublishFetch } from "../fake-sandbox";
+import { GET as getAttachment } from "@/app/api/attachments/[id]/route";
+import { authedRequest } from "../helpers";
+
+const PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+  "hex",
+);
+
+describe("sandbox worker patch, vision, and screenshots", () => {
+  beforeEach(async () => {
+    await resetDbForTests();
+  });
+
+  it("patches a file, sees attachment images, and stores screenshot evidence privately", async () => {
+    const session = createFakeSandboxSession({
+      files: { "README.md": "hello world" },
+    });
+    const github = mockGithubPublishFetch();
+    let seenPrompt: unknown;
+    const result = await runTaskInSandbox({
+      taskId: "abcdef12-3456",
+      userId: "tester",
+      intention: "update the homepage",
+      endState: "It should update the homepage",
+      steps: ["edit", "screenshot"],
+      projectMemory: [],
+      session,
+      githubToken: "ghs_installation_token",
+      fetchFn: github.fetchFn,
+      attachments: [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          filename: "ref.png",
+          bytes: PNG,
+          contentType: "image/png",
+        },
+      ],
+      generateTextFn: (async ({
+        tools,
+        messages,
+        prompt,
+      }: {
+        tools: {
+          patch_file: {
+            execute: (input: {
+              path: string;
+              old_string: string;
+              new_string: string;
+            }) => Promise<unknown>;
+          };
+          read_file: { execute: (input: { path: string }) => Promise<unknown> };
+          screenshot_page: {
+            execute: (input: { route?: string }) => Promise<{
+              ok: boolean;
+              data?: string;
+              mediaType?: string;
+            }>;
+          };
+        };
+        messages?: unknown;
+        prompt?: unknown;
+      }) => {
+        seenPrompt = messages ?? prompt;
+        const patched = await tools.patch_file.execute({
+          path: "README.md",
+          old_string: "world",
+          new_string: "BusyBoy",
+        });
+        expect(patched).toMatchObject({ replacements: 1 });
+        const image = (await tools.read_file.execute({
+          path: "/tmp/busyboy-attachments/11111111-1111-4111-8111-111111111111-ref.png",
+        })) as { kind: string; mediaType: string; data: string };
+        expect(image.kind).toBe("image");
+        expect(image.mediaType).toBe("image/png");
+        expect(imageToolModelOutput(image)?.value.some((part) => part.type === "file")).toBe(
+          true,
+        );
+        const shot = await tools.screenshot_page.execute({ route: "/" });
+        expect(shot.ok).toBe(true);
+        expect(shot.mediaType).toBe("image/png");
+        expect(shot.data).toBeTruthy();
+        return { text: "Updated the homepage.\nMEMORY_NOTE: homepage screenshot captured" };
+      }) as never,
+    });
+
+    expect(session.files.get("README.md")).toBe("hello BusyBoy");
+    expect(session.screenshots).toBe(1);
+    expect(session.previewStops).toBe(1);
+    expect(session.stopCount).toBe(1);
+    expect(Array.isArray(seenPrompt)).toBe(true);
+    const parts = (seenPrompt as Array<{ content: Array<{ type: string; mediaType?: string }> }>)[0]
+      ?.content;
+    expect(parts?.some((part) => part.type === "file" && part.mediaType === "image/png")).toBe(
+      true,
+    );
+    expect(result.screenshotAttachments).toHaveLength(1);
+    const shotId = result.screenshotAttachments[0]?.id ?? "";
+    const owner = await getAttachment(
+      authedRequest(`http://localhost/api/attachments/${shotId}`),
+      { params: Promise.resolve({ id: shotId }) },
+    );
+    expect(owner.status).toBe(200);
+    const stranger = await getAttachment(
+      authedRequest(`http://localhost/api/attachments/${shotId}`, { userId: "other" }),
+      { params: Promise.resolve({ id: shotId }) },
+    );
+    expect(stranger.status).toBe(404);
+    const unauth = await getAttachment(new Request(`http://localhost/api/attachments/${shotId}`), {
+      params: Promise.resolve({ id: shotId }),
+    });
+    expect(unauth.status).toBe(401);
+    const prCall = github.calls.find((call) => call.url.endsWith("/pulls") && call.method === "POST");
+    expect(JSON.stringify(prCall?.body ?? {})).toContain("/api/attachments/");
+    expect(JSON.stringify(prCall?.body ?? {})).toContain("Screenshots");
+  });
+
+  it("returns a clear patch error without rewriting the file", async () => {
+    const session = createFakeSandboxSession({
+      files: { "README.md": "hello hello" },
+    });
+    await runTaskInSandbox({
+      taskId: "patch-miss",
+      intention: "edit readme",
+      endState: "It should edit the readme",
+      steps: ["edit"],
+      projectMemory: [],
+      session,
+      githubToken: null,
+      generateTextFn: (async ({
+        tools,
+      }: {
+        tools: {
+          patch_file: {
+            execute: (input: {
+              path: string;
+              old_string: string;
+              new_string: string;
+            }) => Promise<{ error?: string }>;
+          };
+        };
+      }) => {
+        const ambiguous = await tools.patch_file.execute({
+          path: "README.md",
+          old_string: "hello",
+          new_string: "hi",
+        });
+        expect(ambiguous.error).toMatch(/Ambiguous match/);
+        const missing = await tools.patch_file.execute({
+          path: "README.md",
+          old_string: "absent",
+          new_string: "hi",
+        });
+        expect(missing.error).toMatch(/No match/);
+        return { text: "Could not patch.\nMEMORY_NOTE: patch failed clearly" };
+      }) as never,
+    });
+    expect(session.files.get("README.md")).toBe("hello hello");
+  });
+
+  it("sniffs PNG bytes as an image", () => {
+    expect(sniffSandboxImage(PNG)?.mediaType).toBe("image/png");
+    expect(sniffSandboxImage(Buffer.from("not-an-image"))).toBeNull();
+  });
+});

@@ -402,6 +402,62 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-deliverable")).toContainText("Commands run:");
   });
 
+  test("screenshot evidence appears on the result card and task detail", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a homepage visual check ${Date.now()} __BUSYBOY_SCREENSHOT_RESULT__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page
+      .getByTestId("confirmation-card")
+      .filter({ hasText: renderedHasText(goal) });
+    await expect(card.getByTestId("confirm-approve")).toBeVisible();
+    await card.getByTestId("confirm-approve").click();
+    const result = page.getByTestId("result-card").last();
+    await expect(result).toBeVisible();
+    await expect(result.getByTestId("result-screenshot")).toBeVisible();
+    const chatThumb = result.getByTestId("attachment-image").locator("img");
+    await expect(chatThumb).toBeVisible();
+    await expect
+      .poll(async () => chatThumb.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBe(400);
+    await expect(result).not.toContainText("Commands run:");
+    await shot(page, "mobile_screenshot_result.png", { fullPage: false, scale: "css" });
+
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; refNumber: number }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task).toBeTruthy();
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-screenshots")).toBeVisible();
+    await expect(page.getByTestId("task-screenshots")).toContainText("Screenshots");
+    const detailThumb = page
+      .getByTestId("task-screenshots")
+      .getByTestId("attachment-image")
+      .locator("img");
+    await expect(detailThumb).toBeVisible();
+    await expect
+      .poll(async () => detailThumb.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBe(400);
+
+    const detail = await page.request.get(`/api/tasks/${task!.refNumber}`);
+    expect(detail.ok()).toBe(true);
+    const body = (await detail.json()) as {
+      task: { screenshots?: Array<{ id: string }> };
+    };
+    const shotId = body.task.screenshots?.[0]?.id;
+    expect(shotId).toBeTruthy();
+    const owner = await page.request.get(`/api/attachments/${shotId}`);
+    expect(owner.ok()).toBe(true);
+    const stranger = await page.request.get(`/api/attachments/${shotId}`, {
+      headers: { "x-test-user-id": "other" },
+    });
+    expect(stranger.status()).toBe(404);
+  });
+
   test("approved task completes end-to-end and renders its deliverable", async ({
     page,
   }) => {

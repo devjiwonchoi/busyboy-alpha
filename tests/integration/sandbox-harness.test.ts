@@ -62,6 +62,41 @@ describeRealSandbox("real Vercel Sandbox harness", () => {
     },
     180_000,
   );
+
+  it(
+    "starts a local preview server and captures a mobile screenshot",
+    async () => {
+      const { capturePreviewScreenshot, stopPreviewServer } = await import(
+        "@/lib/agent/sandbox-preview"
+      );
+      const session = await createVercelSandboxSession({
+        timeoutMs: 420_000,
+        githubToken: null,
+      });
+      try {
+        await session.writeFile(
+          "index.html",
+          "<!doctype html><html><body><h1>BusyBoy preview</h1></body></html>",
+        );
+        await session.startBackground?.(
+          "python3 -m http.server 4173 --bind 0.0.0.0",
+        );
+        const shot = await capturePreviewScreenshot(
+          session,
+          { route: "/", viewport: "mobile" },
+          0,
+        );
+        expect(shot.mediaType).toBe("image/png");
+        expect(shot.width).toBe(390);
+        expect(shot.height).toBe(844);
+        expect(shot.bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      } finally {
+        await stopPreviewServer(session);
+        await session.stop();
+      }
+    },
+    420_000,
+  );
 });
 
 describe("real Vercel Sandbox harness credentials", () => {
