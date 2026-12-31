@@ -19,7 +19,7 @@ import { getAgentProvider } from "./get-provider";
 import { normalizeEndState } from "./language";
 import { compactPlanCopy } from "./reply-style";
 import { isTaskStatusQuery, taskStatusReply } from "./task-status";
-import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
+import { isBareAcknowledgement, isCasualChatOnly, isGreetingOrPhatic } from "./phatic";
 import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
 import type {
@@ -58,6 +58,7 @@ import {
   gatherRepoCodeContext,
   mentionsRepoRead,
 } from "../github-read";
+import { runWebAwareChat } from "./web-chat";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -365,32 +366,44 @@ async function routeMainMessage(
       : content;
     // Classification never sees attachment bytes. A classifier reply cannot
     // describe an image or file, so chat must run whenever attachments exist.
-    const reply = mentionsConnector(content)
-      ? await runConnectorAwareChat({
-          userId,
-          message: chatMessage,
-          memories,
-          recentMessages,
-          fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
-        })
-      : attachments.length > 0 || wantsRepoRead
-        ? await provider.chat({
-            message: chatMessage,
+    // Classifier replies also cannot search the web, so non-phatic chat uses retrieval.
+    if (mentionsConnector(content)) {
+      const reply = await runConnectorAwareChat({
+        userId,
+        message: content,
+        memories,
+        recentMessages,
+        fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
+      });
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: reply,
+      });
+      return;
+    }
+    const fallbackReply =
+      classification.kind === "chat" ? classification.reply : undefined;
+    const chat =
+      isCasualChatOnly(typed) &&
+      fallbackReply &&
+      attachments.length === 0 &&
+      !wantsRepoRead
+        ? { text: fallbackReply, sources: [], searched: false }
+        : await runWebAwareChat({
+            userId,
+            message: content,
+            answerMessage: chatMessage,
             memories,
             recentMessages,
             attachments,
-          })
-        : (classification.kind === "chat" ? classification.reply : undefined) ??
-          (await provider.chat({
-            message: chatMessage,
-            memories,
-            recentMessages,
-            attachments,
-          }));
+            fallbackReply,
+          });
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
-      content: reply,
+      content: chat.text,
+      payload: chat.sources.length > 0 ? { sources: chat.sources } : null,
     });
     return;
   }

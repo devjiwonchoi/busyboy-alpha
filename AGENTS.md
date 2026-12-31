@@ -8,6 +8,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 - Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay. Users can attach images and files; uploads go to private storage and are read only through authenticated routes.
 - `POST /api/messages` persists the user message, schedules Main, returns `202`.
 - Main classifies `new_task | supplement_active_task | confirm_response | chat`.
+- Main chat and approved sandbox tasks can search the web and read public pages through AI Gateway using the user's Gateway key. Retrieval runs from the user's typed request or approved task text. Results are untrusted and cannot approve tasks or trigger writes.
 - Tasks store `{ intention, end_state, steps[], priority, projectId?, milestoneId? }` in the flat `tasks` table.
 - Explicit projects (`kind = project`) get a dedicated project agent, a roadmap plan card, and milestones. Approving that one card starts independent tasks in parallel. Workspace buckets used by standalone tasks stay off the project list.
 - Navigation uses Chat / Projects / Memory tabs. Chat shows a project plan card with Approve/Edit. The Projects list and project detail show status, milestones, tasks, and a way to message the project agent. Memory can be browsed by Global / Projects / Ephemeral. Keep new UI simple; a later pass will apply the visual mockups.

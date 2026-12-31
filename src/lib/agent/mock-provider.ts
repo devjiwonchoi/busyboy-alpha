@@ -5,6 +5,7 @@ import { recordMockUsage } from "../usage";
 import { containsHangul } from "./language";
 import { isCasualChatOnly } from "./phatic";
 import { mentionsConnector } from "../connectors/intent";
+import { needsWebSearch } from "./web-tools";
 import { userTypedConfirmAction } from "./confirm-intent";
 import { isTaskStatusQuery } from "./task-status";
 import type {
@@ -121,6 +122,9 @@ function classifyHeuristic(input: {
       targetTaskId:
         matchTaskByRef(trimmed, knownTasks)?.id ?? bestTaskMatch(trimmed, knownTasks)?.id,
     };
+  }
+  if (needsWebSearch(trimmed) && confirmPool.length === 0) {
+    return { kind: "chat" };
   }
   const referenced = matchTaskByRef(trimmed, [
     ...activeTasks,
@@ -322,6 +326,9 @@ export const mockProvider: AgentProvider = {
     });
     if (attachments?.length) {
       return `I can see ${attachments.map((item) => item.filename).join(", ")}.`;
+    }
+    if (needsWebSearch(message)) {
+      return "The latest Next.js documentation is on the Next.js site. Source: [Next.js Docs](https://nextjs.org/docs)";
     }
     return chatReply(message);
   },
