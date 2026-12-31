@@ -7,7 +7,9 @@ process.env.CRON_SECRET = "test-cron-secret";
 process.env.BETTER_AUTH_SECRET = "test-better-auth-secret-test-better-auth-secret";
 process.env.BUSYBOY_PGLITE_MEMORY = "1";
 process.env.BUSYBOY_ATTACHMENT_STORE = "local";
-process.env.BUSYBOY_ATTACHMENT_DIR = ".attachments-test";
+if (!process.env.BUSYBOY_ATTACHMENT_DIR?.startsWith(".attachments-test/")) {
+  process.env.BUSYBOY_ATTACHMENT_DIR = ".attachments-test";
+}
 
 export function authedRequest(
   url: string,
