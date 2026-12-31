@@ -39,22 +39,28 @@ const BLOCKED_EGRESS_RESPONSE = {
   contentType: "text/plain",
 } as const;
 
+type SandboxNetworkRule =
+  | { match: { method: string[] }; transform: [] }
+  | { response: typeof BLOCKED_EGRESS_RESPONSE };
+
 type SandboxNetworkPolicy = {
-  allow: Record<
-    string,
-    Array<
-      | { match: { method: string[] }; transform: [] }
-      | { response: typeof BLOCKED_EGRESS_RESPONSE }
-    >
-  >;
+  allow: Record<string, SandboxNetworkRule[]>;
 };
 
 function methodRestrictedPolicy(
   hosts: readonly string[],
   methodsForHost: (host: string) => readonly string[],
+  options?: { interceptHosts?: (host: string) => boolean },
 ): SandboxNetworkPolicy {
   const allow: SandboxNetworkPolicy["allow"] = {};
   for (const host of hosts) {
+    // Empty rules allow the domain through SNI matching without TLS
+    // interception. Git's HTTPS client is unreliable when the firewall
+    // terminates TLS to enforce method matchers.
+    if (options?.interceptHosts && !options.interceptHosts(host)) {
+      allow[host] = [];
+      continue;
+    }
     allow[host] = [
       { match: { method: [...methodsForHost(host)] }, transform: [] },
       { response: { ...BLOCKED_EGRESS_RESPONSE } },
@@ -120,6 +126,7 @@ export const SANDBOX_WORKER_NETWORK_HOSTS = [
 export const SANDBOX_SETUP_NETWORK_POLICY = methodRestrictedPolicy(
   SANDBOX_SETUP_NETWORK_HOSTS,
   (host) => (isGitSetupHost(host) ? GIT_METHODS : READ_METHODS),
+  { interceptHosts: (host) => !isGitSetupHost(host) },
 );
 
 /** Model-directed worker traffic is read-only package and OS fetches. */

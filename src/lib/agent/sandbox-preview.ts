@@ -127,6 +127,105 @@ function installCommand(manager: "pnpm" | "yarn" | "npm"): string {
   return "npm install";
 }
 
+const UBUNTU_CHROMIUM_PACKAGES_T64 = [
+  "ca-certificates",
+  "fonts-liberation",
+  "libasound2t64",
+  "libatk-bridge2.0-0t64",
+  "libatk1.0-0t64",
+  "libatspi2.0-0t64",
+  "libcairo2",
+  "libcups2t64",
+  "libdbus-1-3",
+  "libdrm2",
+  "libgbm1",
+  "libglib2.0-0t64",
+  "libnspr4",
+  "libnss3",
+  "libpango-1.0-0",
+  "libx11-6",
+  "libx11-xcb1",
+  "libxcb1",
+  "libxcomposite1",
+  "libxdamage1",
+  "libxext6",
+  "libxfixes3",
+  "libxkbcommon0",
+  "libxrandr2",
+].join(" ");
+
+const UBUNTU_CHROMIUM_PACKAGES = [
+  "ca-certificates",
+  "fonts-liberation",
+  "libasound2",
+  "libatk-bridge2.0-0",
+  "libatk1.0-0",
+  "libatspi2.0-0",
+  "libcairo2",
+  "libcups2",
+  "libdbus-1-3",
+  "libdrm2",
+  "libgbm1",
+  "libglib2.0-0",
+  "libnspr4",
+  "libnss3",
+  "libpango-1.0-0",
+  "libx11-6",
+  "libx11-xcb1",
+  "libxcb1",
+  "libxcomposite1",
+  "libxdamage1",
+  "libxext6",
+  "libxfixes3",
+  "libxkbcommon0",
+  "libxrandr2",
+].join(" ");
+
+const AMAZON_LINUX_CHROMIUM_PACKAGES = [
+  "ca-certificates",
+  "nss",
+  "nspr",
+  "atk",
+  "at-spi2-atk",
+  "cups-libs",
+  "libdrm",
+  "libXcomposite",
+  "libXdamage",
+  "libXrandr",
+  "mesa-libgbm",
+  "libxkbcommon",
+  "pango",
+  "alsa-lib",
+  "libX11",
+  "libxcb",
+  "libXext",
+  "libXfixes",
+].join(" ");
+
+/**
+ * Headless Chromium needs OS libraries, but the sandbox firewall matches
+ * HTTPS by SNI and drops plain HTTP. Distro images ship HTTP apt/dnf mirrors,
+ * so rewrite them to HTTPS before installing packages. xvfb is unnecessary
+ * because screenshots launch Chromium headless.
+ */
+export function previewSystemDepsInstallCommand(): string {
+  return [
+    "set -euo pipefail",
+    "if command -v apt-get >/dev/null 2>&1; then",
+    "  sudo bash -c 'shopt -s nullglob; for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do [ -f \"$f\" ] && sed -i \"s|http://|https://|g\" \"$f\"; done'",
+    "  sudo apt-get update",
+    `  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ${UBUNTU_CHROMIUM_PACKAGES_T64} || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ${UBUNTU_CHROMIUM_PACKAGES}`,
+    "elif command -v dnf >/dev/null 2>&1; then",
+    "  sudo bash -c 'shopt -s nullglob; for f in /etc/yum.repos.d/*.repo; do [ -f \"$f\" ] && sed -i \"s|http://|https://|g\" \"$f\"; done'",
+    `  sudo dnf install -y ${AMAZON_LINUX_CHROMIUM_PACKAGES}`,
+    "else",
+    "  echo 'No supported package manager for Chromium libraries' >&2",
+    "  cat /etc/os-release >&2 || true",
+    "  exit 1",
+    "fi",
+  ].join("\n");
+}
+
 function startCommand(
   manager: "pnpm" | "yarn" | "npm" | null,
   scripts: Record<string, string> | undefined,
@@ -164,18 +263,7 @@ export async function ensurePreviewRuntime(session: SandboxSession): Promise<voi
 
   await runOrThrow(
     session,
-    [
-      "sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends",
-      "ca-certificates fonts-liberation libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64",
-      "libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64",
-      "libnspr4 libnss3 libpango-1.0-0 libx11-6 libx11-xcb1 libxcb1 libxcomposite1",
-      "libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 xvfb",
-      "|| sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends",
-      "ca-certificates fonts-liberation libasound2 libatk-bridge2.0-0 libatk1.0-0",
-      "libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0",
-      "libnspr4 libnss3 libpango-1.0-0 libx11-6 libx11-xcb1 libxcb1 libxcomposite1",
-      "libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 xvfb",
-    ].join(" "),
+    previewSystemDepsInstallCommand(),
     PREVIEW_INSTALL_TIMEOUT_MS,
     "Installing Chromium system libraries",
   );

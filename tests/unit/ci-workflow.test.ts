@@ -14,11 +14,15 @@ describe("CI workflow credential isolation", () => {
     expect(quality).not.toMatch(/VERCEL_OIDC_TOKEN|VERCEL_TOKEN|VERCEL_TEAM_ID|VERCEL_PROJECT_ID/);
   });
 
-  it("runs real sandbox integration only on main behind vercel-integration", () => {
+  it("runs real sandbox integration on main and same-repo pull requests behind vercel-integration", () => {
     expect(workflow).toContain("sandbox-integration:");
     expect(workflow).toContain("environment: vercel-integration");
+    expect(workflow).toContain("github.event_name == 'workflow_dispatch'");
     expect(workflow).toContain(
-      "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')",
+      "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+    );
+    expect(workflow).toContain(
+      "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
     );
     expect(workflow).toContain("pnpm test:sandbox");
     expect(workflow).toContain("sandbox-integration did not run");
