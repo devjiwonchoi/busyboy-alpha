@@ -44,11 +44,11 @@ Until those env vars are set, Settings shows Slack as **Not configured**.
 
 ## CI
 
-`quality` runs on every push and pull request and stays secret-free. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.
+`quality` runs on every pull request, on pushes to `main`, and on `workflow_dispatch`, and stays secret-free. Branch pushes do not start a second copy of CI once a pull request exists. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.
 
 Create a GitHub environment named `vercel-integration` with:
 
 - deployment branches restricted to `main`
 - a required reviewer
 
-Store `VERCEL_OIDC_TOKEN`, or `VERCEL_TOKEN` plus `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID`, on that environment. If those secrets are absent, the job skips cleanly. Task branches such as `busyboy/task-*` never enter this job.
+Store `VERCEL_OIDC_TOKEN`, or `VERCEL_TOKEN` plus `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID`, on that environment. If those secrets are absent, `sandbox-integration` fails with a visible error instead of reporting success. Task branches such as `busyboy/task-*` never enter this job.
