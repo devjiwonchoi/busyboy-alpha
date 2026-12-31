@@ -646,7 +646,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }
 
   useEffect(() => {
-    if (view !== "detail" || !route.taskRouteId || selectedTask) return;
+    if (view !== "detail" || !route.taskRouteId) return;
     let cancelled = false;
     const routeId = route.taskRouteId;
     async function loadDetail() {
@@ -693,7 +693,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [headers, route.taskRouteId, selectedTask, view, detailNonce]);
+  }, [headers, route.taskRouteId, view, detailNonce]);
 
   useEffect(() => {
     if (view !== "usage") return;
@@ -1016,6 +1016,11 @@ function ChatRow({
           <MarkdownMessage className="mt-1 leading-relaxed">
             {message.content}
           </MarkdownMessage>
+          {messageAttachments(message).length > 0 ? (
+            <div data-testid="result-screenshot">
+              <MessageAttachments attachments={messageAttachments(message).slice(0, 1)} />
+            </div>
+          ) : null}
         </section>
       ) : (
         <div

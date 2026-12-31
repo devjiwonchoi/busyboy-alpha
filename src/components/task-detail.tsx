@@ -39,6 +39,7 @@ export type TaskDetailModel = {
   costUsd?: number;
   editRequested?: boolean;
   attachments?: PublicAttachment[];
+  screenshots?: PublicAttachment[];
 };
 
 const PICKER_CLASS =
@@ -183,6 +184,13 @@ export function TaskDetail({
           {task.attachments && task.attachments.length > 0 ? (
             <div data-testid="task-attachments">
               <MessageAttachments attachments={task.attachments} />
+            </div>
+          ) : null}
+
+          {task.screenshots && task.screenshots.length > 0 ? (
+            <div data-testid="task-screenshots" className="flex flex-col gap-2">
+              <h2 className="text-sm text-zinc-500">Screenshots</h2>
+              <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
 

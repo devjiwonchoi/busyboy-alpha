@@ -223,6 +223,7 @@ export async function publishSandboxChanges(input: {
   endState: string;
   changes: PublishFileChange[];
   fetchFn?: FetchFn;
+  screenshotLinks?: string[];
 }): Promise<PublishResult> {
   const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const token = input.token.trim();
@@ -328,12 +329,16 @@ export async function publishSandboxChanges(input: {
   });
 
   const title = sanitizeGitText(`BusyBoy: ${input.intention}`);
+  const screenshotLinks = (input.screenshotLinks ?? []).filter(Boolean);
   const body = sanitizePrBody(
     [
       input.endState,
       "",
       "Changed files:",
       ...validated.map((change) => `- ${change.path}`),
+      ...(screenshotLinks.length > 0
+        ? ["", "Screenshots (sign in to BusyBoy to view):", ...screenshotLinks.map((link) => `- ${link}`)]
+        : []),
     ].join("\n"),
   );
   const prUrl = await openOrReusePullRequest({

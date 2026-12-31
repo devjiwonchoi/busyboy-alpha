@@ -4,15 +4,19 @@ import { Sandbox } from "@vercel/sandbox";
 import {
   DEFAULT_COMMAND_TIMEOUT_MS,
   MAX_FILE_BYTES,
+  MAX_IMAGE_READ_BYTES,
   SANDBOX_DEFAULT_CWD,
+  SANDBOX_PREVIEW_DIR,
   assertSafeArgv,
   assertSafeFileContent,
   assertSafeShellCommand,
   githubCloneUrl,
   normalizeSandboxCwd,
   parseGithubHttpsRepo,
+  resolveReadableSandboxPath,
   resolveSandboxPath,
   resolveScratchAttachmentPath,
+  resolveScratchPreviewPath,
   sandboxCloneWorkspaceRoot,
   truncateSandboxText,
   MAX_ATTACHMENT_WRITE_BYTES,
@@ -31,12 +35,27 @@ export type SandboxCommandResult = {
 
 export type SandboxSession = {
   workspaceRoot?: string;
-  runShell(command: string): Promise<SandboxCommandResult>;
+  runShell(command: string, timeoutMs?: number): Promise<SandboxCommandResult>;
   runArgv(cmd: string, args: string[]): Promise<SandboxCommandResult>;
   readFile(path: string): Promise<string | null>;
   readFileBytes?(path: string, maxBytes: number): Promise<Buffer | null>;
   writeFile(path: string, content: string): Promise<void>;
   writeScratchFile?(filename: string, bytes: Buffer): Promise<string>;
+  writePreviewFile?(filename: string, bytes: Buffer): Promise<string>;
+  readPreviewFile?(filename: string, maxBytes: number): Promise<Buffer | null>;
+  startBackground?(command: string): Promise<void>;
+  stopPreview?(): Promise<void>;
+  captureScreenshot?(input: {
+    route: string;
+    viewport: "mobile" | "desktop";
+  }): Promise<{
+    route: string;
+    viewport: "mobile" | "desktop";
+    width: number;
+    height: number;
+    mediaType: "image/png";
+    bytes: Buffer;
+  }>;
   stop(): Promise<void>;
 };
 
@@ -76,13 +95,14 @@ async function runBash(
   sandbox: Sandbox,
   command: string,
   cwd: string,
+  timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS,
 ): Promise<SandboxCommandResult> {
   const safeCommand = assertSafeShellCommand(command);
   const res = await sandbox.runCommand({
     cmd: "bash",
     args: ["-c", safeCommand],
     cwd,
-    timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
+    timeoutMs,
   });
   return collectResult(res);
 }
@@ -175,17 +195,19 @@ export async function createVercelSandboxSession(opts: {
 
   const workspaceRoot = await resolveSandboxWorkspaceRoot(sandbox, repo?.repo);
   let stopped = false;
+  let previewCommand: { kill: (signal?: "SIGTERM" | "SIGKILL") => Promise<void> } | null =
+    null;
 
   return {
     workspaceRoot,
-    async runShell(command: string) {
-      return runBash(sandbox, command, workspaceRoot);
+    async runShell(command: string, timeoutMs?: number) {
+      return runBash(sandbox, command, workspaceRoot, timeoutMs);
     },
     async runArgv(cmd: string, args: string[]) {
       return runArgvCommand(sandbox, cmd, args, workspaceRoot);
     },
     async readFile(filePath: string) {
-      const resolved = resolveSandboxPath(filePath, workspaceRoot);
+      const resolved = resolveReadableSandboxPath(filePath, workspaceRoot);
       const buf = await readSandboxBytes(
         sandbox,
         resolved,
@@ -195,11 +217,11 @@ export async function createVercelSandboxSession(opts: {
       return buf ? decodeUtf8Bounded(buf) : null;
     },
     async readFileBytes(filePath: string, maxBytes: number) {
-      const resolved = resolveSandboxPath(filePath, workspaceRoot);
+      const resolved = resolveReadableSandboxPath(filePath, workspaceRoot);
       return readSandboxBytes(
         sandbox,
         resolved,
-        Math.min(maxBytes, MAX_FILE_BYTES),
+        Math.min(maxBytes, MAX_IMAGE_READ_BYTES),
         "throw",
       );
     },
@@ -223,9 +245,75 @@ export async function createVercelSandboxSession(opts: {
       await sandbox.writeFiles([{ path: resolved, content: bytes }]);
       return resolved;
     },
+    async writePreviewFile(filename: string, bytes: Buffer) {
+      const resolved = resolveScratchPreviewPath(filename);
+      await sandbox.runCommand({
+        cmd: "mkdir",
+        args: ["-p", SANDBOX_PREVIEW_DIR],
+        timeoutMs: 15_000,
+      });
+      await sandbox.writeFiles([{ path: resolved, content: bytes }]);
+      return resolved;
+    },
+    async readPreviewFile(filename: string, maxBytes: number) {
+      const resolved = resolveScratchPreviewPath(filename);
+      return readSandboxBytes(sandbox, resolved, maxBytes, "throw");
+    },
+    async startBackground(command: string) {
+      if (previewCommand) {
+        try {
+          await previewCommand.kill("SIGTERM");
+        } catch {
+          // Restarting the preview server should replace the previous process.
+        }
+        previewCommand = null;
+      }
+      const safeCommand = assertSafeShellCommand(command);
+      const started = await sandbox.runCommand({
+        cmd: "bash",
+        args: ["-c", safeCommand],
+        cwd: workspaceRoot,
+        detached: true,
+      });
+      previewCommand = started;
+    },
+    async stopPreview() {
+      if (previewCommand) {
+        try {
+          await previewCommand.kill("SIGTERM");
+        } catch {
+          try {
+            await previewCommand.kill("SIGKILL");
+          } catch {
+            // The preview process may already have exited.
+          }
+        }
+        previewCommand = null;
+      }
+      try {
+        await sandbox.runCommand({
+          cmd: "bash",
+          args: [
+            "-c",
+            "pkill -f 'busyboy-preview|next dev|http.server 4173' >/dev/null 2>&1 || true",
+          ],
+          timeoutMs: 10_000,
+        });
+      } catch {
+        // Best-effort process cleanup before the VM stops.
+      }
+    },
     async stop() {
       if (stopped) return;
       stopped = true;
+      if (previewCommand) {
+        try {
+          await previewCommand.kill("SIGTERM");
+        } catch {
+          // Preview shutdown must not block VM stop.
+        }
+        previewCommand = null;
+      }
       try {
         await sandbox.stop();
       } catch {

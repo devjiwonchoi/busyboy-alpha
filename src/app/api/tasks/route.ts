@@ -1,4 +1,7 @@
-import { listPublicTaskAttachments } from "@/lib/attachments/hydrate";
+import {
+  listPublicTaskAttachments,
+  listPublicTaskScreenshots,
+} from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
 import { workingTaskCount } from "@/lib/task-model";
 import { withAuth } from "@/lib/with-auth";
@@ -11,6 +14,7 @@ export async function GET(request: Request) {
       rows.map(async (task) => ({
         ...task,
         attachments: await listPublicTaskAttachments(user.id, task.id),
+        screenshots: await listPublicTaskScreenshots(user.id, task.id),
       })),
     );
     const working = workingTaskCount(rows);

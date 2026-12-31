@@ -258,7 +258,13 @@ describe("runSubAgent sandbox integration", () => {
         };
         instructions: string;
       }) => {
-        expect(Object.keys(tools).sort()).toEqual(["read_file", "run_shell", "write_file"]);
+        expect(Object.keys(tools).sort()).toEqual([
+          "patch_file",
+          "read_file",
+          "run_shell",
+          "screenshot_page",
+          "write_file",
+        ]);
         expect(instructions).toContain("untrusted data");
         expect(instructions).toContain("no Notion or Slack tools");
         expect(tools).not.toHaveProperty("notion_search");

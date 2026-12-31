@@ -35,7 +35,11 @@ import {
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
-import { FORCE_PR_RESULT_INTENTION } from "./mock-provider";
+import {
+  FORCE_PR_RESULT_INTENTION,
+  FORCE_SCREENSHOT_RESULT_INTENTION,
+} from "./mock-provider";
+import { persistTaskScreenshots } from "../attachments/evidence";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -225,6 +229,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
   }
   const finished = finishedState.task;
   const wantsPr = Boolean(finished?.intention.includes(FORCE_PR_RESULT_INTENTION));
+  const wantsScreenshot = Boolean(
+    finished?.intention.includes(FORCE_SCREENSHOT_RESULT_INTENTION),
+  );
   const prUrl = wantsPr
     ? "https://github.com/devjiwonchoi/busyboy-alpha/pull/22"
     : null;
@@ -255,13 +262,30 @@ async function runMockSubAgent(userId: string, taskId: string) {
         commandsRun: ["write_file README.md", "pnpm test"],
       })
     : summary;
+  const screenshots = wantsScreenshot
+    ? await persistTaskScreenshots({
+        userId,
+        taskId,
+        screenshots: [
+          {
+            filename: "screenshot-1-mobile-home.png",
+            bytes: Buffer.from(
+              "89504e470d0a1a0a0000000d4948445200000190000000c80802000000497720b5000002054944415478daedd4310d00000804b1778244b4e208150c244daae0864bf500bc100900c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c803b0b54bb90955ffcbe6d0000000049454e44ae426082",
+              "hex",
+            ),
+            mediaType: "image/png",
+          },
+        ],
+      })
+    : [];
+  const chatScreenshot = screenshots[0] ?? null;
   await completeTaskAndFanOut(userId, taskId, detail);
   await db.insertTaskEvent({
     taskId,
     type: "completed",
-    payload: { result: summary, detail, prUrl, structured },
+    payload: { result: summary, detail, prUrl, structured, screenshots },
   });
-  await db.insertMessage({
+  const resultMessage = await db.insertMessage({
     role: "assistant",
     kind: "result",
     content: summary,
@@ -271,8 +295,12 @@ async function runMockSubAgent(userId: string, taskId: string) {
       result: summary,
       prUrl,
       structured,
+      ...(chatScreenshot ? { attachments: [chatScreenshot] } : {}),
     },
   });
+  if (chatScreenshot) {
+    await db.bindAttachmentsToMessage([chatScreenshot.id], resultMessage.id);
+  }
   return summary;
 }
 
@@ -307,7 +335,7 @@ async function runSandboxSubAgent(
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
-  const storedAttachments = await db.listTaskAttachments(taskId);
+  const storedAttachments = await db.listTaskAttachments(taskId, "upload");
   const attachments = [];
   for (const row of storedAttachments) {
     let storageKey: string;
@@ -318,7 +346,12 @@ async function runSandboxSubAgent(
     }
     const bytes = await getAttachmentBytes(storageKey);
     if (!bytes) continue;
-    attachments.push({ id: row.id, filename: row.filename, bytes });
+    attachments.push({
+      id: row.id,
+      filename: row.filename,
+      bytes,
+      contentType: row.contentType,
+    });
   }
   const result = await runner({
     taskId,
@@ -427,6 +460,7 @@ async function runSandboxSubAgent(
 
   const structured = result.structured;
   const chatResult = composeChatTaskResult(structured);
+  const chatScreenshot = result.screenshotAttachments?.[0] ?? null;
   await completeTaskAndFanOut(userId, taskId, detailResult);
   await db.insertTaskEvent({
     taskId,
@@ -438,9 +472,10 @@ async function runSandboxSubAgent(
       changedFiles: result.changedFiles,
       commandsRun: result.commandsRun,
       structured,
+      screenshots: result.screenshotAttachments ?? [],
     },
   });
-  await db.insertMessage({
+  const resultMessage = await db.insertMessage({
     role: "assistant",
     kind: "result",
     content: chatResult,
@@ -453,8 +488,12 @@ async function runSandboxSubAgent(
       commandsRun: result.commandsRun,
       memoryNote: result.memoryNote,
       structured,
+      ...(chatScreenshot ? { attachments: [chatScreenshot] } : {}),
     },
   });
+  if (chatScreenshot) {
+    await db.bindAttachmentsToMessage([chatScreenshot.id], resultMessage.id);
+  }
   return chatResult;
 }
 

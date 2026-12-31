@@ -17,6 +17,7 @@ import {
   USER_SETTINGS_AI_GATEWAY_KEY_SQL,
   ATTACHMENTS_TABLE_SQL,
   ATTACHMENTS_INDEX_SQL,
+  ATTACHMENTS_PURPOSE_SQL,
   OWNER_EMAIL_VERIFIED_SQL,
   TASK_COLUMNS_SQL,
   TASK_MODEL_ADD_COLUMNS_SQL,
@@ -131,6 +132,7 @@ async function runMigrations(
   for (const statement of ATTACHMENTS_INDEX_SQL) {
     await query(statement);
   }
+  await query(ATTACHMENTS_PURPOSE_SQL);
   await query(OWNER_EMAIL_VERIFIED_SQL);
 }
 

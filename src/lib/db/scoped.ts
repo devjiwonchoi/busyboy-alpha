@@ -347,17 +347,21 @@ export function createScopedDb(userId: string) {
       sizeBytes: number;
       kind: string;
       storageKey: string;
+      taskId?: string | null;
+      messageId?: string | null;
+      purpose?: string;
     }) {
       const db = await getDb();
       const row = {
         id: input.id ?? newId(),
         userId: uid,
-        messageId: null,
-        taskId: null,
+        messageId: input.messageId ?? null,
+        taskId: input.taskId ?? null,
         filename: input.filename,
         contentType: input.contentType,
         sizeBytes: input.sizeBytes,
         kind: input.kind,
+        purpose: input.purpose === "screenshot" ? "screenshot" : "upload",
         storageKey: input.storageKey,
         createdAt: new Date(),
       };
@@ -393,12 +397,14 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(attachments.createdAt));
     },
 
-    async listTaskAttachments(taskId: string) {
+    async listTaskAttachments(taskId: string, purpose?: "upload" | "screenshot") {
       const db = await getDb();
+      const filters = [eq(attachments.userId, uid), eq(attachments.taskId, taskId)];
+      if (purpose) filters.push(eq(attachments.purpose, purpose));
       return db
         .select()
         .from(attachments)
-        .where(and(eq(attachments.userId, uid), eq(attachments.taskId, taskId)))
+        .where(and(...filters))
         .orderBy(asc(attachments.createdAt));
     },
 
