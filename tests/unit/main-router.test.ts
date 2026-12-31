@@ -24,6 +24,7 @@ describe("Main router", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -106,6 +107,54 @@ describe("Main router", () => {
     expect(
       decomposeInput?.recentMessages.some((row) => row.kind === "error"),
     ).toBe(false);
+  });
+
+  it("answers task status with the live pull request state and does not create a task", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Document GitHub App setup",
+      endState: "It should document GitHub App setup.",
+      steps: ["Update README"],
+      status: "done",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "result",
+      content:
+        "Opened a pull request with the requested change.\n[PR #22](https://github.com/devjiwonchoi/busyboy-alpha/pull/22)",
+      taskId: task.id,
+      payload: { prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/22" },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL) => {
+        const href = String(url);
+        if (href.includes("/pulls/22")) {
+          return new Response(
+            JSON.stringify({
+              state: "open",
+              merged: false,
+              title: "Docs",
+              body: "Updated README",
+              head: { sha: "b".repeat(40) },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ check_runs: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    await send(`#${task.refNumber} status`);
+    const tasks = await db.listTasks();
+    expect(tasks).toHaveLength(1);
+    const reply = (await db.listMessages()).filter((row) => row.role === "assistant").at(-1);
+    expect(reply?.content).toContain(`#${task.refNumber} Document GitHub App setup — Done`);
+    expect(reply?.content).toContain("PR is open.");
+    expect(reply?.content).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/22");
   });
 
   it("targets the second awaiting task for hold instead of the first", async () => {
@@ -208,6 +257,7 @@ describe("Main router", () => {
         "supplement_active_task",
         "confirm_response",
         "revise_task",
+        "task_status",
         "chat",
       ]),
     );

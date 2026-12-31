@@ -547,6 +547,24 @@ export async function mintRepoReadInstallationToken(input: {
   });
 }
 
+export async function resolveGithubReadToken(input: {
+  userId?: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string | null> {
+  try {
+    return await resolveSandboxGithubReadToken({
+      userId: input.userId,
+      owner: input.owner,
+      repo: input.repo,
+      fetchFn: input.fetchFn,
+    });
+  } catch {
+    return null;
+  }
+}
+
 function githubUserIdsMatch(left: unknown, right: unknown): boolean {
   const leftId = Number(left);
   const rightId = Number(right);

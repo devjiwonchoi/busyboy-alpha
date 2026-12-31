@@ -43,7 +43,7 @@ describe("OpenAI strict structured output schemas", () => {
     expect(allowsNull(schema.properties?.reply)).toBe(true);
     expect(allowsNull(schema.properties?.targetTaskId)).toBe(true);
     expect(schema.properties?.kind?.enum).toEqual(
-      expect.arrayContaining(["revise_task"]),
+      expect.arrayContaining(["revise_task", "task_status"]),
     );
   });
 
