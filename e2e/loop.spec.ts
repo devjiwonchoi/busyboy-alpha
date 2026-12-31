@@ -41,7 +41,14 @@ async function sendAndApprove(page: import("@playwright/test").Page, goal: strin
     .getByTestId("confirmation-card")
     .filter({ hasText: renderedHasText(goal).slice(0, 40) });
   await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
+  const confirmed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/api\/tasks\/[^/]+\/confirm$/.test(new URL(response.url()).pathname),
+  );
   await card.getByTestId("confirm-approve").click();
+  const response = await confirmed;
+  expect(response.ok()).toBe(true);
 }
 
 async function taskByIntention(page: import("@playwright/test").Page, needle: string) {
@@ -76,10 +83,11 @@ test.describe("post-approval loop 390x844", () => {
     try {
     await sendAndApprove(page, goal);
     await expect
-      .poll(async () => (await taskByIntention(page, "loop recovery"))?.status ?? "", {
-        timeout: 45_000,
-      })
-      .toBe("ready_for_review");
+      .poll(async () => {
+        const current = await taskByIntention(page, "loop recovery");
+        return current?.status === "ready_for_review" && Boolean(current.prUrl);
+      }, { timeout: 45_000 })
+      .toBe(true);
     const task = await taskByIntention(page, "loop recovery");
     expect(task?.status).not.toBe("done");
     expect(task?.ciState).toBe("passing");
@@ -98,10 +106,11 @@ test.describe("post-approval loop 390x844", () => {
     try {
     await sendAndApprove(page, goal);
     await expect
-      .poll(async () => (await taskByIntention(page, "stuck CI"))?.status ?? "", {
-        timeout: 45_000,
-      })
-      .toBe("needs_you");
+      .poll(async () => {
+        const current = await taskByIntention(page, "stuck CI");
+        return current?.status === "needs_you" && Boolean(current.loopError);
+      }, { timeout: 45_000 })
+      .toBe(true);
     const task = await taskByIntention(page, "stuck CI");
     expect(task?.status).not.toBe("done");
     expect(task?.loopError).toBeTruthy();
@@ -120,10 +129,14 @@ test.describe("post-approval loop 390x844", () => {
     try {
     await sendAndApprove(page, goal);
     await expect
-      .poll(async () => (await taskByIntention(page, "existing branch"))?.status ?? "", {
-        timeout: 45_000,
-      })
-      .toMatch(/ready_for_review|needs_you/);
+      .poll(async () => {
+        const current = await taskByIntention(page, "existing branch");
+        return (
+          current?.prUrl === "https://github.com/devjiwonchoi/busyboy-alpha/pull/29" &&
+          /ready_for_review|needs_you/.test(current.status)
+        );
+      }, { timeout: 45_000 })
+      .toBe(true);
     const task = await taskByIntention(page, "existing branch");
     expect(task?.loopError ?? "").toBe("");
     expect(task?.prUrl).toBe("https://github.com/devjiwonchoi/busyboy-alpha/pull/29");
@@ -144,10 +157,11 @@ test.describe("post-approval loop 390x844", () => {
     try {
     await sendAndApprove(page, goal);
     await expect
-      .poll(async () => (await taskByIntention(page, "webhook retro"))?.status ?? "", {
-        timeout: 45_000,
-      })
-      .toBe("ready_for_review");
+      .poll(async () => {
+        const current = await taskByIntention(page, "webhook retro");
+        return current?.status === "ready_for_review" && Boolean(current.prUrl);
+      }, { timeout: 45_000 })
+      .toBe(true);
     const task = await taskByIntention(page, "webhook retro");
     expect(task?.prUrl).toBeTruthy();
 
