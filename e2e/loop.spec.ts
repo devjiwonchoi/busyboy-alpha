@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createHmac } from "node:crypto";
+import { resetE2eUserState } from "./reset-state";
 
 const headers = {
   "x-test-user-id": "tester",
@@ -18,7 +19,13 @@ async function holdTasksMatching(page: import("@playwright/test").Page, needle: 
   };
   for (const task of payload.tasks) {
     if (!task.intention.includes(needle)) continue;
-    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
+    if (
+      task.status !== "needs_you" &&
+      task.status !== "in_progress" &&
+      task.status !== "ready_for_review"
+    ) {
+      continue;
+    }
     await page.request.post(`/api/tasks/${task.id}/confirm`, {
       headers,
       data: { action: "hold" },
@@ -57,6 +64,10 @@ async function taskByIntention(page: import("@playwright/test").Page, needle: st
 
 test.describe("post-approval loop 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("red CI is fixed on the same branch, then the PR is ready for review and not Done", async ({
     page,
