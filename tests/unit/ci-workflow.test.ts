@@ -35,7 +35,7 @@ describe("CI workflow credential isolation", () => {
   });
 
   it("keeps quality as the aggregate gate over the full parallel suite", () => {
-    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-side]");
+    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth]");
     expect(workflow).toContain("if: always()");
     expect(workflow).toContain("Require every CI job to succeed");
     expect(workflow).toContain("node scripts/run-unit-shard.mjs");

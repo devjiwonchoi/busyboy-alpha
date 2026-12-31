@@ -46,4 +46,5 @@ const auth = listE2eTests("auth");
 if (attachments.length === 0 || auth.length === 0) {
   throw new Error("Auth or attachments suite listed zero tests");
 }
-console.log(`e2e-side: ${attachments.length} attachment tests, ${auth.length} auth tests`);
+console.log(`e2e-attachments: ${attachments.length} tests`);
+console.log(`e2e-auth: ${auth.length} tests`);
