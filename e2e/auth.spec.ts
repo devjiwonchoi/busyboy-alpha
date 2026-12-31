@@ -60,7 +60,7 @@ test.describe("real Better Auth 390x844", () => {
   test("redirects unauthenticated visitors from app routes to /sign-in", async ({
     page,
   }) => {
-    for (const path of ["/settings", "/usage", "/tasks", "/tasks/1"]) {
+    for (const path of ["/settings", "/usage", "/tasks", "/tasks/1", "/memory", "/projects", "/projects/demo"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/sign-in/);
     }

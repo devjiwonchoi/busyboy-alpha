@@ -40,6 +40,23 @@ import {
   resolveConnectorConfirmResponse,
   runConnectorAwareChat,
 } from "../connectors/chat";
+import {
+  isHandoffMessage,
+  isProjectStartMessage,
+  mentionedProject,
+} from "./project-intent";
+import { wakeProjectAgent } from "./project-agent";
+import {
+  applyProjectPlanConfirmation,
+  createProjectFromChat,
+  handoffBetweenProjects,
+  insertProjectPlanCard,
+} from "../projects";
+import {
+  formatRepoCodeContext,
+  gatherRepoCodeContext,
+  mentionsRepoRead,
+} from "../github-read";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -160,30 +177,30 @@ export async function runMainRouter(userId: string, messageId: string) {
 
 async function runMainRouterInContext(userId: string, messageId: string) {
   const db = createScopedDb(userId);
-  const history = await db.listMessages();
+  const history = await db.listMainMessages();
   const message = history.find((row) => row.id === messageId);
   if (!message) return;
 
+  try {
+    await routeMainMessage(userId, message, history);
+  } catch (error) {
+    console.error("[busyboy] Main router failed", error);
+    const formatted = formatErrorForUser(error);
     try {
-      await routeMainMessage(userId, message, history);
-    } catch (error) {
-      console.error("[busyboy] Main router failed", error);
-      const formatted = formatErrorForUser(error);
-      try {
-        await db.insertMessage({
-          role: "assistant",
-          kind: "error",
-          content: formatted.content,
-          payload: {
-            errorName: formatted.errorName,
-            statusCode: formatted.statusCode ?? null,
-            message: formatted.message,
-          },
-        });
-      } catch (insertError) {
-        console.error("[busyboy] Failed to write Main error reply", insertError);
-      }
+      await db.insertMessage({
+        role: "assistant",
+        kind: "error",
+        content: formatted.content,
+        payload: {
+          errorName: formatted.errorName,
+          statusCode: formatted.statusCode ?? null,
+          message: formatted.message,
+        },
+      });
+    } catch (insertError) {
+      console.error("[busyboy] Failed to write Main error reply", insertError);
     }
+  }
 }
 
 async function routeMainMessage(
@@ -212,15 +229,71 @@ async function routeMainMessage(
       ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
       : content;
   const recentMessages = recentHistory(history, message.id);
-  const [activeTasks, awaiting, editingTasks, heldTasks, allTasks, pendingConnectors] =
-    await Promise.all([
-      db.listActiveTasks(),
-      db.listAwaitingConfirmation(),
-      db.listEditingTasks(),
-      db.listHeldTasks(),
-      db.listTasks(),
-      db.listPendingConnectorActions(),
-    ]);
+  const [
+    activeTasks,
+    awaiting,
+    editingTasks,
+    heldTasks,
+    allTasks,
+    pendingConnectors,
+    awaitingPlans,
+    listedProjects,
+  ] = await Promise.all([
+    db.listActiveTasks(),
+    db.listAwaitingConfirmation(),
+    db.listEditingTasks(),
+    db.listHeldTasks(),
+    db.listTasks(),
+    db.listPendingConnectorActions(),
+    db.listAwaitingProjectPlans(),
+    db.listListedProjects(),
+  ]);
+
+  if (isHandoffMessage(content)) {
+    try {
+      await handoffBetweenProjects(userId, content);
+    } catch (error) {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: error instanceof Error ? error.message : "Could not hand off context.",
+      });
+    }
+    return;
+  }
+
+  if (isProjectStartMessage(content)) {
+    const created = await createProjectFromChat(userId, content);
+    await insertProjectPlanCard(userId, {
+      projectId: created.project.id,
+      planId: created.plan.id,
+      name: created.project.name,
+      goal: created.plan.goal,
+      completionCriterion: created.plan.completionCriterion,
+      milestones: created.plan.milestones,
+    });
+    return;
+  }
+
+  const mentionedProjectRow = mentionedProject(content, listedProjects);
+  if (mentionedProjectRow && awaitingPlans.length === 0 && !isGreetingOrPhatic(typed)) {
+    const woken = await wakeProjectAgent(userId, mentionedProjectRow.id, {
+      type: "user_message",
+      message: content,
+      thread: "main",
+    });
+    const projectThread = await db.listProjectMessages(mentionedProjectRow.id);
+    const threadNote =
+      projectThread.length > 0
+        ? ` I can also read the ${mentionedProjectRow.name} project thread.`
+        : "";
+    await db.insertMessage({
+      role: "assistant",
+      kind: "assistant",
+      content: `${woken && "reply" in woken ? woken.reply : `The ${mentionedProjectRow.name} project agent is on it.`}${threadNote}`,
+    });
+    return;
+  }
   const provider = getAgentProvider();
   let classification = applyPhaticGuard(
     typed,
@@ -231,7 +304,11 @@ async function routeMainMessage(
       editingTasks: editingTasks.map(toSummary),
       recentMessages,
     }),
-    awaiting.length + editingTasks.length + heldTasks.length + pendingConnectors.length,
+    awaiting.length +
+      editingTasks.length +
+      heldTasks.length +
+      pendingConnectors.length +
+      awaitingPlans.length,
   );
   const typedConfirm = userTypedConfirmAction(typed);
   if (
@@ -253,26 +330,38 @@ async function routeMainMessage(
     (mentionsConnector(content) && classification.kind !== "confirm_response")
   ) {
     const memories = (await db.listMemories("global")).map((row) => row.content);
+    const wantsRepoRead =
+      mentionsRepoRead(content) || /\b(design|roadmap|milestone|architecture)\b/i.test(content);
+    const code = wantsRepoRead
+      ? await gatherRepoCodeContext({
+          userId,
+          repoFullName: mentionedProject(content, listedProjects)?.repoFullName,
+          message: content,
+        })
+      : null;
+    const chatMessage = code
+      ? `${content}\n\n${formatRepoCodeContext(code)}`
+      : content;
     // Classification never sees attachment bytes. A classifier reply cannot
     // describe an image or file, so chat must run whenever attachments exist.
     const reply = mentionsConnector(content)
       ? await runConnectorAwareChat({
           userId,
-          message: content,
+          message: chatMessage,
           memories,
           recentMessages,
           fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
         })
-      : attachments.length > 0
+      : attachments.length > 0 || wantsRepoRead
         ? await provider.chat({
-            message: content,
+            message: chatMessage,
             memories,
             recentMessages,
             attachments,
           })
         : (classification.kind === "chat" ? classification.reply : undefined) ??
           (await provider.chat({
-            message: content,
+            message: chatMessage,
             memories,
             recentMessages,
             attachments,
@@ -285,7 +374,40 @@ async function routeMainMessage(
     return;
   }
 
-  if (classification.kind === "confirm_response") {
+  if (classification.kind === "confirm_response" || (awaitingPlans.length > 0 && userTypedConfirmAction(typed))) {
+    if (
+      awaitingPlans.length > 0 &&
+      awaiting.length === 0 &&
+      editingTasks.length === 0 &&
+      heldTasks.length === 0 &&
+      !classification.targetTaskId &&
+      !mentioned
+    ) {
+      const typedAction = userTypedConfirmAction(typed);
+      const action = classification.confirmAction ?? typedAction ?? "approve";
+      if (action === "approve" && !isUserOriginatedApproval(typed)) {
+        await db.insertMessage({
+          role: "assistant",
+          kind: "assistant",
+          content: COPY.needTypedApproval,
+        });
+        return;
+      }
+      if ((action === "hold" || action === "edit") && typedAction !== action) {
+        await db.insertMessage({
+          role: "assistant",
+          kind: "assistant",
+          content: COPY.needTypedApproval,
+        });
+        return;
+      }
+      await applyProjectPlanConfirmation(
+        userId,
+        awaitingPlans[0]!.id,
+        action === "approve" ? "approve" : (typedAction ?? action),
+      );
+      return;
+    }
     const connector = await resolveConnectorConfirmResponse({
       userId,
       message: typed,
@@ -670,7 +792,7 @@ export async function retryApprovedTask(userId: string, taskId: string) {
 
 async function compactMainWithActiveModel(userId: string) {
   const db = createScopedDb(userId);
-  const history = await db.listMessages();
+  const history = await db.listMainMessages();
   if (history.length < 12) return null;
   const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
   const summary = await getAgentProvider().compact({ transcript });

@@ -27,6 +27,7 @@
 .pglite-e2e-mobile/
 .pglite-e2e-auth/
 .pglite-e2e-attachments/
+.pglite-verify/
 
 # local attachment store
 .attachments/

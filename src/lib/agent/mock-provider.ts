@@ -178,6 +178,13 @@ function chatReply(message: string): string {
   if (containsHangul(message)) {
     return "안녕하세요. 궁금한 점이 있으면 물어봐 주세요. 할 일이 있으면 목표를 알려 주세요.";
   }
+  const repo = message.match(/^Repository: (\S+)/m)?.[1];
+  const file = message.match(/^BEGIN FILE (\S+)/m)?.[1];
+  if (repo) {
+    return file
+      ? `I read ${file} in ${repo}.`
+      : `I read the ${repo} repository.`;
+  }
   return "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
 }
 

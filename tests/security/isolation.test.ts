@@ -5,6 +5,15 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getConnectors } from "@/app/api/connectors/route";
+import { GET as getProjects } from "@/app/api/projects/route";
+import { GET as getProject } from "@/app/api/projects/[id]/route";
+import { GET as getMemories } from "@/app/api/memories/route";
+import { DELETE as deleteMemory } from "@/app/api/memories/[id]/route";
+import { POST as confirmPlan } from "@/app/api/projects/plans/[id]/confirm/route";
+import {
+  GET as getProjectMessages,
+  POST as postProjectMessage,
+} from "@/app/api/projects/[id]/messages/route";
 import { encryptSecret } from "@/lib/settings-crypto";
 import { recordUsage } from "@/lib/usage";
 import { authedRequest } from "../helpers";
@@ -127,5 +136,110 @@ describe("cross-user isolation", () => {
     expect(serialized).not.toContain("alice-secret-token");
     expect(serialized).not.toContain("bob-secret-token");
     expect(await bob.getConnectorConnection("slack")).toBeNull();
+  });
+
+  it("never returns another user's projects, plans, threads, or memories", async () => {
+    const alice = createScopedDb("alice");
+    const bob = createScopedDb("bob");
+    const project = await alice.insertProject({
+      name: "Alice Dock",
+      kind: "project",
+      status: "planning",
+    });
+    const plan = await alice.insertProjectPlan({
+      projectId: project.id,
+      goal: "Ship Alice Dock",
+      completionCriterion: "Alice Dock is live",
+      milestones: [
+        {
+          title: "Connect",
+          completionCriterion: "Connected",
+          tasks: [
+            {
+              key: "t1",
+              intention: "Connect Alice Dock",
+              endState: "Connected",
+              steps: ["connect"],
+            },
+          ],
+        },
+      ],
+    });
+    await alice.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "Alice project thread",
+      projectId: project.id,
+      thread: "project",
+    });
+    const memory = await alice.insertMemory({
+      scope: "project",
+      projectId: project.id,
+      writer: "project",
+      kind: "note",
+      content: "Alice only memory",
+    });
+
+    expect(await bob.getProject(project.id)).toBeNull();
+    expect(await bob.getProjectPlan(plan.id)).toBeNull();
+    expect(await bob.getMemory(memory.id)).toBeNull();
+    expect(await bob.listProjectMessages(project.id)).toHaveLength(0);
+
+    const projects = await getProjects(
+      authedRequest("http://localhost/api/projects", { userId: "bob" }),
+    );
+    expect(((await projects.json()) as { projects: unknown[] }).projects).toHaveLength(0);
+
+    const detail = await getProject(
+      authedRequest(`http://localhost/api/projects/${project.id}`, { userId: "bob" }),
+      { params: Promise.resolve({ id: project.id }) },
+    );
+    expect(detail.status).toBe(404);
+
+    const memories = await getMemories(
+      authedRequest("http://localhost/api/memories", { userId: "bob" }),
+    );
+    const memoryBody = (await memories.json()) as { memories: Array<{ content: string }> };
+    expect(memoryBody.memories.some((row) => row.content.includes("Alice only memory"))).toBe(
+      false,
+    );
+
+    const deleted = await deleteMemory(
+      authedRequest(`http://localhost/api/memories/${memory.id}`, {
+        method: "DELETE",
+        userId: "bob",
+      }),
+      { params: Promise.resolve({ id: memory.id }) },
+    );
+    expect(deleted.status).toBe(404);
+    expect(await alice.getMemory(memory.id)).not.toBeNull();
+
+    const confirmed = await confirmPlan(
+      authedRequest(`http://localhost/api/projects/plans/${plan.id}/confirm`, {
+        method: "POST",
+        userId: "bob",
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: plan.id }) },
+    );
+    expect(confirmed.status).toBe(404);
+    expect((await alice.getProjectPlan(plan.id))?.status).not.toBe("approved");
+
+    const thread = await getProjectMessages(
+      authedRequest(`http://localhost/api/projects/${project.id}/messages`, { userId: "bob" }),
+      { params: Promise.resolve({ id: project.id }) },
+    );
+    expect(thread.status).toBe(404);
+
+    const posted = await postProjectMessage(
+      authedRequest(`http://localhost/api/projects/${project.id}/messages`, {
+        method: "POST",
+        userId: "bob",
+        body: JSON.stringify({ content: "Bob should not write here" }),
+      }),
+      { params: Promise.resolve({ id: project.id }) },
+    );
+    expect(posted.status).toBe(404);
+    expect(await alice.listProjectMessages(project.id)).toHaveLength(1);
   });
 });

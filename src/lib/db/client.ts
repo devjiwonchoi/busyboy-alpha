@@ -25,6 +25,7 @@ import {
   TASK_REF_BACKFILL_SQL,
   TASK_REF_CONSTRAINT_SQL,
   TASK_STATUS_MIGRATION_SQL,
+  PROJECT_MODEL_SQL,
 } from "./ddl";
 import * as schema from "./schema";
 
@@ -134,6 +135,9 @@ async function runMigrations(
   }
   await query(ATTACHMENTS_PURPOSE_SQL);
   await query(OWNER_EMAIL_VERIFIED_SQL);
+  for (const statement of PROJECT_MODEL_SQL) {
+    await query(statement);
+  }
 }
 
 export async function applyPendingAuthMigrations(): Promise<void> {
