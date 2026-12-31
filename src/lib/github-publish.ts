@@ -13,8 +13,8 @@ import {
   assertPublishableRepoPath,
   type PublishFileChange,
 } from "./agent/sandbox-export";
+import { GITHUB_API, GITHUB_GRAPHQL, githubApiFetch } from "./github-api";
 
-const GITHUB_API = "https://api.github.com";
 const GITHUB_HEADERS = {
   Accept: "application/vnd.github+json",
   "User-Agent": "busyboy-alpha",
@@ -46,7 +46,7 @@ async function githubJson<T>(
   url: string,
   init?: RequestInit,
 ): Promise<{ status: number; body: T | null }> {
-  const response = await fetchFn(url, {
+  const response = await githubApiFetch(fetchFn, url, {
     ...init,
     headers: {
       ...githubHeaders(token),
@@ -64,31 +64,60 @@ function encodeBlob(content: Buffer): { content: string; encoding: "utf-8" | "ba
   return { content: content.toString("utf8"), encoding: "utf-8" };
 }
 
-async function resolveBaseCommit(input: {
+export async function readRepoDefaultBranch(input: {
   fetchFn: FetchFn;
   token: string;
   repo: GithubRepoRef;
-  baseBranch: string;
-}): Promise<{ commitSha: string; treeSha: string; baseBranch: string }> {
+  fallback?: string;
+}): Promise<string> {
   const repoInfo = await githubJson<{ default_branch?: string }>(
     input.fetchFn,
     input.token,
     `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}`,
   );
   const defaultBranch =
-    repoInfo.body?.default_branch?.trim() || input.baseBranch || "main";
-  const baseBranch = /^[A-Za-z0-9._/-]+$/.test(defaultBranch) && !defaultBranch.includes("..")
+    repoInfo.body?.default_branch?.trim() || input.fallback || "main";
+  return /^[A-Za-z0-9._/-]+$/.test(defaultBranch) && !defaultBranch.includes("..")
     ? defaultBranch
     : "main";
+}
 
-  const ref = await githubJson<{ object?: { sha?: string } }>(
-    input.fetchFn,
-    input.token,
-    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
-  );
-  const commitSha = ref.body?.object?.sha?.trim() ?? "";
-  if (ref.status !== 200 || !/^[0-9a-f]{40}$/i.test(commitSha)) {
-    throw new Error(`Could not read ${githubRepoFullName(input.repo)} ${baseBranch} head`);
+async function resolveBaseCommit(input: {
+  fetchFn: FetchFn;
+  token: string;
+  repo: GithubRepoRef;
+  baseBranch: string;
+  parentBranch?: string | null;
+  parentSha?: string | null;
+}): Promise<{ commitSha: string; treeSha: string; baseBranch: string }> {
+  const resolvedDefault = await readRepoDefaultBranch({
+    fetchFn: input.fetchFn,
+    token: input.token,
+    repo: input.repo,
+    fallback: input.baseBranch,
+  });
+  const parentSha = input.parentSha?.trim() ?? "";
+  const parentBranch = input.parentBranch?.trim() || "";
+  const baseBranch =
+    parentBranch &&
+    /^[A-Za-z0-9._/-]+$/.test(parentBranch) &&
+    !parentBranch.includes("..")
+      ? parentBranch
+      : resolvedDefault;
+
+  let commitSha = "";
+  if (/^[0-9a-f]{40}$/i.test(parentSha)) {
+    commitSha = parentSha;
+  } else {
+    const ref = await githubJson<{ object?: { sha?: string } }>(
+      input.fetchFn,
+      input.token,
+      `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+    );
+    commitSha = ref.body?.object?.sha?.trim() ?? "";
+    if (ref.status !== 200 || !/^[0-9a-f]{40}$/i.test(commitSha)) {
+      throw new Error(`Could not read ${githubRepoFullName(input.repo)} ${baseBranch} head`);
+    }
   }
 
   const commit = await githubJson<{ tree?: { sha?: string } }>(
@@ -100,7 +129,7 @@ async function resolveBaseCommit(input: {
   if (commit.status !== 200 || !/^[0-9a-f]{40}$/i.test(treeSha)) {
     throw new Error(`Could not read ${githubRepoFullName(input.repo)} base tree`);
   }
-  return { commitSha, treeSha, baseBranch };
+  return { commitSha, treeSha, baseBranch: resolvedDefault };
 }
 
 async function createBlob(input: {
@@ -132,6 +161,7 @@ async function upsertBranchRef(input: {
   repo: GithubRepoRef;
   branch: string;
   sha: string;
+  force?: boolean;
 }): Promise<void> {
   const created = await githubJson<{ message?: string }>(
     input.fetchFn,
@@ -150,10 +180,10 @@ async function upsertBranchRef(input: {
   const updated = await githubJson<{ message?: string }>(
     input.fetchFn,
     input.token,
-    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/git/refs/heads/${input.branch}`,
+    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/git/refs/heads/${encodeURIComponent(input.branch)}`,
     {
       method: "PATCH",
-      body: JSON.stringify({ sha: input.sha, force: true }),
+      body: JSON.stringify({ sha: input.sha, force: Boolean(input.force) }),
     },
   );
   if (updated.status !== 200) {
@@ -165,6 +195,24 @@ async function upsertBranchRef(input: {
   }
 }
 
+async function findOpenPullRequest(input: {
+  fetchFn: FetchFn;
+  token: string;
+  repo: GithubRepoRef;
+  branch: string;
+}): Promise<string | null> {
+  const existing = await githubJson<Array<{ html_url?: string }>>(
+    input.fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/pulls?head=${encodeURIComponent(`${input.repo.owner}:${input.branch}`)}&state=open`,
+  );
+  const reused = existing.body?.[0]?.html_url ?? "";
+  if (existing.status === 200 && isAllowedGithubPullUrl(reused, input.repo)) {
+    return reused;
+  }
+  return null;
+}
+
 async function openOrReusePullRequest(input: {
   fetchFn: FetchFn;
   token: string;
@@ -173,7 +221,17 @@ async function openOrReusePullRequest(input: {
   baseBranch: string;
   title: string;
   body: string;
+  draft?: boolean;
+  reuseOnly?: boolean;
 }): Promise<string> {
+  const reused = await findOpenPullRequest(input);
+  if (reused) return reused;
+  if (input.reuseOnly) {
+    throw new Error(
+      `No open pull request exists for branch ${input.branch}, and a new pull request was not requested.`,
+    );
+  }
+
   const created = await githubJson<{ html_url?: string; message?: string }>(
     input.fetchFn,
     input.token,
@@ -185,6 +243,7 @@ async function openOrReusePullRequest(input: {
         head: input.branch,
         base: input.baseBranch,
         body: input.body,
+        draft: input.draft ?? true,
       }),
     },
   );
@@ -196,15 +255,8 @@ async function openOrReusePullRequest(input: {
     return created.body.html_url;
   }
 
-  const existing = await githubJson<Array<{ html_url?: string }>>(
-    input.fetchFn,
-    input.token,
-    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/pulls?head=${encodeURIComponent(`${input.repo.owner}:${input.branch}`)}&state=open`,
-  );
-  const reused = existing.body?.[0]?.html_url ?? "";
-  if (existing.status === 200 && isAllowedGithubPullUrl(reused, input.repo)) {
-    return reused;
-  }
+  const afterCreate = await findOpenPullRequest(input);
+  if (afterCreate) return afterCreate;
 
   throw new Error(
     truncateSandboxText(
@@ -223,7 +275,12 @@ export async function publishSandboxChanges(input: {
   endState: string;
   changes: PublishFileChange[];
   fetchFn?: FetchFn;
+  updateExisting?: boolean;
+  reusePullRequest?: boolean;
+  draft?: boolean;
   screenshotLinks?: string[];
+  expectedPrNumber?: number | null;
+  expectedHeadSha?: string | null;
 }): Promise<PublishResult> {
   const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const token = input.token.trim();
@@ -245,11 +302,39 @@ export async function publishSandboxChanges(input: {
     path: assertPublishableRepoPath(change.path),
   }));
 
+  const defaultBranch = await readRepoDefaultBranch({
+    fetchFn,
+    token,
+    repo,
+    fallback: input.baseBranch,
+  });
+  if (input.branch === defaultBranch) {
+    throw new Error(
+      `Refusing to publish onto the repository default branch ${defaultBranch}.`,
+    );
+  }
+
+  let reuseHeadSha: string | null = null;
+  if (input.reusePullRequest || input.updateExisting) {
+    const bound = await assertReusablePullRequest({
+      fetchFn,
+      token,
+      repo,
+      branch: input.branch,
+      defaultBranch,
+      expectedPrNumber: input.expectedPrNumber,
+      expectedHeadSha: input.expectedHeadSha,
+    });
+    reuseHeadSha = bound.sha;
+  }
+
   const base = await resolveBaseCommit({
     fetchFn,
     token,
     repo,
     baseBranch: input.baseBranch,
+    parentBranch: input.updateExisting ? input.branch : null,
+    parentSha: reuseHeadSha,
   });
 
   const tree: Array<{
@@ -320,12 +405,25 @@ export async function publishSandboxChanges(input: {
     );
   }
 
+  if (reuseHeadSha) {
+    await assertReusablePullRequest({
+      fetchFn,
+      token,
+      repo,
+      branch: input.branch,
+      defaultBranch,
+      expectedPrNumber: input.expectedPrNumber,
+      expectedHeadSha: reuseHeadSha,
+    });
+  }
+
   await upsertBranchRef({
     fetchFn,
     token,
     repo,
     branch: input.branch,
     sha: commitSha,
+    force: !input.updateExisting,
   });
 
   const title = sanitizeGitText(`BusyBoy: ${input.intention}`);
@@ -348,8 +446,258 @@ export async function publishSandboxChanges(input: {
     branch: input.branch,
     baseBranch: base.baseBranch,
     title,
-    body,
+    body: sanitizePrBody(
+      [body, "", input.intention].filter(Boolean).join("\n"),
+    ),
+    draft: input.draft ?? true,
+    reuseOnly: Boolean(input.reusePullRequest),
   });
 
   return { prUrl, note: null, commitSha, branch: input.branch };
+}
+
+export type PullRequestHead = {
+  branch: string;
+  sha: string;
+  url: string;
+  draft: boolean;
+  headRepo: string;
+  number: number;
+};
+
+function headRepoFullName(
+  head:
+    | {
+        repo?: { full_name?: string } | null;
+      }
+    | undefined,
+): string {
+  return head?.repo?.full_name?.trim() ?? "";
+}
+
+export async function lookupPullRequestHead(input: {
+  owner: string;
+  repo: string;
+  prNumber: number;
+  token: string;
+  fetchFn?: FetchFn;
+}): Promise<PullRequestHead | null> {
+  const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fetchFn = input.fetchFn ?? fetch;
+  const pull = await githubJson<{
+    number?: number;
+    html_url?: string;
+    draft?: boolean;
+    head?: {
+      ref?: string;
+      sha?: string;
+      label?: string;
+      repo?: { full_name?: string } | null;
+    };
+  }>(
+    fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/pulls/${input.prNumber}`,
+  );
+  const branch = pull.body?.head?.ref?.trim() ?? "";
+  const sha = pull.body?.head?.sha?.trim() ?? "";
+  const url = pull.body?.html_url?.trim() ?? "";
+  const headRepo = headRepoFullName(pull.body?.head);
+  if (pull.status !== 200 || !branch || !isAllowedGithubPullUrl(url, repo)) {
+    return null;
+  }
+  return {
+    branch,
+    sha,
+    url,
+    draft: Boolean(pull.body?.draft),
+    headRepo,
+    number: pull.body?.number ?? input.prNumber,
+  };
+}
+
+export async function assertReusablePullRequest(input: {
+  fetchFn: FetchFn;
+  token: string;
+  repo: GithubRepoRef;
+  branch: string;
+  defaultBranch: string;
+  expectedPrNumber?: number | null;
+  expectedHeadSha?: string | null;
+}): Promise<PullRequestHead> {
+  if (input.branch === input.defaultBranch) {
+    throw new Error(
+      `Refusing to publish onto the repository default branch ${input.defaultBranch}.`,
+    );
+  }
+  const listed = await githubJson<
+    Array<{
+      number?: number;
+      html_url?: string;
+      draft?: boolean;
+      head?: {
+        ref?: string;
+        sha?: string;
+        label?: string;
+        repo?: { full_name?: string } | null;
+      };
+    }>
+  >(
+    input.fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/pulls?head=${encodeURIComponent(`${input.repo.owner}:${input.branch}`)}&state=open`,
+  );
+  const match = (listed.body ?? []).find((row) => row.head?.ref === input.branch);
+  const number = input.expectedPrNumber ?? match?.number ?? null;
+  if (!number) {
+    throw new Error(
+      `No open pull request exists for branch ${input.branch}, so the branch was not updated.`,
+    );
+  }
+  const head = await lookupPullRequestHead({
+    owner: input.repo.owner,
+    repo: input.repo.repo,
+    prNumber: number,
+    token: input.token,
+    fetchFn: input.fetchFn,
+  });
+  if (!head) {
+    throw new Error(`Could not read pull request #${number} before updating its branch.`);
+  }
+  const expectedRepo = `${input.repo.owner}/${input.repo.repo}`.toLowerCase();
+  if (!head.headRepo.trim() || head.headRepo.trim().toLowerCase() !== expectedRepo) {
+    throw new Error(
+      "Fork pull requests cannot be updated because the head repository is not the task repository.",
+    );
+  }
+  if (head.branch !== input.branch) {
+    throw new Error(
+      `Pull request #${head.number} head branch ${head.branch} does not match ${input.branch}.`,
+    );
+  }
+  if (input.expectedPrNumber && head.number !== input.expectedPrNumber) {
+    throw new Error(
+      `Open pull request #${head.number} does not match approved pull request #${input.expectedPrNumber}.`,
+    );
+  }
+  if (
+    input.expectedHeadSha &&
+    head.sha &&
+    input.expectedHeadSha !== head.sha
+  ) {
+    throw new Error(
+      `Pull request #${head.number} head moved from the approved SHA.`,
+    );
+  }
+  return head;
+}
+
+export async function markPullRequestReadyForReview(input: {
+  owner: string;
+  repo: string;
+  prNumber: number;
+  token: string;
+  fetchFn?: FetchFn;
+}): Promise<void> {
+  const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fetchFn = input.fetchFn ?? fetch;
+  const pull = await githubJson<{ node_id?: string; draft?: boolean }>(
+    fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/pulls/${input.prNumber}`,
+  );
+  if (pull.status !== 200) {
+    throw new Error(`Could not read pull request #${input.prNumber} before marking it ready`);
+  }
+  if (!pull.body?.draft) return;
+  const nodeId = pull.body.node_id?.trim() ?? "";
+  if (!nodeId) {
+    throw new Error(`Pull request #${input.prNumber} is missing a node id`);
+  }
+  const response = await githubApiFetch(fetchFn, GITHUB_GRAPHQL, {
+    method: "POST",
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${input.token}`,
+      "Content-Type": "application/json",
+      "User-Agent": "busyboy-alpha",
+    },
+    body: JSON.stringify({
+      query:
+        "mutation($pullRequestId:ID!){ markPullRequestReadyForReview(input:{pullRequestId:$pullRequestId}) { pullRequest { isDraft } } }",
+      variables: { pullRequestId: nodeId },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not mark pull request #${input.prNumber} ready for review`);
+  }
+}
+
+export async function readFailedCheckLogs(input: {
+  owner: string;
+  repo: string;
+  sha: string;
+  token: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fetchFn = input.fetchFn ?? fetch;
+  const checks = await githubJson<{
+    check_runs?: Array<{
+      id?: number;
+      name?: string;
+      conclusion?: string | null;
+      html_url?: string;
+      details_url?: string;
+      output?: { title?: string; summary?: string; text?: string };
+    }>;
+  }>(
+    fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/commits/${input.sha}/check-runs`,
+  );
+  const failing = (checks.body?.check_runs ?? []).filter((check) =>
+    ["failure", "timed_out", "cancelled", "action_required", "startup_failure"].includes(
+      (check.conclusion ?? "").toLowerCase(),
+    ),
+  );
+  const parts: string[] = [];
+  for (const check of failing) {
+    const summary = [check.name, check.output?.title, check.output?.summary, check.output?.text]
+      .filter(Boolean)
+      .join("\n");
+    if (summary) parts.push(truncateSandboxText(summary, 4_000));
+    const jobId = actionsJobIdFromCheck(check);
+    if (jobId) {
+      const logs = await githubApiFetch(
+        fetchFn,
+        `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/actions/jobs/${jobId}/logs`,
+        {
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${input.token}`,
+            "User-Agent": "busyboy-alpha",
+          },
+        },
+      );
+      if (logs.ok) {
+        const text = truncateSandboxText(await logs.text(), 4_000);
+        if (text.trim()) parts.push(text);
+      }
+    }
+  }
+  return parts.join("\n\n") || "CI failed, but GitHub returned no check logs.";
+}
+
+export function actionsJobIdFromCheck(check: {
+  id?: number;
+  html_url?: string;
+  details_url?: string;
+}): number | null {
+  for (const url of [check.details_url, check.html_url]) {
+    const match = url?.match(/\/actions\/runs\/\d+\/job\/(\d+)/i) ?? url?.match(/\/job\/(\d+)/i);
+    const jobId = match?.[1] ? Number(match[1]) : NaN;
+    if (Number.isInteger(jobId) && jobId > 0) return jobId;
+  }
+  return null;
 }

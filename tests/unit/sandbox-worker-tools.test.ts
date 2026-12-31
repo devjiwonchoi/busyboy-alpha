@@ -23,6 +23,7 @@ describe("sandbox worker patch, vision, and screenshots", () => {
     });
     const github = mockGithubPublishFetch();
     let seenPrompt: unknown;
+    let generateCalls = 0;
     const result = await runTaskInSandbox({
       taskId: "abcdef12-3456",
       userId: "tester",
@@ -66,25 +67,28 @@ describe("sandbox worker patch, vision, and screenshots", () => {
         messages?: unknown;
         prompt?: unknown;
       }) => {
-        seenPrompt = messages ?? prompt;
-        const patched = await tools.patch_file.execute({
-          path: "README.md",
-          old_string: "world",
-          new_string: "BusyBoy",
-        });
-        expect(patched).toMatchObject({ replacements: 1 });
-        const image = (await tools.read_file.execute({
-          path: "/tmp/busyboy-attachments/11111111-1111-4111-8111-111111111111-ref.png",
-        })) as { kind: string; mediaType: string; data: string };
-        expect(image.kind).toBe("image");
-        expect(image.mediaType).toBe("image/png");
-        expect(imageToolModelOutput(image)?.value.some((part) => part.type === "file")).toBe(
-          true,
-        );
-        const shot = await tools.screenshot_page.execute({ route: "/" });
-        expect(shot.ok).toBe(true);
-        expect(shot.mediaType).toBe("image/png");
-        expect(shot.data).toBeTruthy();
+        generateCalls += 1;
+        if (generateCalls === 1) {
+          seenPrompt = messages ?? prompt;
+          const patched = await tools.patch_file.execute({
+            path: "README.md",
+            old_string: "world",
+            new_string: "BusyBoy",
+          });
+          expect(patched).toMatchObject({ replacements: 1 });
+          const image = (await tools.read_file.execute({
+            path: "/tmp/busyboy-attachments/11111111-1111-4111-8111-111111111111-ref.png",
+          })) as { kind: string; mediaType: string; data: string };
+          expect(image.kind).toBe("image");
+          expect(image.mediaType).toBe("image/png");
+          expect(imageToolModelOutput(image)?.value.some((part) => part.type === "file")).toBe(
+            true,
+          );
+          const shot = await tools.screenshot_page.execute({ route: "/" });
+          expect(shot.ok).toBe(true);
+          expect(shot.mediaType).toBe("image/png");
+          expect(shot.data).toBeTruthy();
+        }
         return { text: "Updated the homepage.\nMEMORY_NOTE: homepage screenshot captured" };
       }) as never,
     });

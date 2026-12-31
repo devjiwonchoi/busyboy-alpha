@@ -9,6 +9,8 @@ const PILL_CLASS: Record<TaskStatus, string> = {
     "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
   in_progress:
     "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
+  ready_for_review:
+    "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
   todo: "border border-black/8 bg-zinc-100 text-zinc-700 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300",
   done: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
   canceled:

@@ -13,6 +13,11 @@ import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppTabBar } from "@/components/app-tab-bar";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
+import {
+  MemoriesView,
+  type MemoryView as RetroMemoryView,
+  type RetroView,
+} from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import {
@@ -128,6 +133,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
+  const [retroMemories, setRetroMemories] = useState<RetroMemoryView[]>([]);
+  const [retros, setRetros] = useState<RetroView[]>([]);
+  const [memoriesLoading, setMemoriesLoading] = useState(false);
+  const [memoriesError, setMemoriesError] = useState<string | null>(null);
   const [pendingDecisions, setPendingDecisions] = useState<
     Record<string, ConfirmationDecision>
   >({});
@@ -691,6 +700,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     router.push("/usage");
   }
 
+  function openMemories() {
+    router.push("/memories");
+  }
+
   function openMemory() {
     router.push("/memory");
   }
@@ -935,6 +948,36 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     };
   }, [headers, view]);
 
+  useEffect(() => {
+    if (view !== "memories") return;
+    let cancelled = false;
+    async function loadMemories() {
+      setMemoriesLoading(true);
+      setMemoriesError(null);
+      const response = await clientFetch("/api/memories", {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      }).catch(() => null);
+      if (cancelled) return;
+      if (!response?.ok) {
+        setMemoriesError("Could not load memory.");
+        setMemoriesLoading(false);
+        return;
+      }
+      const data = (await response.json()) as {
+        memories?: RetroMemoryView[];
+        retros?: RetroView[];
+      };
+      setRetroMemories(data.memories ?? []);
+      setRetros(data.retros ?? []);
+      setMemoriesLoading(false);
+    }
+    void loadMemories();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers, view]);
+
   async function referenceTask(task: TaskRow) {
     const token = `#${task.refNumber} `;
     setDraft((current) => `${current}${token}`);
@@ -988,6 +1031,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               onClick={openUsage}
             >
               Usage
+            </button>
+            <button
+              type="button"
+              data-testid="memories-link"
+              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+              style={{ minHeight: 44 }}
+              onClick={openMemories}
+            >
+              Memory
             </button>
             <button
               type="button"
@@ -1120,6 +1172,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         <UsagePanel
           summary={usage}
           loading={usageLoading}
+          onBack={() => router.push("/")}
+        />
+      ) : null}
+
+      {view === "memories" ? (
+        <MemoriesView
+          memories={retroMemories}
+          retros={retros}
+          loading={memoriesLoading}
+          error={memoriesError}
           onBack={() => router.push("/")}
         />
       ) : null}

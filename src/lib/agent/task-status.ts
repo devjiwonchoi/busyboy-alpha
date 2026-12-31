@@ -22,6 +22,7 @@ const PR_STATE = /\b(?:open|merge|merged|closed)\b/i;
 const KO_STATUS = {
   needs_you: "확인 대기",
   in_progress: "진행 중",
+  ready_for_review: "리뷰 준비됨",
   todo: "할 일",
   done: "작업 완료",
   canceled: "취소됨",

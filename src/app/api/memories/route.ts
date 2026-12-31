@@ -4,6 +4,7 @@ import {
   memoryPresentation,
   normalizeMemoryLayer,
 } from "@/lib/project-model";
+import { listExportedRetros } from "@/lib/retros";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
@@ -12,7 +13,11 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const layer = normalizeMemoryLayer(url.searchParams.get("layer"));
     const projectId = url.searchParams.get("projectId");
-    const [rows, projects] = await Promise.all([db.listMemories(), db.listListedProjects()]);
+    const [rows, projects, retros] = await Promise.all([
+      db.listMemories(),
+      db.listListedProjects(),
+      listExportedRetros(user.id),
+    ]);
     const memories = rows
       .filter((row) => {
         if (projectId && row.projectId !== projectId) return false;
@@ -35,7 +40,7 @@ export async function GET(request: Request) {
         };
       });
     return Response.json(
-      { memories, projects },
+      { memories, projects, retros },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   });

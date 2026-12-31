@@ -24,6 +24,8 @@ import {
   TASK_PRIORITY_TO_TEXT_SQL,
   TASK_REF_BACKFILL_SQL,
   TASK_REF_CONSTRAINT_SQL,
+  TASK_RETROS_INDEX_SQL,
+  TASK_RETROS_TABLE_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
 } from "./ddl";
@@ -131,6 +133,10 @@ async function runMigrations(
   await query(USER_SETTINGS_AI_GATEWAY_KEY_SQL);
   await query(ATTACHMENTS_TABLE_SQL);
   for (const statement of ATTACHMENTS_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(TASK_RETROS_TABLE_SQL);
+  for (const statement of TASK_RETROS_INDEX_SQL) {
     await query(statement);
   }
   await query(ATTACHMENTS_PURPOSE_SQL);

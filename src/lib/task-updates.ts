@@ -81,8 +81,29 @@ export async function completeTaskAndFanOut(
   userId: string,
   taskId: string,
   result?: string | null,
+  options?: { allowUnmergedPr?: boolean },
 ) {
   const db = createScopedDb(userId);
+  const current = await db.getTask(taskId);
+  if (!current) {
+    throw new TaskUpdateError("Task not found", 404);
+  }
+  if (current.prUrl && !options?.allowUnmergedPr) {
+    const ci = current.ciState ?? "unknown";
+    if (ci === "failing" || ci === "pending" || ci === "unknown") {
+      throw new TaskUpdateError(
+        current.loopError?.trim() ||
+          "This task cannot be marked Done while CI is failing or still pending.",
+        409,
+      );
+    }
+    if (current.status !== "done") {
+      throw new TaskUpdateError(
+        "This task stays open until the pull request is merged.",
+        409,
+      );
+    }
+  }
   const updated = await db.updateTask(taskId, {
     status: "done",
     editRequested: false,

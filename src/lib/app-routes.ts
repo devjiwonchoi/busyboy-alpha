@@ -4,6 +4,7 @@ export type AppView =
   | "detail"
   | "usage"
   | "settings"
+  | "memories"
   | "project"
   | "memory";
 
@@ -22,6 +23,9 @@ export function parseAppPath(pathname: string): AppRoute {
   }
   if (pathname === "/memory") {
     return { view: "memory", taskRouteId: null, projectRouteId: null };
+  }
+  if (pathname === "/memories") {
+    return { view: "memories", taskRouteId: null, projectRouteId: null };
   }
   if (pathname === "/tasks" || pathname === "/projects") {
     return { view: "tasks", taskRouteId: null, projectRouteId: null };

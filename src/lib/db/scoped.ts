@@ -17,6 +17,7 @@ import {
   projects,
   streamMeta,
   taskEvents,
+  taskRetros,
   tasks,
   usageLogs,
   user,
@@ -492,6 +493,14 @@ export function createScopedDb(userId: string) {
         tokensUsed: 0,
         costUsd: 0,
         repoFullName: input.repoFullName ?? null,
+        loopPhase: "align",
+        prUrl: null,
+        prNumber: null,
+        headBranch: null,
+        ciState: null,
+        prDraft: false,
+        loopAttempt: 0,
+        loopError: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -517,6 +526,14 @@ export function createScopedDb(userId: string) {
         tokensUsed: number;
         costUsd: number;
         repoFullName: string | null;
+        loopPhase: string | null;
+        prUrl: string | null;
+        prNumber: number | null;
+        headBranch: string | null;
+        ciState: string | null;
+        prDraft: boolean;
+        loopAttempt: number;
+        loopError: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -961,6 +978,44 @@ export function createScopedDb(userId: string) {
       return row;
     },
 
+    async insertRetro(input: {
+      taskId: string;
+      projectId?: string | null;
+      prUrl?: string | null;
+      prNumber?: number | null;
+      repoFullName?: string | null;
+      outcome: "merged" | "closed";
+      wentWell: string;
+      rememberNext: string;
+    }) {
+      const db = await getDb();
+      const row = {
+        id: newId(),
+        userId: uid,
+        taskId: input.taskId,
+        projectId: input.projectId ?? null,
+        prUrl: input.prUrl ?? null,
+        prNumber: input.prNumber ?? null,
+        repoFullName: input.repoFullName ?? null,
+        outcome: input.outcome,
+        wentWell: input.wentWell,
+        rememberNext: input.rememberNext,
+        createdAt: new Date(),
+      };
+      await db.insert(taskRetros).values(row);
+      return row;
+    },
+
+    async getRetroByTaskId(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskRetros)
+        .where(and(eq(taskRetros.userId, uid), eq(taskRetros.taskId, taskId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
     async getMemory(memoryId: string) {
       const db = await getDb();
       const rows = await db
@@ -969,6 +1024,17 @@ export function createScopedDb(userId: string) {
         .where(and(eq(memories.userId, uid), eq(memories.id, memoryId)))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async listRetros(projectId?: string | null) {
+      const db = await getDb();
+      const filters = [eq(taskRetros.userId, uid)];
+      if (projectId) filters.push(eq(taskRetros.projectId, projectId));
+      return db
+        .select()
+        .from(taskRetros)
+        .where(and(...filters))
+        .orderBy(desc(taskRetros.createdAt));
     },
 
     async deleteMemory(memoryId: string) {

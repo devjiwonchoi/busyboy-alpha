@@ -8,6 +8,7 @@ process.env.BETTER_AUTH_SECRET = "test-better-auth-secret-test-better-auth-secre
 process.env.BUSYBOY_PGLITE_MEMORY = "1";
 process.env.BUSYBOY_ATTACHMENT_STORE = "local";
 process.env.BUSYBOY_ATTACHMENT_DIR = ".attachments-test";
+process.env.GITHUB_APP_WEBHOOK_SECRET = "test-github-webhook-secret";
 
 export function authedRequest(
   url: string,
