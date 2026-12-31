@@ -42,16 +42,8 @@ describe("sandbox path and repo guards", () => {
     expect(SANDBOX_SETUP_NETWORK_POLICY.allow["github.com"]).toEqual([]);
     expect(SANDBOX_SETUP_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
-      { match: { method: ["GET", "HEAD"] }, transform: [] },
-      {
-        response: {
-          statusCode: 403,
-          body: "blocked",
-          contentType: "text/plain",
-        },
-      },
-    ]);
+    expect(SANDBOX_SETUP_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([]);
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([]);
   });
 
   it("keeps relative and in-root paths inside the cloned workspace", () => {

@@ -74,16 +74,7 @@ describe("sandbox session never receives GitHub credentials", () => {
     expect(created[0]?.networkPolicy?.allow).not.toHaveProperty(
       "storage.googleapis.com",
     );
-    expect(created[0]?.networkPolicy?.allow?.["registry.npmjs.org"]).toEqual([
-      { match: { method: ["GET", "HEAD"] }, transform: [] },
-      {
-        response: {
-          statusCode: 403,
-          body: "blocked",
-          contentType: "text/plain",
-        },
-      },
-    ]);
+    expect(created[0]?.networkPolicy?.allow?.["registry.npmjs.org"]).toEqual([]);
     expect("runGitPush" in session).toBe(false);
     expect(JSON.stringify(created)).not.toContain(token);
     expect(JSON.stringify(recorded)).not.toContain(token);

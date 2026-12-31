@@ -31,65 +31,19 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 export const MAX_GIT_TEXT_CHARS = 72;
 export const MAX_PR_BODY_CHARS = 4_000;
 
-const READ_METHODS = ["GET", "HEAD"] as const;
-const GIT_METHODS = ["GET", "HEAD", "POST"] as const;
-const BLOCKED_EGRESS_RESPONSE = {
-  statusCode: 403,
-  body: "blocked",
-  contentType: "text/plain",
-} as const;
-
-type SandboxNetworkRule =
-  | { match: { method: string[] }; transform: [] }
-  | { response: typeof BLOCKED_EGRESS_RESPONSE };
-
 type SandboxNetworkPolicy = {
-  allow: Record<string, SandboxNetworkRule[]>;
+  allow: Record<string, []>;
 };
 
-function methodRestrictedPolicy(
-  hosts: readonly string[],
-  methodsForHost: (host: string) => readonly string[],
-  options?: { interceptHosts?: (host: string) => boolean },
-): SandboxNetworkPolicy {
+function allowlistedPolicy(hosts: readonly string[]): SandboxNetworkPolicy {
   const allow: SandboxNetworkPolicy["allow"] = {};
   for (const host of hosts) {
     // Empty rules allow the domain through SNI matching without TLS
-    // interception. Git and distro package managers are unreliable when the
-    // firewall terminates TLS to enforce method matchers.
-    if (options?.interceptHosts && !options.interceptHosts(host)) {
-      allow[host] = [];
-      continue;
-    }
-    allow[host] = [
-      { match: { method: [...methodsForHost(host)] }, transform: [] },
-      { response: { ...BLOCKED_EGRESS_RESPONSE } },
-    ];
+    // interception. Git, apt, and npm all fail when the firewall terminates
+    // TLS to enforce method matchers.
+    allow[host] = [];
   }
   return { allow };
-}
-
-function isGitSetupHost(host: string): boolean {
-  return (
-    host === "github.com" ||
-    host === "codeload.github.com" ||
-    host === "*.githubusercontent.com"
-  );
-}
-
-function isOsPackageHost(host: string): boolean {
-  return (
-    host === "archive.ubuntu.com" ||
-    host === "security.ubuntu.com" ||
-    host === "ports.ubuntu.com" ||
-    host === "esm.ubuntu.com" ||
-    host === "deb.debian.org" ||
-    host === "security.debian.org"
-  );
-}
-
-function skipTlsInterception(host: string): boolean {
-  return isGitSetupHost(host) || isOsPackageHost(host);
 }
 
 /**
@@ -137,18 +91,14 @@ export const SANDBOX_WORKER_NETWORK_HOSTS = [
   "*.nodejs.org",
 ] as const;
 
-/** Setup downloads are read-only except Git HTTPS, which needs POST. */
-export const SANDBOX_SETUP_NETWORK_POLICY = methodRestrictedPolicy(
+/** Setup downloads stay on the allowlist; TLS interception is skipped so git/apt/npm work. */
+export const SANDBOX_SETUP_NETWORK_POLICY = allowlistedPolicy(
   SANDBOX_SETUP_NETWORK_HOSTS,
-  (host) => (isGitSetupHost(host) ? GIT_METHODS : READ_METHODS),
-  { interceptHosts: (host) => !skipTlsInterception(host) },
 );
 
-/** Model-directed worker traffic is read-only package and OS fetches. */
-export const SANDBOX_WORKER_NETWORK_POLICY = methodRestrictedPolicy(
+/** Model-directed worker traffic stays on package and OS hosts only. */
+export const SANDBOX_WORKER_NETWORK_POLICY = allowlistedPolicy(
   SANDBOX_WORKER_NETWORK_HOSTS,
-  () => READ_METHODS,
-  { interceptHosts: (host) => !isOsPackageHost(host) },
 );
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
