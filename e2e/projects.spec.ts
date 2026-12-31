@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { resetE2eUserState } from "./reset-state";
 
 test.describe("projects and memory", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("creates a project from chat, approves the roadmap, and shows milestone status", async ({
     page,
