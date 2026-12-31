@@ -549,6 +549,9 @@ WHERE target.id = numbered.id
   AND (target.ref_number IS NULL OR target.ref_number = 0)
 `;
 
+export const MESSAGE_TAINTED_SQL =
+  `ALTER TABLE messages ADD COLUMN IF NOT EXISTS tainted boolean NOT NULL DEFAULT false`;
+
 export const TASK_REF_CONSTRAINT_SQL = [
   `ALTER TABLE tasks ALTER COLUMN ref_number SET DEFAULT 0`,
   `UPDATE tasks SET ref_number = 0 WHERE ref_number IS NULL`,

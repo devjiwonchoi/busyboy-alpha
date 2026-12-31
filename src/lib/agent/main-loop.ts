@@ -227,7 +227,13 @@ export async function runMainLoop(input: {
   recentMessages: RecentMessage[];
   attachments: ProviderAttachment[];
   retrieval?: PublicWebRetrieval;
-}): Promise<{ text: string; sources: MainToolContext["sources"]; toolErrors: string[] }> {
+  historyTainted?: boolean;
+}): Promise<{
+  text: string;
+  sources: MainToolContext["sources"];
+  toolErrors: string[];
+  tainted: boolean;
+}> {
   const retrieval = input.retrieval ?? emptyRetrieval();
   const db = createScopedDb(input.userId);
   const [globalMemories, projectMemories, listedProjects] = await Promise.all([
@@ -254,7 +260,9 @@ export async function runMainLoop(input: {
     untrustedContent:
       input.attachments.length > 0 ||
       retrieval.sources.length > 0 ||
-      Boolean(retrieval.brief && retrieval.searched && !retrieval.failed),
+      Boolean(retrieval.brief && retrieval.searched && !retrieval.failed) ||
+      input.historyTainted === true ||
+      input.recentMessages.some((row) => row.tainted === true),
   };
   if (testDriver) {
     const tools = createMainTools(ctx);
@@ -268,6 +276,7 @@ export async function runMainLoop(input: {
       text: appendSourceLinks(text, ctx.sources),
       sources: ctx.sources,
       toolErrors: ctx.toolErrors,
+      tainted: ctx.untrustedContent,
     };
   }
 
@@ -289,6 +298,7 @@ export async function runMainLoop(input: {
       text: appendSourceLinks(text, ctx.sources),
       sources: ctx.sources,
       toolErrors: ctx.toolErrors,
+      tainted: ctx.untrustedContent,
     };
   }
 
@@ -323,5 +333,6 @@ export async function runMainLoop(input: {
     text: appendSourceLinks(text || toolErrorText || "Done.", ctx.sources),
     sources: ctx.sources,
     toolErrors: ctx.toolErrors,
+    tainted: ctx.untrustedContent,
   };
 }

@@ -50,6 +50,7 @@ export async function queueConnectorWrite(input: {
     role: "assistant",
     kind: "confirmation",
     content: preview.summary,
+    tainted: true,
     payload: {
       connectorActionId: action.id,
       connectorId: action.connectorId,
@@ -152,6 +153,7 @@ export async function applyConnectorActionDecision(input: {
       role: "assistant",
       kind: "result",
       content: result,
+      tainted: true,
       payload: { connectorActionId: claimed.id, decision: "approve" },
     });
     return executed;

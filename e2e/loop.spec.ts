@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { createHmac } from "node:crypto";
 import { resetE2eUserState } from "./reset-state";
+import { waitForTaskAndApprove } from "./approve-pending";
 
 const headers = {
   "x-test-user-id": "tester",
@@ -40,20 +41,7 @@ async function sendAndApprove(page: import("@playwright/test").Page, goal: strin
   await expect(
     page.getByTestId("chat-bubble-user").filter({ hasText: renderedHasText(goal).slice(0, 40) }),
   ).toBeVisible();
-  await expect
-    .poll(async () => {
-      const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
-      if (!listed.ok()) return "";
-      const payload = (await listed.json()) as {
-        tasks: Array<{ intention: string; status: string }>;
-      };
-      return (
-        payload.tasks.find((task) =>
-          task.intention.includes(renderedHasText(goal).slice(0, 24)),
-        )?.status ?? ""
-      );
-    }, { timeout: 45_000 })
-    .not.toBe("");
+  await waitForTaskAndApprove(page, renderedHasText(goal).slice(0, 24));
 }
 
 async function taskByIntention(page: import("@playwright/test").Page, needle: string) {

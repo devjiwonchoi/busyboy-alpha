@@ -92,7 +92,50 @@ export function markUntrustedContent(ctx: MainToolContext) {
 }
 
 export function turnHasOnlyTypedUserMessage(ctx: MainToolContext) {
-  return !ctx.untrustedContent && ctx.attachments.length === 0;
+  return (
+    !ctx.untrustedContent &&
+    ctx.attachments.length === 0 &&
+    !ctx.recentMessages.some((row) => row.tainted === true)
+  );
+}
+
+async function queueTaskNeedsYou(
+  ctx: MainToolContext,
+  task: {
+    id: string;
+    intention: string;
+    endState: string;
+    steps: string[];
+    priority: string;
+    refNumber: number | null;
+  },
+) {
+  const db = createScopedDb(ctx.userId);
+  await db.updateTask(task.id, { status: "needs_you", editRequested: false });
+  const card = await db.insertMessage({
+    role: "assistant",
+    kind: "confirmation",
+    content: task.endState,
+    taskId: task.id,
+    tainted: true,
+    payload: withInReplyTo(ctx.messageId, {
+      taskId: task.id,
+      intention: task.intention,
+      end_state: task.endState,
+      steps: task.steps,
+      priority: task.priority,
+      refNumber: task.refNumber ?? null,
+      status: "needs_you",
+    }),
+  });
+  await emitTaskNeedsYou({
+    userId: ctx.userId,
+    taskId: task.id,
+    refNumber: task.refNumber,
+    messageId: card.id,
+    detail: task.intention,
+  });
+  return card;
 }
 
 function toolFailure(ctx: MainToolContext, error: unknown) {
@@ -263,6 +306,7 @@ export function createMainTools(ctx: MainToolContext) {
               goal: goal.trim(),
             });
           }
+          if (created.tainted) markUntrustedContent(ctx);
           const selfApprove = turnHasOnlyTypedUserMessage(ctx);
           await insertProjectPlanCard(ctx.userId, {
             projectId: created.project.id,
@@ -273,6 +317,7 @@ export function createMainTools(ctx: MainToolContext) {
             milestones: created.plan.milestones,
             inReplyTo: ctx.messageId,
             started: selfApprove,
+            tainted: !selfApprove,
           });
           if (selfApprove) {
             await applyProjectPlanConfirmation(
@@ -344,28 +389,7 @@ export function createMainTools(ctx: MainToolContext) {
             },
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
-            const card = await db.insertMessage({
-              role: "assistant",
-              kind: "confirmation",
-              content: task.endState,
-              taskId: task.id,
-              payload: withInReplyTo(ctx.messageId, {
-                taskId: task.id,
-                intention: task.intention,
-                end_state: task.endState,
-                steps: task.steps,
-                priority: task.priority,
-                refNumber: task.refNumber ?? null,
-                status: "needs_you",
-              }),
-            });
-            await emitTaskNeedsYou({
-              userId: ctx.userId,
-              taskId: task.id,
-              refNumber: task.refNumber,
-              messageId: card.id,
-              detail: task.intention,
-            });
+            await queueTaskNeedsYou(ctx, task);
             return {
               taskId: task.id,
               refNumber: task.refNumber,
@@ -411,6 +435,21 @@ export function createMainTools(ctx: MainToolContext) {
             type: "supplemented",
             payload: { message: detail },
           });
+          if (!turnHasOnlyTypedUserMessage(ctx)) {
+            await queueTaskNeedsYou(ctx, {
+              id: target.id,
+              intention: updated?.intention ?? `${target.intention}\n${detail}`,
+              endState: updated?.endState ?? target.endState,
+              steps: updated?.steps ?? target.steps,
+              priority: updated?.priority ?? target.priority,
+              refNumber: target.refNumber,
+            });
+            return {
+              taskId: target.id,
+              intention: updated?.intention ?? target.intention,
+              pendingApproval: true,
+            };
+          }
           return { taskId: target.id, intention: updated?.intention ?? target.intention };
         }),
     }),
@@ -452,6 +491,21 @@ export function createMainTools(ctx: MainToolContext) {
             priority: decomposition.priority,
             typedRequest: [target.typedRequest, change].filter(Boolean).join("\n"),
           });
+          if (!turnHasOnlyTypedUserMessage(ctx)) {
+            await queueTaskNeedsYou(ctx, {
+              id: target.id,
+              intention: decomposition.intention,
+              endState: plan.endState,
+              steps: plan.steps,
+              priority: decomposition.priority,
+              refNumber: target.refNumber,
+            });
+            return {
+              taskId: target.id,
+              endState: plan.endState,
+              pendingApproval: true,
+            };
+          }
           return { taskId: target.id, endState: plan.endState };
         }),
     }),
@@ -486,7 +540,11 @@ export function createMainTools(ctx: MainToolContext) {
             ctx.userId,
             `Hand off context from ${fromProject} to ${toProject}.`,
             ctx.messageId,
+            !turnHasOnlyTypedUserMessage(ctx),
           );
+          if (handoff.tainted || !turnHasOnlyTypedUserMessage(ctx)) {
+            markUntrustedContent(ctx);
+          }
           return { handoffId: handoff.id };
         }),
     }),
@@ -513,6 +571,9 @@ export function createMainTools(ctx: MainToolContext) {
             message,
             thread: "main",
           });
+          if (woken && "tainted" in woken && woken.tainted) {
+            markUntrustedContent(ctx);
+          }
           return {
             projectId: project.id,
             reply: woken && "reply" in woken ? woken.reply : null,

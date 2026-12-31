@@ -274,6 +274,7 @@ export const messages = pgTable(
     projectId: text("project_id"),
     thread: text("thread").notNull().default("main"),
     payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+    tainted: boolean("tainted").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

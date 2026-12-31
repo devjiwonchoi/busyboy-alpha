@@ -23,25 +23,30 @@ import { runMainLoop, runPublicWebPhase } from "./main-loop";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
-function recentHistory(
-  history: Array<{
-    id: string;
-    role: string;
-    kind: string;
-    content: string;
-    taskId: string | null;
-    payload?: Record<string, unknown> | null;
-  }>,
+type StoredHistoryMessage = {
+  id: string;
+  role: string;
+  kind: string;
+  content: string;
+  taskId: string | null;
+  payload?: Record<string, unknown> | null;
+  tainted?: boolean | null;
+};
+
+function recentWindow(
+  history: StoredHistoryMessage[],
   currentMessageId: string,
-): RecentMessage[] {
+): StoredHistoryMessage[] {
   return history
     .filter(
-      (row) =>
-        row.id !== currentMessageId &&
-        row.kind !== "error" &&
-        !isReplyProgressMessage(row),
+      (row) => row.id !== currentMessageId && !isReplyProgressMessage(row),
     )
-    .slice(-RECENT_MESSAGE_LIMIT)
+    .slice(-RECENT_MESSAGE_LIMIT);
+}
+
+function recentHistory(window: StoredHistoryMessage[]): RecentMessage[] {
+  return window
+    .filter((row) => row.kind !== "error")
     .map((row) => ({
       role: row.role,
       kind: row.kind,
@@ -50,6 +55,7 @@ function recentHistory(
         attachmentsFromPayload(row.payload),
       ),
       taskId: row.taskId,
+      tainted: row.tainted === true,
     }));
 }
 
@@ -76,18 +82,26 @@ async function runMainRouterInContext(userId: string, messageId: string) {
   if (!message) return;
   if (message.thread && message.thread !== "main") return;
 
+  const history = await db.listMainMessages();
   try {
     await insertReplyProgress(userId, message.id, "thinking");
-    const history = await db.listMainMessages();
     await routeMainMessage(userId, message, history);
   } catch (error) {
     console.error("[busyboy] Main router failed", error);
     const formatted = formatErrorForUser(error);
     try {
+      const window = recentWindow(history, message.id);
+      const stored = await db.listMessageAttachments(message.id);
+      const latest = await db.getMessage(message.id);
       await db.insertMessage({
         role: "assistant",
         kind: "error",
         content: formatted.content,
+        tainted:
+          latest?.tainted === true ||
+          message.tainted === true ||
+          stored.length > 0 ||
+          window.some((row) => row.tainted === true),
         payload: withInReplyTo(message.id, {
           errorName: formatted.errorName,
           statusCode: formatted.statusCode ?? null,
@@ -102,22 +116,23 @@ async function runMainRouterInContext(userId: string, messageId: string) {
 
 async function routeMainMessage(
   userId: string,
-  message: { id: string; content: string; payload?: Record<string, unknown> | null },
-  history: Array<{
+  message: {
     id: string;
-    role: string;
-    kind: string;
     content: string;
-    taskId: string | null;
     payload?: Record<string, unknown> | null;
-  }>,
+    tainted?: boolean | null;
+  },
+  history: StoredHistoryMessage[],
 ) {
   const db = createScopedDb(userId);
   const stored = await db.listMessageAttachments(message.id);
   const publicAttachments = stored.map(toPublicAttachment);
   const typed = message.content.trim();
   const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
-  const recentMessages = recentHistory(history, message.id);
+  const window = recentWindow(history, message.id);
+  const recentMessages = recentHistory(window);
+  const historyTainted =
+    message.tainted === true || window.some((row) => row.tainted === true);
   // Public web tools see only the typed request, before memories, history,
   // attachment bytes, or connector results are loaded into the private loop.
   const retrieval = await runPublicWebPhase({
@@ -125,10 +140,17 @@ async function routeMainMessage(
     messageId: message.id,
     message: content,
   });
+  const retrievalTainted =
+    retrieval.sources.length > 0 ||
+    Boolean(retrieval.brief && retrieval.searched && !retrieval.failed);
   const attachments = await loadModelAttachments(
     userId,
     stored.map((row) => row.id),
   );
+  if (attachments.length > 0 || retrievalTainted) {
+    await db.markMessageTainted(message.id);
+    message.tainted = true;
+  }
   const loop = await runMainLoop({
     userId,
     messageId: message.id,
@@ -136,6 +158,7 @@ async function routeMainMessage(
     recentMessages,
     attachments,
     retrieval,
+    historyTainted,
   });
   const reply = loop.toolErrors.length
     ? [loop.text, ...loop.toolErrors.filter((error) => !loop.text.includes(error))]
@@ -150,6 +173,7 @@ async function routeMainMessage(
       message.id,
       loop.sources.length > 0 ? { sources: loop.sources } : null,
     ),
+    tainted: loop.tainted || loop.sources.length > 0,
   });
 }
 

@@ -39,6 +39,7 @@ export type RecentMessage = {
   kind: string;
   content: string;
   taskId: string | null;
+  tainted?: boolean;
 };
 
 export type ProviderAttachment = {

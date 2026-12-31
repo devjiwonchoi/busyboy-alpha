@@ -33,6 +33,7 @@ import { retrievePublicWeb } from "./web-tools";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
 import { runWithUsageContext } from "../usage-context";
+import { payloadHasExternalContent } from "./taint";
 import {
   composeChatTaskResult,
   composeTaskDetailResult,
@@ -138,6 +139,16 @@ function structuredResult(input: {
   };
 }
 
+async function taskOutputTainted(
+  db: ReturnType<typeof createScopedDb>,
+  taskId: string,
+  payload: Record<string, unknown> | null,
+) {
+  if (payloadHasExternalContent(payload)) return true;
+  const files = await db.listTaskAttachments(taskId);
+  return files.length > 0;
+}
+
 async function markTaskFailed(
   userId: string,
   taskId: string,
@@ -171,6 +182,12 @@ async function markTaskFailed(
       kind: "error",
       content: chat,
       taskId,
+      tainted: await taskOutputTainted(db, taskId, {
+        errorName: formatted.errorName,
+        statusCode: formatted.statusCode ?? null,
+        message: formatted.message,
+        structured,
+      }),
       payload: {
         errorName: formatted.errorName,
         statusCode: formatted.statusCode ?? null,
@@ -224,6 +241,7 @@ async function finishMockPullRequestLoop(
       kind: "error",
       content: reason,
       taskId: task.id,
+      tainted: await taskOutputTainted(db, task.id, null),
     });
     return reason;
   }
@@ -306,6 +324,10 @@ async function finishMockPullRequestLoop(
       kind: "error",
       content: monitored.chat,
       taskId: task.id,
+      tainted: await taskOutputTainted(db, task.id, {
+        prUrl: published.prUrl,
+        structured: monitored.structured,
+      }),
       payload: {
         errorName: "CiFailedError",
         prUrl: published.prUrl,
@@ -329,6 +351,10 @@ async function finishMockPullRequestLoop(
     kind: "result",
     content: monitored.chat,
     taskId: task.id,
+    tainted: await taskOutputTainted(db, task.id, {
+      prUrl: published.prUrl,
+      structured: monitored.structured,
+    }),
     payload: {
       result: monitored.chat,
       prUrl: published.prUrl,
@@ -486,6 +512,11 @@ async function runMockSubAgent(userId: string, taskId: string) {
     kind: "result",
     content: summary,
     taskId,
+    tainted: await taskOutputTainted(db, taskId, {
+      prUrl,
+      structured,
+      ...(chatScreenshot ? { attachments: [chatScreenshot] } : {}),
+    }),
     payload: {
       end_state: finished?.endState,
       result: summary,
@@ -727,6 +758,12 @@ async function runSandboxSubAgent(
       kind: "error",
       content: chatError,
       taskId,
+      tainted: await taskOutputTainted(db, taskId, {
+        prUrl: result.prUrl,
+        changedFiles: result.changedFiles,
+        commandsRun: result.commandsRun,
+        structured,
+      }),
       payload: {
         errorName: "UnmetEndStateError",
         end_state: task.endState,
@@ -802,6 +839,10 @@ async function runSandboxSubAgent(
         kind: "error",
         content: monitored.chat,
         taskId,
+        tainted: await taskOutputTainted(db, taskId, {
+          prUrl: result.prUrl,
+          structured: monitored.structured,
+        }),
         payload: {
           errorName: "CiFailedError",
           result: monitored.chat,
@@ -827,6 +868,12 @@ async function runSandboxSubAgent(
       kind: "result",
       content: monitored.chat,
       taskId,
+      tainted: await taskOutputTainted(db, taskId, {
+        prUrl: result.prUrl,
+        changedFiles: result.changedFiles,
+        commandsRun: result.commandsRun,
+        structured: monitored.structured,
+      }),
       payload: {
         end_state: task.endState,
         result: monitored.chat,
@@ -861,6 +908,13 @@ async function runSandboxSubAgent(
     kind: "result",
     content: chatResult,
     taskId,
+    tainted: await taskOutputTainted(db, taskId, {
+      prUrl: result.prUrl,
+      changedFiles: result.changedFiles,
+      commandsRun: result.commandsRun,
+      structured,
+      ...(chatScreenshot ? { attachments: [chatScreenshot] } : {}),
+    }),
     payload: {
       end_state: task.endState,
       result: chatResult,

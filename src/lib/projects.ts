@@ -63,7 +63,12 @@ export async function createProjectFromChat(userId: string, message: string) {
     type: "plan_requested",
     message,
   });
-  return { project: (await db.getProject(project.id))!, agent, plan: planned.plan! };
+  return {
+    project: (await db.getProject(project.id))!,
+    agent,
+    plan: planned.plan!,
+    tainted: Boolean(planned && "tainted" in planned && planned.tainted),
+  };
 }
 
 export async function insertProjectPlanCard(
@@ -77,6 +82,7 @@ export async function insertProjectPlanCard(
     milestones: Array<{ title: string; tasks: Array<{ intention: string }> }>;
     inReplyTo?: string;
     started?: boolean;
+    tainted?: boolean;
   },
 ) {
   const db = createScopedDb(userId);
@@ -88,11 +94,13 @@ export async function insertProjectPlanCard(
         ? `The ${input.name} project agent broke the roadmap into milestones. Approve the plan to start independent tasks.`
         : `The ${input.name} project agent broke the roadmap into milestones. Independent tasks are starting.`,
     payload: input.inReplyTo ? withInReplyTo(input.inReplyTo) : null,
+    tainted: input.tainted === true,
   });
   const card = await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
     content: input.completionCriterion,
+    tainted: input.tainted === true,
     payload: input.inReplyTo
       ? withInReplyTo(input.inReplyTo, {
           projectPlanId: input.planId,
@@ -186,6 +194,7 @@ export async function handoffBetweenProjects(
   userId: string,
   message: string,
   inReplyTo?: string,
+  tainted = false,
 ) {
   const db = createScopedDb(userId);
   const listed = await db.listListedProjects();
@@ -224,13 +233,19 @@ export async function handoffBetweenProjects(
     type: "handoff_received",
     handoffId: handoff.id,
   });
+  const sourceThread = await db.listProjectMessages(from.id);
+  const handoffTainted =
+    tainted ||
+    Boolean(from.repoFullName) ||
+    sourceThread.some((row) => row.tainted === true);
   await db.insertMessage({
     role: "assistant",
     kind: "assistant",
     content: `Handed context from ${from.name} to ${to.name}. The ${to.name} project agent can read it now.`,
     payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
+    tainted: handoffTainted,
   });
-  return handoff;
+  return { ...handoff, tainted: handoffTainted };
 }
 
 export async function promoteCrossProjectLesson(userId: string, lesson: string) {

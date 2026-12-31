@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { resetE2eUserState } from "./reset-state";
+import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
 
 const artifacts = "/opt/cursor/artifacts";
 
@@ -194,6 +195,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a decided launch checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
 
     await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
 
@@ -226,6 +228,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a failing report __BUSYBOY_FORCE_WORKER_ERROR__ ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, "failing report");
     const errorBubble = page
       .getByTestId("chat-bubble-error")
       .filter({ hasText: "The task could not be finished." });
@@ -288,6 +291,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a waiting checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await beginTaskApproval(page, "waiting checklist");
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -315,6 +319,7 @@ test.describe("mobile chat 390x844", () => {
     const first = `Write a decided first checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(first);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, first);
     await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
     const firstResult = page.getByTestId("result-card").last();
 
@@ -322,6 +327,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.getByLabel("Message").fill(second);
       await page.getByRole("button", { name: "Send" }).click();
+      await waitForTaskAndApprove(page, second);
       await expect(firstResult).toBeVisible();
       await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
       await page.reload();
@@ -339,6 +345,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a GitHub App env vars note ${Date.now()} __BUSYBOY_PR_RESULT__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
     let taskId = "";
     await expect
       .poll(async () => {
@@ -420,6 +427,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a homepage visual check ${Date.now()} __BUSYBOY_SCREENSHOT_RESULT__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
     const result = page.getByTestId("result-card").last();
     await expect(result).toBeVisible({ timeout: 45_000 });
     await expect(result.getByTestId("result-screenshot")).toBeVisible();
@@ -471,6 +479,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a launch checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
     await expect(
       page.getByTestId("chat-bubble-user").filter({ hasText: goal }),
     ).toBeVisible();
@@ -495,6 +504,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.getByLabel("Message").fill(packing);
       await page.getByRole("button", { name: "Send" }).click();
+      await waitForTaskAndApprove(page, `pack${stamp}`);
       await expect(
         page.getByTestId("chat-bubble-user").filter({ hasText: `pack${stamp}` }),
       ).toBeVisible();
@@ -507,6 +517,7 @@ test.describe("mobile chat 390x844", () => {
 
       await page.getByLabel("Message").fill(login);
       await page.getByRole("button", { name: "Send" }).click();
+      await waitForTaskAndApprove(page, `login${stamp}`);
       await expect
         .poll(async () => {
           const payload = await listTasks(page);
@@ -792,6 +803,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.getByLabel("Message").fill(parentGoal);
       await page.getByRole("button", { name: "Send" }).click();
+      await beginTaskApproval(page, `parent${stamp}`);
       await expect
         .poll(async () => {
           const payload = await listTasks(page);
@@ -802,6 +814,7 @@ test.describe("mobile chat 390x844", () => {
 
       await page.getByLabel("Message").fill(childGoal);
       await page.getByRole("button", { name: "Send" }).click();
+      await waitForTaskAndApprove(page, `child${stamp}`);
       await expect
         .poll(async () => {
           const payload = await listTasks(page);
@@ -983,6 +996,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Draft a usage packing list usage${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
     await expect
       .poll(async () => {
         const listedTasks = await page.request.get("/api/tasks");
@@ -1043,6 +1057,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Draft a weekend packing list dark${stamp} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await beginTaskApproval(page, `dark${stamp}`);
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -1254,6 +1269,7 @@ test.describe("mobile chat 390x844", () => {
       const resultsBefore = await page.getByTestId("result-card").count();
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
+      await beginTaskApproval(page, goal);
       await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
@@ -1293,6 +1309,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
+      await beginTaskApproval(page, goal);
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
       });
@@ -1340,6 +1357,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Draft a loading list checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -1475,6 +1493,7 @@ test.describe("mobile chat 390x844", () => {
     ).toBeVisible();
     await expect(input).toBeEnabled();
 
+    await waitForTaskAndApprove(page, first);
     await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible();
     await expect(

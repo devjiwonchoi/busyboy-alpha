@@ -81,6 +81,7 @@ describe("production schema upgrade", () => {
     expect(added.has("tasks.typed_request")).toBe(true);
     expect(added.has("projects.typed_request")).toBe(true);
     expect(added.has("messages.project_id")).toBe(true);
+    expect(added.has("messages.tainted")).toBe(true);
     expect(added.has("memories.task_id")).toBe(true);
     expect(added.has("user_settings.reminder_minutes")).toBe(true);
     expect(added.has("notify_events.project_plan_id")).toBe(true);
@@ -175,7 +176,7 @@ describe("production schema upgrade", () => {
       ]),
     );
     expect(await columnNames(db, "messages")).toEqual(
-      expect.arrayContaining(["project_id", "thread"]),
+      expect.arrayContaining(["project_id", "thread", "tainted"]),
     );
     expect(await columnNames(db, "memories")).toEqual(
       expect.arrayContaining(["agent_id", "task_id", "kind", "writer"]),
@@ -202,10 +203,11 @@ describe("production schema upgrade", () => {
       "tasks_pr_url_idx",
     ]);
 
-    const preserved = await db.query<{ content: string }>(
-      `SELECT content FROM messages WHERE id = 'm1'`,
+    const preserved = await db.query<{ content: string; tainted: boolean }>(
+      `SELECT content, tainted FROM messages WHERE id = 'm1'`,
     );
     expect(preserved.rows[0]?.content).toBe("hello from old db");
+    expect(preserved.rows[0]?.tainted).toBe(false);
     const task = await db.query<{ intention: string; pr_url: string | null }>(
       `SELECT intention, pr_url FROM tasks WHERE id = 't1'`,
     );
@@ -221,6 +223,9 @@ describe("production schema upgrade", () => {
     );
     expect(await columnNames(db, "projects")).toEqual(
       expect.arrayContaining(["kind", "typed_request", "updated_at"]),
+    );
+    expect(await columnNames(db, "messages")).toEqual(
+      expect.arrayContaining(["tainted"]),
     );
     expect(await columnNames(db, "github_installations")).toEqual(
       expect.arrayContaining(["allowed_repos", "github_user_login"]),

@@ -35,6 +35,7 @@ import {
   TASK_RETROS_TABLE_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
+  MESSAGE_TAINTED_SQL,
 } from "./ddl";
 import * as schema from "./schema";
 
@@ -195,6 +196,7 @@ async function runMigrations(
   for (const statement of PROJECT_MODEL_SQL) {
     await query(statement);
   }
+  await query(MESSAGE_TAINTED_SQL);
 }
 
 async function queryRemote(

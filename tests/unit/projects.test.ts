@@ -365,6 +365,8 @@ describe("project agents reading the repository", () => {
     expect(plans[0]?.goal).toContain("acme/sensitive-app");
     expect(plans[0]?.goal).toContain("README.md");
     expect(plans[0]?.milestones[0]?.title).toContain("README.md");
+    expect(plans[0]?.status).toBe("needs_you");
+    expect(await db.listTasks()).toHaveLength(0);
   });
 
   it("lets Main and the project agent read repository files in chat", async () => {

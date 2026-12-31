@@ -668,6 +668,7 @@ export function createScopedDb(userId: string) {
       projectId?: string | null;
       thread?: MessageThread;
       payload?: Record<string, unknown> | null;
+      tainted?: boolean;
     }) {
       const db = await getDb();
       const thread = input.thread ?? (input.projectId ? "project" : "main");
@@ -682,6 +683,7 @@ export function createScopedDb(userId: string) {
         projectId: input.projectId ?? null,
         thread,
         payload: input.payload ?? null,
+        tainted: input.tainted === true,
         createdAt: new Date(),
       };
       await db.insert(messages).values(row);
@@ -847,6 +849,16 @@ export function createScopedDb(userId: string) {
         .orderBy(desc(messages.seq))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async markMessageTainted(messageId: string) {
+      const db = await getDb();
+      const updated = await db
+        .update(messages)
+        .set({ tainted: true })
+        .where(and(eq(messages.userId, uid), eq(messages.id, messageId)))
+        .returning();
+      return updated[0] ?? null;
     },
 
     async updateMessagePayload(
