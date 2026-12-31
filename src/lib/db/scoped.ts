@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
   agentHandoffs,
@@ -1252,6 +1252,21 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(pushSubscriptions.createdAt));
     },
 
+    async getPushSubscriptionByEndpoint(endpoint: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.userId, uid),
+            eq(pushSubscriptions.endpoint, endpoint),
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
     async upsertPushSubscription(input: {
       endpoint: string;
       p256dh: string;
@@ -1260,6 +1275,16 @@ export function createScopedDb(userId: string) {
       expirationTime?: Date | null;
     }) {
       const db = await getDb();
+      // One browser endpoint belongs to one account. Claiming it moves the
+      // binding off any previous account on a shared browser.
+      await db
+        .delete(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.endpoint, input.endpoint),
+            ne(pushSubscriptions.userId, uid),
+          ),
+        );
       const existing = await db
         .select()
         .from(pushSubscriptions)

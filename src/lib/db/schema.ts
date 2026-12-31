@@ -365,7 +365,7 @@ export const pushSubscriptions = pgTable(
   },
   (table) => [
     index("push_subscriptions_user_id_idx").on(table.userId),
-    uniqueIndex("push_subscriptions_user_endpoint_idx").on(table.userId, table.endpoint),
+    uniqueIndex("push_subscriptions_endpoint_idx").on(table.endpoint),
   ],
 );
 

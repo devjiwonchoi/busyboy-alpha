@@ -1,3 +1,7 @@
+const PUSH_ACCOUNT_DB = "busyboy-push";
+const PUSH_ACCOUNT_STORE = "meta";
+const PUSH_ACCOUNT_KEY = "userId";
+
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
@@ -6,23 +10,91 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-self.addEventListener("push", (event) => {
-  let data = {};
+function openPushAccountDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PUSH_ACCOUNT_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(PUSH_ACCOUNT_STORE)) {
+        request.result.createObjectStore(PUSH_ACCOUNT_STORE);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function readPushAccount() {
   try {
-    data = event.data ? event.data.json() : {};
+    const db = await openPushAccountDb();
+    const value = await new Promise((resolve, reject) => {
+      const tx = db.transaction(PUSH_ACCOUNT_STORE, "readonly");
+      const request = tx.objectStore(PUSH_ACCOUNT_STORE).get(PUSH_ACCOUNT_KEY);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return typeof value === "string" && value.trim() ? value.trim() : null;
   } catch {
-    data = { title: "BusyBoy", body: event.data ? event.data.text() : "" };
+    return null;
   }
-  const title = typeof data.title === "string" && data.title.trim() ? data.title : "BusyBoy";
-  const body = typeof data.body === "string" ? data.body : "";
-  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/";
+}
+
+async function writePushAccount(userId) {
+  try {
+    const db = await openPushAccountDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PUSH_ACCOUNT_STORE, "readwrite");
+      const store = tx.objectStore(PUSH_ACCOUNT_STORE);
+      if (userId) store.put(userId, PUSH_ACCOUNT_KEY);
+      else store.delete(PUSH_ACCOUNT_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Account checks fall back to hiding private notification content.
+  }
+}
+
+self.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "busyboy-account") return;
+  const userId =
+    typeof event.data.userId === "string" && event.data.userId.trim()
+      ? event.data.userId.trim()
+      : null;
+  event.waitUntil(writePushAccount(userId));
+});
+
+self.addEventListener("push", (event) => {
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: "/icon-192x192.png",
-      badge: "/badge-72x72.png",
-      data: { url },
-    }),
+    (async () => {
+      let data = {};
+      try {
+        data = event.data ? event.data.json() : {};
+      } catch {
+        data = {};
+      }
+      const accountId = await readPushAccount();
+      const payloadUserId =
+        typeof data.userId === "string" && data.userId.trim() ? data.userId.trim() : null;
+      const sameAccount = Boolean(accountId && payloadUserId && accountId === payloadUserId);
+      const title = sameAccount
+        ? typeof data.title === "string" && data.title.trim()
+          ? data.title
+          : "BusyBoy"
+        : "BusyBoy";
+      const body = sameAccount && typeof data.body === "string" ? data.body : "";
+      const url =
+        sameAccount && typeof data.url === "string" && data.url.startsWith("/")
+          ? data.url
+          : "/";
+      await self.registration.showNotification(title, {
+        body,
+        icon: "/icon-192x192.png",
+        badge: "/badge-72x72.png",
+        data: { url },
+      });
+    })(),
   );
 });
 

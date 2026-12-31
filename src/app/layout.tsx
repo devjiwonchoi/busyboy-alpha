@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { SessionPushGuard } from "@/components/session-push-guard";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className="h-full">
       <body className="h-dvh overflow-x-hidden">
         <ServiceWorkerRegister />
+        <SessionPushGuard />
         {children}
       </body>
     </html>

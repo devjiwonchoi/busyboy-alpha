@@ -264,4 +264,18 @@ describe("cross-user isolation", () => {
     );
     expect(await bob.listPushSubscriptions()).toHaveLength(1);
   });
+
+  it("does not let another user delete a different browser binding", async () => {
+    const alice = createScopedDb("alice");
+    const bob = createScopedDb("bob");
+    await alice.upsertPushSubscription({
+      endpoint: "https://fcm.googleapis.com/fcm/send/alice-device",
+      p256dh: "alice-p256dh-key-value-123456",
+      auth: "alice-auth-key",
+    });
+    expect(
+      await bob.deletePushSubscription("https://fcm.googleapis.com/fcm/send/alice-device"),
+    ).toBe(false);
+    expect(await alice.listPushSubscriptions()).toHaveLength(1);
+  });
 });

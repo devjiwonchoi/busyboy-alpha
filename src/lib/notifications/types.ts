@@ -32,6 +32,7 @@ export type NotificationPayload = {
   body: string;
   url: string;
   eventType: UserEventType | "test" | "reminder";
+  userId?: string | null;
   taskId?: string | null;
   messageId?: string | null;
 };

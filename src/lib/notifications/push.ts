@@ -29,7 +29,7 @@ export async function sendPushToUser(
   ensureVapid();
   const db = createScopedDb(userId);
   const subscriptions = await db.listPushSubscriptions();
-  const body = JSON.stringify(payload);
+  const body = JSON.stringify({ ...payload, userId });
   let sent = 0;
   let removed = 0;
   const now = Date.now();
@@ -43,13 +43,17 @@ export async function sendPushToUser(
       removed += 1;
       continue;
     }
+    const owned = await db.getPushSubscriptionByEndpoint(subscription.endpoint);
+    if (!owned || owned.id !== subscription.id) {
+      continue;
+    }
     try {
       await sendNotification(
         {
-          endpoint: subscription.endpoint,
+          endpoint: owned.endpoint,
           keys: {
-            p256dh: subscription.p256dh,
-            auth: subscription.auth,
+            p256dh: owned.p256dh,
+            auth: owned.auth,
           },
         },
         body,

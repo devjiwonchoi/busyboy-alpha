@@ -57,6 +57,7 @@ test.describe("proactive notifications", () => {
       expect(first.title).toBe("Needs You");
       expect(String(first.body)).toMatch(/Approve or edit/);
       expect(String(first.url)).toMatch(/card=|\/tasks\//);
+      expect(first.userId).toBe("tester");
 
       const listed = await page.request.get("/api/tasks", { headers: testApiHeaders });
       const tasks = (await listed.json()) as {
@@ -100,6 +101,100 @@ test.describe("proactive notifications", () => {
         data: { endpoint: receiver.endpoint },
       });
     } finally {
+      await receiver.close();
+    }
+  });
+
+  test("account switch rebinds the shared endpoint and sign-out removes the binding", async ({
+    page,
+  }) => {
+    const receiver = await startPushReceiver();
+    const aliceHeaders = {
+      "x-test-user-id": "alice",
+      "Content-Type": "application/json",
+    };
+    const bobHeaders = {
+      "x-test-user-id": "bob",
+      "Content-Type": "application/json",
+    };
+    try {
+      await page.goto("/settings");
+      const aliceSaved = await page.request.post("/api/notifications/subscribe", {
+        headers: aliceHeaders,
+        data: {
+          endpoint: receiver.endpoint,
+          keys: receiver.subscription.keys,
+        },
+      });
+      expect(aliceSaved.ok()).toBe(true);
+
+      const bobSaved = await page.request.post("/api/notifications/subscribe", {
+        headers: bobHeaders,
+        data: {
+          endpoint: receiver.endpoint,
+          keys: receiver.subscription.keys,
+        },
+      });
+      expect(bobSaved.ok()).toBe(true);
+
+      const aliceAfterSwitch = await page.request.post("/api/notifications/test", {
+        headers: aliceHeaders,
+      });
+      expect(aliceAfterSwitch.status()).toBe(400);
+      expect(receiver.received).toHaveLength(0);
+
+      const bobTest = await page.request.post("/api/notifications/test", {
+        headers: bobHeaders,
+      });
+      expect(bobTest.ok()).toBe(true);
+      await expect
+        .poll(() => receiver.received.length, { timeout: 10_000 })
+        .toBeGreaterThan(0);
+      expect(receiver.received[0]?.payload.userId).toBe("bob");
+
+      await expect(page.getByTestId("settings-sign-out")).toBeVisible();
+      const testerSaved = await page.request.post("/api/notifications/subscribe", {
+        headers: testApiHeaders,
+        data: {
+          endpoint: receiver.endpoint,
+          keys: receiver.subscription.keys,
+        },
+      });
+      expect(testerSaved.ok()).toBe(true);
+      await page.evaluate((endpoint) => {
+        window.localStorage.setItem("busyboy.push.endpoint", endpoint);
+      }, receiver.endpoint);
+
+      await page.getByTestId("settings-sign-out").click();
+      await expect(page).toHaveURL(/\/sign-in/, { timeout: 15_000 });
+
+      const afterSignOut = await page.request.get("/api/notifications", {
+        headers: testApiHeaders,
+      });
+      expect(afterSignOut.ok()).toBe(true);
+      expect(((await afterSignOut.json()) as { subscribed: boolean }).subscribed).toBe(
+        false,
+      );
+
+      const before = receiver.received.length;
+      const testerTest = await page.request.post("/api/notifications/test", {
+        headers: testApiHeaders,
+      });
+      expect(testerTest.status()).toBe(400);
+      expect(receiver.received).toHaveLength(before);
+    } finally {
+      await page.request.delete("/api/notifications/subscribe", {
+        headers: aliceHeaders,
+        data: { endpoint: receiver.endpoint },
+      });
+      await page.request.delete("/api/notifications/subscribe", {
+        headers: bobHeaders,
+        data: { endpoint: receiver.endpoint },
+      });
+      await page.request.delete("/api/notifications/subscribe", {
+        headers: testApiHeaders,
+        data: { endpoint: receiver.endpoint },
+      });
       await receiver.close();
     }
   });

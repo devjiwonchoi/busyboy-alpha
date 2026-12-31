@@ -3,10 +3,13 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
 import { NotificationsSettings } from "@/components/notifications-settings";
 import { PasswordInput } from "@/components/password-input";
+import { authClient } from "@/lib/auth-client";
+import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 
 type CatalogModel = {
   id: string;
@@ -167,6 +170,7 @@ export function SettingsView({
   const [mainQuery, setMainQuery] = useState("");
   const [workerQuery, setWorkerQuery] = useState("");
   const [loadError, setLoadError] = useState("");
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState("");
@@ -737,6 +741,30 @@ export function SettingsView({
         </section>
 
         <NotificationsSettings headers={headers} />
+
+        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
+          <h2 className="text-sm font-medium">Account</h2>
+          <p className="mt-1 text-xs text-[var(--ui-muted-foreground)]">
+            Sign out to remove this browser from your notification devices.
+          </p>
+          <button
+            type="button"
+            data-testid="settings-sign-out"
+            className="mt-2 min-h-11 rounded-xl px-3 text-sm"
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              void (async () => {
+                await releaseBrowserPushSubscription(headers);
+                document.cookie = "busyboy_test_user=; path=/; max-age=0";
+                await authClient.signOut().catch(() => undefined);
+                router.push("/sign-in");
+                router.refresh();
+              })();
+            }}
+          >
+            Sign out
+          </button>
+        </section>
 
         <section
           data-testid="settings-github"

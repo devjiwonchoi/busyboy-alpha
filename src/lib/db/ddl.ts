@@ -333,8 +333,8 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id);
-CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_user_endpoint_idx
-  ON push_subscriptions(user_id, endpoint);
+CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_endpoint_idx
+  ON push_subscriptions(endpoint);
 
 CREATE TABLE IF NOT EXISTS notify_events (
   id text PRIMARY KEY,
@@ -536,7 +536,20 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 
 export const PUSH_SUBSCRIPTIONS_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_user_endpoint_idx ON push_subscriptions(user_id, endpoint)`,
+  `DELETE FROM push_subscriptions
+     WHERE id IN (
+       SELECT id FROM (
+         SELECT id,
+           ROW_NUMBER() OVER (
+             PARTITION BY endpoint
+             ORDER BY updated_at DESC, created_at DESC
+           ) AS rn
+         FROM push_subscriptions
+       ) ranked
+       WHERE rn > 1
+     )`,
+  `DROP INDEX IF EXISTS push_subscriptions_user_endpoint_idx`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_endpoint_idx ON push_subscriptions(endpoint)`,
 ] as const;
 
 export const NOTIFY_EVENTS_TABLE_SQL = `

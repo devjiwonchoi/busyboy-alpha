@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import "../helpers";
 import { GET as getNotifications } from "@/app/api/notifications/route";
-import { POST as subscribe } from "@/app/api/notifications/subscribe/route";
+import {
+  DELETE as unsubscribe,
+  POST as subscribe,
+} from "@/app/api/notifications/subscribe/route";
 import { POST as sendTest } from "@/app/api/notifications/test/route";
 import { PATCH as patchReminder } from "@/app/api/notifications/reminder/route";
 import { GET as reminderCron } from "@/app/api/cron/notify-reminders/route";
@@ -10,6 +13,7 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { runMainRouter } from "@/lib/agent/main";
 import { emitUserEvent } from "@/lib/notifications/emit";
+import { sendPushToUser } from "@/lib/notifications/push";
 import { processDueReminders } from "@/lib/notifications/reminders";
 import { validatePushEndpoint } from "@/lib/notifications/endpoint";
 import {
@@ -76,6 +80,98 @@ describe("notifications", () => {
     }
   });
 
+  it("moves a shared browser endpoint to the account that just subscribed", async () => {
+    const receiver = await startPushReceiver();
+    try {
+      const aliceSaved = await subscribe(
+        authedRequest("http://localhost/api/notifications/subscribe", {
+          method: "POST",
+          userId: "alice",
+          body: JSON.stringify({
+            endpoint: receiver.endpoint,
+            keys: receiver.subscription.keys,
+          }),
+        }),
+      );
+      expect(aliceSaved.status).toBe(200);
+
+      const bobSaved = await subscribe(
+        authedRequest("http://localhost/api/notifications/subscribe", {
+          method: "POST",
+          userId: "bob",
+          body: JSON.stringify({
+            endpoint: receiver.endpoint,
+            keys: receiver.subscription.keys,
+          }),
+        }),
+      );
+      expect(bobSaved.status).toBe(200);
+      expect(await createScopedDb("alice").listPushSubscriptions()).toHaveLength(0);
+      expect(await createScopedDb("bob").listPushSubscriptions()).toHaveLength(1);
+
+      const aliceSend = await sendPushToUser("alice", {
+        title: "Needs You",
+        body: "Alice private task",
+        url: "/tasks/alice",
+        eventType: "needs_you",
+      });
+      expect(aliceSend.sent).toBe(0);
+      expect(receiver.received).toHaveLength(0);
+
+      const bobSend = await sendPushToUser("bob", {
+        title: "Needs You",
+        body: "Bob private task",
+        url: "/tasks/bob",
+        eventType: "needs_you",
+      });
+      expect(bobSend.sent).toBe(1);
+      expect(receiver.received).toHaveLength(1);
+      expect(receiver.received[0]?.payload.userId).toBe("bob");
+      expect(receiver.received[0]?.payload.body).toBe("Bob private task");
+    } finally {
+      await receiver.close();
+    }
+  });
+
+  it("removes the browser binding on sign-out unsubscribe", async () => {
+    const receiver = await startPushReceiver();
+    try {
+      const saved = await subscribe(
+        authedRequest("http://localhost/api/notifications/subscribe", {
+          method: "POST",
+          userId: "alice",
+          body: JSON.stringify({
+            endpoint: receiver.endpoint,
+            keys: receiver.subscription.keys,
+          }),
+        }),
+      );
+      expect(saved.status).toBe(200);
+      expect(await createScopedDb("alice").listPushSubscriptions()).toHaveLength(1);
+
+      const removed = await unsubscribe(
+        authedRequest("http://localhost/api/notifications/subscribe", {
+          method: "DELETE",
+          userId: "alice",
+          body: JSON.stringify({ endpoint: receiver.endpoint }),
+        }),
+      );
+      expect(removed.status).toBe(200);
+      expect(await createScopedDb("alice").listPushSubscriptions()).toHaveLength(0);
+
+      const afterSignOut = await sendPushToUser("alice", {
+        title: "Needs You",
+        body: "Alice private task",
+        url: "/tasks/alice",
+        eventType: "needs_you",
+      });
+      expect(afterSignOut.sent).toBe(0);
+      expect(receiver.received).toHaveLength(0);
+    } finally {
+      await receiver.close();
+    }
+  });
+
   it("delivers an event payload to the subscribed push endpoint", async () => {
     const receiver = await startPushReceiver();
     try {
@@ -108,6 +204,7 @@ describe("notifications", () => {
       expect(String(payload.body)).toMatch(/Approve or edit/);
       expect(String(payload.url)).toMatch(/^\//);
       expect(payload.eventType).toBe("needs_you");
+      expect(payload.userId).toBe("tester");
     } finally {
       await receiver.close();
     }

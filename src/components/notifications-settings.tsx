@@ -6,7 +6,10 @@ import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
 import {
   pushSupportError,
+  releaseBrowserPushSubscription,
+  rememberPushEndpoint,
   urlBase64ToUint8Array,
+  writePushAccount,
 } from "@/lib/notifications/client";
 
 type NotificationsPayload = {
@@ -129,6 +132,23 @@ export function NotificationsSettings({
           );
         }),
       ]);
+      const session = await fetch("/api/session", { headers, cache: "no-store" }).catch(
+        () => null,
+      );
+      const sessionBody = (await session?.json().catch(() => null)) as
+        | { user?: { id?: string } }
+        | null;
+      const userId = sessionBody?.user?.id?.trim() ?? "";
+      if (!userId) {
+        setError("Sign in to enable notifications.");
+        setBusy(false);
+        return;
+      }
+      await writePushAccount(userId);
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        await existing.unsubscribe().catch(() => undefined);
+      }
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(payload.publicKey),
@@ -154,6 +174,7 @@ export function NotificationsSettings({
         setBusy(false);
         return;
       }
+      rememberPushEndpoint(json.endpoint ?? subscription.endpoint);
       await load();
     } catch (caught) {
       const message =
@@ -169,17 +190,9 @@ export function NotificationsSettings({
     setBusy(true);
     setError("");
     try {
-      const registration = await navigator.serviceWorker.ready.catch(() => null);
-      const subscription = await registration?.pushManager.getSubscription();
-      await subscription?.unsubscribe().catch(() => undefined);
-      const response = await fetch("/api/notifications/subscribe", {
-        method: "DELETE",
-        headers,
-        body: JSON.stringify({ endpoint: subscription?.endpoint ?? "" }),
-      }).catch(() => null);
-      if (!response || !response.ok) {
-        const body = (await response?.json().catch(() => null)) as { error?: string } | null;
-        setError(body?.error || "Could not disable notifications.");
+      const released = await releaseBrowserPushSubscription(headers);
+      if (!released) {
+        setError("Could not disable notifications.");
         setBusy(false);
         return;
       }
