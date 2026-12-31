@@ -121,6 +121,7 @@ export async function cancelNeedsYouReminders(
     taskId?: string | null;
     connectorActionId?: string | null;
     projectPlanId?: string | null;
+    messageId?: string | null;
   },
 ): Promise<number> {
   try {
@@ -182,6 +183,20 @@ export async function emitPrEvent(input: {
     skipChatCard: input.skipChatCard ?? input.type === "pr_ready",
     reminder: false,
     dedupeKey: `${input.type}:task:${input.taskId}`,
+  });
+}
+
+export async function emitIrreversibleNeedsYou(input: {
+  userId: string;
+  messageId: string;
+  detail?: string | null;
+}) {
+  return emitUserEvent(input.userId, {
+    type: "needs_you",
+    messageId: input.messageId,
+    detail: input.detail,
+    skipChatCard: true,
+    dedupeKey: `needs_you:irreversible:${input.messageId}`,
   });
 }
 

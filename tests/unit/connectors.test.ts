@@ -371,7 +371,7 @@ describe("connector layer", () => {
       content: `#${task.refNumber} approve`,
     });
     await runMainRouter("tester", targeted.id);
-    expect((await db.getTask(task.id))?.status).not.toBe("needs_you");
+    expect((await db.getTask(task.id))?.status).toBe("needs_you");
     expect((await db.getConnectorAction(queued.id))?.status).toBe("needs_you");
     expect(listMockConnectorWrites()).toHaveLength(0);
 

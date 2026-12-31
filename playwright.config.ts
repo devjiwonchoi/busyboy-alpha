@@ -53,7 +53,7 @@ export default defineConfig({
         ? /upgrade\.spec\.ts/
         : isUpgradeBaseSuite
           ? /upgrade-base\.spec\.ts/
-          : /(mobile|github|z-connectors|loop|projects|web-search|notifications)\.spec\.ts/,
+          : /(mobile|github|z-connectors|loop|projects|web-search|notifications|harness)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,

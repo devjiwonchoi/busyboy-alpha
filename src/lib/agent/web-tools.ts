@@ -102,9 +102,20 @@ function sanitizeSearchResults(output: unknown) {
   };
 }
 
-async function searchPublicWeb(query: string, oidcToken?: string) {
+export async function searchPublicWeb(query: string, oidcToken?: string) {
   const trimmed = query.trim().slice(0, 128);
   if (!trimmed) throw new Error("Search query is required");
+  if (agentProviderName() === "mock") {
+    return sanitizeSearchResults({
+      results: [
+        {
+          title: "Next.js Docs",
+          url: "https://nextjs.org/docs",
+          snippet: "The latest Next.js documentation is on the Next.js site.",
+        },
+      ],
+    });
+  }
   const result = await generateText({
     model: getGatewayModel(oidcToken),
     tools: {
@@ -118,10 +129,30 @@ async function searchPublicWeb(query: string, oidcToken?: string) {
     prompt: `Search the public web for: ${trimmed}`,
     stopWhen: stepCountIs(2),
   });
-  return sanitizeSearchResults(result.toolResults?.[0]?.output);
+  const toolError = result.content?.find(
+    (part) =>
+      part &&
+      typeof part === "object" &&
+      "type" in part &&
+      (part as { type?: string }).type === "tool-error",
+  ) as { error?: unknown } | undefined;
+  if (toolError) {
+    const detail =
+      toolError.error instanceof Error
+        ? toolError.error.message
+        : typeof toolError.error === "string"
+          ? toolError.error
+          : "Web search provider returned a tool error";
+    throw new Error(detail);
+  }
+  const sanitized = sanitizeSearchResults(result.toolResults?.[0]?.output);
+  if (sanitized.results.length === 0) {
+    throw new Error("Web search returned no results");
+  }
+  return sanitized;
 }
 
-async function readPublicWebPage(url: string) {
+export async function readPublicWebPage(url: string) {
   const page = await fetchPublicWebPage(url);
   return {
     untrusted: true,
@@ -174,67 +205,41 @@ function formatPublicWebBrief(input: {
   return lines.join("\n");
 }
 
+function typedRequestHasPublicWebCue(message: string): boolean {
+  if (extractTypedPublicUrls(message).length > 0) return true;
+  return /\b(search|look up|lookup|latest|current|today|tonight|news|weather|release|version)\b|검색|찾아|최신|오늘|날씨/i.test(
+    message,
+  );
+}
+
 export async function retrievePublicWeb(
   typedMessage: string,
   oidcToken?: string,
 ): Promise<PublicWebRetrieval> {
   const typed = typedMessage.trim();
-  if (!needsWebSearch(typed)) {
+  if (!typed || !typedRequestHasPublicWebCue(typed)) {
     return { searched: false, failed: false, sources: [], brief: "" };
   }
-  if (agentProviderName() === "mock") {
-    const source = { title: "Next.js Docs", url: "https://nextjs.org/docs" };
-    return {
-      searched: true,
-      failed: false,
-      sources: [source],
-      brief: formatPublicWebBrief({
-        query: typed.slice(0, 128),
-        searchResults: [
-          {
-            title: source.title,
-            url: source.url,
-            snippet: "The latest Next.js documentation is on the Next.js site.",
-          },
-        ],
-        pages: [],
-      }),
-    };
+
+  const query = typed.slice(0, 128);
+  const search = await searchPublicWeb(query, oidcToken);
+  const pages = [];
+  for (const url of extractTypedPublicUrls(typed)) {
+    pages.push(await readPublicWebPage(url));
   }
-
-  try {
-    const query = typed.slice(0, 128);
-    const search = await searchPublicWeb(query, oidcToken);
-    const pages = [];
-    for (const url of extractTypedPublicUrls(typed)) {
-      pages.push(await readPublicWebPage(url));
-    }
-    const sources = extractWebSources({
-      toolResults: [{ output: search }, ...pages.map((page) => ({ output: page }))],
-    });
-    return {
-      searched: true,
-      failed: false,
-      sources,
-      brief: formatPublicWebBrief({
-        query,
-        searchResults: search.results,
-        pages,
-      }),
-    };
-  } catch {
-    return { searched: true, failed: true, sources: [], brief: "" };
-  }
-}
-
-
-export function needsWebSearch(message: string): boolean {
-  const text = message.trim();
-  if (!text) return false;
-  if (/https?:\/\/\S+/i.test(text)) return true;
-  return /\b(search|look up|lookup|latest|current|today|tonight|news|weather|release|version)\b|검색|찾아|최신|오늘|날씨/i.test(
-    text,
-  );
+  const sources = extractWebSources({
+    toolResults: [{ output: search }, ...pages.map((page) => ({ output: page }))],
+  });
+  return {
+    searched: true,
+    failed: false,
+    sources,
+    brief: formatPublicWebBrief({
+      query,
+      searchResults: search.results,
+      pages,
+    }),
+  };
 }
 
 function escapeMarkdownLabel(value: string): string {

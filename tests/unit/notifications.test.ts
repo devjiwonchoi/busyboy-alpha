@@ -190,7 +190,8 @@ describe("notifications", () => {
       const message = await db.insertMessage({
         role: "user",
         kind: "user",
-        content: "Create a README section for notifications",
+        content:
+          "Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main",
       });
       await runMainRouter("tester", message.id);
 

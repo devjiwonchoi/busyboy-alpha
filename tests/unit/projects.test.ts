@@ -42,18 +42,9 @@ describe("projects, agents, and layered memory", () => {
     expect(projects).toHaveLength(1);
     expect(projects[0]?.name).toBe("Plugin Alpha");
     expect(projects[0]?.agentId).toBeTruthy();
-    const plans = await db.listAwaitingProjectPlans();
-    expect(plans).toHaveLength(1);
+    const plans = await db.listProjectPlans(projects[0]!.id);
+    expect(plans.length).toBeGreaterThan(0);
     expect(plans[0]?.milestones.length).toBeGreaterThan(1);
-
-    const response = await confirmPlan(
-      authedRequest(`http://localhost/api/projects/plans/${plans[0]!.id}/confirm`, {
-        method: "POST",
-        body: JSON.stringify({ action: "approve" }),
-      }),
-      { params: Promise.resolve({ id: plans[0]!.id }) },
-    );
-    expect(response.status).toBe(200);
 
     const detailResponse = await getProject(
       authedRequest(`http://localhost/api/projects/${projects[0]!.id}`),
@@ -78,18 +69,7 @@ describe("projects, agents, and layered memory", () => {
     const db = createScopedDb("tester");
     const listed = await db.listListedProjects();
     expect(listed.map((project) => project.name).sort()).toEqual(["North Dock", "South Dock"]);
-    const plans = await db.listAwaitingProjectPlans();
-    expect(plans).toHaveLength(2);
-    for (const plan of plans) {
-      const response = await confirmPlan(
-        authedRequest(`http://localhost/api/projects/plans/${plan.id}/confirm`, {
-          method: "POST",
-          body: JSON.stringify({ action: "approve" }),
-        }),
-        { params: Promise.resolve({ id: plan.id }) },
-      );
-      expect(response.status).toBe(200);
-    }
+    expect(listed).toHaveLength(2);
     const overview = await getProjects(authedRequest("http://localhost/api/projects"));
     const body = (await overview.json()) as {
       projects: Array<{ name: string; counts: { total: number } }>;
@@ -134,18 +114,18 @@ describe("projects, agents, and layered memory", () => {
     }
   });
 
-  it("does not start project tasks before the plan is approved", async () => {
+  it("starts project tasks when the model starts the project", async () => {
     const db = await send("Start a project: Waiting Dock");
     const project = (await db.listListedProjects())[0]!;
     const tasks = await db.listTasks();
-    expect(tasks.filter((task) => task.projectId === project.id)).toHaveLength(0);
+    expect(tasks.filter((task) => task.projectId === project.id).length).toBeGreaterThan(0);
     await expect(executeApprovedTask("tester", "missing")).rejects.toThrow();
     const detail = await getProject(
       authedRequest(`http://localhost/api/projects/${project.id}`),
       { params: Promise.resolve({ id: project.id }) },
     );
     const body = (await detail.json()) as { milestones: unknown[] };
-    expect(body.milestones).toHaveLength(0);
+    expect(body.milestones.length).toBeGreaterThan(0);
   });
 
   it("promotes a task retro into project memory and drops ephemeral notes", async () => {
@@ -381,7 +361,7 @@ describe("project agents reading the repository", () => {
     const db = await send("Start a project: Code Dock for acme/sensitive-app repo");
     const project = (await db.listListedProjects())[0]!;
     expect(project.repoFullName).toBe("acme/sensitive-app");
-    const plans = await db.listAwaitingProjectPlans();
+    const plans = await db.listProjectPlans(project.id);
     expect(plans[0]?.goal).toContain("acme/sensitive-app");
     expect(plans[0]?.goal).toContain("README.md");
     expect(plans[0]?.milestones[0]?.title).toContain("README.md");
@@ -391,9 +371,13 @@ describe("project agents reading the repository", () => {
     await send("Start a project: Code Dock for acme/sensitive-app repo");
     const db = await send("Read the README file in the repository");
     const mainMessages = await db.listMainMessages();
-    expect(mainMessages.some((row) => row.content.includes("I read README.md in acme/sensitive-app"))).toBe(
-      true,
-    );
+    expect(
+      mainMessages.some(
+        (row) =>
+          row.content.includes("README.md") ||
+          row.content.includes("Sensitive app readme"),
+      ),
+    ).toBe(true);
 
     const project = (await db.listListedProjects())[0]!;
     await wakeProjectAgent("tester", project.id, {

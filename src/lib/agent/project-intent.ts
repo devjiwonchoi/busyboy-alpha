@@ -1,18 +1,5 @@
 import type { ProjectPlanMilestone } from "../db/schema";
 
-const PROJECT_START =
-  /\b(?:start|create|begin|kick off|open)\b[\s\S]{0,40}\bproject\b|\bproject\s*:/i;
-
-const HANDOFF = /\bhand(?:\s|-)?off\b/i;
-
-export function isProjectStartMessage(message: string): boolean {
-  return PROJECT_START.test(message.trim());
-}
-
-export function isHandoffMessage(message: string): boolean {
-  return HANDOFF.test(message.trim());
-}
-
 export function extractProjectName(message: string): string {
   const trimmed = message.trim();
   const labeled = trimmed.match(/\bproject\s*:\s*(.+)$/i);

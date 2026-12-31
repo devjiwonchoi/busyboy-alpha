@@ -644,6 +644,43 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     }
   }
 
+  async function confirmIrreversible(messageId: string, action: "approve" | "hold") {
+    setPendingDecisions((current) => ({ ...current, [messageId]: action }));
+    setDecidedMessages((decided) => ({ ...decided, [messageId]: action }));
+    setMessages((current) =>
+      current.map((row) =>
+        row.id === messageId
+          ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
+          : row,
+      ),
+    );
+    try {
+      const response = await fetch(`/api/irreversible/${messageId}/confirm`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action }),
+      });
+      if (!response.ok) {
+        setDecidedMessages((decided) => {
+          const next = { ...decided };
+          delete next[messageId];
+          return next;
+        });
+        setPendingDecisions((current) => {
+          const next = { ...current };
+          delete next[messageId];
+          return next;
+        });
+      }
+    } catch {
+      setDecidedMessages((decided) => {
+        const next = { ...decided };
+        delete next[messageId];
+        return next;
+      });
+    }
+  }
+
   async function confirm(taskId: string, action: ConfirmationDecision) {
     setPendingDecisions((current) => ({ ...current, [taskId]: action }));
     tasksEpoch.current += 1;
@@ -1160,6 +1197,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                     decidedMessages={decidedMessages}
                     onConfirm={confirm}
                     onConfirmConnector={confirmConnector}
+                    onConfirmIrreversible={confirmIrreversible}
                     onConfirmProjectPlan={confirmProjectPlan}
                   />
                   {openTurn ? (
@@ -1411,6 +1449,7 @@ function ChatRow({
   decidedMessages,
   onConfirm,
   onConfirmConnector,
+  onConfirmIrreversible,
   onConfirmProjectPlan,
 }: {
   message: ChatMessage;
@@ -1421,6 +1460,7 @@ function ChatRow({
   decidedMessages: Record<string, ConfirmationDecision>;
   onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
   onConfirmConnector: (actionId: string, action: "approve" | "hold") => Promise<void>;
+  onConfirmIrreversible: (messageId: string, action: "approve" | "hold") => Promise<void>;
   onConfirmProjectPlan: (planId: string, action: ConfirmationDecision) => Promise<void>;
 }) {
   if (isReplyProgressMessage(message)) return null;
@@ -1482,6 +1522,24 @@ function ChatRow({
           </strong>
           <p className="mt-1 text-sm leading-relaxed">{message.content}</p>
         </section>
+      ) : message.kind === "confirmation" &&
+      typeof message.payload?.irreversibleAction === "string" ? (
+        <ConnectorConfirmationCard
+          message={{
+            ...message,
+            payload: {
+              ...(message.payload ?? {}),
+              connectorActionId: message.id,
+              summary:
+                typeof message.payload?.summary === "string"
+                  ? message.payload.summary
+                  : message.content,
+            },
+          }}
+          pendingDecision={pendingDecisions[message.id] ?? null}
+          localDecision={decidedMessages[message.id] ?? null}
+          onConfirm={onConfirmIrreversible}
+        />
       ) : message.kind === "confirmation" &&
       typeof message.payload?.connectorActionId === "string" ? (
         <ConnectorConfirmationCard

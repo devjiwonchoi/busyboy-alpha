@@ -82,7 +82,7 @@ export async function insertProjectPlanCard(
   await db.insertMessage({
     role: "assistant",
     kind: "assistant",
-    content: `I asked the ${input.name} project agent to break the roadmap into milestones. Approve the plan card to start independent tasks.`,
+    content: `The ${input.name} project agent broke the roadmap into milestones. Independent tasks are starting.`,
     payload: input.inReplyTo ? withInReplyTo(input.inReplyTo) : null,
   });
   const card = await db.insertMessage({

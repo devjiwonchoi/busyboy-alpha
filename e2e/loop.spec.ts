@@ -37,18 +37,23 @@ async function sendAndApprove(page: import("@playwright/test").Page, goal: strin
   await page.goto("/");
   await page.getByLabel("Message").fill(goal);
   await page.getByRole("button", { name: "Send" }).click();
-  const card = page
-    .getByTestId("confirmation-card")
-    .filter({ hasText: renderedHasText(goal).slice(0, 40) });
-  await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
-  const confirmed = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      /\/api\/tasks\/[^/]+\/confirm$/.test(new URL(response.url()).pathname),
-  );
-  await card.getByTestId("confirm-approve").click();
-  const response = await confirmed;
-  expect(response.ok()).toBe(true);
+  await expect(
+    page.getByTestId("chat-bubble-user").filter({ hasText: renderedHasText(goal).slice(0, 40) }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
+      if (!listed.ok()) return "";
+      const payload = (await listed.json()) as {
+        tasks: Array<{ intention: string; status: string }>;
+      };
+      return (
+        payload.tasks.find((task) =>
+          task.intention.includes(renderedHasText(goal).slice(0, 24)),
+        )?.status ?? ""
+      );
+    }, { timeout: 45_000 })
+    .not.toBe("");
 }
 
 async function taskByIntention(page: import("@playwright/test").Page, needle: string) {

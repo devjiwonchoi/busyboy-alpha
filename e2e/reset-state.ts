@@ -28,6 +28,28 @@ export async function resetE2eUserState(request: APIRequestContext) {
     }
   }
 
+  const listedMessages = await request.get(`/api/messages?ts=${Date.now()}`, {
+    headers: testApiHeaders,
+  });
+  if (listedMessages.ok()) {
+    const payload = (await listedMessages.json()) as {
+      messages: Array<{
+        id: string;
+        payload?: { irreversibleAction?: string; decision?: string };
+      }>;
+    };
+    for (const message of payload.messages) {
+      if (!message.payload?.irreversibleAction || message.payload.decision) continue;
+      await request.post(`/api/irreversible/${message.id}/confirm`, {
+        headers: {
+          ...testApiHeaders,
+          "content-type": "application/json",
+        },
+        data: { action: "hold" },
+      });
+    }
+  }
+
   await request.patch("/api/settings", {
     headers: {
       ...testApiHeaders,

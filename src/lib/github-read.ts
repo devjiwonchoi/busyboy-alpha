@@ -583,12 +583,6 @@ export async function searchRepoCode(input: {
     }));
 }
 
-export function mentionsRepoRead(message: string): boolean {
-  return /\b(read|open|show|search|look at|inspect|tree|readme|file|code|repo|repository)\b/i.test(
-    message,
-  );
-}
-
 export async function gatherRepoCodeContext(input: {
   userId: string;
   repoFullName?: string | null;
@@ -631,7 +625,7 @@ export async function gatherRepoCodeContext(input: {
     }
     let searchHits: Array<{ path: string; snippet: string }> = [];
     let note: string | null = null;
-    if (input.message && mentionsRepoRead(input.message)) {
+    if (input.message?.trim()) {
       try {
         searchHits = await searchRepoCode({
           userId: input.userId,

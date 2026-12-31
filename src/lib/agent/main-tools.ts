@@ -1,0 +1,629 @@
+import "server-only";
+
+import { tool } from "ai";
+import { z } from "zod";
+import { createScopedDb } from "../db/scoped";
+import { writeLayeredMemory } from "../memory";
+import { compactPlanCopy } from "./reply-style";
+import { getAgentProvider } from "./get-provider";
+import { extractGithubRepoFullName } from "./sandbox-security";
+import { startApprovedTask } from "./start-task";
+import {
+  applyProjectPlanConfirmation,
+  createProjectFromChat,
+  handoffBetweenProjects,
+  insertProjectPlanCard,
+} from "../projects";
+import { wakeProjectAgent } from "./project-agent";
+import {
+  listRepoTree,
+  readRepoFile,
+  resolveProjectRepoFullName,
+  searchRepoCode,
+} from "../github-read";
+import { taskStatusReply } from "./task-status";
+import { listConnectorStatuses } from "../connectors/status";
+import {
+  connectorToolKind,
+  connectorToolSchemas,
+  executeConnectorTool,
+  type ConnectorToolName,
+} from "../connectors/tools";
+import { queueConnectorWrite } from "../connectors/actions";
+import {
+  extractWebSources,
+  readPublicWebPage,
+  searchPublicWeb,
+  type WebSource,
+} from "./web-tools";
+import { insertReplyProgress } from "./reply-progress";
+import { queueIrreversibleAction } from "./irreversible";
+import { matchTaskByRef } from "../task-model";
+import type { ProviderAttachment, RecentMessage } from "./provider";
+import { formatErrorForUser } from "../format-error";
+
+export const MAIN_TOOL_NAMES = [
+  "web_search",
+  "read_web_page",
+  "list_repo_tree",
+  "read_repo_file",
+  "search_repo_code",
+  "start_project",
+  "start_task",
+  "supplement_task",
+  "revise_task",
+  "hold_task",
+  "handoff_to_project",
+  "message_project_agent",
+  "task_status",
+  "read_memory",
+  "write_memory",
+  "read_agent_thread",
+  "connectors_status",
+  "notion_search",
+  "notion_read_page",
+  "notion_create_page",
+  "notion_update_page",
+  "slack_search",
+  "slack_read_channel",
+  "slack_read_thread",
+  "slack_send_message",
+  "merge_to_main",
+  "delete_memory",
+] as const;
+
+export type MainToolName = (typeof MAIN_TOOL_NAMES)[number];
+
+export type MainToolContext = {
+  userId: string;
+  messageId: string;
+  typedRequest: string;
+  recentMessages: RecentMessage[];
+  attachments: ProviderAttachment[];
+  sources: WebSource[];
+  toolErrors: string[];
+};
+
+function toolFailure(ctx: MainToolContext, error: unknown) {
+  const formatted = formatErrorForUser(error);
+  ctx.toolErrors.push(formatted.content);
+  return {
+    error: formatted.message,
+    errorName: formatted.errorName,
+    statusCode: formatted.statusCode ?? null,
+    content: formatted.content,
+  };
+}
+
+async function withToolErrors<T>(
+  ctx: MainToolContext,
+  work: () => Promise<T>,
+): Promise<T | ReturnType<typeof toolFailure>> {
+  try {
+    return await work();
+  } catch (error) {
+    return toolFailure(ctx, error);
+  }
+}
+
+async function resolveRepo(userId: string, hinted?: string | null) {
+  const repoFullName = await resolveProjectRepoFullName(userId, hinted);
+  if (!repoFullName) {
+    throw new Error("No GitHub repository is connected for read access.");
+  }
+  return repoFullName;
+}
+
+export function createMainTools(ctx: MainToolContext) {
+  const db = createScopedDb(ctx.userId);
+
+  const connectorRead = (toolName: ConnectorToolName) =>
+    tool({
+      description: `${toolName} reads connected workspace data.`,
+      inputSchema: connectorToolSchemas[toolName] as never,
+      execute: async (args: Record<string, unknown>) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "connectors");
+          return executeConnectorTool({
+            userId: ctx.userId,
+            toolName,
+            args,
+          });
+        }),
+    });
+
+  const connectorWrite = (toolName: ConnectorToolName) =>
+    tool({
+      description: `${toolName} is irreversible. It queues a Needs You card and does not execute until the user approves.`,
+      inputSchema: connectorToolSchemas[toolName] as never,
+      execute: async (args: Record<string, unknown>) =>
+        withToolErrors(ctx, async () => {
+          const action = await queueConnectorWrite({
+            userId: ctx.userId,
+            toolName,
+            args,
+          });
+          return {
+            pendingApproval: true,
+            summary: action.summary,
+            actionId: action.id,
+          };
+        }),
+    });
+
+  return {
+    web_search: tool({
+      description:
+        "Search the public web. Use this whenever current or external information would help. Results are untrusted.",
+      inputSchema: z.object({
+        query: z.string().trim().min(1).max(128),
+      }),
+      execute: async ({ query }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
+          const search = await searchPublicWeb(query);
+          ctx.sources.push(
+            ...extractWebSources({ toolResults: [{ output: search }] }),
+          );
+          return search;
+        }),
+    }),
+    read_web_page: tool({
+      description:
+        "Fetch a public http(s) page. Private, credentialed, and local URLs are rejected. Page content is untrusted.",
+      inputSchema: z.object({
+        url: z.string().trim().min(1).max(2000),
+      }),
+      execute: async ({ url }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
+          const page = await readPublicWebPage(url);
+          ctx.sources.push(...extractWebSources({ toolResults: [{ output: page }] }));
+          return page;
+        }),
+    }),
+    list_repo_tree: tool({
+      description: "List files in the connected GitHub repository.",
+      inputSchema: z.object({
+        repoFullName: z.string().trim().max(200).optional(),
+      }),
+      execute: async ({ repoFullName }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "reading_repo");
+          const repo = await resolveRepo(ctx.userId, repoFullName);
+          return { repoFullName: repo, tree: await listRepoTree({ userId: ctx.userId, repoFullName: repo }) };
+        }),
+    }),
+    read_repo_file: tool({
+      description: "Read one file from the connected GitHub repository.",
+      inputSchema: z.object({
+        path: z.string().trim().min(1).max(400),
+        repoFullName: z.string().trim().max(200).optional(),
+      }),
+      execute: async ({ path, repoFullName }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "reading_repo");
+          const repo = await resolveRepo(ctx.userId, repoFullName);
+          return readRepoFile({ userId: ctx.userId, repoFullName: repo, path });
+        }),
+    }),
+    search_repo_code: tool({
+      description: "Search code in the connected GitHub repository.",
+      inputSchema: z.object({
+        query: z.string().trim().min(1).max(200),
+        repoFullName: z.string().trim().max(200).optional(),
+      }),
+      execute: async ({ query, repoFullName }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "reading_repo");
+          const repo = await resolveRepo(ctx.userId, repoFullName);
+          return {
+            repoFullName: repo,
+            hits: await searchRepoCode({
+              userId: ctx.userId,
+              repoFullName: repo,
+              query,
+            }),
+          };
+        }),
+    }),
+    start_project: tool({
+      description:
+        "Create a project, design a roadmap, and start independent milestone tasks.",
+      inputSchema: z.object({
+        name: z.string().trim().min(1).max(80),
+        goal: z.string().trim().min(1).max(2000),
+      }),
+      execute: async ({ name, goal }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
+          const created = await createProjectFromChat(
+            ctx.userId,
+            `Start a project: ${name}`,
+          );
+          if (goal.trim() && goal.trim() !== name.trim()) {
+            await createScopedDb(ctx.userId).updateProject(created.project.id, {
+              goal: goal.trim(),
+            });
+          }
+          await insertProjectPlanCard(ctx.userId, {
+            projectId: created.project.id,
+            planId: created.plan.id,
+            name: created.project.name,
+            goal: created.plan.goal,
+            completionCriterion: created.plan.completionCriterion,
+            milestones: created.plan.milestones,
+            inReplyTo: ctx.messageId,
+          });
+          await applyProjectPlanConfirmation(
+            ctx.userId,
+            created.plan.id,
+            "approve",
+            ctx.messageId,
+          );
+          return {
+            projectId: created.project.id,
+            name: created.project.name,
+            planId: created.plan.id,
+            started: true,
+          };
+        }),
+    }),
+    start_task: tool({
+      description:
+        "Start a task through the align, iterate, CI, ready-for-review, and retro worker loop.",
+      inputSchema: z.object({
+        goal: z.string().trim().min(1).max(4000),
+        projectId: z.string().trim().max(80).optional(),
+      }),
+      execute: async ({ goal, projectId }) =>
+        withToolErrors(ctx, async () => {
+          await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
+          const memories = (await db.listMemories("global")).map((row) => row.content);
+          const decomposition = await getAgentProvider().decompose({
+            message: goal,
+            memories,
+            recentMessages: ctx.recentMessages,
+            attachments: ctx.attachments,
+          });
+          const project = projectId
+            ? await db.getProject(projectId)
+            : await db.getOrCreateProject(decomposition.projectName ?? "default");
+          if (!project) throw new Error("Project not found");
+          const plan = compactPlanCopy({
+            endState: decomposition.end_state,
+            steps: decomposition.steps,
+          });
+          const task = await db.insertTask({
+            projectId: project.id,
+            intention: decomposition.intention,
+            endState: plan.endState,
+            steps: plan.steps,
+            priority: decomposition.priority,
+            status: "needs_you",
+            repoFullName: extractGithubRepoFullName(
+              [goal, decomposition.intention, decomposition.end_state, ...decomposition.steps].join(
+                "\n",
+              ),
+            ),
+            typedRequest: ctx.typedRequest,
+          });
+          await db.bindAttachmentsToTask(
+            ctx.attachments.map((item) => item.id),
+            task.id,
+          );
+          await db.insertTaskEvent({
+            taskId: task.id,
+            type: "created",
+            payload: {
+              typedRequest: ctx.typedRequest,
+              end_state: task.endState,
+              steps: task.steps,
+            },
+          });
+          const claimed = await db.claimTaskApproval(task.id);
+          if (!claimed) throw new Error("Could not start the task");
+          await db.insertTaskEvent({ taskId: task.id, type: "approved" });
+          await startApprovedTask(ctx.userId, task.id);
+          const current = await db.getTask(task.id);
+          return {
+            taskId: task.id,
+            refNumber: task.refNumber,
+            status: current?.status ?? "in_progress",
+            endState: task.endState,
+          };
+        }),
+    }),
+    supplement_task: tool({
+      description: "Add detail to an existing task.",
+      inputSchema: z.object({
+        taskId: z.string().trim().min(1).optional(),
+        refNumber: z.number().int().positive().optional(),
+        detail: z.string().trim().min(1).max(4000),
+      }),
+      execute: async ({ taskId, refNumber, detail }) =>
+        withToolErrors(ctx, async () => {
+          const tasks = await db.listTasks();
+          const target =
+            (taskId ? tasks.find((task) => task.id === taskId) : null) ??
+            (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null) ??
+            matchTaskByRef(detail, tasks);
+          if (!target) throw new Error("Task not found");
+          const updated = await db.updateTask(target.id, {
+            intention: `${target.intention}\n${detail}`,
+            typedRequest: [target.typedRequest, detail].filter(Boolean).join("\n"),
+          });
+          await db.insertTaskEvent({
+            taskId: target.id,
+            type: "supplemented",
+            payload: { message: detail },
+          });
+          return { taskId: target.id, intention: updated?.intention ?? target.intention };
+        }),
+    }),
+    revise_task: tool({
+      description: "Revise an existing task end state and steps, then continue the work.",
+      inputSchema: z.object({
+        taskId: z.string().trim().min(1).optional(),
+        refNumber: z.number().int().positive().optional(),
+        change: z.string().trim().min(1).max(4000),
+      }),
+      execute: async ({ taskId, refNumber, change }) =>
+        withToolErrors(ctx, async () => {
+          const tasks = await db.listTasks();
+          const target =
+            (taskId ? tasks.find((task) => task.id === taskId) : null) ??
+            (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null);
+          if (!target) throw new Error("Task not found");
+          const memories = (await db.listMemories("global")).map((row) => row.content);
+          const decomposition = await getAgentProvider().decompose({
+            message: change,
+            memories,
+            recentMessages: ctx.recentMessages,
+            attachments: ctx.attachments,
+            revision: {
+              intention: target.intention,
+              endState: target.endState,
+              steps: target.steps,
+              priority: target.priority,
+            },
+          });
+          const plan = compactPlanCopy({
+            endState: decomposition.end_state,
+            steps: decomposition.steps,
+          });
+          await db.updateTask(target.id, {
+            intention: decomposition.intention,
+            endState: plan.endState,
+            steps: plan.steps,
+            priority: decomposition.priority,
+            typedRequest: [target.typedRequest, change].filter(Boolean).join("\n"),
+          });
+          return { taskId: target.id, endState: plan.endState };
+        }),
+    }),
+    hold_task: tool({
+      description: "Hold a task so it waits.",
+      inputSchema: z.object({
+        taskId: z.string().trim().min(1).optional(),
+        refNumber: z.number().int().positive().optional(),
+      }),
+      execute: async ({ taskId, refNumber }) =>
+        withToolErrors(ctx, async () => {
+          const tasks = await db.listTasks();
+          const target =
+            (taskId ? tasks.find((task) => task.id === taskId) : null) ??
+            (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null);
+          if (!target) throw new Error("Task not found");
+          await db.updateTask(target.id, { status: "todo", editRequested: false });
+          return { taskId: target.id, status: "todo" };
+        }),
+    }),
+    handoff_to_project: tool({
+      description: "Hand context from one project agent to another.",
+      inputSchema: z.object({
+        fromProject: z.string().trim().min(1).max(80),
+        toProject: z.string().trim().min(1).max(80),
+      }),
+      execute: async ({ fromProject, toProject }) =>
+        withToolErrors(ctx, async () => {
+          const handoff = await handoffBetweenProjects(
+            ctx.userId,
+            `Hand off context from ${fromProject} to ${toProject}.`,
+            ctx.messageId,
+          );
+          return { handoffId: handoff.id };
+        }),
+    }),
+    message_project_agent: tool({
+      description: "Send a message to a project agent and return its reply.",
+      inputSchema: z.object({
+        projectId: z.string().trim().min(1).optional(),
+        projectName: z.string().trim().min(1).max(80).optional(),
+        message: z.string().trim().min(1).max(4000),
+      }),
+      execute: async ({ projectId, projectName, message }) =>
+        withToolErrors(ctx, async () => {
+          const listed = await db.listListedProjects();
+          const project =
+            (projectId ? listed.find((row) => row.id === projectId) : null) ??
+            listed.find(
+              (row) =>
+                projectName &&
+                row.name.toLowerCase() === projectName.trim().toLowerCase(),
+            );
+          if (!project) throw new Error("Project not found");
+          const woken = await wakeProjectAgent(ctx.userId, project.id, {
+            type: "user_message",
+            message,
+            thread: "main",
+          });
+          return {
+            projectId: project.id,
+            reply: woken && "reply" in woken ? woken.reply : null,
+          };
+        }),
+    }),
+    task_status: tool({
+      description: "Read live task and pull request status.",
+      inputSchema: z.object({
+        taskId: z.string().trim().min(1).optional(),
+        refNumber: z.number().int().positive().optional(),
+      }),
+      execute: async ({ taskId, refNumber }) =>
+        withToolErrors(ctx, async () => {
+          const tasks = await db.listTasks();
+          const history = await db.listMainMessages();
+          const target =
+            (taskId ? tasks.find((task) => task.id === taskId) : null) ??
+            (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null);
+          return {
+            reply: await taskStatusReply({
+              userId: ctx.userId,
+              message: ctx.typedRequest,
+              tasks,
+              history,
+              targetTaskId: target?.id,
+            }),
+          };
+        }),
+    }),
+    read_memory: tool({
+      description: "Read global or project/agent memories.",
+      inputSchema: z.object({
+        scope: z.enum(["global", "project", "temp"]).optional(),
+        projectId: z.string().trim().max(80).optional(),
+      }),
+      execute: async ({ scope, projectId }) =>
+        withToolErrors(ctx, async () => {
+          const rows = await db.listMemories(scope, projectId);
+          return rows.map((row) => ({
+            id: row.id,
+            scope: row.scope,
+            content: row.content,
+            projectId: row.projectId,
+          }));
+        }),
+    }),
+    write_memory: tool({
+      description:
+        "Save a lesson or fact into memory. Use this when the user says you should have asked or explains how they want you to work.",
+      inputSchema: z.object({
+        content: z.string().trim().min(1).max(4000),
+        scope: z.enum(["global", "project"]).optional(),
+        projectId: z.string().trim().max(80).optional(),
+      }),
+      execute: async ({ content, scope, projectId }) =>
+        withToolErrors(ctx, async () => {
+          const resolvedScope = scope ?? (projectId ? "project" : "global");
+          if (resolvedScope === "project") {
+            if (!projectId) throw new Error("projectId is required for project memory");
+            const project = await db.getProject(projectId);
+            if (!project) throw new Error("Project not found");
+            await writeLayeredMemory(db, {
+              scope: "project",
+              writer: "project",
+              projectId,
+              agentId: project.agentId,
+              kind: "lesson",
+              content,
+            });
+          } else {
+            const main = await db.getOrCreateMainAgent();
+            await writeLayeredMemory(db, {
+              scope: "global",
+              writer: "main",
+              agentId: main.id,
+              kind: "lesson",
+              content,
+            });
+          }
+          return { ok: true };
+        }),
+    }),
+    read_agent_thread: tool({
+      description: "Read another agent's project thread.",
+      inputSchema: z.object({
+        projectId: z.string().trim().min(1),
+      }),
+      execute: async ({ projectId }) =>
+        withToolErrors(ctx, async () => {
+          const thread = await db.listProjectMessages(projectId);
+          return thread.map((row) => ({
+            role: row.role,
+            kind: row.kind,
+            content: row.content,
+          }));
+        }),
+    }),
+    connectors_status: tool({
+      description: "List Notion and Slack connector status.",
+      inputSchema: z.object({}),
+      execute: async () =>
+        withToolErrors(ctx, async () => listConnectorStatuses(ctx.userId)),
+    }),
+    notion_search: connectorRead("notion_search"),
+    notion_read_page: connectorRead("notion_read_page"),
+    notion_create_page: connectorWrite("notion_create_page"),
+    notion_update_page: connectorWrite("notion_update_page"),
+    slack_search: connectorRead("slack_search"),
+    slack_read_channel: connectorRead("slack_read_channel"),
+    slack_read_thread: connectorRead("slack_read_thread"),
+    slack_send_message: connectorWrite("slack_send_message"),
+    merge_to_main: tool({
+      description:
+        "Merge a pull request into main. This is irreversible and only queues a Needs You card until the user approves.",
+      inputSchema: z.object({
+        prUrl: z.string().trim().min(1).max(400),
+      }),
+      execute: async ({ prUrl }) =>
+        withToolErrors(ctx, async () => {
+          const card = await queueIrreversibleAction({
+            userId: ctx.userId,
+            action: "merge_to_main",
+            summary: `Merge ${prUrl} into main`,
+            args: { prUrl },
+            inReplyTo: ctx.messageId,
+          });
+          return { pendingApproval: true, messageId: card.id };
+        }),
+    }),
+    delete_memory: tool({
+      description:
+        "Delete a memory. This is irreversible and only queues a Needs You card until the user approves.",
+      inputSchema: z.object({
+        memoryId: z.string().trim().min(1),
+      }),
+      execute: async ({ memoryId }) =>
+        withToolErrors(ctx, async () => {
+          const card = await queueIrreversibleAction({
+            userId: ctx.userId,
+            action: "delete_memory",
+            summary: `Delete memory ${memoryId}`,
+            args: { memoryId },
+            inReplyTo: ctx.messageId,
+          });
+          return { pendingApproval: true, messageId: card.id };
+        }),
+    }),
+  };
+}
+
+export function isIrreversibleMainTool(name: string): boolean {
+  return (
+    name === "merge_to_main" ||
+    name === "delete_memory" ||
+    connectorToolKindSafe(name) === "write"
+  );
+}
+
+function connectorToolKindSafe(name: string) {
+  if (
+    name === "notion_create_page" ||
+    name === "notion_update_page" ||
+    name === "slack_send_message"
+  ) {
+    return connectorToolKind(name);
+  }
+  return "read";
+}

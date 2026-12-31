@@ -4,18 +4,11 @@ import {
   assertPublicHttpUrl,
   extractTypedPublicUrls,
   extractWebSources,
-  needsWebSearch,
 } from "@/lib/agent/web-tools";
 import { isPublicHttpUrl, safeMarkdownHref } from "@/lib/public-http-url";
 import { htmlToReadableText } from "@/lib/public-web-fetch";
 
 describe("web search helpers", () => {
-  it("detects lookup questions and URLs", () => {
-    expect(needsWebSearch("What is the latest stable Next.js version?")).toBe(true);
-    expect(needsWebSearch("Read https://nextjs.org/docs")).toBe(true);
-    expect(needsWebSearch("hello")).toBe(false);
-  });
-
   it("allows public http(s) URLs and rejects private or credentialed ones", () => {
     expect(assertPublicHttpUrl("https://nextjs.org/docs").hostname).toBe("nextjs.org");
     expect(assertPublicHttpUrl("https://fdic.gov/").hostname).toBe("fdic.gov");

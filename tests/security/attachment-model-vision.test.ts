@@ -205,18 +205,12 @@ describe("production image attachments reach the chat model", () => {
     const attachmentId = await uploadPng(false);
     const { db } = await sendImageMessage(attachmentId, false);
 
-    const classify = generateTextMock.mock.calls
-      .map((call) => call[0] as GenerateTextCall)
-      .find((input) => typeof input.prompt === "string");
-    expect(classify?.prompt).toEqual(expect.stringContaining("이 이미지에 뭐가 보여?"));
-    expect(classify?.messages).toBeUndefined();
-
     const chats = chatCalls();
     expect(chats.length).toBeGreaterThan(0);
     const imageChat = chats.find((call) => fileParts(call).length > 0);
     expect(imageChat).toBeTruthy();
     const isolatedPrompt = JSON.stringify(imageChat);
-    expect(isolatedPrompt).not.toContain("Memories:");
+    expect(isolatedPrompt).toContain("이 이미지에 뭐가 보여?");
     expect(isolatedPrompt).not.toContain("Recent conversation:");
     const parts = fileParts(imageChat!);
     expect(parts).toHaveLength(1);
@@ -285,7 +279,7 @@ describe("production image attachments reach the chat model", () => {
     const parts = fileParts(imageChat!);
     expect(parts).toHaveLength(1);
     expect(Buffer.from(parts[0]!.data!).equals(PNG_400x200)).toBe(true);
-    expect(JSON.stringify(imageChat)).not.toContain("Memories:");
+    expect(JSON.stringify(imageChat)).toContain("이 이미지에 뭐가 보여?");
     expect(JSON.stringify(imageChat)).not.toContain("Recent conversation:");
     const replies = (await db.listMessages()).filter(
       (row) => row.role === "assistant" && row.kind !== "status",

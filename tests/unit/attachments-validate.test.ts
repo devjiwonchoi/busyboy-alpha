@@ -17,10 +17,6 @@ import {
   attachmentStorageKey,
   resolveAttachmentStore,
 } from "@/lib/attachments/storage";
-import {
-  isUserOriginatedApproval,
-  userTypedConfirmAction,
-} from "@/lib/agent/confirm-intent";
 import { isTrustedMutationOrigin } from "@/lib/request-origin";
 
 const PNG = Buffer.from(
@@ -122,23 +118,6 @@ describe("attachment path safety", () => {
     expect(assertOwnedStorageKey("alice", "abc", "users/alice/abc")).toBe(
       "users/alice/abc",
     );
-  });
-});
-
-describe("typed confirmation is independent of attachments", () => {
-  it("accepts typed approval and ignores attachment placeholders", () => {
-    expect(isUserOriginatedApproval("approve")).toBe(true);
-    expect(isUserOriginatedApproval("응")).toBe(true);
-    expect(isUserOriginatedApproval("")).toBe(false);
-    expect(isUserOriginatedApproval("(attachment)")).toBe(false);
-    expect(userTypedConfirmAction("hold the login plan")).toBe("hold");
-    expect(userTypedConfirmAction("hold this action; do not approve it")).toBe("hold");
-    expect(userTypedConfirmAction("don't approve")).toBeNull();
-    expect(userTypedConfirmAction("do not approve it")).toBeNull();
-    expect(userTypedConfirmAction("승인하지 마")).toBeNull();
-    expect(userTypedConfirmAction("승인 안 해")).toBeNull();
-    expect(userTypedConfirmAction('the note said "approve"')).toBeNull();
-    expect(isUserOriginatedApproval("#2 approve")).toBe(true);
   });
 });
 
