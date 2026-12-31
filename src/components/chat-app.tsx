@@ -5,6 +5,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { ComposerAttachments } from "@/components/composer-attachments";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { isPublicHttpUrl } from "@/lib/public-http-url";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
@@ -1440,25 +1441,7 @@ function webSourcesFromPayload(
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const record = item as { title?: unknown; url?: unknown };
-    if (typeof record.url !== "string") return [];
-    try {
-      const parsed = new URL(record.url);
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return [];
-      if (parsed.username || parsed.password) return [];
-      const host = parsed.hostname.trim().toLowerCase();
-      if (
-        !host ||
-        host === "localhost" ||
-        host.endsWith(".localhost") ||
-        host.endsWith(".local") ||
-        host.endsWith(".internal") ||
-        /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)
-      ) {
-        return [];
-      }
-    } catch {
-      return [];
-    }
+    if (typeof record.url !== "string" || !isPublicHttpUrl(record.url)) return [];
     const title =
       typeof record.title === "string" && record.title.trim()
         ? record.title.trim()

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateText, stepCountIs } from "ai";
+import { generateText } from "ai";
 import { createScopedDb } from "../db/scoped";
 import { agentProviderName } from "../env";
 import { recordGenerateTextUsage } from "../usage";
@@ -17,11 +17,8 @@ import {
   WEB_SEARCH_STATUS,
   WEB_SEARCH_UNAVAILABLE,
   appendSourceLinks,
-  extractWebSources,
-  getGatewayWebTools,
-  isWebToolName,
-  needsWebSearch,
-  webSearchFailed,
+  labelUntrustedAssistantText,
+  retrievePublicWeb,
   type WebSource,
 } from "./web-tools";
 
@@ -36,7 +33,7 @@ function formatRecentMessages(recentMessages: RecentMessage[]): string {
   return recentMessages
     .map((row) => {
       const task = row.taskId ? ` taskId=${row.taskId}` : "";
-      return `${row.role}/${row.kind}${task}: ${row.content}`;
+      return `${row.role}/${row.kind}${task}: ${labelUntrustedAssistantText(row.role, row.content)}`;
     })
     .join("\n");
 }
@@ -54,11 +51,13 @@ export async function insertWebSearchStatus(userId: string) {
 async function mockWebChat(input: {
   userId: string;
   message: string;
+  answerMessage?: string;
   memories: string[];
   recentMessages: RecentMessage[];
   attachments?: ProviderAttachment[];
 }): Promise<WebChatResult> {
-  if (needsWebSearch(input.message)) {
+  const retrieval = await retrievePublicWeb(input.message);
+  if (retrieval.searched) {
     await insertWebSearchStatus(input.userId);
     await new Promise((resolve) => setTimeout(resolve, 700));
     const source = {
@@ -72,7 +71,7 @@ async function mockWebChat(input: {
     };
   }
   const text = await getAgentProvider().chat({
-    message: input.message,
+    message: input.answerMessage ?? input.message,
     memories: input.memories,
     recentMessages: input.recentMessages,
     attachments: input.attachments,
@@ -90,35 +89,35 @@ export async function runWebAwareChat(input: {
   fallbackReply?: string;
 }): Promise<WebChatResult> {
   if (agentProviderName() === "mock") {
-    if (needsWebSearch(input.message) || !input.fallbackReply) {
+    if ((await retrievePublicWeb(input.message)).searched || !input.fallbackReply) {
       return mockWebChat(input);
     }
     return { text: input.fallbackReply, sources: [], searched: false };
+  }
+
+  const retrieval = await retrievePublicWeb(input.message);
+  if (retrieval.searched) {
+    await insertWebSearchStatus(input.userId);
+  }
+  if (retrieval.failed) {
+    return { text: WEB_SEARCH_UNAVAILABLE, sources: [], searched: true };
   }
 
   const prompt = [
     `Memories: ${input.memories.join("\n") || "(none)"}`,
     `Recent conversation:\n${formatRecentMessages(input.recentMessages)}`,
     `Message: ${input.answerMessage ?? input.message}`,
-  ].join("\n");
+    retrieval.brief,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const modelInput = buildChatModelInput(prompt, input.attachments);
-  let searched = needsWebSearch(input.message);
-  if (searched) {
-    await insertWebSearchStatus(input.userId);
-  }
 
   try {
     const result = await generateText({
       model: getGatewayModel(),
       instructions: [CHAT_INSTRUCTIONS, WEB_CHAT_INSTRUCTIONS].join(" "),
-      tools: getGatewayWebTools(),
-      stopWhen: stepCountIs(6),
       ...(typeof modelInput === "string" ? { prompt: modelInput } : { messages: modelInput }),
-      onToolExecutionStart: async ({ toolCall }) => {
-        if (!isWebToolName(toolCall.toolName) || searched) return;
-        searched = true;
-        await insertWebSearchStatus(input.userId);
-      },
     });
 
     await recordGenerateTextUsage(result, {
@@ -126,27 +125,22 @@ export async function runWebAwareChat(input: {
       model: getActiveGatewayModelId(),
     });
 
-    const usedWebTool = (result.toolCalls ?? []).some((call) =>
-      isWebToolName(call.toolName),
-    );
-    if (usedWebTool && !searched) {
-      searched = true;
-      await insertWebSearchStatus(input.userId);
-    }
-
-    const sources = extractWebSources(result);
     const text = result.text.trim();
-    if (webSearchFailed({ content: result.content, text })) {
-      return { text: WEB_SEARCH_UNAVAILABLE, sources: [], searched: true };
-    }
-    const reply = appendSourceLinks(text || input.fallbackReply || "Done.", sources);
-    return { text: reply, sources, searched: searched || sources.length > 0 };
+    const reply = appendSourceLinks(
+      text || input.fallbackReply || "Done.",
+      retrieval.sources,
+    );
+    return {
+      text: reply,
+      sources: retrieval.sources,
+      searched: retrieval.searched,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/gateway|unauthorized|api key|401|403/i.test(message)) {
       throw error;
     }
-    if (searched) {
+    if (retrieval.searched) {
       return { text: WEB_SEARCH_UNAVAILABLE, sources: [], searched: true };
     }
     throw error;

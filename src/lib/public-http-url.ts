@@ -18,17 +18,40 @@ function ipv4Octets(host: string): number[] | null {
   return octets;
 }
 
+function ipv4FromMappedHextets(high: string, low: string): string | null {
+  const hi = Number.parseInt(high, 16);
+  const lo = Number.parseInt(low, 16);
+  if (!Number.isInteger(hi) || !Number.isInteger(lo)) return null;
+  return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+}
+
+export function hostnameLooksLikeIp(host: string): boolean {
+  const trimmed = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return /^\d+\.\d+\.\d+\.\d+$/.test(trimmed) || trimmed.includes(":");
+}
+
 export function isBlockedIpAddress(address: string): boolean {
   const host = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!host) return true;
   if (host === "::1" || host === "::" || host === "0:0:0:0:0:0:0:1") return true;
   if (host.includes(":")) {
-    if (host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) {
+    if (
+      host.startsWith("fe80:") ||
+      host.startsWith("fec0:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("ff")
+    ) {
       return true;
     }
+    const mappedDotted = host.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mappedDotted) return isBlockedIpAddress(mappedDotted[1] ?? "");
+    const mappedHex = host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mappedHex) {
+      const ipv4 = ipv4FromMappedHextets(mappedHex[1] ?? "", mappedHex[2] ?? "");
+      return ipv4 ? isBlockedIpAddress(ipv4) : true;
+    }
   }
-  const mapped = host.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isBlockedIpAddress(mapped[1] ?? "");
   const octets = ipv4Octets(host);
   if (!octets) return false;
   const [a, b] = octets;
@@ -72,4 +95,21 @@ export function assertPublicHttpUrl(raw: string): URL {
     throw new Error("URL host is not allowed");
   }
   return parsed;
+}
+
+export function isPublicHttpUrl(raw: string): boolean {
+  try {
+    assertPublicHttpUrl(raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeMarkdownHref(href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  const trimmed = href.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  return isPublicHttpUrl(trimmed) ? trimmed : undefined;
 }

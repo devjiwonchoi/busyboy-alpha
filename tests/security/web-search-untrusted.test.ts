@@ -86,6 +86,9 @@ describe("untrusted web content cannot approve or leak", () => {
     await expect(
       assertPublicHttpUrlResolved("http://169.254.169.254/latest/meta-data"),
     ).rejects.toThrow(/not allowed/);
+    await expect(
+      assertPublicHttpUrlResolved("http://[::ffff:7f00:1]/latest/meta-data"),
+    ).rejects.toThrow(/not allowed/);
     expect(isConnectorWriteIntent("What is the latest Next.js version?")).toBe(
       false,
     );

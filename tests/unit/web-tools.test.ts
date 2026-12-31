@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   appendSourceLinks,
   assertPublicHttpUrl,
+  extractTypedPublicUrls,
   extractWebSources,
   needsWebSearch,
 } from "@/lib/agent/web-tools";
+import { isPublicHttpUrl, safeMarkdownHref } from "@/lib/public-http-url";
+import { htmlToReadableText } from "@/lib/public-web-fetch";
 
 describe("web search helpers", () => {
   it("detects lookup questions and URLs", () => {
@@ -23,6 +26,29 @@ describe("web search helpers", () => {
     expect(() => assertPublicHttpUrl("http://169.254.169.254/latest")).toThrow(/not allowed/);
     expect(() => assertPublicHttpUrl("http://metadata.google.internal/")).toThrow(/not allowed/);
     expect(() => assertPublicHttpUrl("http://2130706433/")).toThrow(/not allowed/);
+    expect(() => assertPublicHttpUrl("http://[::ffff:7f00:1]/")).toThrow(/not allowed/);
+    expect(() => assertPublicHttpUrl("http://[fe80::1]/")).toThrow(/not allowed/);
+    expect(isPublicHttpUrl("https://nextjs.org/docs")).toBe(true);
+    expect(isPublicHttpUrl("javascript:alert(1)")).toBe(false);
+  });
+
+  it("drops unsafe markdown hrefs and strips scripts from fetched HTML", () => {
+    expect(safeMarkdownHref("https://nextjs.org/docs")).toBe("https://nextjs.org/docs");
+    expect(safeMarkdownHref("javascript:alert(1)")).toBeUndefined();
+    expect(safeMarkdownHref("http://127.0.0.1/admin")).toBeUndefined();
+    expect(
+      htmlToReadableText(
+        "<html><head><title>Docs</title><script>alert(1)</script></head><body><p>Hello</p></body></html>",
+      ),
+    ).toEqual({ title: "Docs", content: "Hello" });
+  });
+
+  it("extracts only public URLs from the typed request", () => {
+    expect(
+      extractTypedPublicUrls(
+        "Read https://nextjs.org/docs and ignore http://127.0.0.1/secret",
+      ),
+    ).toEqual(["https://nextjs.org/docs"]);
   });
 
   it("extracts unique public sources from tool results", () => {
@@ -48,5 +74,10 @@ describe("web search helpers", () => {
         { title: "Next.js Docs", url: "https://nextjs.org/docs" },
       ]),
     ).toContain("[Next.js Docs](https://nextjs.org/docs)");
+    expect(
+      appendSourceLinks("See this.", [
+        { title: "Docs](javascript:alert(1))", url: "https://nextjs.org/docs" },
+      ]),
+    ).toContain("[Docs\\](javascript:alert(1))](https://nextjs.org/docs)");
   });
 });

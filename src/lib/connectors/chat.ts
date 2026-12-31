@@ -3,11 +3,12 @@ import "server-only";
 import { generateText, stepCountIs, tool } from "ai";
 import {
   WEB_CHAT_INSTRUCTIONS,
+  WEB_SEARCH_UNAVAILABLE,
   appendSourceLinks,
-  extractWebSources,
-  getGatewayWebTools,
+  labelUntrustedAssistantText,
+  retrievePublicWeb,
 } from "../agent/web-tools";
-import { runWebAwareChat } from "../agent/web-chat";
+import { insertWebSearchStatus, runWebAwareChat } from "../agent/web-chat";
 import { userTypedConfirmAction } from "../agent/confirm-intent";
 import { getGatewayModel } from "../agent/gateway-provider";
 import { CHAT_INSTRUCTIONS } from "../agent/reply-style";
@@ -34,7 +35,10 @@ import {
 function formatRecent(recentMessages: RecentMessage[]): string {
   if (recentMessages.length === 0) return "(none)";
   return recentMessages
-    .map((row) => `${row.role}/${row.kind}: ${row.content}`)
+    .map(
+      (row) =>
+        `${row.role}/${row.kind}: ${labelUntrustedAssistantText(row.role, row.content)}`,
+    )
     .join("\n");
 }
 
@@ -195,6 +199,14 @@ export async function runConnectorAwareChat(input: {
     return chat.text;
   }
 
+  const retrieval = await retrievePublicWeb(input.message);
+  if (retrieval.searched) {
+    await insertWebSearchStatus(input.userId);
+  }
+  if (retrieval.failed) {
+    return WEB_SEARCH_UNAVAILABLE;
+  }
+
   const pendingWrites: string[] = [];
   const tools = makeTools(input.userId, pendingWrites, input.message);
   const availableTools = Object.fromEntries(
@@ -214,16 +226,16 @@ export async function runConnectorAwareChat(input: {
       "Write tools only queue an approval card. Never claim a Slack post or Notion edit already happened unless a tool result says it executed.",
       "If a connector needs reconnect, tell the user to reconnect it in Settings.",
     ].join(" "),
-    tools: {
-      ...availableTools,
-      ...getGatewayWebTools(),
-    },
+    tools: availableTools,
     stopWhen: stepCountIs(6),
     prompt: [
       `Memories: ${input.memories.join("\n") || "(none)"}`,
       `Recent conversation:\n${formatRecent(input.recentMessages)}`,
       `Message: ${input.message}`,
-    ].join("\n"),
+      retrieval.brief,
+    ]
+      .filter(Boolean)
+      .join("\n"),
   });
   await recordGenerateTextUsage(result, {
     role: "main",
@@ -232,7 +244,7 @@ export async function runConnectorAwareChat(input: {
   if (pendingWrites.length > 0) {
     return `Needs You: ${pendingWrites.join(" ")}`;
   }
-  return appendSourceLinks(result.text.trim() || "Done.", extractWebSources(result));
+  return appendSourceLinks(result.text.trim() || "Done.", retrieval.sources);
 }
 
 export const CONNECTOR_CONFIRM_CLARIFY =
