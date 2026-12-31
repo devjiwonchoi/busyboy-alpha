@@ -30,6 +30,7 @@
 .pglite-e2e-mobile-*/
 .pglite-e2e-auth/
 .pglite-e2e-attachments/
+.pglite-e2e-upgrade/
 .pglite-verify/
 
 # local attachment store
@@ -40,6 +41,7 @@
 .attachments-e2e-mobile-*/
 .attachments-e2e-auth/
 .attachments-e2e-attachments/
+.attachments-e2e-upgrade/
 .attachments-test/
 
 # misc

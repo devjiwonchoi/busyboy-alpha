@@ -7,6 +7,7 @@ import {
   defaultComponents,
   type ExtraProps,
 } from "streamdown";
+import { safeMarkdownHref } from "@/lib/public-http-url";
 
 const GITHUB_PULL_URL =
   /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/;
@@ -20,17 +21,22 @@ function omitNode<T extends ExtraProps>(props: T): Omit<T, "node"> {
 }
 
 function MarkdownLink(props: ComponentProps<"a"> & ExtraProps) {
-  const { href, ...rest } = omitNode(props);
-  const isPullRequest =
-    typeof href === "string" && GITHUB_PULL_URL.test(href);
+  const { href, children, ...rest } = omitNode(props);
+  const safeHref = safeMarkdownHref(typeof href === "string" ? href : undefined);
+  if (!safeHref) {
+    return <span>{children}</span>;
+  }
+  const isPullRequest = GITHUB_PULL_URL.test(safeHref);
   return (
     <DefaultLink
       {...rest}
-      href={href}
+      href={safeHref}
       target="_blank"
       rel="noopener noreferrer"
       data-testid={isPullRequest ? "pr-link" : undefined}
-    />
+    >
+      {children}
+    </DefaultLink>
   );
 }
 

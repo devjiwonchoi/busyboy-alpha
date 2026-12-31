@@ -29,6 +29,7 @@ import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
+import { retrievePublicWeb } from "./web-tools";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
 import { runWithUsageContext } from "../usage-context";
@@ -59,6 +60,7 @@ import {
 } from "../github-app";
 import { sandboxBranchName } from "./sandbox-security";
 import { persistTaskScreenshots } from "../attachments/evidence";
+import { collectTypedWebRequests } from "./typed-web-request";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -523,6 +525,21 @@ async function runSandboxSubAgent(
     payload: { mode: "sandbox", steps: task.steps.length },
   });
 
+  const eventsForRetrieval = await db.listTaskEvents(taskId);
+  const projectForRetrieval = task.projectId ? await db.getProject(task.projectId) : null;
+  const typedRequestForRetrieval = [
+    task.typedRequest ?? "",
+    collectTypedWebRequests(
+      eventsForRetrieval,
+      projectForRetrieval?.typedRequest ?? "",
+    ),
+  ]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part, index, all) => all.indexOf(part) === index)
+    .join("\n");
+  const retrieval = await retrievePublicWeb(typedRequestForRetrieval);
+
   const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
   await db.insertTaskEvent({
     taskId,
@@ -540,6 +557,16 @@ async function runSandboxSubAgent(
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
+  const events = await db.listTaskEvents(taskId);
+  const project = task.projectId ? await db.getProject(task.projectId) : null;
+  const typedRequest = [
+    task.typedRequest ?? "",
+    collectTypedWebRequests(events, project?.typedRequest ?? ""),
+  ]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part, index, all) => all.indexOf(part) === index)
+    .join("\n");
   const storedAttachments = await db.listTaskAttachments(taskId, "upload");
   const attachments: Array<{
     id: string;
@@ -608,6 +635,8 @@ async function runSandboxSubAgent(
     intention: task.intention,
     endState: task.endState,
     steps: task.steps,
+    typedRequest,
+    retrieval,
     projectMemory: shared,
     repoUrl,
     repoFullName,

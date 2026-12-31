@@ -102,9 +102,25 @@ jobs:
           CI: "true"
           BUSYBOY_AGENT_PROVIDER: "mock"
 
+  e2e-upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - run: PLAYWRIGHT_SUITE=upgrade pnpm test:e2e
+        env:
+          CI: "true"
+          BUSYBOY_AGENT_PROVIDER: "mock"
+
   quality:
     if: always()
-    needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth]
+    needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade]
     runs-on: ubuntu-latest
     steps:
       - name: Require every CI job to succeed
@@ -115,9 +131,10 @@ jobs:
           E2E_MOBILE: ${{ needs.e2e-mobile.result }}
           E2E_ATTACHMENTS: ${{ needs.e2e-attachments.result }}
           E2E_AUTH: ${{ needs.e2e-auth.result }}
+          E2E_UPGRADE: ${{ needs.e2e-upgrade.result }}
         run: |
           failed=0
-          for name in STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH; do
+          for name in STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE; do
             value="${!name}"
             echo "$name=$value"
             if [ "$value" != "success" ]; then

@@ -41,6 +41,7 @@ export async function createProjectFromChat(userId: string, message: string) {
     kind: "project",
     status: "planning",
     goal: message.trim(),
+    typedRequest: message.trim(),
     repoFullName,
   });
   const agent = await db.insertAgent({ kind: "project", projectId: project.id });

@@ -224,6 +224,17 @@ export async function applyPendingMigrations(): Promise<void> {
   );
 }
 
+export async function bootstrapPglite(db: PGlite): Promise<void> {
+  await db.exec(SCHEMA_SQL);
+  await runMigrations(
+    async (sqlText) => {
+      const result = await db.query(sqlText);
+      return result.rows;
+    },
+    (statementsToRun) => runStatementsInPgliteTransaction(db, statementsToRun),
+  );
+}
+
 async function createDb(): Promise<AppDb> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (url) {
@@ -243,8 +254,7 @@ async function createDb(): Promise<AppDb> {
     process.env.BUSYBOY_PGLITE_MEMORY === "1";
   const pgliteDir = process.env.BUSYBOY_PGLITE_DIR?.trim() || ".pglite";
   store.pglite ??= inMemory ? new PGlite() : new PGlite(pgliteDir);
-  await store.pglite.exec(SCHEMA_SQL);
-  await applyPendingMigrations();
+  await bootstrapPglite(store.pglite);
   return drizzlePglite(store.pglite, { schema });
 }
 

@@ -2,9 +2,12 @@ import { spawnSync } from "node:child_process";
 
 const requested = process.env.PLAYWRIGHT_SUITE;
 const suites =
-  requested === "mobile" || requested === "auth" || requested === "attachments"
+  requested === "mobile" ||
+  requested === "auth" ||
+  requested === "attachments" ||
+  requested === "upgrade"
     ? [requested]
-    : ["mobile", "attachments", "auth"];
+    : ["mobile", "attachments", "auth", "upgrade"];
 
 for (const suite of suites) {
   const result = spawnSync("pnpm", ["exec", "playwright", "test"], {
