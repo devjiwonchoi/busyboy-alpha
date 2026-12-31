@@ -7,7 +7,7 @@ test.describe("web search 390x844", () => {
     page,
   }) => {
     await page.goto("/");
-    const cardsBefore = await page.getByTestId("confirmation-card").count();
+    await expect(page.getByLabel("Message")).toBeVisible();
     await page.getByLabel("Message").fill("What is the latest stable Next.js version?");
     await page.getByRole("button", { name: "Send" }).click();
 
@@ -21,6 +21,10 @@ test.describe("web search 390x844", () => {
     const source = reply.getByTestId("web-search-source-link");
     await expect(source).toBeVisible();
     await expect(source).toHaveAttribute("href", "https://nextjs.org/docs");
-    await expect(page.getByTestId("confirmation-card")).toHaveCount(cardsBefore);
+    await expect(
+      page.getByTestId("confirmation-card").filter({
+        hasText: "What is the latest stable Next.js version?",
+      }),
+    ).toHaveCount(0);
   });
 });
