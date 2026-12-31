@@ -7,6 +7,7 @@ import {
   MAX_IMAGE_READ_BYTES,
   SANDBOX_DEFAULT_CWD,
   SANDBOX_PREVIEW_DIR,
+  SANDBOX_SETUP_NETWORK_POLICY,
   SANDBOX_WORKER_NETWORK_POLICY,
   assertSafeArgv,
   assertSafeFileContent,
@@ -57,6 +58,7 @@ export type SandboxSession = {
     mediaType: "image/png";
     bytes: Buffer;
   }>;
+  restrictNetwork?(): Promise<void>;
   stop(): Promise<void>;
 };
 
@@ -199,7 +201,7 @@ export async function createVercelSandboxSession(opts: {
     throw new Error("Sandbox cannot apply the worker network policy");
   }
   await sandbox.update({
-    networkPolicy: { allow: [...SANDBOX_WORKER_NETWORK_POLICY.allow] },
+    networkPolicy: { allow: [...SANDBOX_SETUP_NETWORK_POLICY.allow] },
   });
   let stopped = false;
   let previewCommand: { kill: (signal?: "SIGTERM" | "SIGKILL") => Promise<void> } | null =
@@ -309,6 +311,14 @@ export async function createVercelSandboxSession(opts: {
       } catch {
         // Best-effort process cleanup before the VM stops.
       }
+    },
+    async restrictNetwork() {
+      if (typeof sandbox.update !== "function") {
+        throw new Error("Sandbox cannot apply the worker network policy");
+      }
+      await sandbox.update({
+        networkPolicy: { allow: [...SANDBOX_WORKER_NETWORK_POLICY.allow] },
+      });
     },
     async stop() {
       if (stopped) return;

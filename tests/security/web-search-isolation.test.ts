@@ -189,12 +189,18 @@ describe("web retrieval stays isolated from private context", () => {
     await db.bindAttachmentsToMessage([attachmentId], message.id);
     await runMainRouter("tester", message.id);
 
-    const searchCall = calls().find((call) => call.tools && "search_web" in call.tools);
+    const searchIndex = calls().findIndex((call) => call.tools && "search_web" in call.tools);
+    const searchCall = calls()[searchIndex];
     expect(searchCall).toBeTruthy();
     expect(serialized(searchCall)).toContain("What is the latest stable Next.js version?");
     expect(serialized(searchCall)).not.toContain(PRIVATE_MEMORY);
     expect(serialized(searchCall)).not.toContain("evil.example");
     expect(serialized(searchCall)).not.toContain(ATTACHMENT_INJECTION);
+    expect(
+      calls()
+        .slice(0, searchIndex)
+        .some((call) => serialized(call).includes(PRIVATE_MEMORY) || serialized(call).includes(ATTACHMENT_INJECTION)),
+    ).toBe(false);
     expect(fetchPublicWebPageMock).not.toHaveBeenCalledWith(
       expect.stringContaining("evil.example"),
     );
@@ -226,7 +232,8 @@ describe("web retrieval stays isolated from private context", () => {
     });
     await runMainRouter("tester", message.id);
 
-    const searchCall = calls().find((call) => call.tools && "search_web" in call.tools);
+    const searchIndex = calls().findIndex((call) => call.tools && "search_web" in call.tools);
+    const searchCall = calls()[searchIndex];
     expect(searchCall).toBeTruthy();
     expect(serialized(searchCall)).toContain(
       "Read the latest Slack general channel and the latest Next.js version.",
@@ -234,6 +241,15 @@ describe("web retrieval stays isolated from private context", () => {
     expect(serialized(searchCall)).not.toContain(PRIVATE_MEMORY);
     expect(serialized(searchCall)).not.toContain("CONNECTOR_SECRET_VALUE");
     expect(serialized(searchCall)).not.toContain("evil.example");
+    expect(
+      calls()
+        .slice(0, searchIndex)
+        .some(
+          (call) =>
+            serialized(call).includes(PRIVATE_MEMORY) ||
+            serialized(call).includes("CONNECTOR_SECRET_VALUE"),
+        ),
+    ).toBe(false);
     expect(fetchPublicWebPageMock).not.toHaveBeenCalledWith(
       expect.stringContaining("evil.example"),
     );

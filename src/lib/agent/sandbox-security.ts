@@ -37,7 +37,7 @@ export const MAX_PR_BODY_CHARS = 4_000;
  * Arbitrary attacker hosts are denied so a private attachment or memory
  * cannot be posted out through shell tools.
  */
-export const SANDBOX_WORKER_NETWORK_POLICY = {
+export const SANDBOX_SETUP_NETWORK_POLICY = {
   allow: [
     "registry.npmjs.org",
     "*.npmjs.org",
@@ -46,6 +46,28 @@ export const SANDBOX_WORKER_NETWORK_POLICY = {
     "github.com",
     "codeload.github.com",
     "*.githubusercontent.com",
+    "cdn.playwright.dev",
+    "playwright.azureedge.net",
+    "playwright.download.prss.microsoft.com",
+    "storage.googleapis.com",
+    "archive.ubuntu.com",
+    "security.ubuntu.com",
+    "ports.ubuntu.com",
+    "esm.ubuntu.com",
+    "deb.debian.org",
+    "security.debian.org",
+    "nodejs.org",
+    "*.nodejs.org",
+  ],
+} as const;
+
+/** After git setup, the worker keeps package hosts only. GitHub stays on the trusted server. */
+export const SANDBOX_WORKER_NETWORK_POLICY = {
+  allow: [
+    "registry.npmjs.org",
+    "*.npmjs.org",
+    "registry.yarnpkg.com",
+    "repo.yarnpkg.com",
     "cdn.playwright.dev",
     "playwright.azureedge.net",
     "playwright.download.prss.microsoft.com",

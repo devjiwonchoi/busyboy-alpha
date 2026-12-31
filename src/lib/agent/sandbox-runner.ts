@@ -519,6 +519,10 @@ export async function runTaskInSandbox(
 
   try {
     const workspaceRoot = workspaceRootOf(session);
+    const retrieval = await retrievePublicWeb(
+      input.typedRequest ?? "",
+      input.oidcToken ?? getCapturedGatewayOidcToken(),
+    );
     const scratchFiles = await writeTaskAttachments(session, input.attachments ?? []);
     await assertGitWorkspace(session, commandsRun);
     const detectedBase = await detectBaseBranch(session, commandsRun);
@@ -540,6 +544,9 @@ export async function runTaskInSandbox(
     } else {
       await ensureWorkingBranch(session, branch, commandsRun);
     }
+    if (session.restrictNetwork) {
+      await session.restrictNetwork();
+    }
 
     const githubRead =
       githubReadToken && repo.owner && repo.repo
@@ -550,10 +557,6 @@ export async function runTaskInSandbox(
             fetchFn: input.fetchFn ?? fetch,
           }
         : null;
-    const retrieval = await retrievePublicWeb(
-      input.typedRequest ?? "",
-      input.oidcToken ?? getCapturedGatewayOidcToken(),
-    );
 
     const tools = {
       ...createGithubReadTools(githubRead),

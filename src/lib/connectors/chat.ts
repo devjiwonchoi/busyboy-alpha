@@ -7,6 +7,7 @@ import {
   appendSourceLinks,
   labelUntrustedAssistantText,
   retrievePublicWeb,
+  type PublicWebRetrieval,
 } from "../agent/web-tools";
 import { insertWebSearchStatus, runWebAwareChat } from "../agent/web-chat";
 import { userTypedConfirmAction } from "../agent/confirm-intent";
@@ -164,7 +165,9 @@ export async function runConnectorAwareChat(input: {
   memories: string[];
   recentMessages: RecentMessage[];
   fallbackReply?: string;
+  retrieval?: PublicWebRetrieval;
 }): Promise<string> {
+  const retrieval = input.retrieval ?? (await retrievePublicWeb(input.message));
   if (agentProviderName() === "mock") {
     const mocked = await mockConnectorChat(input);
     if (mocked) return mocked;
@@ -174,6 +177,7 @@ export async function runConnectorAwareChat(input: {
       memories: input.memories,
       recentMessages: input.recentMessages,
       fallbackReply: input.fallbackReply,
+      retrieval,
     });
     return chat.text;
   }
@@ -195,11 +199,11 @@ export async function runConnectorAwareChat(input: {
       memories: input.memories,
       recentMessages: input.recentMessages,
       fallbackReply: input.fallbackReply,
+      retrieval,
     });
     return chat.text;
   }
 
-  const retrieval = await retrievePublicWeb(input.message);
   if (retrieval.searched) {
     await insertWebSearchStatus(input.userId);
   }

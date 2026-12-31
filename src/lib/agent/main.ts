@@ -59,6 +59,7 @@ import {
   mentionsRepoRead,
 } from "../github-read";
 import { runWebAwareChat } from "./web-chat";
+import { retrievePublicWeb } from "./web-tools";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -360,6 +361,14 @@ async function routeMainMessage(
     classification.kind === "chat" ||
     (mentionsConnector(content) && classification.kind !== "confirm_response")
   ) {
+    const casualChat =
+      isCasualChatOnly(typed) &&
+      classification.kind === "chat" &&
+      Boolean(classification.reply) &&
+      attachments.length === 0;
+    const retrieval = casualChat
+      ? { searched: false, failed: false, sources: [], brief: "" }
+      : await retrievePublicWeb(content);
     const memories = (await db.listMemories("global")).map((row) => row.content);
     const wantsRepoRead =
       mentionsRepoRead(content) || /\b(design|roadmap|milestone|architecture)\b/i.test(content);
@@ -383,6 +392,7 @@ async function routeMainMessage(
         memories,
         recentMessages,
         fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
+        retrieval,
       });
       await db.insertMessage({
         role: "assistant",
@@ -394,10 +404,7 @@ async function routeMainMessage(
     const fallbackReply =
       classification.kind === "chat" ? classification.reply : undefined;
     const chat =
-      isCasualChatOnly(typed) &&
-      fallbackReply &&
-      attachments.length === 0 &&
-      !wantsRepoRead
+      casualChat && fallbackReply && !wantsRepoRead
         ? { text: fallbackReply, sources: [], searched: false }
         : await runWebAwareChat({
             userId,
@@ -407,6 +414,7 @@ async function routeMainMessage(
             recentMessages,
             attachments,
             fallbackReply,
+            retrieval,
           });
     await db.insertMessage({
       role: "assistant",

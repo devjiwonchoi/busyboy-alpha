@@ -19,6 +19,7 @@ import {
   appendSourceLinks,
   labelUntrustedAssistantText,
   retrievePublicWeb,
+  type PublicWebRetrieval,
   type WebSource,
 } from "./web-tools";
 
@@ -55,8 +56,9 @@ async function mockWebChat(input: {
   memories: string[];
   recentMessages: RecentMessage[];
   attachments?: ProviderAttachment[];
+  retrieval?: PublicWebRetrieval;
 }): Promise<WebChatResult> {
-  const retrieval = await retrievePublicWeb(input.message);
+  const retrieval = input.retrieval ?? (await retrievePublicWeb(input.message));
   if (retrieval.searched) {
     await insertWebSearchStatus(input.userId);
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -87,19 +89,20 @@ export async function runWebAwareChat(input: {
   recentMessages: RecentMessage[];
   attachments?: ProviderAttachment[];
   fallbackReply?: string;
+  retrieval?: PublicWebRetrieval;
 }): Promise<WebChatResult> {
+  const retrieval = input.retrieval ?? (await retrievePublicWeb(input.message));
   if (agentProviderName() === "mock") {
-    const searched = (await retrievePublicWeb(input.message)).searched;
+    const searched = retrieval.searched;
     const needsPrivateAnswer =
       (input.attachments?.length ?? 0) > 0 ||
       Boolean(input.answerMessage && input.answerMessage !== input.message);
     if (searched || needsPrivateAnswer || !input.fallbackReply) {
-      return mockWebChat(input);
+      return mockWebChat({ ...input, retrieval });
     }
     return { text: input.fallbackReply, sources: [], searched: false };
   }
 
-  const retrieval = await retrievePublicWeb(input.message);
   if (retrieval.searched) {
     await insertWebSearchStatus(input.userId);
   }

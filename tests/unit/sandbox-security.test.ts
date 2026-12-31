@@ -8,6 +8,7 @@ import {
   parseGithubHttpsRepo,
   parseGithubRepoFullName,
   resolveSandboxPath,
+  SANDBOX_SETUP_NETWORK_POLICY,
   SANDBOX_WORKER_NETWORK_POLICY,
   sandboxCloneWorkspaceRoot,
   sandboxBranchName,
@@ -25,8 +26,9 @@ import { authedRequest } from "../helpers";
 
 describe("sandbox path and repo guards", () => {
   it("denies arbitrary worker egress while keeping package hosts reachable", () => {
+    expect(SANDBOX_SETUP_NETWORK_POLICY.allow).toContain("github.com");
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow).toContain("registry.npmjs.org");
-    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).toContain("github.com");
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("github.com");
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("*");
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("evil.example");
   });
