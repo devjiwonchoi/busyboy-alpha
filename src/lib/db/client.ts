@@ -3,7 +3,9 @@ import "server-only";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
+import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { neon } from "@neondatabase/serverless";
+import { Pool } from "pg";
 import {
   EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL,
   EMAIL_VERIFIED_TYPE_SQL,
@@ -42,6 +44,7 @@ type Cache = {
   db?: AppDb;
   ready?: Promise<AppDb>;
   pglite?: PGlite;
+  pool?: Pool;
 };
 
 const cache = globalThis as unknown as { busyboyDb?: Cache };
@@ -56,6 +59,19 @@ function statements(sqlText: string): string[] {
     .split(";")
     .map((part) => part.trim())
     .filter(Boolean);
+}
+
+export function usesNeonHttpDriver(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return (
+      hostname === "neon.tech" ||
+      hostname.endsWith(".neon.tech") ||
+      hostname.endsWith(".neon.build")
+    );
+  } catch {
+    return url.includes("neon.tech") || url.includes("neon.build");
+  }
 }
 
 function readDataType(rows: unknown): string {
@@ -181,6 +197,27 @@ async function runMigrations(
   }
 }
 
+async function queryRemote(
+  url: string,
+  sqlText: string,
+): Promise<unknown> {
+  const store = getCache();
+  if (store.pool) {
+    const result = await store.pool.query(sqlText);
+    return result.rows;
+  }
+  if (usesNeonHttpDriver(url)) {
+    const sql = neon(url);
+    return sql.query(sqlText);
+  }
+  store.pool = new Pool({
+    connectionString: url,
+    connectionTimeoutMillis: 5_000,
+  });
+  const result = await store.pool.query(sqlText);
+  return result.rows;
+}
+
 export async function applyPendingAuthMigrations(): Promise<void> {
   const store = getCache();
   if (store.pglite) {
@@ -193,9 +230,8 @@ export async function applyPendingAuthMigrations(): Promise<void> {
   }
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
-  const sql = neon(url);
-  await migrateEmailVerifiedColumn(async (sqlText) => sql.query(sqlText));
-  await sql.query(OWNER_EMAIL_VERIFIED_SQL);
+  await migrateEmailVerifiedColumn(async (sqlText) => queryRemote(url, sqlText));
+  await queryRemote(url, OWNER_EMAIL_VERIFIED_SQL);
 }
 
 export async function applyPendingMigrations(): Promise<void> {
@@ -213,15 +249,19 @@ export async function applyPendingMigrations(): Promise<void> {
   }
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
-  const sql = neon(url);
-  await runMigrations(
-    async (sqlText) => sql.query(sqlText),
-    async (statementsToRun) => {
-      await sql.transaction((txn) =>
-        statementsToRun.map((statement) => txn.query(statement)),
-      );
-    },
-  );
+  if (usesNeonHttpDriver(url)) {
+    const sql = neon(url);
+    await runMigrations(
+      async (sqlText) => sql.query(sqlText),
+      async (statementsToRun) => {
+        await sql.transaction((txn) =>
+          statementsToRun.map((statement) => txn.query(statement)),
+        );
+      },
+    );
+    return;
+  }
+  await runMigrations(async (sqlText) => queryRemote(url, sqlText));
 }
 
 export async function bootstrapPglite(db: PGlite): Promise<void> {
@@ -238,10 +278,24 @@ export async function bootstrapPglite(db: PGlite): Promise<void> {
 async function createDb(): Promise<AppDb> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (url) {
-    const sql = neon(url);
-    const db = drizzleNeon(sql, { schema }) as unknown as AppDb;
+    if (usesNeonHttpDriver(url)) {
+      const sql = neon(url);
+      const db = drizzleNeon(sql, { schema }) as unknown as AppDb;
+      for (const statement of statements(SCHEMA_SQL)) {
+        await sql.query(statement);
+      }
+      await applyPendingMigrations();
+      return db;
+    }
+
+    const store = getCache();
+    store.pool ??= new Pool({
+      connectionString: url,
+      connectionTimeoutMillis: 5_000,
+    });
+    const db = drizzlePg(store.pool, { schema }) as unknown as AppDb;
     for (const statement of statements(SCHEMA_SQL)) {
-      await sql.query(statement);
+      await store.pool.query(statement);
     }
     await applyPendingMigrations();
     return db;
@@ -273,10 +327,27 @@ export async function getDb(): Promise<AppDb> {
   return store.ready;
 }
 
+export async function pingDb(): Promise<void> {
+  await getDb();
+  const store = getCache();
+  if (store.pglite) {
+    await store.pglite.query("SELECT 1 AS ok");
+    return;
+  }
+  const url = process.env.DATABASE_URL?.trim() ?? "";
+  if (!url) {
+    throw new Error("Database is not configured");
+  }
+  await queryRemote(url, "SELECT 1 AS ok");
+}
+
 export async function resetDbForTests(existing?: PGlite): Promise<void> {
   const store = getCache();
   if (store.pglite && store.pglite !== existing) {
     await store.pglite.close().catch(() => undefined);
+  }
+  if (store.pool) {
+    await store.pool.end().catch(() => undefined);
   }
   cache.busyboyDb = existing ? { pglite: existing } : {};
 }

@@ -37,7 +37,7 @@ describe("CI workflow credential isolation", () => {
   });
 
   it("keeps quality as the aggregate gate over the full parallel suite", () => {
-    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade]");
+    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]");
     expect(workflow).toContain("if: always()");
     expect(workflow).toContain("Require every CI job to succeed");
     expect(workflow).toContain("node scripts/run-unit-shard.mjs");
@@ -46,6 +46,8 @@ describe("CI workflow credential isolation", () => {
     expect(workflow).toContain("PLAYWRIGHT_SUITE=auth pnpm test:e2e");
     expect(workflow).toContain("PLAYWRIGHT_SUITE=upgrade pnpm test:e2e");
     expect(workflow).toContain("e2e-upgrade:");
+    expect(workflow).toContain("e2e-upgrade-from-base:");
+    expect(workflow).toContain("node scripts/run-upgrade-from-base.mjs");
     expect(workflow).toContain("pnpm typecheck");
     expect(workflow).toContain("pnpm lint");
     expect(workflow).toContain("pnpm build");

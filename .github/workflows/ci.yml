@@ -118,9 +118,47 @@ jobs:
           CI: "true"
           BUSYBOY_AGENT_PROVIDER: "mock"
 
+  e2e-upgrade-from-base:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: busyboy
+          POSTGRES_PASSWORD: busyboy
+          POSTGRES_DB: busyboy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U busyboy -d busyboy"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Install lsof for server cleanup
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lsof
+      - name: Upgrade from the PR base database
+        env:
+          CI: "true"
+          BUSYBOY_AGENT_PROVIDER: "mock"
+          DATABASE_URL: postgres://busyboy:busyboy@127.0.0.1:5432/busyboy
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/run-upgrade-from-base.mjs
+
   quality:
     if: always()
-    needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade]
+    needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]
     runs-on: ubuntu-latest
     steps:
       - name: Require every CI job to succeed
@@ -132,9 +170,10 @@ jobs:
           E2E_ATTACHMENTS: ${{ needs.e2e-attachments.result }}
           E2E_AUTH: ${{ needs.e2e-auth.result }}
           E2E_UPGRADE: ${{ needs.e2e-upgrade.result }}
+          E2E_UPGRADE_FROM_BASE: ${{ needs.e2e-upgrade-from-base.result }}
         run: |
           failed=0
-          for name in STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE; do
+          for name in STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE E2E_UPGRADE_FROM_BASE; do
             value="${!name}"
             echo "$name=$value"
             if [ "$value" != "success" ]; then
