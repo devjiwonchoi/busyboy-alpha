@@ -153,6 +153,24 @@ describe("production image attachments reach the chat model", () => {
       if (Array.isArray(input.messages)) {
         return { text: CHAT_SEES_IMAGE, usage: usage() };
       }
+      if (
+        typeof input.prompt === "string" &&
+        (input.prompt.includes("Awaiting confirmation") ||
+          input.prompt.includes("Recent conversation:"))
+      ) {
+        if (input.prompt.includes("Awaiting confirmation")) {
+          return {
+            output: {
+              kind: "chat",
+              confirmAction: null,
+              reply: CLASSIFY_BLIND_REPLY,
+              targetTaskId: null,
+            },
+            usage: usage(),
+          };
+        }
+        return { text: CHAT_SEES_IMAGE, usage: usage() };
+      }
       return {
         output: {
           kind: "chat",
@@ -160,6 +178,7 @@ describe("production image attachments reach the chat model", () => {
           reply: CLASSIFY_BLIND_REPLY,
           targetTaskId: null,
         },
+        text: CHAT_SEES_IMAGE,
         usage: usage(),
       };
     });
@@ -191,7 +210,12 @@ describe("production image attachments reach the chat model", () => {
 
     const chats = chatCalls();
     expect(chats.length).toBeGreaterThan(0);
-    const parts = fileParts(chats.at(-1)!);
+    const imageChat = chats.find((call) => fileParts(call).length > 0);
+    expect(imageChat).toBeTruthy();
+    const isolatedPrompt = JSON.stringify(imageChat);
+    expect(isolatedPrompt).not.toContain("Memories:");
+    expect(isolatedPrompt).not.toContain("Recent conversation:");
+    const parts = fileParts(imageChat!);
     expect(parts).toHaveLength(1);
     expect(parts[0]?.mediaType).toBe("image/png");
     expect(parts[0]?.filename).toBe("shot-400x200.png");
@@ -252,9 +276,12 @@ describe("production image attachments reach the chat model", () => {
     expect(getOptions.storeId).toBe("store_testblob");
     expect(getOptions.oidcToken).toBe("oidc-test-token");
 
-    const parts = fileParts(chatCalls().at(-1)!);
+    const imageChat = chatCalls().find((call) => fileParts(call).length > 0);
+    const parts = fileParts(imageChat!);
     expect(parts).toHaveLength(1);
     expect(Buffer.from(parts[0]!.data!).equals(PNG_400x200)).toBe(true);
+    expect(JSON.stringify(imageChat)).not.toContain("Memories:");
+    expect(JSON.stringify(imageChat)).not.toContain("Recent conversation:");
     const replies = (await db.listMessages()).filter((row) => row.role === "assistant");
     expect(replies.at(-1)?.content).toBe(CHAT_SEES_IMAGE);
   });

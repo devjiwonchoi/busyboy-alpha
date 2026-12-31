@@ -53,19 +53,17 @@ export function resolveGatewayAuth(oidcToken?: string): GatewayAuthResolution {
   return { source: "default" };
 }
 
+export function getGatewayProvider(oidcToken?: string) {
+  const auth = resolveGatewayAuth(oidcToken);
+  if (auth.apiKey && (auth.source === "user" || auth.source === "oidc")) {
+    return createGateway({ apiKey: auth.apiKey });
+  }
+  return gateway;
+}
+
 export function getGatewayModel(oidcToken?: string, modelId?: string) {
   const resolvedModel = modelId?.trim() || getActiveGatewayModelId() || gatewayModel();
-  const auth = resolveGatewayAuth(oidcToken);
-  if (auth.source === "user" && auth.apiKey) {
-    return createGateway({ apiKey: auth.apiKey })(resolvedModel);
-  }
-  if (auth.source === "env") {
-    return gateway(resolvedModel);
-  }
-  if (auth.source === "oidc" && auth.apiKey) {
-    return createGateway({ apiKey: auth.apiKey })(resolvedModel);
-  }
-  return gateway(resolvedModel);
+  return getGatewayProvider(oidcToken)(resolvedModel);
 }
 
 function languageModel() {
@@ -86,7 +84,7 @@ function formatTasks(label: string, tasks: TaskSummary[]): string {
   return `${label}: ${JSON.stringify(tasks)}`;
 }
 
-function userPrompt(
+export function buildChatModelInput(
   text: string,
   attachments: ProviderAttachment[] | undefined,
 ): string | ModelMessage[] {
@@ -169,7 +167,7 @@ export const gatewayProvider: AgentProvider = {
       formatRevision(revision),
       `Goal: ${message}`,
     ].join("\n");
-    const input = userPrompt(prompt, attachments);
+    const input = buildChatModelInput(prompt, attachments);
     const result = await generateText({
       model: languageModel(),
       instructions: DECOMPOSE_INSTRUCTIONS,
@@ -186,7 +184,7 @@ export const gatewayProvider: AgentProvider = {
       `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
       `Message: ${message}`,
     ].join("\n");
-    const input = userPrompt(prompt, attachments);
+    const input = buildChatModelInput(prompt, attachments);
     const result = await generateText({
       model: languageModel(),
       instructions: CHAT_INSTRUCTIONS,

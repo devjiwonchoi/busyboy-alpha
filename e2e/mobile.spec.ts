@@ -632,8 +632,11 @@ test.describe("mobile chat 390x844", () => {
         return;
       }
       const response = await route.fetch();
+      const status = response.status();
+      const headers = response.headers();
+      const body = await response.body();
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      await route.fulfill({ response });
+      await route.fulfill({ status, headers, body });
     });
 
     const first = `hello reconnect ${Date.now()}`;

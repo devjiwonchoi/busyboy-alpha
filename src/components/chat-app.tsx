@@ -5,6 +5,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { ComposerAttachments } from "@/components/composer-attachments";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { isPublicHttpUrl } from "@/lib/public-http-url";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
@@ -1410,6 +1411,13 @@ function ChatRow({
             </div>
           ) : null}
         </section>
+      ) : message.kind === "status" && message.payload?.webSearch === true ? (
+        <p
+          data-testid="web-search-status"
+          className="px-1 text-sm text-[var(--ui-muted-foreground)]"
+        >
+          {message.content}
+        </p>
       ) : (
         <div
           data-testid="chat-bubble-agent"
@@ -1418,9 +1426,58 @@ function ChatRow({
           <MarkdownMessage className="leading-relaxed">
             {message.content}
           </MarkdownMessage>
+          <WebSearchSources payload={message.payload} />
         </div>
       )}
     </article>
+  );
+}
+
+function webSourcesFromPayload(
+  payload: Record<string, unknown> | null | undefined,
+): Array<{ title: string; url: string }> {
+  const raw = payload?.sources;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as { title?: unknown; url?: unknown };
+    if (typeof record.url !== "string" || !isPublicHttpUrl(record.url)) return [];
+    const title =
+      typeof record.title === "string" && record.title.trim()
+        ? record.title.trim()
+        : record.url;
+    return [{ title, url: record.url }];
+  });
+}
+
+function WebSearchSources({
+  payload,
+}: {
+  payload?: Record<string, unknown> | null;
+}) {
+  const sources = webSourcesFromPayload(payload);
+  if (sources.length === 0) return null;
+  return (
+    <p
+      data-testid="web-search-sources"
+      className="mt-2 text-xs text-[var(--ui-muted-foreground)]"
+    >
+      Sources:{" "}
+      {sources.map((source, index) => (
+        <span key={source.url}>
+          {index > 0 ? " · " : null}
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="web-search-source-link"
+            className="underline"
+          >
+            {source.title}
+          </a>
+        </span>
+      ))}
+    </p>
   );
 }
 

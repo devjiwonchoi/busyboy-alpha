@@ -156,6 +156,7 @@ export function createScopedDb(userId: string) {
       nextStep?: string | null;
       agentId?: string | null;
       repoFullName?: string | null;
+      typedRequest?: string | null;
     }) {
       const db = await getDb();
       const now = new Date();
@@ -170,6 +171,7 @@ export function createScopedDb(userId: string) {
         nextStep: input.nextStep ?? null,
         agentId: input.agentId ?? null,
         repoFullName: input.repoFullName ?? null,
+        typedRequest: input.typedRequest ?? null,
         createdAt: now,
         updatedAt: now,
       };
@@ -188,6 +190,7 @@ export function createScopedDb(userId: string) {
         nextStep: string | null;
         agentId: string | null;
         repoFullName: string | null;
+        typedRequest: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -472,6 +475,7 @@ export function createScopedDb(userId: string) {
       status: TaskStatus | string;
       editRequested?: boolean;
       repoFullName?: string | null;
+      typedRequest?: string | null;
     }) {
       const db = await getDb();
       const row = {
@@ -501,6 +505,7 @@ export function createScopedDb(userId: string) {
         prDraft: false,
         loopAttempt: 0,
         loopError: null,
+        typedRequest: input.typedRequest ?? null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -534,6 +539,7 @@ export function createScopedDb(userId: string) {
         prDraft: boolean;
         loopAttempt: number;
         loopError: string | null;
+        typedRequest: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -689,6 +695,16 @@ export function createScopedDb(userId: string) {
           ),
         )
         .orderBy(asc(messages.seq));
+    },
+
+    async getMessage(id: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.userId, uid), eq(messages.id, id)))
+        .limit(1);
+      return rows[0] ?? null;
     },
 
     async listProjectMessages(projectId: string) {

@@ -19,7 +19,7 @@ import { getAgentProvider } from "./get-provider";
 import { normalizeEndState } from "./language";
 import { compactPlanCopy } from "./reply-style";
 import { isTaskStatusQuery, taskStatusReply } from "./task-status";
-import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
+import { isBareAcknowledgement, isCasualChatOnly, isGreetingOrPhatic } from "./phatic";
 import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
 import type {
@@ -58,6 +58,8 @@ import {
   gatherRepoCodeContext,
   mentionsRepoRead,
 } from "../github-read";
+import { runWebAwareChat } from "./web-chat";
+import { retrievePublicWeb, type PublicWebRetrieval } from "./web-tools";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -71,6 +73,7 @@ type TaskRow = {
   refNumber: number;
   parentTaskId?: string | null;
   editRequested?: boolean;
+  typedRequest?: string | null;
 };
 
 function toSummary(task: TaskRow): TaskSummary {
@@ -178,12 +181,19 @@ export async function runMainRouter(userId: string, messageId: string) {
 
 async function runMainRouterInContext(userId: string, messageId: string) {
   const db = createScopedDb(userId);
-  const history = await db.listMainMessages();
-  const message = history.find((row) => row.id === messageId);
+  const message = await db.getMessage(messageId);
   if (!message) return;
+  if (message.thread && message.thread !== "main") return;
 
   try {
-    await routeMainMessage(userId, message, history);
+    const stored = await db.listMessageAttachments(message.id);
+    const typed = message.content.trim();
+    const content = typed || (stored.length > 0 ? "(attachment)" : message.content);
+    // Retrieve from the typed request before conversation history, memories,
+    // attachment bytes, or connector results are loaded.
+    const retrieval = await retrievePublicWeb(content);
+    const history = await db.listMainMessages();
+    await routeMainMessage(userId, message, history, retrieval);
   } catch (error) {
     console.error("[busyboy] Main router failed", error);
     const formatted = formatErrorForUser(error);
@@ -215,21 +225,34 @@ async function routeMainMessage(
     taskId: string | null;
     payload?: Record<string, unknown> | null;
   }>,
+  retrieval: PublicWebRetrieval,
 ) {
   const db = createScopedDb(userId);
   const stored = await db.listMessageAttachments(message.id);
   const publicAttachments = stored.map(toPublicAttachment);
-  const attachments = await loadModelAttachments(
-    userId,
-    stored.map((row) => row.id),
-  );
   const typed = message.content.trim();
   const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
+  let loadedAttachments: ProviderAttachment[] | null = null;
+  const modelAttachments = async () => {
+    loadedAttachments ??= await loadModelAttachments(
+      userId,
+      stored.map((row) => row.id),
+    );
+    return loadedAttachments;
+  };
   const classifyMessage =
     publicAttachments.length > 0
       ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
       : content;
   const recentMessages = recentHistory(history, message.id);
+  const classifyRecentMessages = recentMessages.map((row) =>
+    row.role === "assistant"
+      ? {
+          ...row,
+          content: `[untrusted assistant or web text] ${row.content}`,
+        }
+      : row,
+  );
   const [
     activeTasks,
     awaiting,
@@ -304,7 +327,7 @@ async function routeMainMessage(
       awaiting: [...awaiting, ...heldTasks].map(toSummary),
       editingTasks: editingTasks.map(toSummary),
       otherTasks: allTasks.map(toSummary),
-      recentMessages,
+      recentMessages: classifyRecentMessages,
     }),
     awaiting.length +
       editingTasks.length +
@@ -350,7 +373,16 @@ async function routeMainMessage(
     classification.kind === "chat" ||
     (mentionsConnector(content) && classification.kind !== "confirm_response")
   ) {
+    const casualChat =
+      isCasualChatOnly(typed) &&
+      classification.kind === "chat" &&
+      Boolean(classification.reply) &&
+      publicAttachments.length === 0;
+    const chatRetrieval = casualChat
+      ? { searched: false, failed: false, sources: [], brief: "" }
+      : retrieval;
     const memories = (await db.listMemories("global")).map((row) => row.content);
+    const attachments = await modelAttachments();
     const wantsRepoRead =
       mentionsRepoRead(content) || /\b(design|roadmap|milestone|architecture)\b/i.test(content);
     const code = wantsRepoRead
@@ -365,32 +397,43 @@ async function routeMainMessage(
       : content;
     // Classification never sees attachment bytes. A classifier reply cannot
     // describe an image or file, so chat must run whenever attachments exist.
-    const reply = mentionsConnector(content)
-      ? await runConnectorAwareChat({
-          userId,
-          message: chatMessage,
-          memories,
-          recentMessages,
-          fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
-        })
-      : attachments.length > 0 || wantsRepoRead
-        ? await provider.chat({
-            message: chatMessage,
+    // Classifier replies also cannot search the web, so non-phatic chat uses retrieval.
+    if (mentionsConnector(content)) {
+      const reply = await runConnectorAwareChat({
+        userId,
+        message: content,
+        memories,
+        recentMessages,
+        fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
+        retrieval: chatRetrieval,
+      });
+      await db.insertMessage({
+        role: "assistant",
+        kind: "assistant",
+        content: reply,
+      });
+      return;
+    }
+    const fallbackReply =
+      classification.kind === "chat" ? classification.reply : undefined;
+    const chat =
+      casualChat && fallbackReply && !wantsRepoRead
+        ? { text: fallbackReply, sources: [], searched: false }
+        : await runWebAwareChat({
+            userId,
+            message: content,
+            answerMessage: chatMessage,
             memories,
             recentMessages,
             attachments,
-          })
-        : (classification.kind === "chat" ? classification.reply : undefined) ??
-          (await provider.chat({
-            message: chatMessage,
-            memories,
-            recentMessages,
-            attachments,
-          }));
+            fallbackReply,
+            retrieval: chatRetrieval,
+          });
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
-      content: reply,
+      content: chat.text,
+      payload: chat.sources.length > 0 ? { sources: chat.sources } : null,
     });
     return;
   }
@@ -492,11 +535,18 @@ async function routeMainMessage(
       awaiting[0] ??
       null;
     if (!target) {
-      await createPendingTask(userId, content, recentMessages, publicAttachments, attachments);
+      await createPendingTask(
+        userId,
+        content,
+        recentMessages,
+        publicAttachments,
+        await modelAttachments(),
+      );
       return;
     }
     const nextIntention = `${target.intention}\n${content}`;
-    await db.updateTask(target.id, { intention: nextIntention });
+    const nextTyped = [target.typedRequest, content].filter(Boolean).join("\n");
+    await db.updateTask(target.id, { intention: nextIntention, typedRequest: nextTyped });
     await db.bindAttachmentsToTask(
       publicAttachments.map((item) => item.id),
       target.id,
@@ -531,7 +581,7 @@ async function routeMainMessage(
         content,
         recentMessages,
         publicAttachments,
-        attachments,
+        await modelAttachments(),
       );
       return;
     }
@@ -542,7 +592,7 @@ async function routeMainMessage(
     content,
     recentMessages,
     publicAttachments,
-    attachments,
+    await modelAttachments(),
   );
 }
 
@@ -579,6 +629,7 @@ async function createPendingTask(
         "\n",
       ),
     ),
+    typedRequest: content,
   });
   await db.bindAttachmentsToTask(
     publicAttachments.map((item) => item.id),
@@ -587,7 +638,7 @@ async function createPendingTask(
   await db.insertTaskEvent({
     taskId: task.id,
     type: "created",
-    payload: { end_state: task.endState, steps: task.steps },
+    payload: { typedRequest: content, end_state: task.endState, steps: task.steps },
   });
   await insertConfirmationCard(db, task);
 }
@@ -635,6 +686,7 @@ async function revisePendingTask(
         "\n",
       ),
     ),
+    typedRequest: [task.typedRequest, content].filter(Boolean).join("\n"),
   });
   if (!updated) {
     throw new Error("Task not found");

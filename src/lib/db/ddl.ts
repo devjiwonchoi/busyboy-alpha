@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS projects (
   next_step text,
   agent_id text,
   repo_full_name text,
+  typed_request text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -143,6 +144,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   pr_draft boolean NOT NULL DEFAULT false,
   loop_attempt integer NOT NULL DEFAULT 0,
   loop_error text,
+  typed_request text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -386,6 +388,7 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_error text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS milestone_id text`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS typed_request text`,
 ] as const;
 
 export const TASK_RETROS_TABLE_SQL = `
@@ -418,6 +421,7 @@ export const PROJECT_MODEL_SQL = [
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS next_step text`,
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS agent_id text`,
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS repo_full_name text`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS typed_request text`,
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()`,
   `CREATE TABLE IF NOT EXISTS agents (
     id text PRIMARY KEY,

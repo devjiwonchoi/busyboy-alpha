@@ -188,6 +188,7 @@ export function createFakeSandboxSession(options?: {
     async stopPreview() {
       session.previewStops += 1;
     },
+    async restrictNetwork() {},
     async captureScreenshot(input) {
       session.screenshots += 1;
       return {

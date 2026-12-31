@@ -49,6 +49,7 @@ vi.mock("@vercel/sandbox", () => {
             return Readable.from([Buffer.from("updated readme\n", "utf8")]);
           },
           async writeFiles() {},
+          async update() {},
           async stop() {},
         };
       },

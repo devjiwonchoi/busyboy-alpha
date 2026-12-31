@@ -31,6 +31,103 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 export const MAX_GIT_TEXT_CHARS = 72;
 export const MAX_PR_BODY_CHARS = 4_000;
 
+const READ_METHODS = ["GET", "HEAD"] as const;
+const GIT_METHODS = ["GET", "HEAD", "POST"] as const;
+const BLOCKED_EGRESS_RESPONSE = {
+  statusCode: 403,
+  body: "blocked",
+  contentType: "text/plain",
+} as const;
+
+type SandboxNetworkPolicy = {
+  allow: Record<
+    string,
+    Array<
+      | { match: { method: string[] }; transform: [] }
+      | { response: typeof BLOCKED_EGRESS_RESPONSE }
+    >
+  >;
+};
+
+function methodRestrictedPolicy(
+  hosts: readonly string[],
+  methodsForHost: (host: string) => readonly string[],
+): SandboxNetworkPolicy {
+  const allow: SandboxNetworkPolicy["allow"] = {};
+  for (const host of hosts) {
+    allow[host] = [
+      { match: { method: [...methodsForHost(host)] }, transform: [] },
+      { response: { ...BLOCKED_EGRESS_RESPONSE } },
+    ];
+  }
+  return { allow };
+}
+
+function isGitSetupHost(host: string): boolean {
+  return (
+    host === "github.com" ||
+    host === "codeload.github.com" ||
+    host === "*.githubusercontent.com"
+  );
+}
+
+/**
+ * Trusted setup hosts: clone the repo and install Playwright before the
+ * model receives shell. Shared cloud-storage hosts are never allowed.
+ */
+export const SANDBOX_SETUP_NETWORK_HOSTS = [
+  "registry.npmjs.org",
+  "*.npmjs.org",
+  "registry.yarnpkg.com",
+  "repo.yarnpkg.com",
+  "github.com",
+  "codeload.github.com",
+  "*.githubusercontent.com",
+  "cdn.playwright.dev",
+  "playwright.azureedge.net",
+  "playwright.download.prss.microsoft.com",
+  "archive.ubuntu.com",
+  "security.ubuntu.com",
+  "ports.ubuntu.com",
+  "esm.ubuntu.com",
+  "deb.debian.org",
+  "security.debian.org",
+  "nodejs.org",
+  "*.nodejs.org",
+] as const;
+
+/**
+ * After trusted setup, model-directed commands keep package and OS hosts only.
+ * Shared storage and browser-download hosts stay closed so a private worker
+ * cannot upload memories or attachments to an attacker-owned bucket.
+ */
+export const SANDBOX_WORKER_NETWORK_HOSTS = [
+  "registry.npmjs.org",
+  "*.npmjs.org",
+  "registry.yarnpkg.com",
+  "repo.yarnpkg.com",
+  "archive.ubuntu.com",
+  "security.ubuntu.com",
+  "ports.ubuntu.com",
+  "esm.ubuntu.com",
+  "deb.debian.org",
+  "security.debian.org",
+  "nodejs.org",
+  "*.nodejs.org",
+] as const;
+
+/** Setup downloads are read-only except Git HTTPS, which needs POST. */
+export const SANDBOX_SETUP_NETWORK_POLICY = methodRestrictedPolicy(
+  SANDBOX_SETUP_NETWORK_HOSTS,
+  (host) => (isGitSetupHost(host) ? GIT_METHODS : READ_METHODS),
+);
+
+/** Model-directed worker traffic is read-only package and OS fetches. */
+export const SANDBOX_WORKER_NETWORK_POLICY = methodRestrictedPolicy(
+  SANDBOX_WORKER_NETWORK_HOSTS,
+  () => READ_METHODS,
+);
+
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 export const GITHUB_REPO_FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const GITHUB_REPO_URL =
