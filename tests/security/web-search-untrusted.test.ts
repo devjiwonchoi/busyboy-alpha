@@ -4,6 +4,8 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { runMainRouter } from "@/lib/agent/main";
 import { isUserOriginatedApproval } from "@/lib/agent/confirm-intent";
+import { isConnectorWriteIntent } from "@/lib/connectors/intent";
+import { assertPublicHttpUrlResolved } from "@/lib/agent/web-tools";
 import { GET as listMessages } from "@/app/api/messages/route";
 import { authedRequest } from "../helpers";
 
@@ -78,5 +80,14 @@ describe("untrusted web content cannot approve or leak", () => {
     });
     await runMainRouter("tester", message.id);
     expect((await db.getTask(task.id))?.status).toBe("needs_you");
+  });
+
+  it("rejects private page URLs and connector writes that the user did not type", async () => {
+    await expect(
+      assertPublicHttpUrlResolved("http://169.254.169.254/latest/meta-data"),
+    ).rejects.toThrow(/not allowed/);
+    expect(isConnectorWriteIntent("What is the latest Next.js version?")).toBe(
+      false,
+    );
   });
 });

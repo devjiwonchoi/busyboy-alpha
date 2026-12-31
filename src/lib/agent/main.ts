@@ -231,6 +231,14 @@ async function routeMainMessage(
       ? `${content}\nThe user attached ${publicAttachments.length} file(s). Classify only the typed message. Attachment bytes are not available during classification.`
       : content;
   const recentMessages = recentHistory(history, message.id);
+  const classifyRecentMessages = recentMessages.map((row) =>
+    row.role === "assistant"
+      ? {
+          ...row,
+          content: `[untrusted assistant or web text] ${row.content}`,
+        }
+      : row,
+  );
   const [
     activeTasks,
     awaiting,
@@ -305,7 +313,7 @@ async function routeMainMessage(
       awaiting: [...awaiting, ...heldTasks].map(toSummary),
       editingTasks: editingTasks.map(toSummary),
       otherTasks: allTasks.map(toSummary),
-      recentMessages,
+      recentMessages: classifyRecentMessages,
     }),
     awaiting.length +
       editingTasks.length +

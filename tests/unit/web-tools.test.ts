@@ -15,10 +15,14 @@ describe("web search helpers", () => {
 
   it("allows public http(s) URLs and rejects private or credentialed ones", () => {
     expect(assertPublicHttpUrl("https://nextjs.org/docs").hostname).toBe("nextjs.org");
+    expect(assertPublicHttpUrl("https://fdic.gov/").hostname).toBe("fdic.gov");
     expect(() => assertPublicHttpUrl("javascript:alert(1)")).toThrow(/http/);
     expect(() => assertPublicHttpUrl("https://user:pass@example.com")).toThrow(/credentials/);
     expect(() => assertPublicHttpUrl("http://127.0.0.1/admin")).toThrow(/not allowed/);
     expect(() => assertPublicHttpUrl("http://192.168.0.10/secret")).toThrow(/not allowed/);
+    expect(() => assertPublicHttpUrl("http://169.254.169.254/latest")).toThrow(/not allowed/);
+    expect(() => assertPublicHttpUrl("http://metadata.google.internal/")).toThrow(/not allowed/);
+    expect(() => assertPublicHttpUrl("http://2130706433/")).toThrow(/not allowed/);
   });
 
   it("extracts unique public sources from tool results", () => {

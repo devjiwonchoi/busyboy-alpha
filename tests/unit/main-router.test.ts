@@ -79,7 +79,7 @@ describe("Main router", () => {
         expect.objectContaining({
           role: "assistant",
           kind: "assistant",
-          content: "Want me to turn that into a plan?",
+          content: "[untrusted assistant or web text] Want me to turn that into a plan?",
         }),
       ]),
     );

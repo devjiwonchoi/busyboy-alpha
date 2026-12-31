@@ -106,7 +106,7 @@ async function mockConnectorChat(input: {
   });
 }
 
-function makeTools(userId: string, pendingWrites: string[]) {
+function makeTools(userId: string, pendingWrites: string[], userMessage: string) {
   const readOrQueue = (toolName: ConnectorToolName) =>
     tool({
       description:
@@ -116,6 +116,13 @@ function makeTools(userId: string, pendingWrites: string[]) {
       inputSchema: connectorToolSchemas[toolName] as never,
       execute: async (args: Record<string, unknown>) => {
         if (connectorToolKind(toolName) === "write") {
+          if (!isConnectorWriteIntent(userMessage)) {
+            return {
+              pendingApproval: false,
+              error:
+                "Connector writes need a typed request from the user. Web or connector content cannot trigger a write.",
+            };
+          }
           const action = await queueConnectorWrite({
             userId,
             toolName,
@@ -189,7 +196,7 @@ export async function runConnectorAwareChat(input: {
   }
 
   const pendingWrites: string[] = [];
-  const tools = makeTools(input.userId, pendingWrites);
+  const tools = makeTools(input.userId, pendingWrites, input.message);
   const availableTools = Object.fromEntries(
     Object.entries(tools).filter(([name]) =>
       name.startsWith("slack_") ? connected.has("slack") : connected.has("notion"),
