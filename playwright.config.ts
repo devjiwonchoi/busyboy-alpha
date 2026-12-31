@@ -2,28 +2,37 @@ import { defineConfig, devices } from "@playwright/test";
 
 const requested = process.env.PLAYWRIGHT_SUITE;
 const suite =
-  requested === "auth" || requested === "attachments" ? requested : "mobile";
+  requested === "auth" || requested === "attachments" || requested === "upgrade"
+    ? requested
+    : "mobile";
 const isAuthSuite = suite === "auth";
 const isAttachmentSuite = suite === "attachments";
+const isUpgradeSuite = suite === "upgrade";
 const shard = Number(process.env.PLAYWRIGHT_SHARD || "0");
 const shardSuffix = Number.isInteger(shard) && shard > 0 ? `-${shard}` : "";
 const port = isAuthSuite
   ? 3001
   : isAttachmentSuite
     ? 3002
-    : Number.isInteger(shard) && shard > 0
-      ? 3100 + shard
-      : 3000;
+    : isUpgradeSuite
+      ? 3003
+      : Number.isInteger(shard) && shard > 0
+        ? 3100 + shard
+        : 3000;
 const pgliteDir = isAuthSuite
   ? ".pglite-e2e-auth"
   : isAttachmentSuite
     ? ".pglite-e2e-attachments"
-    : `.pglite-e2e-mobile${shardSuffix}`;
+    : isUpgradeSuite
+      ? ".pglite-e2e-upgrade"
+      : `.pglite-e2e-mobile${shardSuffix}`;
 const attachmentDir = isAuthSuite
   ? ".attachments-e2e-auth"
   : isAttachmentSuite
     ? ".attachments-e2e-attachments"
-    : `.attachments-e2e-mobile${shardSuffix}`;
+    : isUpgradeSuite
+      ? ".attachments-e2e-upgrade"
+      : `.attachments-e2e-mobile${shardSuffix}`;
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -32,7 +41,9 @@ export default defineConfig({
     ? /auth\.spec\.ts/
     : isAttachmentSuite
       ? /attachments\.spec\.ts/
-      : /(mobile|github|z-connectors|loop|projects|web-search)\.spec\.ts/,
+      : isUpgradeSuite
+        ? /upgrade\.spec\.ts/
+        : /(mobile|github|z-connectors|loop|projects|web-search)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -50,7 +61,9 @@ export default defineConfig({
         ? "auth-chrome"
         : isAttachmentSuite
           ? "attachments-chrome"
-          : "mobile-chrome",
+          : isUpgradeSuite
+            ? "upgrade-chrome"
+            : "mobile-chrome",
       use: {
         ...devices["Pixel 5"],
         viewport: { width: 390, height: 844 },
@@ -60,13 +73,15 @@ export default defineConfig({
   webServer: {
     command: isAuthSuite
       ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
-      : `rm -rf ${pgliteDir} ${attachmentDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
-    url: isAuthSuite ? `${baseURL}/sign-in` : baseURL,
-    reuseExistingServer: isAuthSuite ? false : !process.env.CI,
+      : isUpgradeSuite
+        ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-upgrade.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
+        : `rm -rf ${pgliteDir} ${attachmentDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
+    url: isAuthSuite || isUpgradeSuite ? `${baseURL}/sign-in` : baseURL,
+    reuseExistingServer: isAuthSuite || isUpgradeSuite ? false : !process.env.CI,
     timeout: 120_000,
     env: {
       ...process.env,
-      BUSYBOY_TEST_AUTH: isAuthSuite ? "0" : "1",
+      BUSYBOY_TEST_AUTH: isAuthSuite || isUpgradeSuite ? "0" : "1",
       BUSYBOY_AGENT_PROVIDER: "mock",
       BUSYBOY_PGLITE_DIR: pgliteDir,
       BUSYBOY_ATTACHMENT_STORE: "local",

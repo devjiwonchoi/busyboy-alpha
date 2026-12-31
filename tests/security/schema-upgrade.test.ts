@@ -1,0 +1,251 @@
+import fs from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import "../helpers";
+import { POST as postAuth } from "@/app/api/auth/[...all]/route";
+import { resetAuthForTests } from "@/lib/auth";
+import { bootstrapPglite, resetDbForTests } from "@/lib/db/client";
+import { SCHEMA_SQL } from "@/lib/db/ddl";
+
+const PRE_CHANGE_SCHEMA = fs.readFileSync(
+  path.resolve(__dirname, "../fixtures/pre-change-schema.sql"),
+  "utf8",
+);
+
+async function columnNames(db: PGlite, table: string): Promise<string[]> {
+  const result = await db.query<{ column_name: string }>(
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = $1
+     ORDER BY ordinal_position`,
+    [table],
+  );
+  return result.rows.map((row) => row.column_name);
+}
+
+function migrationAddedColumns(ddlSource: string): Set<string> {
+  const added = new Set<string>();
+  const pattern =
+    /ALTER TABLE\s+"?([a-z_]+)"?\s+ADD COLUMN IF NOT EXISTS\s+([a-z_]+)/gi;
+  for (const match of ddlSource.matchAll(pattern)) {
+    added.add(`${match[1]}.${match[2]}`);
+  }
+  return added;
+}
+
+function schemaSqlIndexes(schemaSql: string): Array<{ table: string; columns: string[] }> {
+  const indexes: Array<{ table: string; columns: string[] }> = [];
+  const pattern =
+    /CREATE(?: UNIQUE)? INDEX IF NOT EXISTS\s+[a-z0-9_]+\s+ON\s+([a-z_]+)\s*\(([^)]+)\)/gi;
+  for (const match of schemaSql.matchAll(pattern)) {
+    indexes.push({
+      table: match[1],
+      columns: match[2].split(",").map((column) => column.trim()),
+    });
+  }
+  return indexes;
+}
+
+function schemaSqlCreateColumns(schemaSql: string): Map<string, Set<string>> {
+  const tables = new Map<string, Set<string>>();
+  const pattern =
+    /CREATE TABLE IF NOT EXISTS\s+"?([a-z_]+)"?\s*\(([\s\S]*?)\);/gi;
+  for (const match of schemaSql.matchAll(pattern)) {
+    const columns = new Set<string>();
+    for (const line of match[2].split("\n")) {
+      const trimmed = line.trim().replace(/,$/, "");
+      if (!trimmed) continue;
+      const name = trimmed.split(/\s+/)[0]?.replaceAll('"', "");
+      if (name) columns.add(name);
+    }
+    tables.set(match[1], columns);
+  }
+  return tables;
+}
+
+describe("production schema upgrade", () => {
+  it("keeps SCHEMA_SQL on base tables and leaves migrated columns to ALTER TABLE", () => {
+    const ddlSource = fs.readFileSync(
+      path.resolve(__dirname, "../../src/lib/db/ddl.ts"),
+      "utf8",
+    );
+    const added = migrationAddedColumns(ddlSource);
+    expect(added.has("tasks.pr_url")).toBe(true);
+    expect(added.has("tasks.milestone_id")).toBe(true);
+    expect(added.has("tasks.typed_request")).toBe(true);
+    expect(added.has("projects.typed_request")).toBe(true);
+    expect(added.has("messages.project_id")).toBe(true);
+    expect(added.has("memories.task_id")).toBe(true);
+
+    const created = schemaSqlCreateColumns(SCHEMA_SQL);
+    const columnOffenders = [...added].filter((entry) => {
+      const [table, column] = entry.split(".");
+      return created.get(table)?.has(column);
+    });
+    expect(columnOffenders).toEqual([]);
+
+    const indexOffenders = schemaSqlIndexes(SCHEMA_SQL).flatMap((index) =>
+      index.columns
+        .filter((column) => added.has(`${index.table}.${column}`))
+        .map((column) => `${index.table}.${column}`),
+    );
+    expect(indexOffenders).toEqual([]);
+  });
+
+  it("applies SCHEMA_SQL to a pre-#39 database before migrations run", async () => {
+    const db = new PGlite();
+    await db.exec(PRE_CHANGE_SCHEMA);
+    await db.exec(SCHEMA_SQL);
+    const tasks = await columnNames(db, "tasks");
+    expect(tasks).not.toContain("pr_url");
+    expect(tasks).not.toContain("milestone_id");
+    expect(tasks).not.toContain("typed_request");
+    await db.close();
+  });
+
+  it("upgrades a pre-change database with existing rows and keeps sign-in columns", async () => {
+    const db = new PGlite();
+    await db.exec(PRE_CHANGE_SCHEMA);
+    await db.query(
+      `INSERT INTO "user" (id, name, email, email_verified)
+       VALUES ('u1', 'Owner', 'owner@example.com', true)`,
+    );
+    await db.query(
+      `INSERT INTO account (id, account_id, provider_id, user_id, password)
+       VALUES ('a1', 'u1', 'credential', 'u1', 'hashed')`,
+    );
+    await db.query(
+      `INSERT INTO projects (id, user_id, name) VALUES ('p1', 'u1', 'Inbox')`,
+    );
+    await db.query(
+      `INSERT INTO tasks (
+         id, user_id, project_id, ref_number, intention, end_state, steps, priority, status
+       ) VALUES (
+         't1', 'u1', 'p1', 1, 'Ship it', 'Done', '["a"]'::jsonb, 'medium', 'done'
+       )`,
+    );
+    await db.query(
+      `INSERT INTO messages (id, user_id, seq, role, kind, content)
+       VALUES ('m1', 'u1', 1, 'user', 'user', 'hello from old db')`,
+    );
+    await db.query(
+      `INSERT INTO memories (id, user_id, scope, content)
+       VALUES ('mem1', 'u1', 'global', 'remember this')`,
+    );
+
+    await bootstrapPglite(db);
+    await bootstrapPglite(db);
+
+    expect(await columnNames(db, "tasks")).toEqual(
+      expect.arrayContaining([
+        "pr_url",
+        "milestone_id",
+        "loop_phase",
+        "typed_request",
+      ]),
+    );
+    expect(await columnNames(db, "messages")).toEqual(
+      expect.arrayContaining(["project_id", "thread"]),
+    );
+    expect(await columnNames(db, "memories")).toEqual(
+      expect.arrayContaining(["agent_id", "task_id", "kind", "writer"]),
+    );
+    expect(await columnNames(db, "projects")).toEqual(
+      expect.arrayContaining(["kind", "status", "goal", "typed_request"]),
+    );
+
+    const indexes = await db.query<{ indexname: string }>(
+      `SELECT indexname FROM pg_indexes
+       WHERE schemaname = current_schema()
+         AND indexname IN (
+           'tasks_pr_url_idx',
+           'tasks_milestone_id_idx',
+           'messages_project_id_idx',
+           'memories_task_id_idx'
+         )
+       ORDER BY indexname`,
+    );
+    expect(indexes.rows.map((row) => row.indexname)).toEqual([
+      "memories_task_id_idx",
+      "messages_project_id_idx",
+      "tasks_milestone_id_idx",
+      "tasks_pr_url_idx",
+    ]);
+
+    const preserved = await db.query<{ content: string }>(
+      `SELECT content FROM messages WHERE id = 'm1'`,
+    );
+    expect(preserved.rows[0]?.content).toBe("hello from old db");
+    const task = await db.query<{ intention: string; pr_url: string | null }>(
+      `SELECT intention, pr_url FROM tasks WHERE id = 't1'`,
+    );
+    expect(task.rows[0]?.intention).toBe("Ship it");
+    await db.close();
+  });
+
+  it("bootstraps a fresh database to the current columns", async () => {
+    const db = new PGlite();
+    await bootstrapPglite(db);
+    expect(await columnNames(db, "tasks")).toEqual(
+      expect.arrayContaining(["pr_url", "milestone_id", "typed_request", "parent_task_id"]),
+    );
+    expect(await columnNames(db, "projects")).toEqual(
+      expect.arrayContaining(["kind", "typed_request", "updated_at"]),
+    );
+    expect(await columnNames(db, "github_installations")).toEqual(
+      expect.arrayContaining(["allowed_repos", "github_user_login"]),
+    );
+    expect(await columnNames(db, "attachments")).toEqual(
+      expect.arrayContaining(["purpose"]),
+    );
+    expect(await columnNames(db, "connector_connections")).toEqual(
+      expect.arrayContaining(["generation"]),
+    );
+    expect(await columnNames(db, "connector_actions")).toEqual(
+      expect.arrayContaining(["args_hash", "connection_id", "connection_generation"]),
+    );
+    expect(await columnNames(db, "user_settings")).toEqual(
+      expect.arrayContaining(["ai_gateway_api_key_enc"]),
+    );
+    await db.close();
+  });
+});
+
+describe("sign-in server errors", () => {
+  const originalDatabaseUrl = process.env.DATABASE_URL;
+
+  beforeEach(async () => {
+    resetAuthForTests();
+    await resetDbForTests();
+    process.env.BUSYBOY_TEST_AUTH = "0";
+  });
+
+  afterEach(async () => {
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
+    process.env.BUSYBOY_TEST_AUTH = "1";
+    resetAuthForTests();
+    await resetDbForTests();
+  });
+
+  it("returns a JSON 500 with a safe sign-in message when the database cannot boot", async () => {
+    process.env.DATABASE_URL = "postgres://invalid:invalid@127.0.0.1:1/busyboy";
+    const response = await postAuth(
+      new Request("http://localhost/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "nobody@example.com",
+          password: "wrong-password",
+        }),
+      }),
+    );
+    expect(response.status).toBe(500);
+    const body = (await response.json()) as { message?: string };
+    expect(body.message).toBe(
+      "Server error while signing in (500). Try again or check the deploy.",
+    );
+  });
+});

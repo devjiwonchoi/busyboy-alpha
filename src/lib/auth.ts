@@ -52,7 +52,10 @@ async function createAuth() {
 }
 
 export async function getAuth() {
-  authPromise ??= createAuth();
+  authPromise ??= createAuth().catch((error) => {
+    authPromise = null;
+    throw error;
+  });
   return authPromise;
 }
 
