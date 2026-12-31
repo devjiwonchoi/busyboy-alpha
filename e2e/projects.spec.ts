@@ -44,6 +44,15 @@ test.describe("projects and memory", () => {
     await page.getByLabel("Project message").fill("What is left?");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("project-bubble-agent")).toContainText(name);
+
+    const projectUrl = page.url();
+    await page.goto("/memory");
+    await expect(page.getByTestId("memory-screen")).toBeVisible();
+    await page.goto(projectUrl);
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    await expect(page.getByText("Project not found.")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(page.getByTestId("project-milestone")).toHaveCount(2);
   });
 
   test("runs two projects concurrently, shows memory layers, and hands off context", async ({

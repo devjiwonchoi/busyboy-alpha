@@ -103,6 +103,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [projectDetail, setProjectDetail] = useState<ProjectDetailModel | null>(null);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
+  const [projectSettledFor, setProjectSettledFor] = useState<string | null>(null);
+  const projectRequest = useRef(0);
+  const projectSettledRef = useRef<string | null>(null);
   const [memories, setMemories] = useState<MemoryRow[]>([]);
   const [memoryProjects, setMemoryProjects] = useState<Array<{ id: string; name: string }>>(
     [],
@@ -699,12 +702,14 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const refreshProject = useCallback(async () => {
     const projectId = route.projectRouteId;
     if (!projectId) return;
-    setProjectLoading(true);
+    const requestId = ++projectRequest.current;
+    if (projectSettledRef.current !== projectId) setProjectLoading(true);
     try {
       const response = await clientFetch(`/api/projects/${encodeURIComponent(projectId)}`, {
         headers,
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
+      if (requestId !== projectRequest.current) return;
       if (!response.ok) {
         setProjectDetail(null);
         setProjectError(
@@ -712,12 +717,19 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         );
         return;
       }
-      setProjectDetail((await response.json()) as ProjectDetailModel);
+      const detail = (await response.json()) as ProjectDetailModel;
+      if (requestId !== projectRequest.current) return;
+      setProjectDetail(detail);
       setProjectError(null);
     } catch {
+      if (requestId !== projectRequest.current) return;
       setProjectError("Could not load project.");
     } finally {
-      setProjectLoading(false);
+      if (requestId === projectRequest.current) {
+        setProjectLoading(false);
+        projectSettledRef.current = projectId;
+        setProjectSettledFor(projectId);
+      }
     }
   }, [
     headers,
@@ -725,6 +737,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     setProjectDetail,
     setProjectError,
     setProjectLoading,
+    setProjectSettledFor,
   ]);
 
   const refreshMemories = useCallback(async () => {
@@ -765,8 +778,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   ]);
 
   useEffect(() => {
-    if (view !== "project") return;
+    if (view !== "project" || !route.projectRouteId) return;
     let cancelled = false;
+    projectSettledRef.current = null;
     async function loadProject() {
       if (cancelled) return;
       await refreshProject();
@@ -775,7 +789,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshProject, view]);
+  }, [refreshProject, route.projectRouteId, view]);
 
   useEffect(() => {
     if (view !== "memory") return;
@@ -1140,9 +1154,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       {view === "project" ? (
         <>
         <ProjectDetail
-          detail={projectDetail}
-          loading={projectLoading}
-          error={projectError}
+          detail={
+            projectSettledFor === route.projectRouteId ? projectDetail : null
+          }
+          loading={
+            projectLoading || projectSettledFor !== route.projectRouteId
+          }
+          error={
+            projectSettledFor === route.projectRouteId ? projectError : null
+          }
           onBack={() => router.push("/projects")}
           onOpenTask={openDetail}
           onSend={sendProjectMessage}

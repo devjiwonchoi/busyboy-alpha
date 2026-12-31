@@ -276,7 +276,7 @@ export function ProjectDetail({
         )}
       </div>
 
-      {showThread || (detail?.thread.length ?? 0) > 0 ? (
+      {!loading && !error && (showThread || (detail?.thread.length ?? 0) > 0) ? (
         <form
           className="flex shrink-0 gap-2 px-3 pt-2 pb-2"
           onSubmit={(event) => {
