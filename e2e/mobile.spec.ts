@@ -339,9 +339,21 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a GitHub App env vars note ${Date.now()} __BUSYBOY_PR_RESULT__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const result = page.getByTestId("result-card").last();
-    await expect(result).toBeVisible({ timeout: 45_000 });
-    await expect(result).toContainText("The pull request is ready for review.");
+    let taskId = "";
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        const created = payload.tasks.find((row) => row.intention.includes(goal));
+        taskId = created?.id ?? "";
+        return taskId;
+      }, { timeout: 45_000 })
+      .not.toBe("");
+    const result = page.locator(
+      `[data-testid="result-card"][data-task-id="${taskId}"]`,
+    );
+    await expect(result).toContainText("The pull request is ready for review.", {
+      timeout: 45_000,
+    });
     const prLink = result.getByTestId("pr-link");
     await expect(prLink).toHaveAttribute(
       "href",

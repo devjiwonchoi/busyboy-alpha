@@ -1573,6 +1573,7 @@ function ChatRow({
       ) : message.kind === "result" ? (
         <section
           data-testid="result-card"
+          data-task-id={message.taskId ?? undefined}
           className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
         >
           <strong className="text-sm">Result</strong>
