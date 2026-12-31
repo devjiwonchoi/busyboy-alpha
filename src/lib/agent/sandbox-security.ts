@@ -31,6 +31,36 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 export const MAX_GIT_TEXT_CHARS = 72;
 export const MAX_PR_BODY_CHARS = 4_000;
 
+/**
+ * Worker egress after the repository is cloned. Package, OS, GitHub, and
+ * Playwright hosts stay reachable so installs and previews still work.
+ * Arbitrary attacker hosts are denied so a private attachment or memory
+ * cannot be posted out through shell tools.
+ */
+export const SANDBOX_WORKER_NETWORK_POLICY = {
+  allow: [
+    "registry.npmjs.org",
+    "*.npmjs.org",
+    "registry.yarnpkg.com",
+    "repo.yarnpkg.com",
+    "github.com",
+    "codeload.github.com",
+    "*.githubusercontent.com",
+    "cdn.playwright.dev",
+    "playwright.azureedge.net",
+    "playwright.download.prss.microsoft.com",
+    "storage.googleapis.com",
+    "archive.ubuntu.com",
+    "security.ubuntu.com",
+    "ports.ubuntu.com",
+    "esm.ubuntu.com",
+    "deb.debian.org",
+    "security.debian.org",
+    "nodejs.org",
+    "*.nodejs.org",
+  ],
+} as const;
+
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 export const GITHUB_REPO_FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const GITHUB_REPO_URL =

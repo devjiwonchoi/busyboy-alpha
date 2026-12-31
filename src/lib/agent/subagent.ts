@@ -54,6 +54,7 @@ import {
 } from "../github-app";
 import { sandboxBranchName } from "./sandbox-security";
 import { persistTaskScreenshots } from "../attachments/evidence";
+import { collectTypedWebRequests } from "./typed-web-request";
 
 export class UnapprovedTaskError extends Error {
   constructor(taskId: string, status: string) {
@@ -519,6 +520,18 @@ async function runSandboxSubAgent(
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
+  const events = await db.listTaskEvents(taskId);
+  const project = task.projectId ? await db.getProject(task.projectId) : null;
+  const projectThread = task.projectId ? await db.listProjectMessages(task.projectId) : [];
+  const typedRequest = [
+    task.typedRequest ?? "",
+    collectTypedWebRequests(events, project?.typedRequest ?? ""),
+    ...projectThread.filter((row) => row.role === "user").map((row) => row.content),
+  ]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part, index, all) => all.indexOf(part) === index)
+    .join("\n");
   const storedAttachments = await db.listTaskAttachments(taskId, "upload");
   const attachments: Array<{
     id: string;
@@ -587,6 +600,7 @@ async function runSandboxSubAgent(
     intention: task.intention,
     endState: task.endState,
     steps: task.steps,
+    typedRequest,
     projectMemory: shared,
     repoUrl,
     repoFullName,

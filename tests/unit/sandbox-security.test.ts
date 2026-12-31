@@ -8,6 +8,7 @@ import {
   parseGithubHttpsRepo,
   parseGithubRepoFullName,
   resolveSandboxPath,
+  SANDBOX_WORKER_NETWORK_POLICY,
   sandboxCloneWorkspaceRoot,
   sandboxBranchName,
   sanitizeGitText,
@@ -23,6 +24,13 @@ import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { authedRequest } from "../helpers";
 
 describe("sandbox path and repo guards", () => {
+  it("denies arbitrary worker egress while keeping package hosts reachable", () => {
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).toContain("registry.npmjs.org");
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).toContain("github.com");
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("*");
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow).not.toContain("evil.example");
+  });
+
   it("keeps relative and in-root paths inside the cloned workspace", () => {
     const cloned = sandboxCloneWorkspaceRoot("/vercel", "busyboy-alpha");
     expect(cloned).toBe("/vercel/busyboy-alpha");

@@ -250,3 +250,33 @@ describe("web retrieval stays isolated from private context", () => {
     expect(executeConnectorToolMock).toHaveBeenCalled();
   });
 });
+
+describe("task web retrieval uses the typed user request", () => {
+  const originalProvider = process.env.BUSYBOY_AGENT_PROVIDER;
+
+  beforeEach(async () => {
+    await resetDbForTests();
+    process.env.BUSYBOY_AGENT_PROVIDER = "mock";
+  });
+
+  afterEach(() => {
+    process.env.BUSYBOY_AGENT_PROVIDER = originalProvider;
+  });
+
+  it("stores the typed request when an injected attachment is bound to a new task", async () => {
+    const db = createScopedDb("tester");
+    const attachmentId = await uploadInjectionDoc();
+    const message = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "Draft a readme update that mentions the attached notes.",
+    });
+    await db.bindAttachmentsToMessage([attachmentId], message.id);
+    await runMainRouter("tester", message.id);
+
+    const task = (await db.listTasks())[0];
+    expect(task?.typedRequest).toBe("Draft a readme update that mentions the attached notes.");
+    expect(task?.typedRequest).not.toContain("evil.example");
+    expect(task?.intention ?? "").not.toContain(PRIVATE_MEMORY);
+  });
+});

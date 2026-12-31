@@ -41,6 +41,7 @@ vi.mock("@vercel/sandbox", () => ({
         async readFile() {
           return null;
         },
+        async update() {},
         async stop() {},
       };
     }),

@@ -72,6 +72,7 @@ type TaskRow = {
   refNumber: number;
   parentTaskId?: string | null;
   editRequested?: boolean;
+  typedRequest?: string | null;
 };
 
 function toSummary(task: TaskRow): TaskSummary {
@@ -517,7 +518,8 @@ async function routeMainMessage(
       return;
     }
     const nextIntention = `${target.intention}\n${content}`;
-    await db.updateTask(target.id, { intention: nextIntention });
+    const nextTyped = [target.typedRequest, content].filter(Boolean).join("\n");
+    await db.updateTask(target.id, { intention: nextIntention, typedRequest: nextTyped });
     await db.bindAttachmentsToTask(
       publicAttachments.map((item) => item.id),
       target.id,
@@ -600,6 +602,7 @@ async function createPendingTask(
         "\n",
       ),
     ),
+    typedRequest: content,
   });
   await db.bindAttachmentsToTask(
     publicAttachments.map((item) => item.id),
@@ -608,7 +611,7 @@ async function createPendingTask(
   await db.insertTaskEvent({
     taskId: task.id,
     type: "created",
-    payload: { end_state: task.endState, steps: task.steps },
+    payload: { typedRequest: content, end_state: task.endState, steps: task.steps },
   });
   await insertConfirmationCard(db, task);
 }
@@ -656,6 +659,7 @@ async function revisePendingTask(
         "\n",
       ),
     ),
+    typedRequest: [task.typedRequest, content].filter(Boolean).join("\n"),
   });
   if (!updated) {
     throw new Error("Task not found");

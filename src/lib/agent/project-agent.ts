@@ -183,13 +183,19 @@ export async function wakeProjectAgent(
           endState: taskPlan.endState,
           steps: taskPlan.steps,
           status: parentTaskId ? "todo" : "in_progress",
+          typedRequest: project.typedRequest ?? "",
         });
         keyToTaskId.set(taskPlan.key, task.id);
         createdTaskIds.push(task.id);
         await db.insertTaskEvent({
           taskId: task.id,
           type: parentTaskId ? "blocked" : "approved",
-          payload: { projectId, planId: plan.id, milestoneId: row.id },
+          payload: {
+            projectId,
+            planId: plan.id,
+            milestoneId: row.id,
+            typedRequest: project.typedRequest ?? "",
+          },
         });
       }
     }
