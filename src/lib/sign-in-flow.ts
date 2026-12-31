@@ -1,5 +1,9 @@
 export const WRONG_PASSWORD_ERROR = "Wrong password for this email.";
 
+export function serverSignInError(status: number): string {
+  return `Server error while signing in (${status}). Try again or check the deploy.`;
+}
+
 export type AuthClientError = {
   message?: string | null;
   status?: number | null;
@@ -37,7 +41,14 @@ export function messageForFailedSignIn(
   if (isInvalidCredentialsError(signInError)) {
     return WRONG_PASSWORD_ERROR;
   }
+  const status = signInError?.status;
+  if (typeof status === "number" && status >= 500) {
+    return serverSignInError(status);
+  }
   const signInMessage = readMessage(signInError);
   if (signInMessage) return signInMessage;
-  return "Could not sign in";
+  if (typeof status === "number" && status > 0) {
+    return serverSignInError(status);
+  }
+  return "Could not sign in. Try again or check the deploy.";
 }
