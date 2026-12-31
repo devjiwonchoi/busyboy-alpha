@@ -1,7 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { resetE2eUserState } from "./reset-state";
+
+async function approveRoadmap(page: Page, card: Locator, name: string) {
+  const confirmed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/api\/projects\/plans\/[^/]+\/confirm$/.test(new URL(response.url()).pathname),
+  );
+  await card.getByTestId("project-plan-approve").click();
+  const response = await confirmed;
+  expect(response.ok()).toBeTruthy();
+  await expect(card.getByTestId("project-plan-decided")).toContainText("Approved");
+  await expect(page.getByText(`Approved the ${name} roadmap`)).toBeVisible();
+}
 
 test.describe("projects and memory", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("creates a project from chat, approves the roadmap, and shows milestone status", async ({
     page,
@@ -19,8 +37,7 @@ test.describe("projects and memory", () => {
     const approve = card.getByTestId("project-plan-approve");
     const box = await approve.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    await approve.click();
-    await expect(card.getByTestId("project-plan-decided")).toContainText("Approved");
+    await approveRoadmap(page, card, name);
 
     await page.getByTestId("tab-projects").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
@@ -68,8 +85,7 @@ test.describe("projects and memory", () => {
       await page.getByRole("button", { name: "Send" }).click();
       const card = page.getByTestId("project-plan-card").filter({ hasText: name });
       await expect(card).toBeVisible({ timeout: 45_000 });
-      await card.getByTestId("project-plan-approve").click();
-      await expect(card.getByTestId("project-plan-decided")).toContainText("Approved");
+      await approveRoadmap(page, card, name);
     }
 
     await page.getByTestId("tab-projects").click();
@@ -90,14 +106,18 @@ test.describe("projects and memory", () => {
     await expect(page.getByTestId("memory-layer-projects")).toBeVisible();
     await expect(page.getByTestId("memory-layer-ephemeral")).toBeVisible();
     await page.getByTestId("memory-layer-global").click();
+    await expect(page.getByTestId("memory-loading")).toHaveCount(0);
     await expect(page.getByTestId("memory-row").first()).toBeVisible();
-    await page.getByTestId("memory-row").first().click();
+    await page.getByTestId("memory-row").first().getByRole("button").click();
     await expect(page.getByTestId("memory-meta")).toContainText("Owner:");
     await page.getByTestId("memory-layer-projects").click();
-    await expect(page.getByTestId("memory-list")).toContainText(/handoff/i);
-    await page.getByTestId("memory-row").first().click();
+    await expect(page.getByTestId("memory-loading")).toHaveCount(0);
+    const handoff = page.getByTestId("memory-row").filter({ hasText: /handoff/i });
+    await expect(handoff).toBeVisible();
+    await handoff.getByRole("button").first().click();
     await expect(page.getByTestId("memory-meta")).toContainText("Owner:");
     await page.getByTestId("memory-layer-ephemeral").click();
+    await expect(page.getByTestId("memory-loading")).toHaveCount(0);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
   });
 });

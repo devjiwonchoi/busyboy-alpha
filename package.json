@@ -12,6 +12,9 @@
     "test:sandbox": "vitest run --config vitest.sandbox.config.ts",
     "test:watch": "vitest",
     "test:e2e": "node scripts/run-e2e.mjs",
+    "test:unit-shard": "node scripts/run-unit-shard.mjs",
+    "test:e2e-shard": "node scripts/run-e2e-shard.mjs",
+    "prepare": "git config core.hooksPath .githooks",
     "db:push": "drizzle-kit push"
   },
   "dependencies": {

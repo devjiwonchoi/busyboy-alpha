@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { resetE2eUserState } from "./reset-state";
 
 const artifacts = "/opt/cursor/artifacts";
 const PNG = Buffer.from(
@@ -26,6 +27,10 @@ async function shot(page: import("@playwright/test").Page, name: string) {
 
 test.describe("chat attachments 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("attaches an image, sends it, renders it, and the model sees it", async ({
     page,

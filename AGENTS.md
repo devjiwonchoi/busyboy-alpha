@@ -47,7 +47,15 @@ Every PR must keep these green:
 - `pnpm test:e2e` (Playwright, 390x844)
 - `pnpm build`
 
+CI keeps that full suite on every pull request. Jobs run in parallel, unit and mobile E2E files/tests are split by measured duration, and the required check remains `quality`. New unit files and E2E tests are picked up automatically; unknown durations go to the currently lightest shard. `pnpm install` sets `core.hooksPath` to `.githooks`, so pre-push runs ESLint on changed JS/TS files and `pnpm typecheck`.
+
 Security regressions that must stay covered: unauthenticated `401` on API/SSE, cross-user isolation, rejection of unapproved execution, worker tool/budget caps, project memory sharing between concurrent tasks, and read-only GitHub access that stays on `contents:read`, allowed repos, size limits, and token redaction.
+
+## Test isolation
+
+Vitest files must not share process state. `tests/setup.ts` restores the mock/test env after every test, gives each worker its own `.attachments-test/worker-*` directory, waits for `scheduleBackground` work to finish, and closes the in-memory PGlite database after each file. Tests that mutate `process.env` still restore the keys they change. Do not write to a shared attachments path. Background work started by a route must be tracked through `scheduleBackground` so the next file does not inherit an in-flight query.
+
+Playwright mobile, GitHub, connector, project, and attachment suites share one Next server and PGlite directory per job. Each test must leave the signed-in tester with no `needs_you` or `in_progress` tasks and with default model settings. `e2e/reset-state.ts` holds leftover active tasks and clears model overrides after every test in those suites. Auth stays serial on its own server and database. New E2E files belong in the suite whose server they need, and they must clean up any durable state they write. Mobile shards use their own port and PGlite directory so they can run as separate CI jobs.
 
 ## Env
 

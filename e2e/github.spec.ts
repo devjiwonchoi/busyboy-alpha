@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { resetE2eUserState } from "./reset-state";
 
 test.describe("GitHub App API 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("rejects unauthenticated GitHub status and repos requests", async ({
     playwright,

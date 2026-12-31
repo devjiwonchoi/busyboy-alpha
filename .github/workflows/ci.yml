@@ -2,28 +2,36 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  quality:
+  static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-        env:
-          CI: "true"
-          BUSYBOY_AGENT_PROVIDER: "mock"
+      - run: node scripts/verify-shards.mjs
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**/*.ts', 'src/**/*.tsx', 'package.json') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            next-${{ runner.os }}-
       - run: pnpm build
         env:
           BETTER_AUTH_SECRET: ci-better-auth-secret-ci-better-auth-secret
@@ -31,18 +39,101 @@ jobs:
           ALLOWED_EMAILS: ci@example.com
           CRON_SECRET: ci-cron-secret
 
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: node scripts/run-unit-shard.mjs ${{ matrix.shard }} 4
+
+  e2e-mobile:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/run-e2e-shard.mjs ${{ matrix.shard }} 4
+        env:
+          CI: "true"
+          BUSYBOY_AGENT_PROVIDER: "mock"
+
+  e2e-attachments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - run: PLAYWRIGHT_SUITE=attachments pnpm test:e2e
+        env:
+          CI: "true"
+          BUSYBOY_AGENT_PROVIDER: "mock"
+
+  e2e-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - run: PLAYWRIGHT_SUITE=auth pnpm test:e2e
+        env:
+          CI: "true"
+          BUSYBOY_AGENT_PROVIDER: "mock"
+
+  quality:
+    if: always()
+    needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every CI job to succeed
+        env:
+          STATIC: ${{ needs.static.result }}
+          BUILD: ${{ needs.build.result }}
+          UNIT: ${{ needs.unit.result }}
+          E2E_MOBILE: ${{ needs.e2e-mobile.result }}
+          E2E_ATTACHMENTS: ${{ needs.e2e-attachments.result }}
+          E2E_AUTH: ${{ needs.e2e-auth.result }}
+        run: |
+          failed=0
+          for name in STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH; do
+            value="${!name}"
+            echo "$name=$value"
+            if [ "$value" != "success" ]; then
+              echo "::error title=quality gate::$name finished with '$value'"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   sandbox-integration:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: vercel-integration
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Run real Vercel Sandbox harness
         env:
           BUSYBOY_SANDBOX_INTEGRATION: "1"
@@ -52,7 +143,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           if [ -z "${VERCEL_OIDC_TOKEN}" ] && { [ -z "${VERCEL_TOKEN}" ] || [ -z "${VERCEL_TEAM_ID}" ] || [ -z "${VERCEL_PROJECT_ID}" ]; }; then
-            echo "Skipping real sandbox integration: Vercel credentials are not configured on environment vercel-integration."
-            exit 0
+            echo "::error title=sandbox-integration did not run::Vercel credentials are not configured on environment vercel-integration. The real sandbox harness was skipped, so this job fails instead of reporting success."
+            exit 1
           fi
           pnpm test:sandbox
