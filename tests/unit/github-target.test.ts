@@ -51,6 +51,12 @@ describe("existing branch and PR targeting", () => {
     expect(() => assertPublishableBranchName("main", { allowExisting: true })).toThrow(
       /invalid/i,
     );
+    expect(() =>
+      assertPublishableBranchName("develop", {
+        allowExisting: true,
+        defaultBranch: "develop",
+      }),
+    ).toThrow(/invalid/i);
   });
 });
 

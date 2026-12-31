@@ -226,6 +226,9 @@ export function mockGithubPublishFetch(options?: {
     auth: string | null;
   }> = [];
   let blobCount = 0;
+  let publishedBranch = "busyboy/task-test";
+  let openedPull = false;
+  const publishedNumber = Number(prUrl.match(/\/pull\/(\d+)/)?.[1] ?? 42);
 
   const fetchFn = (async (url, init) => {
     const href = String(url);
@@ -285,10 +288,31 @@ export function mockGithubPublishFetch(options?: {
       );
     }
     if (href.includes("/pulls") && method === "POST") {
+      publishedBranch = String(body?.head ?? publishedBranch);
+      openedPull = true;
       return new Response(JSON.stringify({ html_url: prUrl, draft: true }), { status: 201 });
     }
     if (href.includes("/pulls?") && method === "GET") {
-      return new Response(JSON.stringify([]), { status: 200 });
+      if (!openedPull) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      const head = new URL(href).searchParams.get("head") ?? "";
+      const branch = head.includes(":") ? (head.split(":")[1] ?? publishedBranch) : publishedBranch;
+      publishedBranch = branch || publishedBranch;
+      return new Response(
+        JSON.stringify([
+          {
+            number: publishedNumber,
+            html_url: prUrl,
+            head: {
+              ref: publishedBranch,
+              sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              repo: { full_name: "devjiwonchoi/busyboy-alpha" },
+            },
+          },
+        ]),
+        { status: 200 },
+      );
     }
     if (href.includes("/reviews") && method === "GET") {
       return new Response(JSON.stringify([]), { status: 200 });
@@ -311,6 +335,7 @@ export function mockGithubPublishFetch(options?: {
     if (/\/pulls\/\d+$/.test(href) && method === "GET") {
       return new Response(
         JSON.stringify({
+          number: publishedNumber,
           html_url: prUrl,
           state: "open",
           merged: false,
@@ -320,7 +345,8 @@ export function mockGithubPublishFetch(options?: {
           node_id: "PR_test_node",
           head: {
             sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-            ref: "busyboy/task-test",
+            ref: publishedBranch,
+            repo: { full_name: "devjiwonchoi/busyboy-alpha" },
           },
         }),
         { status: 200 },

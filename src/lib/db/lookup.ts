@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { tasks } from "./schema";
 
@@ -24,7 +24,7 @@ export async function findTasksByPullRequest(input: {
       .where(
         and(
           eq(tasks.prNumber, input.prNumber),
-          eq(tasks.repoFullName, input.repoFullName),
+          eq(sql`lower(${tasks.repoFullName})`, input.repoFullName.toLowerCase()),
         ),
       );
   }

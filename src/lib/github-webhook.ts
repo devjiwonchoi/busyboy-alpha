@@ -1,10 +1,11 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isAllowedGithubPullUrl, parseGithubRepoFullName } from "./agent/sandbox-security";
 import { findTasksByPullRequest } from "./db/lookup";
 import { createScopedDb } from "./db/scoped";
 import { draftRetroCopy, recordTaskRetro } from "./retros";
-import { composeChatTaskResult } from "./task-result";
+import { composeChatTaskResult, parseGithubPullUrl } from "./task-result";
 import { completeTaskAndFanOut } from "./task-updates";
 
 export function githubWebhookSecret(): string {
@@ -44,6 +45,7 @@ type PullRequestEvent = {
     base?: { repo?: { full_name?: string } };
   };
   repository?: { full_name?: string };
+  installation?: { id?: number | string };
 };
 
 export async function handleGithubWebhookEvent(input: {
@@ -58,28 +60,65 @@ export async function handleGithubWebhookEvent(input: {
     return { handled: false, taskIds: [] };
   }
   const pull = input.payload.pull_request;
-  const prUrl = pull?.html_url?.trim() ?? "";
-  const prNumber = pull?.number ?? null;
+  const parsedUrl = parseGithubPullUrl(pull?.html_url);
   const repoFullName =
-    input.payload.repository?.full_name ??
-    pull?.base?.repo?.full_name ??
-    null;
-  if (!prUrl && !(prNumber && repoFullName)) {
+    input.payload.repository?.full_name?.trim() ||
+    pull?.base?.repo?.full_name?.trim() ||
+    (parsedUrl ? `${parsedUrl.owner}/${parsedUrl.repo}` : "");
+  let repo;
+  try {
+    repo = parseGithubRepoFullName(repoFullName);
+  } catch {
+    return { handled: false, taskIds: [] };
+  }
+  const prNumber = pull?.number ?? parsedUrl?.number ?? null;
+  const sameRepo =
+    parsedUrl &&
+    parsedUrl.owner.toLowerCase() === repo.owner.toLowerCase() &&
+    parsedUrl.repo.toLowerCase() === repo.repo.toLowerCase();
+  const prUrl =
+    parsedUrl &&
+    sameRepo &&
+    isAllowedGithubPullUrl(parsedUrl.url, {
+      owner: parsedUrl.owner,
+      repo: parsedUrl.repo,
+    })
+      ? parsedUrl.url
+      : "";
+  if (!prUrl || !prNumber) {
     return { handled: false, taskIds: [] };
   }
 
   const matches = await findTasksByPullRequest({
     prUrl: prUrl || null,
     prNumber,
-    repoFullName,
+    repoFullName: `${repo.owner}/${repo.repo}`,
   });
+  const installationId = String(input.payload.installation?.id ?? "").trim();
   const merged = Boolean(pull?.merged);
   const taskIds: string[] = [];
 
   for (const match of matches) {
     const db = createScopedDb(match.userId);
+    if (installationId) {
+      const installations = await db.listGithubInstallations();
+      if (
+        installations.length > 0 &&
+        !installations.some(
+          (installation) => installation.installationId === installationId,
+        )
+      ) {
+        continue;
+      }
+    }
     const task = await db.getTask(match.id);
     if (!task) continue;
+    if (
+      task.repoFullName &&
+      task.repoFullName.trim().toLowerCase() !== `${repo.owner}/${repo.repo}`.toLowerCase()
+    ) {
+      continue;
+    }
     if (task.status === "done" || task.status === "canceled") {
       taskIds.push(task.id);
       continue;

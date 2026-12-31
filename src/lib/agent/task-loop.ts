@@ -7,6 +7,7 @@ import {
   markPullRequestReadyForReview,
   publishSandboxChanges,
   readFailedCheckLogs,
+  readRepoDefaultBranch,
 } from "../github-publish";
 import { readPullRequestStatus } from "../github-pr-status";
 import { readGithubPullRequestReviews } from "../github-read";
@@ -34,8 +35,24 @@ export type LoopTask = {
   repoFullName?: string | null;
   projectId?: string | null;
   prUrl?: string | null;
+  prNumber?: number | null;
   headBranch?: string | null;
 };
+
+export async function taskApprovalStillActive(
+  userId: string,
+  taskId: string,
+): Promise<boolean> {
+  const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
+  if (!task || task.status !== "in_progress" || task.editRequested) {
+    return false;
+  }
+  const confirmation = await db.getLatestConfirmation(taskId);
+  if (!confirmation) return true;
+  const decision = (confirmation.payload as { decision?: string } | null)?.decision;
+  return decision === "approve";
+}
 
 async function setLoop(
   userId: string,
@@ -54,6 +71,9 @@ async function setLoop(
     repoFullName?: string | null;
   },
 ) {
+  if (!(await taskApprovalStillActive(userId, taskId))) {
+    return;
+  }
   const db = createScopedDb(userId);
   await db.updateTask(taskId, patch);
   await db.insertTaskEvent({
@@ -104,6 +124,22 @@ export async function resolvePublishBranch(input: {
         `Could not read pull request #${target.prNumber} to reuse its head branch.`,
       );
     }
+    const expectedRepo = `${repo.owner}/${repo.repo}`.toLowerCase();
+    if (!head.headRepo.trim() || head.headRepo.trim().toLowerCase() !== expectedRepo) {
+      throw new Error(
+        "Fork pull requests cannot be updated because the head repository is not the task repository.",
+      );
+    }
+    const defaultBranch = await readRepoDefaultBranch({
+      fetchFn: input.fetchFn ?? fetch,
+      token: input.token,
+      repo,
+    });
+    if (head.branch === defaultBranch) {
+      throw new Error(
+        `Refusing to publish onto the repository default branch ${defaultBranch}.`,
+      );
+    }
     return {
       branch: head.branch,
       reuseExisting: true,
@@ -128,10 +164,12 @@ export async function resolvePublishBranch(input: {
 }
 
 async function waitForCi(input: {
+  userId: string;
+  taskId: string;
   prUrl: string;
   token: string | null;
   fetchFn?: typeof fetch;
-}): Promise<Awaited<ReturnType<typeof readPullRequestStatus>>> {
+}): Promise<Awaited<ReturnType<typeof readPullRequestStatus>> | null> {
   const started = Date.now();
   const timeout = isGithubMockEnabled() || process.env.VITEST === "true"
     ? 5_000
@@ -139,9 +177,15 @@ async function waitForCi(input: {
   const interval = isGithubMockEnabled() || process.env.VITEST === "true"
     ? 10
     : CI_POLL_INTERVAL_MS;
+  if (!(await taskApprovalStillActive(input.userId, input.taskId))) {
+    return null;
+  }
   let latest = await readPullRequestStatus(input);
   while (latest.ciState === "pending" && Date.now() - started < timeout) {
     await sleep(interval);
+    if (!(await taskApprovalStillActive(input.userId, input.taskId))) {
+      return null;
+    }
     latest = await readPullRequestStatus(input);
   }
   return latest;
@@ -159,7 +203,7 @@ export async function monitorPullRequestLoop(input: {
   selfReviewPassed: boolean;
   fixCi?: (logs: string, attempt: number) => Promise<{ published: boolean; detail: string }>;
 }): Promise<{
-  status: "ready_for_review" | "needs_you";
+  status: "ready_for_review" | "needs_you" | "stopped";
   chat: string;
   detail: string;
   structured: StructuredTaskResult;
@@ -169,8 +213,28 @@ export async function monitorPullRequestLoop(input: {
     throw new Error("Published pull request URL is invalid.");
   }
 
+  const stopped = async () => {
+    const structured: StructuredTaskResult = {
+      outcome: "Task approval was revoked, so CI retries stopped.",
+      prUrl: input.prUrl,
+      prState: "open",
+      ciState: "unknown",
+      next: null,
+      kind: "needs_you",
+    };
+    return {
+      status: "stopped" as const,
+      chat: composeChatTaskResult(structured),
+      detail: input.detail,
+      structured,
+    };
+  };
+
   let detail = input.detail;
   let attempt = 0;
+  if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+    return stopped();
+  }
   await setLoop(input.userId, input.task.id, {
     loopPhase: "monitor",
     status: "in_progress",
@@ -183,10 +247,15 @@ export async function monitorPullRequestLoop(input: {
 
   while (attempt <= MAX_CI_FIX_ATTEMPTS) {
     const status = await waitForCi({
+      userId: input.userId,
+      taskId: input.task.id,
       prUrl: input.prUrl,
       token: input.token,
       fetchFn: input.fetchFn,
     });
+    if (!status || !(await taskApprovalStillActive(input.userId, input.task.id))) {
+      return stopped();
+    }
     await setLoop(input.userId, input.task.id, {
       ciState: status.ciState,
       loopPhase: status.ciState === "failing" ? "fix_ci" : "monitor",
@@ -210,6 +279,9 @@ export async function monitorPullRequestLoop(input: {
     }
 
     if (status.ciState === "passing" && input.selfReviewPassed) {
+      if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+        return stopped();
+      }
       const writeToken = input.writeToken ?? input.token;
       if (writeToken) {
         await markPullRequestReadyForReview({
@@ -310,6 +382,9 @@ export async function monitorPullRequestLoop(input: {
         return { status: "needs_you", chat, detail: `${reason}\n\n${detail}`, structured };
       }
       attempt += 1;
+      if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+        return stopped();
+      }
       await setLoop(input.userId, input.task.id, {
         loopPhase: "fix_ci",
         loopAttempt: attempt,
@@ -348,6 +423,9 @@ export async function publishMockPullRequest(input: {
   reuseExisting: boolean;
   changedPath?: string;
 }): Promise<{ prUrl: string; branch: string }> {
+  if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+    throw new Error("Task approval was revoked, so the pull request was not published.");
+  }
   const repo = parseGithubRepoFullName(
     input.task.repoFullName?.trim() || "devjiwonchoi/busyboy-alpha",
   );
@@ -370,6 +448,7 @@ export async function publishMockPullRequest(input: {
     updateExisting: input.reuseExisting,
     reusePullRequest: input.reuseExisting,
     draft: !input.reuseExisting,
+    expectedPrNumber: input.task.prNumber ?? parseGithubPullUrl(input.task.prUrl)?.number ?? null,
   });
   if (!published.prUrl) {
     throw new Error(published.note || "The pull request could not be opened.");

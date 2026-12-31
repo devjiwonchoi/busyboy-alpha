@@ -97,6 +97,7 @@ describe("GitHub App read tools", () => {
           "https://github.com/devjiwonchoi/busyboy-alpha/actions/runs/12/job/34",
       }),
     ).toBe(34);
+    expect(actionsJobIdFromCheck({ id: 99 })).toBeNull();
 
     const seen: string[] = [];
     const logs = await readFailedCheckLogs({

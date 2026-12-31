@@ -32,6 +32,7 @@ import {
   composeTaskDetailResult,
   defaultNextLine,
   fallbackOutcome,
+  parseGithubPullUrl,
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
@@ -226,7 +227,12 @@ async function finishMockPullRequestLoop(
   });
   const published = await publishMockPullRequest({
     userId,
-    task: { ...task, repoFullName },
+    task: {
+      ...task,
+      repoFullName,
+      prNumber: target.prNumber,
+      prUrl: target.prUrl,
+    },
     token,
     branch: target.branch,
     reuseExisting: target.reuseExisting,
@@ -249,9 +255,19 @@ async function finishMockPullRequestLoop(
     detail,
     selfReviewPassed: true,
     fixCi: async () => {
+      const { taskApprovalStillActive } = await import("./task-loop");
+      if (!(await taskApprovalStillActive(userId, task.id))) {
+        return { published: false, detail };
+      }
+      const current = await db.getTask(task.id);
       const fixed = await publishMockPullRequest({
         userId,
-        task: { ...task, repoFullName },
+        task: {
+          ...task,
+          repoFullName,
+          prUrl: published.prUrl,
+          prNumber: current?.prNumber ?? parseGithubPullUrl(published.prUrl)?.number ?? null,
+        },
         token,
         branch: published.branch,
         reuseExisting: true,
@@ -268,6 +284,9 @@ async function finishMockPullRequestLoop(
       };
     },
   });
+  if (monitored.status === "stopped") {
+    return monitored.chat;
+  }
   if (monitored.status === "needs_you") {
     await db.insertMessage({
       role: "assistant",
@@ -526,18 +545,20 @@ async function runSandboxSubAgent(
         })
       : options.githubToken;
   const githubReadToken =
-    options.githubReadToken === undefined
-      ? await resolveSandboxGithubReadToken({
-          userId,
-          owner: parseGithubRepoFullName(
-            repoFullName || "devjiwonchoi/busyboy-alpha",
-          ).owner,
-          repo: parseGithubRepoFullName(
-            repoFullName || "devjiwonchoi/busyboy-alpha",
-          ).repo,
-          fetchFn: options.fetchFn,
-        }).catch(() => githubToken)
-      : options.githubReadToken;
+    options.githubReadToken !== undefined
+      ? options.githubReadToken
+      : options.githubToken !== undefined
+        ? options.githubToken
+        : await resolveSandboxGithubReadToken({
+            userId,
+            owner: parseGithubRepoFullName(
+              repoFullName || "devjiwonchoi/busyboy-alpha",
+            ).owner,
+            repo: parseGithubRepoFullName(
+              repoFullName || "devjiwonchoi/busyboy-alpha",
+            ).repo,
+            fetchFn: options.fetchFn,
+          }).catch(() => null);
   const publishTarget = await resolvePublishBranch({
     task: { ...task, repoFullName },
     token: githubReadToken ?? githubToken,
@@ -570,6 +591,7 @@ async function runSandboxSubAgent(
     attachments,
     targetBranch: publishTarget.branch,
     reuseExisting: publishTarget.reuseExisting,
+    prNumber: publishTarget.prNumber,
   });
 
   if (result.memoryNote) {
@@ -663,12 +685,16 @@ async function runSandboxSubAgent(
       task: { ...task, repoFullName },
       prUrl: result.prUrl,
       branch: result.branch || publishTarget.branch,
-      token: githubReadToken ?? githubToken,
+      token: githubReadToken,
       writeToken: githubToken,
       fetchFn: options.fetchFn,
       detail: detailResult,
       selfReviewPassed: true,
       fixCi: async (logs) => {
+        const { taskApprovalStillActive } = await import("./task-loop");
+        if (!(await taskApprovalStillActive(userId, taskId))) {
+          return { published: false, detail: detailResult };
+        }
         const retried = await runner({
           taskId,
           userId,
@@ -690,6 +716,7 @@ async function runSandboxSubAgent(
           attachments,
           targetBranch: result.branch || publishTarget.branch,
           reuseExisting: true,
+          prNumber: publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
           ciLogs: logs,
         });
         return {
@@ -698,6 +725,9 @@ async function runSandboxSubAgent(
         };
       },
     });
+    if (monitored.status === "stopped") {
+      return monitored.chat;
+    }
     if (monitored.status === "needs_you") {
       await db.insertMessage({
         role: "assistant",

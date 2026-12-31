@@ -10,6 +10,7 @@ import {
   listInstallationRepos,
   listUserInstallationRepos,
   mintInstallationTokenForRepo,
+  mintReadInstallationTokenForRepo,
   mintRepoInstallationToken,
   normalizeGithubAppPrivateKey,
   resolveRepoAccessForUser,
@@ -1210,4 +1211,89 @@ describe("per-user GitHub repository scope", () => {
       expect(saved?.allowedRepos).toEqual(removeAllowed ? [] : ["org/writable-repo"]);
     },
   );
+
+  it("mints a read token only after a live read-permission check", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/readable-repo"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
+        const body = JSON.parse(String(init?.body)) as {
+          permissions?: Record<string, string>;
+        };
+        if (body.permissions?.pull_requests === "read") {
+          return new Response(JSON.stringify({ token: "ghs_repo_read_tools" }), {
+            status: 201,
+          });
+        }
+        return new Response(JSON.stringify({ token: "ghs_repo_read" }), { status: 201 });
+      }
+      if (href.includes("/collaborators/octocat/permission")) {
+        return githubPermissionResponse({ permission: "read" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    await expect(
+      mintReadInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "readable-repo",
+        fetchFn,
+      }),
+    ).resolves.toBe("ghs_repo_read_tools");
+  });
+
+  it("rejects read-token minting when live permission is none", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/readable-repo"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const mintedReadTools = { value: false };
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
+        const body = JSON.parse(String(init?.body)) as {
+          permissions?: Record<string, string>;
+        };
+        if (body.permissions?.pull_requests === "read") {
+          mintedReadTools.value = true;
+          throw new Error("revoked access must not mint a read token");
+        }
+        return new Response(JSON.stringify({ token: "ghs_repo_read" }), { status: 201 });
+      }
+      if (href.includes("/collaborators/octocat/permission")) {
+        return githubPermissionResponse({ permission: "none" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    await expect(
+      mintReadInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "readable-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(mintedReadTools.value).toBe(false);
+    const saved = await db.getGithubInstallation("42");
+    expect(saved?.allowedRepos).toEqual([]);
+  });
 });

@@ -355,9 +355,16 @@ export function assertSafeBranchName(branch: string): string {
 
 export function assertPublishableBranchName(
   branch: string,
-  options?: { allowExisting?: boolean },
+  options?: { allowExisting?: boolean; defaultBranch?: string },
 ): string {
   const value = branch.trim();
+  const defaultBranch = options?.defaultBranch?.trim() ?? "";
+  if (
+    BLOCKED_PUBLISH_BRANCHES.has(value) ||
+    (defaultBranch && value === defaultBranch)
+  ) {
+    throw new SandboxSecurityError("Branch name is invalid");
+  }
   if (BRANCH_NAME.test(value)) return value;
   if (
     options?.allowExisting &&
@@ -365,8 +372,7 @@ export function assertPublishableBranchName(
     !value.includes("..") &&
     !value.includes("//") &&
     !value.endsWith("/") &&
-    !value.endsWith(".lock") &&
-    !BLOCKED_PUBLISH_BRANCHES.has(value)
+    !value.endsWith(".lock")
   ) {
     return value;
   }

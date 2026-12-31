@@ -64,23 +64,39 @@ function encodeBlob(content: Buffer): { content: string; encoding: "utf-8" | "ba
   return { content: content.toString("utf8"), encoding: "utf-8" };
 }
 
-async function resolveBaseCommit(input: {
+export async function readRepoDefaultBranch(input: {
   fetchFn: FetchFn;
   token: string;
   repo: GithubRepoRef;
-  baseBranch: string;
-  parentBranch?: string | null;
-}): Promise<{ commitSha: string; treeSha: string; baseBranch: string }> {
+  fallback?: string;
+}): Promise<string> {
   const repoInfo = await githubJson<{ default_branch?: string }>(
     input.fetchFn,
     input.token,
     `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}`,
   );
   const defaultBranch =
-    repoInfo.body?.default_branch?.trim() || input.baseBranch || "main";
-  const resolvedDefault = /^[A-Za-z0-9._/-]+$/.test(defaultBranch) && !defaultBranch.includes("..")
+    repoInfo.body?.default_branch?.trim() || input.fallback || "main";
+  return /^[A-Za-z0-9._/-]+$/.test(defaultBranch) && !defaultBranch.includes("..")
     ? defaultBranch
     : "main";
+}
+
+async function resolveBaseCommit(input: {
+  fetchFn: FetchFn;
+  token: string;
+  repo: GithubRepoRef;
+  baseBranch: string;
+  parentBranch?: string | null;
+  parentSha?: string | null;
+}): Promise<{ commitSha: string; treeSha: string; baseBranch: string }> {
+  const resolvedDefault = await readRepoDefaultBranch({
+    fetchFn: input.fetchFn,
+    token: input.token,
+    repo: input.repo,
+    fallback: input.baseBranch,
+  });
+  const parentSha = input.parentSha?.trim() ?? "";
   const parentBranch = input.parentBranch?.trim() || "";
   const baseBranch =
     parentBranch &&
@@ -89,14 +105,19 @@ async function resolveBaseCommit(input: {
       ? parentBranch
       : resolvedDefault;
 
-  const ref = await githubJson<{ object?: { sha?: string } }>(
-    input.fetchFn,
-    input.token,
-    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
-  );
-  const commitSha = ref.body?.object?.sha?.trim() ?? "";
-  if (ref.status !== 200 || !/^[0-9a-f]{40}$/i.test(commitSha)) {
-    throw new Error(`Could not read ${githubRepoFullName(input.repo)} ${baseBranch} head`);
+  let commitSha = "";
+  if (/^[0-9a-f]{40}$/i.test(parentSha)) {
+    commitSha = parentSha;
+  } else {
+    const ref = await githubJson<{ object?: { sha?: string } }>(
+      input.fetchFn,
+      input.token,
+      `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+    );
+    commitSha = ref.body?.object?.sha?.trim() ?? "";
+    if (ref.status !== 200 || !/^[0-9a-f]{40}$/i.test(commitSha)) {
+      throw new Error(`Could not read ${githubRepoFullName(input.repo)} ${baseBranch} head`);
+    }
   }
 
   const commit = await githubJson<{ tree?: { sha?: string } }>(
@@ -258,6 +279,8 @@ export async function publishSandboxChanges(input: {
   reusePullRequest?: boolean;
   draft?: boolean;
   screenshotLinks?: string[];
+  expectedPrNumber?: number | null;
+  expectedHeadSha?: string | null;
 }): Promise<PublishResult> {
   const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const token = input.token.trim();
@@ -279,12 +302,39 @@ export async function publishSandboxChanges(input: {
     path: assertPublishableRepoPath(change.path),
   }));
 
+  const defaultBranch = await readRepoDefaultBranch({
+    fetchFn,
+    token,
+    repo,
+    fallback: input.baseBranch,
+  });
+  if (input.branch === defaultBranch) {
+    throw new Error(
+      `Refusing to publish onto the repository default branch ${defaultBranch}.`,
+    );
+  }
+
+  let reuseHeadSha: string | null = null;
+  if (input.reusePullRequest || input.updateExisting) {
+    const bound = await assertReusablePullRequest({
+      fetchFn,
+      token,
+      repo,
+      branch: input.branch,
+      defaultBranch,
+      expectedPrNumber: input.expectedPrNumber,
+      expectedHeadSha: input.expectedHeadSha,
+    });
+    reuseHeadSha = bound.sha;
+  }
+
   const base = await resolveBaseCommit({
     fetchFn,
     token,
     repo,
     baseBranch: input.baseBranch,
     parentBranch: input.updateExisting ? input.branch : null,
+    parentSha: reuseHeadSha,
   });
 
   const tree: Array<{
@@ -355,6 +405,18 @@ export async function publishSandboxChanges(input: {
     );
   }
 
+  if (reuseHeadSha) {
+    await assertReusablePullRequest({
+      fetchFn,
+      token,
+      repo,
+      branch: input.branch,
+      defaultBranch,
+      expectedPrNumber: input.expectedPrNumber,
+      expectedHeadSha: reuseHeadSha,
+    });
+  }
+
   await upsertBranchRef({
     fetchFn,
     token,
@@ -394,19 +456,44 @@ export async function publishSandboxChanges(input: {
   return { prUrl, note: null, commitSha, branch: input.branch };
 }
 
+export type PullRequestHead = {
+  branch: string;
+  sha: string;
+  url: string;
+  draft: boolean;
+  headRepo: string;
+  number: number;
+};
+
+function headRepoFullName(
+  head:
+    | {
+        repo?: { full_name?: string } | null;
+      }
+    | undefined,
+): string {
+  return head?.repo?.full_name?.trim() ?? "";
+}
+
 export async function lookupPullRequestHead(input: {
   owner: string;
   repo: string;
   prNumber: number;
   token: string;
   fetchFn?: FetchFn;
-}): Promise<{ branch: string; sha: string; url: string; draft: boolean } | null> {
+}): Promise<PullRequestHead | null> {
   const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const fetchFn = input.fetchFn ?? fetch;
   const pull = await githubJson<{
+    number?: number;
     html_url?: string;
     draft?: boolean;
-    head?: { ref?: string; sha?: string };
+    head?: {
+      ref?: string;
+      sha?: string;
+      label?: string;
+      repo?: { full_name?: string } | null;
+    };
   }>(
     fetchFn,
     input.token,
@@ -415,10 +502,94 @@ export async function lookupPullRequestHead(input: {
   const branch = pull.body?.head?.ref?.trim() ?? "";
   const sha = pull.body?.head?.sha?.trim() ?? "";
   const url = pull.body?.html_url?.trim() ?? "";
+  const headRepo = headRepoFullName(pull.body?.head);
   if (pull.status !== 200 || !branch || !isAllowedGithubPullUrl(url, repo)) {
     return null;
   }
-  return { branch, sha, url, draft: Boolean(pull.body?.draft) };
+  return {
+    branch,
+    sha,
+    url,
+    draft: Boolean(pull.body?.draft),
+    headRepo,
+    number: pull.body?.number ?? input.prNumber,
+  };
+}
+
+export async function assertReusablePullRequest(input: {
+  fetchFn: FetchFn;
+  token: string;
+  repo: GithubRepoRef;
+  branch: string;
+  defaultBranch: string;
+  expectedPrNumber?: number | null;
+  expectedHeadSha?: string | null;
+}): Promise<PullRequestHead> {
+  if (input.branch === input.defaultBranch) {
+    throw new Error(
+      `Refusing to publish onto the repository default branch ${input.defaultBranch}.`,
+    );
+  }
+  const listed = await githubJson<
+    Array<{
+      number?: number;
+      html_url?: string;
+      draft?: boolean;
+      head?: {
+        ref?: string;
+        sha?: string;
+        label?: string;
+        repo?: { full_name?: string } | null;
+      };
+    }>
+  >(
+    input.fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${input.repo.owner}/${input.repo.repo}/pulls?head=${encodeURIComponent(`${input.repo.owner}:${input.branch}`)}&state=open`,
+  );
+  const match = (listed.body ?? []).find((row) => row.head?.ref === input.branch);
+  const number = input.expectedPrNumber ?? match?.number ?? null;
+  if (!number) {
+    throw new Error(
+      `No open pull request exists for branch ${input.branch}, so the branch was not updated.`,
+    );
+  }
+  const head = await lookupPullRequestHead({
+    owner: input.repo.owner,
+    repo: input.repo.repo,
+    prNumber: number,
+    token: input.token,
+    fetchFn: input.fetchFn,
+  });
+  if (!head) {
+    throw new Error(`Could not read pull request #${number} before updating its branch.`);
+  }
+  const expectedRepo = `${input.repo.owner}/${input.repo.repo}`.toLowerCase();
+  if (!head.headRepo.trim() || head.headRepo.trim().toLowerCase() !== expectedRepo) {
+    throw new Error(
+      "Fork pull requests cannot be updated because the head repository is not the task repository.",
+    );
+  }
+  if (head.branch !== input.branch) {
+    throw new Error(
+      `Pull request #${head.number} head branch ${head.branch} does not match ${input.branch}.`,
+    );
+  }
+  if (input.expectedPrNumber && head.number !== input.expectedPrNumber) {
+    throw new Error(
+      `Open pull request #${head.number} does not match approved pull request #${input.expectedPrNumber}.`,
+    );
+  }
+  if (
+    input.expectedHeadSha &&
+    head.sha &&
+    input.expectedHeadSha !== head.sha
+  ) {
+    throw new Error(
+      `Pull request #${head.number} head moved from the approved SHA.`,
+    );
+  }
+  return head;
 }
 
 export async function markPullRequestReadyForReview(input: {
@@ -495,7 +666,7 @@ export async function readFailedCheckLogs(input: {
     const summary = [check.name, check.output?.title, check.output?.summary, check.output?.text]
       .filter(Boolean)
       .join("\n");
-    if (summary) parts.push(summary);
+    if (summary) parts.push(truncateSandboxText(summary, 4_000));
     const jobId = actionsJobIdFromCheck(check);
     if (jobId) {
       const logs = await githubApiFetch(
@@ -528,5 +699,5 @@ export function actionsJobIdFromCheck(check: {
     const jobId = match?.[1] ? Number(match[1]) : NaN;
     if (Number.isInteger(jobId) && jobId > 0) return jobId;
   }
-  return typeof check.id === "number" && check.id > 0 ? check.id : null;
+  return null;
 }

@@ -21,6 +21,7 @@ import {
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { LOOP_PHASE_LABELS, normalizeLoopPhase } from "@/lib/loop-model";
+import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
@@ -79,6 +80,7 @@ export function TaskDetail({
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
   const showRetry = Boolean(onRetry) && canRetryTask(task);
+  const prLink = parseGithubPullUrl(task.prUrl);
 
   return (
     <div
@@ -204,15 +206,15 @@ export function TaskDetail({
               {task.ciState ? (
                 <p data-testid="task-loop-ci">CI: {task.ciState}</p>
               ) : null}
-              {task.prUrl ? (
+              {prLink ? (
                 <a
                   data-testid="task-loop-pr"
-                  href={task.prUrl}
+                  href={prLink.url}
                   className="underline"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {task.prUrl}
+                  {prLink.url}
                 </a>
               ) : null}
               {task.loopError ? (

@@ -150,4 +150,36 @@ describe("post-approval pull request loop", () => {
     expect(retro?.wentWell).toBeTruthy();
     expect(retro?.rememberNext).toBeTruthy();
   });
+
+  it("ignores a merge webhook whose pull request URL is not a GitHub URL", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Document a PR that covers setup",
+      endState: "A pull request is open",
+      steps: ["Edit README.md", "Open a pull request"],
+      status: "ready_for_review",
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await db.updateTask(task.id, {
+      prUrl: "https://evil.example/pull/1",
+      prNumber: 1,
+    });
+
+    const result = await handleGithubWebhookEvent({
+      event: "pull_request",
+      payload: {
+        action: "closed",
+        repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+        pull_request: {
+          html_url: "https://evil.example/pull/1",
+          number: 1,
+          merged: true,
+          state: "closed",
+        },
+      },
+    });
+
+    expect(result.handled).toBe(false);
+    expect((await db.getTask(task.id))?.status).toBe("ready_for_review");
+  });
 });

@@ -21,7 +21,7 @@ type MockPull = {
   state: "open" | "closed";
   merged: boolean;
   draft: boolean;
-  head: { ref: string; sha: string };
+  head: { ref: string; sha: string; repo: { full_name: string } };
   base: { ref: string };
   node_id: string;
   reviews: Array<{ id: number; user: { login: string }; state: string; body: string }>;
@@ -166,6 +166,20 @@ function parseRepoPath(pathname: string): {
   return { owner: match[1], repo: match[2], rest: match[3] ?? "" };
 }
 
+export function setGithubMockDefaultBranch(input: {
+  owner?: string;
+  repo?: string;
+  branch: string;
+}): void {
+  const owner = input.owner ?? "devjiwonchoi";
+  const repoName = input.repo ?? "busyboy-alpha";
+  const repo = ensureRepo(owner, repoName);
+  repo.defaultBranch = input.branch;
+  if (!repo.branches.has(input.branch)) {
+    repo.branches.set(input.branch, { sha: MAIN_SHA, treeSha: MAIN_TREE });
+  }
+}
+
 export function seedGithubMockPull(input: {
   owner?: string;
   repo?: string;
@@ -174,6 +188,7 @@ export function seedGithubMockPull(input: {
   title?: string;
   body?: string;
   draft?: boolean;
+  headRepo?: string;
 }): MockPull {
   const owner = input.owner ?? "devjiwonchoi";
   const repoName = input.repo ?? "busyboy-alpha";
@@ -190,7 +205,11 @@ export function seedGithubMockPull(input: {
     state: "open",
     merged: false,
     draft: input.draft ?? false,
-    head: { ref: input.branch, sha },
+    head: {
+      ref: input.branch,
+      sha,
+      repo: { full_name: input.headRepo ?? `${owner}/${repoName}` },
+    },
     base: { ref: "main" },
     node_id: `PR_mock_${input.number}`,
     reviews: [
@@ -409,7 +428,11 @@ export async function mockGithubFetch(
       state: "open",
       merged: false,
       draft: Boolean(body?.draft),
-      head: { ref: branch, sha },
+      head: {
+        ref: branch,
+        sha,
+        repo: { full_name: `${repo.owner}/${repo.repo}` },
+      },
       base: { ref: String(body?.base ?? "main") },
       node_id: `PR_mock_${number}`,
       reviews: [],
