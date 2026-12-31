@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   quality:
@@ -52,7 +57,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           if [ -z "${VERCEL_OIDC_TOKEN}" ] && { [ -z "${VERCEL_TOKEN}" ] || [ -z "${VERCEL_TEAM_ID}" ] || [ -z "${VERCEL_PROJECT_ID}" ]; }; then
-            echo "Skipping real sandbox integration: Vercel credentials are not configured on environment vercel-integration."
-            exit 0
+            echo "::error title=sandbox-integration did not run::Vercel credentials are not configured on environment vercel-integration. The real sandbox harness was skipped, so this job fails instead of reporting success."
+            exit 1
           fi
           pnpm test:sandbox
