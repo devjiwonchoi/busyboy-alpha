@@ -106,6 +106,7 @@ export async function searchPublicWeb(query: string, oidcToken?: string) {
   const trimmed = query.trim().slice(0, 128);
   if (!trimmed) throw new Error("Search query is required");
   if (agentProviderName() === "mock") {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     return sanitizeSearchResults({
       results: [
         {

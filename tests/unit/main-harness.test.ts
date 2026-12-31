@@ -91,6 +91,40 @@ describe("main harness tool loop", () => {
     expect(main).not.toMatch(/needsWebSearch|isHandoffMessage|isProjectStartMessage|isGreetingOrPhatic|provider\.classify|mentionsConnector|mentionsRepoRead/);
   });
 
+  it("holds a slow in-progress task from a later chat message", async () => {
+    const db = createScopedDb("tester");
+    const stamp = Date.now();
+    const start = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `Draft a weekend packing list dark${stamp} __BUSYBOY_SLOW_TASK__`,
+    });
+    const started = runMainRouter("tester", start.id);
+    await expect
+      .poll(async () => {
+        const tasks = await db.listTasks();
+        return tasks.find((task) => task.intention.includes(`dark${stamp}`))?.status ?? "";
+      })
+      .toBe("in_progress");
+    const hold = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `hold the dark${stamp} packing`,
+    });
+    await runMainRouter("tester", hold.id);
+    const held = (await db.listTasks()).find((task) =>
+      task.intention.includes(`dark${stamp}`),
+    );
+    expect(held?.status).toBe("todo");
+    const events = held ? await db.listTaskEvents(held.id) : [];
+    expect(events.some((event) => event.type === "held")).toBe(true);
+    await started;
+    const after = (await db.listTasks()).find((task) =>
+      task.intention.includes(`dark${stamp}`),
+    );
+    expect(after?.status).toBe("todo");
+  });
+
   it("queues merge until the user approves the irreversible card", async () => {
     setMainLoopDriverForTests(async ({ tools }) => {
       const merge = tools.merge_to_main as unknown as {

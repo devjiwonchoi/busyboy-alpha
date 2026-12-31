@@ -183,7 +183,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible({ timeout: 45_000 });
     await card.getByTestId("connector-confirm-approve").click();
     await expect(card.getByTestId("connector-confirm-approve")).toHaveCount(0);
-    await expect(page.getByText("Merged the pull request into main.")).toBeVisible();
+    await expect(page.getByText("Merged the pull request into main.").last()).toBeVisible();
     await shot(page, "mobile_approve_card_immediate.png", { fullPage: false, scale: "css" });
   });
 
@@ -662,7 +662,7 @@ test.describe("mobile chat 390x844", () => {
     await page.goto("/");
     const hello = `hello bubbles ${Date.now()}`;
     const agentReply =
-      "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
+      "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into work.";
     await page.getByLabel("Message").fill(hello);
     await page.getByRole("button", { name: "Send" }).click();
 
@@ -1034,14 +1034,24 @@ test.describe("mobile chat 390x844", () => {
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
-        return payload.tasks.some((row) => row.intention.includes(`dark${stamp}`));
+        return (
+          payload.tasks.find((row) => row.intention.includes(`dark${stamp}`))?.status ?? ""
+        );
       }, { timeout: 45_000 })
-      .toBe(true);
+      .toBe("in_progress");
     const heldMessages = page.getByText("Held. The task will wait until you resume it.");
     const heldBefore = await heldMessages.count();
     await page.getByLabel("Message").fill(`hold the dark${stamp} packing`);
     await page.getByRole("button", { name: "Send" }).click();
     await expect(heldMessages).toHaveCount(heldBefore + 1);
+    await expect
+      .poll(async () => {
+        const current = await listTasks(page);
+        return (
+          current.tasks.find((row) => row.intention.includes(`dark${stamp}`))?.status ?? ""
+        );
+      })
+      .toBe("todo");
 
     const cardsBefore = await page.getByTestId("connector-confirmation-card").count();
     const tasksBefore = await page.request.get("/api/tasks");
@@ -1215,6 +1225,7 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
+    await expect(page.getByTestId("chat-stream")).toBeVisible();
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -1231,6 +1242,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
+      await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
       const resultsBefore = await page.getByTestId("result-card").count();
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
@@ -1314,7 +1326,7 @@ test.describe("mobile chat 390x844", () => {
     page,
   }) => {
     await page.goto("/");
-    const goal = `Draft a loading list checklist ${Date.now()}`;
+    const goal = `Draft a loading list checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
     await expect

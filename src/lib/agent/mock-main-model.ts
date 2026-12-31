@@ -12,6 +12,34 @@ type ExecutableTool = {
   execute?: (...args: never[]) => unknown;
 };
 
+function bestTaskMatch<T extends { intention: string; status: string }>(
+  tasks: T[],
+  message: string,
+  preferredStatuses?: string[],
+): T | undefined {
+  const lowered = message.toLowerCase();
+  const preferred = preferredStatuses
+    ? tasks.filter((task) => preferredStatuses.includes(task.status))
+    : [];
+  const active = tasks.filter((task) =>
+    ["needs_you", "in_progress", "todo", "ready_for_review"].includes(task.status),
+  );
+  const pool = preferred.length > 0 ? preferred : active.length > 0 ? active : tasks;
+  let best: T | undefined;
+  let bestScore = 0;
+  for (const task of pool) {
+    const score = task.intention
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((token) => token.length >= 4 && lowered.includes(token)).length;
+    if (score > bestScore) {
+      best = task;
+      bestScore = score;
+    }
+  }
+  return best ?? pool.at(-1);
+}
+
 function chatReply(message: string, attachments: MainToolContext["attachments"]) {
   if (message.includes(MARKDOWN_CHAT_MESSAGE)) return MARKDOWN_CHAT_REPLY;
   if (attachments.length > 0) {
@@ -124,9 +152,12 @@ export async function runMockMainModel(input: {
     await callTool(input.tools, "connectors_status", {});
     if (/\b(post|send|write|create|edit|update)\b|올려|보내|작성/i.test(message)) {
       if (/\bslack\b|슬랙/i.test(message)) {
+        const slack = message.match(
+          /(?:post|send|write).{0,40}slack(?:\s+(?:to|in|#)?\s*([#\w-]+))?\s*[:\-]?\s*(.+)$/i,
+        );
         const queued = (await callTool(input.tools, "slack_send_message", {
-          channel: "general",
-          text: message,
+          channel: slack?.[1]?.replace(/^#/, "") || "general",
+          text: slack?.[2]?.trim() || message,
         })) as { error?: string; summary?: string };
         if (queued?.error) return queued.error;
         return `Needs You: ${queued.summary ?? "Slack write"}`;
@@ -154,10 +185,7 @@ export async function runMockMainModel(input: {
     return `I read ${file.path ?? "README.md"}. ${file.content ?? ""}`.trim();
   }
 
-  if (
-    /\b(status|progress)\b|태스크 현황|진행 상황|#\d+/i.test(message) &&
-    /status|progress|현황|진행|머지|PR|pull request/i.test(message)
-  ) {
+  if (/\b(status|progress)\b|태스크 현황|진행 상황/i.test(message)) {
     const ref = message.match(/#(\d+)/)?.[1];
     const status = (await callTool(input.tools, "task_status", {
       refNumber: ref ? Number(ref) : undefined,
@@ -178,14 +206,7 @@ export async function runMockMainModel(input: {
 
   if (/^(make|change|revise|edit)\b/i.test(message)) {
     const tasks = await (await import("../db/scoped")).createScopedDb(input.ctx.userId).listTasks();
-    const lowered = message.toLowerCase();
-    const matched =
-      tasks.find((task) =>
-        task.intention
-          .toLowerCase()
-          .split(/[^\p{L}\p{N}]+/u)
-          .some((token) => token.length >= 4 && lowered.includes(token)),
-      ) ?? tasks.at(-1);
+    const matched = bestTaskMatch(tasks, message);
     if (matched) {
       const revised = (await callTool(input.tools, "revise_task", {
         taskId: matched.id,
@@ -200,16 +221,7 @@ export async function runMockMainModel(input: {
 
   if (/^(also|add |plus |그리고 |추가로 )/i.test(message) || /\balso add\b/i.test(message)) {
     const tasks = await (await import("../db/scoped")).createScopedDb(input.ctx.userId).listTasks();
-    const lowered = message.toLowerCase();
-    const matched =
-      tasks.find((task) => lowered.includes("login") && /login/i.test(task.intention)) ??
-      tasks.find((task) =>
-        task.intention
-          .toLowerCase()
-          .split(/[^\p{L}\p{N}]+/u)
-          .some((token) => token.length >= 4 && lowered.includes(token)),
-      ) ??
-      tasks.at(-1);
+    const matched = bestTaskMatch(tasks, message);
     const supplemented = (await callTool(input.tools, "supplement_task", {
       taskId: matched?.id,
       detail: message,
@@ -220,16 +232,7 @@ export async function runMockMainModel(input: {
 
   if (/^(hold|보류)\b/i.test(message) || /\bhold the\b/i.test(message)) {
     const tasks = await (await import("../db/scoped")).createScopedDb(input.ctx.userId).listTasks();
-    const lowered = message.toLowerCase();
-    const matched =
-      tasks.find((task) => /login/i.test(task.intention) && /login/i.test(lowered)) ??
-      tasks.find((task) =>
-        task.intention
-          .toLowerCase()
-          .split(/[^\p{L}\p{N}]+/u)
-          .some((token) => token.length >= 4 && lowered.includes(token)),
-      ) ??
-      tasks.at(-1);
+    const matched = bestTaskMatch(tasks, message, ["in_progress", "needs_you"]);
     const held = (await callTool(input.tools, "hold_task", {
       taskId: matched?.id,
     })) as { error?: string };

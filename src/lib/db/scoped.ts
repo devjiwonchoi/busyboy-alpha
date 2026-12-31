@@ -570,7 +570,10 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
-    async claimTaskApproval(taskId: string) {
+    async claimTaskApproval(
+      taskId: string,
+      allowedStatuses: Array<"needs_you" | "todo"> = ["needs_you", "todo"],
+    ) {
       const db = await getDb();
       const rows = await db
         .update(tasks)
@@ -583,7 +586,7 @@ export function createScopedDb(userId: string) {
           and(
             eq(tasks.userId, uid),
             eq(tasks.id, taskId),
-            inArray(tasks.status, ["needs_you", "todo"]),
+            inArray(tasks.status, allowedStatuses),
           ),
         )
         .returning();

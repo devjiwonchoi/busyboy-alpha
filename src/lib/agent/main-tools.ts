@@ -38,6 +38,7 @@ import {
 } from "./web-tools";
 import { insertReplyProgress } from "./reply-progress";
 import { queueIrreversibleAction } from "./irreversible";
+import { cancelNeedsYouReminders } from "../notifications/emit";
 import { matchTaskByRef } from "../task-model";
 import type { ProviderAttachment, RecentMessage } from "./provider";
 import { formatErrorForUser } from "../format-error";
@@ -321,7 +322,7 @@ export function createMainTools(ctx: MainToolContext) {
               steps: task.steps,
             },
           });
-          const claimed = await db.claimTaskApproval(task.id);
+          const claimed = await db.claimTaskApproval(task.id, ["needs_you"]);
           if (!claimed) throw new Error("Could not start the task");
           await db.insertTaskEvent({ taskId: task.id, type: "approved" });
           await startApprovedTask(ctx.userId, task.id);
@@ -416,6 +417,8 @@ export function createMainTools(ctx: MainToolContext) {
             (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null);
           if (!target) throw new Error("Task not found");
           await db.updateTask(target.id, { status: "todo", editRequested: false });
+          await db.insertTaskEvent({ taskId: target.id, type: "held" });
+          await cancelNeedsYouReminders(ctx.userId, { taskId: target.id });
           return { taskId: target.id, status: "todo" };
         }),
     }),

@@ -10,6 +10,9 @@ test.describe("web search 390x844", () => {
     await expect(page.getByLabel("Message")).toBeVisible();
     await page.getByLabel("Message").fill("What is the latest stable Next.js version?");
     await page.getByRole("button", { name: "Send" }).click();
+    await page.getByTestId("chat-stream").evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
 
     await expect(page.getByTestId("web-search-status")).toHaveText("Searching the web…", {
       timeout: 45_000,
