@@ -1,20 +1,52 @@
-export type AppView = "chat" | "tasks" | "detail" | "usage" | "settings" | "memories";
+export type AppView =
+  | "chat"
+  | "tasks"
+  | "detail"
+  | "usage"
+  | "settings"
+  | "memories"
+  | "project"
+  | "memory";
 
 export type AppRoute = {
   view: AppView;
   taskRouteId: string | null;
+  projectRouteId: string | null;
 };
 
 export function parseAppPath(pathname: string): AppRoute {
-  if (pathname === "/settings") return { view: "settings", taskRouteId: null };
-  if (pathname === "/usage") return { view: "usage", taskRouteId: null };
-  if (pathname === "/memories") return { view: "memories", taskRouteId: null };
-  if (pathname === "/tasks") return { view: "tasks", taskRouteId: null };
+  if (pathname === "/settings") {
+    return { view: "settings", taskRouteId: null, projectRouteId: null };
+  }
+  if (pathname === "/usage") {
+    return { view: "usage", taskRouteId: null, projectRouteId: null };
+  }
+  if (pathname === "/memory") {
+    return { view: "memory", taskRouteId: null, projectRouteId: null };
+  }
+  if (pathname === "/memories") {
+    return { view: "memories", taskRouteId: null, projectRouteId: null };
+  }
+  if (pathname === "/tasks" || pathname === "/projects") {
+    return { view: "tasks", taskRouteId: null, projectRouteId: null };
+  }
+  const project = pathname.match(/^\/projects\/([^/]+)$/);
+  if (project?.[1]) {
+    return {
+      view: "project",
+      taskRouteId: null,
+      projectRouteId: decodeURIComponent(project[1]),
+    };
+  }
   const detail = pathname.match(/^\/tasks\/([^/]+)$/);
   if (detail?.[1]) {
-    return { view: "detail", taskRouteId: decodeURIComponent(detail[1]) };
+    return {
+      view: "detail",
+      taskRouteId: decodeURIComponent(detail[1]),
+      projectRouteId: null,
+    };
   }
-  return { view: "chat", taskRouteId: null };
+  return { view: "chat", taskRouteId: null, projectRouteId: null };
 }
 
 export function taskHref(task: { id: string; refNumber?: number | null }): string {

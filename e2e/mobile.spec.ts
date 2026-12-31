@@ -801,7 +801,10 @@ test.describe("mobile chat 390x844", () => {
       .toBe(0);
     await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
     await expect(page.getByTestId("needs-you-count")).toHaveText(/0 Needs You/);
-    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(page.getByRole("navigation")).toBeVisible();
+    await expect(page.getByTestId("tab-chat")).toBeVisible();
+    await expect(page.getByTestId("tab-projects")).toBeVisible();
+    await expect(page.getByTestId("tab-memory")).toBeVisible();
 
     const stamp = Date.now();
     const parentGoal = `Draft a parent launch plan parent${stamp}`;
@@ -840,7 +843,7 @@ test.describe("mobile chat 390x844", () => {
       await page.getByTestId("working-link").click();
       await expect(page).toHaveURL(/\/tasks$/);
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
       await expect(page.getByTestId("tasks-back")).toHaveText("‹ Chat");
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });

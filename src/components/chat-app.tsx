@@ -6,13 +6,16 @@ import { ComposerAttachments } from "@/components/composer-attachments";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
+import { MemoryView, type MemoryRow } from "@/components/memory-view";
+import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import { TasksList } from "@/components/tasks-list";
+import { AppTabBar } from "@/components/app-tab-bar";
+import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import {
   MemoriesView,
-  type MemoryView,
+  type MemoryView as RetroMemoryView,
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
@@ -93,8 +96,31 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const view = route.view;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [projects, setProjects] = useState<ProjectListItem[]>([]);
+  const [needsYouItems, setNeedsYouItems] = useState<NeedsYouItem[]>([]);
+  const [projectStats, setProjectStats] = useState<{
+    activeProjects: number;
+    working: number;
+    needsYou: number;
+  } | null>(null);
   const [tasksReady, setTasksReady] = useState(false);
   const [tasksError, setTasksError] = useState<string | null>(null);
+  const [projectDetail, setProjectDetail] = useState<ProjectDetailModel | null>(null);
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const [projectSettledFor, setProjectSettledFor] = useState<string | null>(null);
+  const projectRequest = useRef(0);
+  const projectSettledRef = useRef<string | null>(null);
+  const [memories, setMemories] = useState<MemoryRow[]>([]);
+  const [memoryProjects, setMemoryProjects] = useState<Array<{ id: string; name: string }>>(
+    [],
+  );
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+  const [memoryLayer, setMemoryLayer] = useState<"all" | "global" | "agent" | "ephemeral">(
+    "agent",
+  );
+  const [memoryProjectId, setMemoryProjectId] = useState("");
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailSettledFor, setDetailSettledFor] = useState<string | null>(null);
   const [detailNonce, setDetailNonce] = useState(0);
@@ -107,7 +133,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
-  const [memories, setMemories] = useState<MemoryView[]>([]);
+  const [retroMemories, setRetroMemories] = useState<RetroMemoryView[]>([]);
   const [retros, setRetros] = useState<RetroView[]>([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [memoriesError, setMemoriesError] = useState<string | null>(null);
@@ -182,6 +208,22 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         const data = (await taskRes.json()) as { tasks: TaskRow[] };
         if (epoch !== tasksEpoch.current) return false;
         setTasks(data.tasks);
+        const projectRes = await clientFetch("/api/projects", {
+          headers,
+          timeoutMs: CLIENT_GET_TIMEOUT_MS,
+        });
+        if (projectRes.ok) {
+          const projectData = (await projectRes.json()) as {
+            projects: ProjectListItem[];
+            needsYou?: NeedsYouItem[];
+            stats?: { activeProjects: number; working: number; needsYou: number };
+          };
+          if (epoch === tasksEpoch.current) {
+            setProjects(projectData.projects);
+            setNeedsYouItems(projectData.needsYou ?? []);
+            setProjectStats(projectData.stats ?? null);
+          }
+        }
         setTasksError(null);
         setTasksReady(true);
         return true;
@@ -200,7 +242,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       }
     });
     return tasksRefreshInFlight.current;
-  }, [headers, setTasks, setTasksError, setTasksReady]);
+  }, [headers, setNeedsYouItems, setProjectStats, setProjects, setTasks, setTasksError, setTasksReady]);
 
   useEffect(() => {
     refreshTasksRef.current = refreshTasks;
@@ -301,7 +343,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           setTasksReady(true);
           setTasksError(null);
         }
-        if (data.kind === "confirmation" || data.taskId) {
+        if (data.kind === "confirmation" || data.taskId || data.payload?.projectPlanId) {
           void refreshTasks();
         }
       });
@@ -643,6 +685,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     router.push("/tasks");
   }
 
+  function openProjects() {
+    router.push("/projects");
+  }
+
   function openDetail(taskId: string) {
     const task = tasks.find((row) => row.id === taskId);
     setCopiedRef(null);
@@ -656,6 +702,179 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   function openMemories() {
     router.push("/memories");
+  }
+
+  function openMemory() {
+    router.push("/memory");
+  }
+
+  function openProject(projectId: string) {
+    router.push(`/projects/${projectId}`);
+  }
+
+  const refreshProject = useCallback(async () => {
+    const projectId = route.projectRouteId;
+    if (!projectId) return;
+    const requestId = ++projectRequest.current;
+    if (projectSettledRef.current !== projectId) setProjectLoading(true);
+    try {
+      const response = await clientFetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      });
+      if (requestId !== projectRequest.current) return;
+      if (!response.ok) {
+        setProjectDetail(null);
+        setProjectError(
+          response.status === 404 ? "Project not found." : "Could not load project.",
+        );
+        return;
+      }
+      const detail = (await response.json()) as ProjectDetailModel;
+      if (requestId !== projectRequest.current) return;
+      setProjectDetail(detail);
+      setProjectError(null);
+    } catch {
+      if (requestId !== projectRequest.current) return;
+      setProjectError("Could not load project.");
+    } finally {
+      if (requestId === projectRequest.current) {
+        setProjectLoading(false);
+        projectSettledRef.current = projectId;
+        setProjectSettledFor(projectId);
+      }
+    }
+  }, [
+    headers,
+    route.projectRouteId,
+    setProjectDetail,
+    setProjectError,
+    setProjectLoading,
+    setProjectSettledFor,
+  ]);
+
+  const refreshMemories = useCallback(async () => {
+    setMemoryLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (memoryLayer !== "all") params.set("layer", memoryLayer);
+      if (memoryProjectId) params.set("projectId", memoryProjectId);
+      const query = params.toString();
+      const response = await clientFetch(`/api/memories${query ? `?${query}` : ""}`, {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      });
+      if (!response.ok) {
+        setMemoryError("Could not load memories.");
+        return;
+      }
+      const data = (await response.json()) as {
+        memories: MemoryRow[];
+        projects: Array<{ id: string; name: string }>;
+      };
+      setMemories(data.memories);
+      setMemoryProjects(data.projects);
+      setMemoryError(null);
+    } catch {
+      setMemoryError("Could not load memories.");
+    } finally {
+      setMemoryLoading(false);
+    }
+  }, [
+    headers,
+    memoryLayer,
+    memoryProjectId,
+    setMemories,
+    setMemoryError,
+    setMemoryLoading,
+    setMemoryProjects,
+  ]);
+
+  useEffect(() => {
+    if (view !== "project" || !route.projectRouteId) return;
+    let cancelled = false;
+    projectSettledRef.current = null;
+    async function loadProject() {
+      if (cancelled) return;
+      await refreshProject();
+    }
+    void loadProject();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshProject, route.projectRouteId, view]);
+
+  useEffect(() => {
+    if (view !== "memory") return;
+    let cancelled = false;
+    async function loadMemories() {
+      if (cancelled) return;
+      await refreshMemories();
+    }
+    void loadMemories();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshMemories, view]);
+
+  async function confirmProjectPlan(planId: string, action: ConfirmationDecision) {
+    setPendingDecisions((current) => ({ ...current, [planId]: action }));
+    setMessages((current) => {
+      const latestId = [...current]
+        .reverse()
+        .find(
+          (row) =>
+            row.kind === "confirmation" && row.payload?.projectPlanId === planId,
+        )?.id;
+      if (!latestId) return current;
+      setDecidedMessages((decided) => ({ ...decided, [latestId]: action }));
+      return current.map((row) =>
+        row.id === latestId
+          ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
+          : row,
+      );
+    });
+    try {
+      const response = await clientFetch(`/api/projects/plans/${planId}/confirm`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setProjectError(body?.error ?? "Could not confirm the project plan.");
+      }
+      await Promise.all([refreshTasks(), refreshMessages(), refreshProject()]);
+    } finally {
+      setPendingDecisions((current) => {
+        const next = { ...current };
+        delete next[planId];
+        return next;
+      });
+    }
+  }
+
+  async function sendProjectMessage(content: string) {
+    const projectId = route.projectRouteId;
+    if (!projectId) return;
+    await clientFetch(`/api/projects/${encodeURIComponent(projectId)}/messages`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ content }),
+    });
+    await refreshProject();
+  }
+
+  async function deleteMemory(memoryId: string) {
+    const response = await clientFetch(`/api/memories/${memoryId}`, {
+      method: "DELETE",
+      headers,
+    });
+    if (!response.ok) {
+      setMemoryError("Could not delete memory.");
+      return;
+    }
+    await refreshMemories();
   }
 
   useEffect(() => {
@@ -746,10 +965,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         return;
       }
       const data = (await response.json()) as {
-        memories?: MemoryView[];
+        memories?: RetroMemoryView[];
         retros?: RetroView[];
       };
-      setMemories(data.memories ?? []);
+      setRetroMemories(data.memories ?? []);
       setRetros(data.retros ?? []);
       setMemoriesLoading(false);
     }
@@ -795,6 +1014,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 #{copiedRef} Referenced ✓
               </span>
             ) : null}
+            <button
+              type="button"
+              data-testid="memory-link"
+              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+              style={{ minHeight: 44 }}
+              onClick={openMemory}
+            >
+              Memory
+            </button>
             <button
               type="button"
               data-testid="usage-link"
@@ -854,6 +1082,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 decidedMessages={decidedMessages}
                 onConfirm={confirm}
                 onConfirmConnector={confirmConnector}
+                onConfirmProjectPlan={confirmProjectPlan}
               />
             ))}
             <div ref={bottomRef} className="h-px w-full shrink-0" />
@@ -861,7 +1090,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </main>
 
         <form
-          className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-2"
           onSubmit={(event) => {
             event.preventDefault();
             void send(draft);
@@ -891,16 +1120,38 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             </Button>
           </ComposerAttachments>
         </form>
+        <AppTabBar
+          active="chat"
+          onChat={() => router.push("/")}
+          onProjects={openProjects}
+          onMemory={openMemory}
+        />
       </div>
 
       {view === "tasks" ? (
+        <>
         <TasksList
           tasks={tasks}
+          projects={projects}
+          needsYou={needsYouItems}
+          stats={projectStats ?? undefined}
           loading={!tasksReady}
           error={tasksReady ? tasksError : null}
           showClosed={showClosed}
           onBack={() => router.push("/")}
           onOpen={openDetail}
+          onOpenProject={openProject}
+          onOpenNeedsYou={(item) => {
+            if (item.kind === "task" && item.taskId) {
+              openDetail(item.taskId);
+              return;
+            }
+            if (item.projectId) {
+              router.push("/");
+              return;
+            }
+            router.push("/");
+          }}
           onToggleClosed={() => setShowClosed((current) => !current)}
           onRetry={() => {
             setTasksReady(false);
@@ -908,6 +1159,13 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             void refreshTasks().finally(() => setTasksReady(true));
           }}
         />
+        <AppTabBar
+          active="projects"
+          onChat={() => router.push("/")}
+          onProjects={openProjects}
+          onMemory={openMemory}
+        />
+        </>
       ) : null}
 
       {view === "usage" ? (
@@ -920,7 +1178,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
       {view === "memories" ? (
         <MemoriesView
-          memories={memories}
+          memories={retroMemories}
           retros={retros}
           loading={memoriesLoading}
           error={memoriesError}
@@ -930,6 +1188,55 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
       {view === "settings" ? (
         <SettingsView headers={headers} onBack={() => router.push("/")} />
+      ) : null}
+
+      {view === "memory" ? (
+        <>
+        <MemoryView
+          memories={memories}
+          projects={memoryProjects}
+          loading={memoryLoading}
+          error={memoryError}
+          layer={memoryLayer}
+          projectId={memoryProjectId}
+          onLayer={setMemoryLayer}
+          onProject={setMemoryProjectId}
+          onDelete={(memoryId) => void deleteMemory(memoryId)}
+          onRetry={() => void refreshMemories()}
+        />
+        <AppTabBar
+          active="memory"
+          onChat={() => router.push("/")}
+          onProjects={openProjects}
+          onMemory={openMemory}
+        />
+        </>
+      ) : null}
+
+      {view === "project" ? (
+        <>
+        <ProjectDetail
+          detail={
+            projectSettledFor === route.projectRouteId ? projectDetail : null
+          }
+          loading={
+            projectLoading || projectSettledFor !== route.projectRouteId
+          }
+          error={
+            projectSettledFor === route.projectRouteId ? projectError : null
+          }
+          onBack={() => router.push("/projects")}
+          onOpenTask={openDetail}
+          onSend={sendProjectMessage}
+          onRetry={() => void refreshProject()}
+        />
+        <AppTabBar
+          active="projects"
+          onChat={() => router.push("/")}
+          onProjects={openProjects}
+          onMemory={openMemory}
+        />
+        </>
       ) : null}
 
       {view === "detail" && selectedTask ? (
@@ -1003,6 +1310,7 @@ function ChatRow({
   decidedMessages,
   onConfirm,
   onConfirmConnector,
+  onConfirmProjectPlan,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
@@ -1012,6 +1320,7 @@ function ChatRow({
   decidedMessages: Record<string, ConfirmationDecision>;
   onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
   onConfirmConnector: (actionId: string, action: "approve" | "hold") => Promise<void>;
+  onConfirmProjectPlan: (planId: string, action: ConfirmationDecision) => Promise<void>;
 }) {
   if (isUserMessage(message)) {
     return (
@@ -1045,6 +1354,16 @@ function ChatRow({
           }
           localDecision={decidedMessages[message.id] ?? null}
           onConfirm={onConfirmConnector}
+        />
+      ) : message.kind === "confirmation" &&
+      typeof message.payload?.projectPlanId === "string" ? (
+        <ProjectPlanCard
+          message={message}
+          pendingDecision={
+            pendingDecisions[String(message.payload.projectPlanId)] ?? null
+          }
+          localDecision={decidedMessages[message.id] ?? null}
+          onConfirm={onConfirmProjectPlan}
         />
       ) : message.kind === "confirmation" && message.taskId ? (
         <ConfirmationCard
@@ -1167,6 +1486,82 @@ function ConnectorConfirmationCard({
           className="text-sm font-medium text-[var(--ui-muted-foreground)]"
         >
           {decision === "approve" ? "Approved" : "Held"}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ProjectPlanCard({
+  message,
+  pendingDecision,
+  localDecision,
+  onConfirm,
+}: {
+  message: ChatMessage;
+  pendingDecision: ConfirmationDecision | null;
+  localDecision: ConfirmationDecision | null;
+  onConfirm: (planId: string, action: ConfirmationDecision) => Promise<void>;
+}) {
+  const planId = String(message.payload?.projectPlanId ?? "");
+  const name = typeof message.payload?.name === "string" ? message.payload.name : "Project";
+  const milestones = Array.isArray(message.payload?.milestones)
+    ? (message.payload?.milestones as Array<{
+        title?: string;
+        tasks?: Array<{ intention?: string }>;
+      }>)
+    : [];
+  const decision =
+    pendingDecision ??
+    (isConfirmationDecision(message.payload?.decision)
+      ? message.payload.decision
+      : localDecision);
+  const showActions = !decision;
+  return (
+    <section
+      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      data-testid="project-plan-card"
+      data-plan-id={planId}
+    >
+      <strong className="text-[15px]">{name}</strong>
+      <ol className="flex flex-col gap-2">
+        {milestones.map((milestone, index) => (
+          <li key={milestone.title} className="flex items-baseline justify-between gap-3 text-sm">
+            <span>
+              {index + 1}  {milestone.title}
+            </span>
+            <span className="shrink-0 text-zinc-500">
+              {(milestone.tasks ?? []).length} task
+              {(milestone.tasks ?? []).length === 1 ? "" : "s"}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {showActions ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="project-plan-approve"
+            onClick={() => onConfirm(planId, "approve")}
+          >
+            Approve
+          </Button>
+          <Button
+            className="min-h-11 min-w-11 px-3"
+            style={{ minHeight: 44, minWidth: 44 }}
+            data-testid="project-plan-edit"
+            onClick={() => onConfirm(planId, "edit")}
+          >
+            Edit
+          </Button>
+        </div>
+      ) : (
+        <p
+          data-testid="project-plan-decided"
+          className="text-sm font-medium text-[var(--ui-muted-foreground)]"
+        >
+          {decision === "approve" ? "Approved" : decision === "edit" ? "Edit requested" : "Held"}
         </p>
       )}
     </section>

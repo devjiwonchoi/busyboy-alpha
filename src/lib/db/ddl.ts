@@ -52,15 +52,75 @@ CREATE TABLE IF NOT EXISTS projects (
   id text PRIMARY KEY,
   user_id text NOT NULL,
   name text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  kind text NOT NULL DEFAULT 'workspace',
+  status text NOT NULL DEFAULT 'active',
+  goal text,
+  completion_criterion text,
+  next_step text,
+  agent_id text,
+  repo_full_name text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects(user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS projects_user_name_idx ON projects(user_id, name);
+
+CREATE TABLE IF NOT EXISTS agents (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  kind text NOT NULL,
+  project_id text,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS agents_user_id_idx ON agents(user_id);
+CREATE INDEX IF NOT EXISTS agents_project_id_idx ON agents(project_id);
+
+CREATE TABLE IF NOT EXISTS milestones (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  project_id text NOT NULL,
+  title text NOT NULL,
+  completion_criterion text NOT NULL,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS milestones_user_id_idx ON milestones(user_id);
+CREATE INDEX IF NOT EXISTS milestones_project_id_idx ON milestones(project_id);
+
+CREATE TABLE IF NOT EXISTS project_plans (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  project_id text NOT NULL,
+  status text NOT NULL DEFAULT 'needs_you',
+  goal text NOT NULL,
+  completion_criterion text NOT NULL,
+  milestones jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS project_plans_user_id_idx ON project_plans(user_id);
+CREATE INDEX IF NOT EXISTS project_plans_project_id_idx ON project_plans(project_id);
+
+CREATE TABLE IF NOT EXISTS agent_handoffs (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  from_agent_id text NOT NULL,
+  to_agent_id text NOT NULL,
+  from_project_id text,
+  to_project_id text,
+  content text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS agent_handoffs_user_id_idx ON agent_handoffs(user_id);
+CREATE INDEX IF NOT EXISTS agent_handoffs_to_agent_idx ON agent_handoffs(to_agent_id);
 
 CREATE TABLE IF NOT EXISTS tasks (
   id text PRIMARY KEY,
   user_id text NOT NULL,
   project_id text,
+  milestone_id text,
   parent_task_id text,
   ref_number integer NOT NULL DEFAULT 0,
   intention text NOT NULL,
@@ -90,6 +150,7 @@ CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks(user_id);
 CREATE INDEX IF NOT EXISTS tasks_user_status_idx ON tasks(user_id, status);
 CREATE INDEX IF NOT EXISTS tasks_project_id_idx ON tasks(project_id);
 CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url);
+CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id);
 
 CREATE TABLE IF NOT EXISTS task_retros (
   id text PRIMARY KEY,
@@ -152,11 +213,14 @@ CREATE TABLE IF NOT EXISTS messages (
   kind text NOT NULL,
   content text NOT NULL,
   task_id text,
+  project_id text,
+  thread text NOT NULL DEFAULT 'main',
   payload jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS messages_user_id_idx ON messages(user_id);
 CREATE INDEX IF NOT EXISTS messages_user_seq_idx ON messages(user_id, seq);
+CREATE INDEX IF NOT EXISTS messages_project_id_idx ON messages(project_id);
 
 CREATE TABLE IF NOT EXISTS task_events (
   id text PRIMARY KEY,
@@ -176,6 +240,10 @@ CREATE TABLE IF NOT EXISTS memories (
   user_id text NOT NULL,
   scope text NOT NULL,
   project_id text,
+  agent_id text,
+  task_id text,
+  kind text NOT NULL DEFAULT 'note',
+  writer text NOT NULL DEFAULT 'main',
   content text NOT NULL,
   expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -183,6 +251,7 @@ CREATE TABLE IF NOT EXISTS memories (
 CREATE INDEX IF NOT EXISTS memories_user_id_idx ON memories(user_id);
 CREATE INDEX IF NOT EXISTS memories_user_scope_idx ON memories(user_id, scope);
 CREATE INDEX IF NOT EXISTS memories_project_id_idx ON memories(project_id);
+CREATE INDEX IF NOT EXISTS memories_task_id_idx ON memories(task_id);
 
 CREATE TABLE IF NOT EXISTS stream_meta (
   id text PRIMARY KEY,
@@ -315,6 +384,7 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pr_draft boolean NOT NULL DEFAULT false`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_attempt integer NOT NULL DEFAULT 0`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_error text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS milestone_id text`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
 ] as const;
 
@@ -338,6 +408,73 @@ export const TASK_RETROS_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS task_retros_task_id_idx ON task_retros(task_id)`,
   `CREATE INDEX IF NOT EXISTS task_retros_project_id_idx ON task_retros(project_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS task_retros_task_id_uidx ON task_retros(task_id)`,
+] as const;
+
+export const PROJECT_MODEL_SQL = [
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'workspace'`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS goal text`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS completion_criterion text`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS next_step text`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS agent_id text`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS repo_full_name text`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()`,
+  `CREATE TABLE IF NOT EXISTS agents (
+    id text PRIMARY KEY,
+    user_id text NOT NULL,
+    kind text NOT NULL,
+    project_id text,
+    status text NOT NULL DEFAULT 'active',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz
+  )`,
+  `CREATE INDEX IF NOT EXISTS agents_user_id_idx ON agents(user_id)`,
+  `CREATE INDEX IF NOT EXISTS agents_project_id_idx ON agents(project_id)`,
+  `CREATE TABLE IF NOT EXISTS milestones (
+    id text PRIMARY KEY,
+    user_id text NOT NULL,
+    project_id text NOT NULL,
+    title text NOT NULL,
+    completion_criterion text NOT NULL,
+    sort_order integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS milestones_user_id_idx ON milestones(user_id)`,
+  `CREATE INDEX IF NOT EXISTS milestones_project_id_idx ON milestones(project_id)`,
+  `CREATE TABLE IF NOT EXISTS project_plans (
+    id text PRIMARY KEY,
+    user_id text NOT NULL,
+    project_id text NOT NULL,
+    status text NOT NULL DEFAULT 'needs_you',
+    goal text NOT NULL,
+    completion_criterion text NOT NULL,
+    milestones jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS project_plans_user_id_idx ON project_plans(user_id)`,
+  `CREATE INDEX IF NOT EXISTS project_plans_project_id_idx ON project_plans(project_id)`,
+  `CREATE TABLE IF NOT EXISTS agent_handoffs (
+    id text PRIMARY KEY,
+    user_id text NOT NULL,
+    from_agent_id text NOT NULL,
+    to_agent_id text NOT NULL,
+    from_project_id text,
+    to_project_id text,
+    content text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS agent_handoffs_user_id_idx ON agent_handoffs(user_id)`,
+  `CREATE INDEX IF NOT EXISTS agent_handoffs_to_agent_idx ON agent_handoffs(to_agent_id)`,
+  `ALTER TABLE messages ADD COLUMN IF NOT EXISTS project_id text`,
+  `ALTER TABLE messages ADD COLUMN IF NOT EXISTS thread text NOT NULL DEFAULT 'main'`,
+  `CREATE INDEX IF NOT EXISTS messages_project_id_idx ON messages(project_id)`,
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS agent_id text`,
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS task_id text`,
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'note'`,
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS writer text NOT NULL DEFAULT 'main'`,
+  `CREATE INDEX IF NOT EXISTS memories_task_id_idx ON memories(task_id)`,
+  `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
 ] as const;
 
 export const GITHUB_INSTALLATION_ALLOWED_REPOS_SQL =

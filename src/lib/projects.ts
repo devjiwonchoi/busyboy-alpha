@@ -1,0 +1,321 @@
+import "server-only";
+
+import { createScopedDb } from "./db/scoped";
+import { writeLayeredMemory } from "./memory";
+import {
+  extractProjectName,
+  matchProjectByName,
+  parseHandoffTargets,
+} from "./agent/project-intent";
+import { wakeProjectAgent } from "./agent/project-agent";
+import {
+  groupProjectWork,
+  milestoneCompletion,
+  nextProjectStep,
+  projectCounts,
+  projectRowSummary,
+} from "./project-model";
+import { extractGithubRepoFullName } from "./agent/sandbox-security";
+import { resolveProjectRepoFullName } from "./github-read";
+
+export async function createProjectFromChat(userId: string, message: string) {
+  const db = createScopedDb(userId);
+  await db.getOrCreateMainAgent();
+  const baseName = extractProjectName(message);
+  let name = baseName;
+  let suffix = 2;
+  while (await db.getProjectByName(name)) {
+    name = `${baseName} ${suffix}`;
+    suffix += 1;
+  }
+  const repoFullName = await resolveProjectRepoFullName(
+    userId,
+    extractGithubRepoFullName(message),
+  );
+  const project = await db.insertProject({
+    name,
+    kind: "project",
+    status: "planning",
+    goal: message.trim(),
+    repoFullName,
+  });
+  const agent = await db.insertAgent({ kind: "project", projectId: project.id });
+  await db.updateProject(project.id, { agentId: agent.id });
+  await writeLayeredMemory(db, {
+    scope: "project",
+    writer: "project",
+    projectId: project.id,
+    agentId: agent.id,
+    kind: "decision",
+    content: `Created project ${name} and assigned a dedicated project agent.`,
+  });
+  await promoteCrossProjectLesson(
+    userId,
+    `User started project ${name}. Keep roadmaps in one plan card before work begins.`,
+  );
+  const planned = await wakeProjectAgent(userId, project.id, {
+    type: "plan_requested",
+    message,
+  });
+  return { project: (await db.getProject(project.id))!, agent, plan: planned.plan! };
+}
+
+export async function insertProjectPlanCard(
+  userId: string,
+  input: {
+    projectId: string;
+    planId: string;
+    name: string;
+    goal: string;
+    completionCriterion: string;
+    milestones: Array<{ title: string; tasks: Array<{ intention: string }> }>;
+  },
+) {
+  const db = createScopedDb(userId);
+  await db.insertMessage({
+    role: "assistant",
+    kind: "assistant",
+    content: `I asked the ${input.name} project agent to break the roadmap into milestones. Approve the plan card to start independent tasks.`,
+  });
+  await db.insertMessage({
+    role: "assistant",
+    kind: "confirmation",
+    content: input.completionCriterion,
+    payload: {
+      projectPlanId: input.planId,
+      projectId: input.projectId,
+      name: input.name,
+      goal: input.goal,
+      completionCriterion: input.completionCriterion,
+      milestones: input.milestones,
+      status: "needs_you",
+    },
+  });
+}
+
+export async function applyProjectPlanConfirmation(
+  userId: string,
+  planId: string,
+  action: "approve" | "edit" | "hold",
+) {
+  const db = createScopedDb(userId);
+  const plan = await db.getProjectPlan(planId);
+  if (!plan) throw new Error("Project plan not found");
+  const project = await db.getProject(plan.projectId);
+  if (!project) throw new Error("Project not found");
+
+  if (action === "hold") {
+    await db.updateProjectPlan(planId, { status: "held" });
+    await db.setProjectPlanDecision(planId, "hold");
+    await db.insertMessage({
+      role: "assistant",
+      kind: "status",
+      content: `Held the ${project.name} roadmap. It will wait until you resume it.`,
+    });
+    return db.getProjectPlan(planId);
+  }
+
+  if (action === "edit") {
+    await db.updateProjectPlan(planId, { status: "needs_you" });
+    await db.setProjectPlanDecision(planId, "edit");
+    await db.insertMessage({
+      role: "assistant",
+      kind: "assistant",
+      content: `Send the change you want for ${project.name}. I will update the roadmap and ask again.`,
+    });
+    return db.getProjectPlan(planId);
+  }
+
+  if (plan.status === "approved") return plan;
+  const claimed = await db.claimProjectPlanApproval(planId);
+  if (!claimed) {
+    const current = await db.getProjectPlan(planId);
+    if (current?.status === "approved") return current;
+    throw new Error(`Cannot approve a project plan in status ${current?.status ?? "missing"}`);
+  }
+  await db.setProjectPlanDecision(planId, "approve");
+  await wakeProjectAgent(userId, project.id, {
+    type: "plan_approved",
+    planId,
+  });
+  await db.insertMessage({
+    role: "assistant",
+    kind: "status",
+    content: `Approved the ${project.name} roadmap. Independent tasks are starting.`,
+  });
+  return db.getProjectPlan(planId);
+}
+
+export async function handoffBetweenProjects(
+  userId: string,
+  message: string,
+) {
+  const db = createScopedDb(userId);
+  const listed = await db.listListedProjects();
+  const parsed = parseHandoffTargets(message);
+  const from =
+    matchProjectByName(parsed.fromName, listed) ??
+    listed.find((project) => message.toLowerCase().includes(project.name.toLowerCase())) ??
+    null;
+  const to =
+    matchProjectByName(parsed.toName, listed) ??
+    listed.find(
+      (project) =>
+        project.id !== from?.id && message.toLowerCase().includes(project.name.toLowerCase()),
+    ) ??
+    null;
+  if (!from?.agentId || !to?.agentId) {
+    throw new Error("Name both projects to hand off context, for example: Hand off context from Alpha to Beta.");
+  }
+  const fromMemories = await db.listMemories("project", from.id);
+  const content = [
+    `Handoff from ${from.name} to ${to.name}.`,
+    from.goal ? `Goal: ${from.goal}` : "",
+    from.completionCriterion ? `Done when: ${from.completionCriterion}` : "",
+    ...fromMemories.slice(-6).map((row) => row.content),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const handoff = await db.insertHandoff({
+    fromAgentId: from.agentId,
+    toAgentId: to.agentId,
+    fromProjectId: from.id,
+    toProjectId: to.id,
+    content,
+  });
+  await wakeProjectAgent(userId, to.id, {
+    type: "handoff_received",
+    handoffId: handoff.id,
+  });
+  await db.insertMessage({
+    role: "assistant",
+    kind: "assistant",
+    content: `Handed context from ${from.name} to ${to.name}. The ${to.name} project agent can read it now.`,
+  });
+  return handoff;
+}
+
+export async function promoteCrossProjectLesson(userId: string, lesson: string) {
+  const db = createScopedDb(userId);
+  const main = await db.getOrCreateMainAgent();
+  return writeLayeredMemory(db, {
+    scope: "global",
+    writer: "main",
+    agentId: main.id,
+    kind: "lesson",
+    content: lesson,
+  });
+}
+
+export async function listProjectOverviews(userId: string) {
+  const db = createScopedDb(userId);
+  const [listed, tasks, plans] = await Promise.all([
+    db.listListedProjects(),
+    db.listTasks(),
+    db.listAwaitingProjectPlans(),
+  ]);
+  const projects = await Promise.all(
+    listed.map(async (project) => {
+      const projectTasks = tasks.filter((task) => task.projectId === project.id);
+      const counts = projectCounts(projectTasks);
+      const milestones = await db.listMilestones(project.id);
+      const progress = milestoneCompletion(milestones, projectTasks);
+      const memories = await db.listMemories("project", project.id);
+      return {
+        ...project,
+        counts,
+        summary: projectRowSummary(counts),
+        nextStep: nextProjectStep(projectTasks, project.nextStep),
+        milestoneCompleted: progress.completed,
+        milestoneTotal: progress.total,
+        currentMilestone: progress.currentTitle,
+        agentName: "Project agent",
+        memoryCount: memories.length,
+        workingCount: counts.inProgress,
+      };
+    }),
+  );
+  const needsYou = [
+    ...plans.map((plan) => {
+      const project = listed.find((row) => row.id === plan.projectId);
+      return {
+        id: plan.id,
+        kind: "plan" as const,
+        title: `Approve the ${project?.name ?? "project"} roadmap`,
+        subtitle: "The project agent is waiting for your decision",
+        projectId: plan.projectId,
+        taskId: null as string | null,
+      };
+    }),
+    ...tasks
+      .filter((task) => task.status === "needs_you")
+      .map((task) => ({
+        id: task.id,
+        kind: "task" as const,
+        title: task.intention,
+        subtitle: "Needs you",
+        projectId: task.projectId,
+        taskId: task.id,
+      })),
+  ];
+  return {
+    projects,
+    needsYou,
+    stats: {
+      activeProjects: projects.filter((project) => project.status !== "done").length,
+      working: tasks.filter((task) => task.status === "in_progress").length,
+      needsYou: needsYou.length,
+    },
+  };
+}
+
+export async function getProjectDetail(userId: string, projectId: string) {
+  const db = createScopedDb(userId);
+  const project = await db.getProject(projectId);
+  if (!project || project.kind !== "project") return null;
+  const [milestones, tasks, memories, decisions, thread, mainThread] = await Promise.all([
+    db.listMilestones(projectId),
+    db.listTasks(),
+    db.listMemories("project", projectId),
+    db.listMemories("project", projectId),
+    db.listProjectMessages(projectId),
+    db.listMainMessages(),
+  ]);
+  const projectTasks = tasks.filter((task) => task.projectId === projectId);
+  const counts = projectCounts(projectTasks);
+  const progress = milestoneCompletion(milestones, projectTasks);
+  const grouped = groupProjectWork(projectTasks);
+  const milestoneTitle = (milestoneId: string | null | undefined) =>
+    milestones.find((milestone) => milestone.id === milestoneId)?.title ?? null;
+  const withMilestone = <T extends { milestoneId?: string | null }>(rows: T[]) =>
+    rows.map((task) => ({ ...task, milestoneTitle: milestoneTitle(task.milestoneId) }));
+  return {
+    project: {
+      ...project,
+      counts,
+      summary: projectRowSummary(counts),
+      nextStep: nextProjectStep(projectTasks, project.nextStep),
+      milestoneCompleted: progress.completed,
+      milestoneTotal: progress.total,
+      currentMilestone: progress.currentTitle,
+    },
+    agent: {
+      name: "Project agent",
+      memoryCount: memories.length,
+    },
+    milestones: milestones.map((milestone) => ({
+      ...milestone,
+      tasks: projectTasks.filter((task) => task.milestoneId === milestone.id),
+    })),
+    now: withMilestone(grouped.now),
+    next: withMilestone(grouped.next),
+    remaining: withMilestone(grouped.remaining),
+    done: withMilestone(grouped.done),
+    memories,
+    decisions: decisions.filter((row) =>
+      ["decision", "retro", "roadmap", "handoff"].includes(row.kind ?? "note"),
+    ),
+    thread,
+    mainCanReadThread: mainThread.length >= 0,
+  };
+}

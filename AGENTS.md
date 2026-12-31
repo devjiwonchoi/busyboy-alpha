@@ -8,11 +8,15 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 - Chat: one always-enabled composer, optimistic sends, SSE at `GET /api/events` with `Last-Event-ID` replay. Users can attach images and files; uploads go to private storage and are read only through authenticated routes.
 - `POST /api/messages` persists the user message, schedules Main, returns `202`.
 - Main classifies `new_task | supplement_active_task | confirm_response | chat`.
-- Tasks store `{ intention, end_state, steps[], priority, projectId? }` in the flat `tasks` table.
+- Tasks store `{ intention, end_state, steps[], priority, projectId?, milestoneId? }` in the flat `tasks` table.
+- Explicit projects (`kind = project`) get a dedicated project agent, a roadmap plan card, and milestones. Approving that one card starts independent tasks in parallel. Workspace buckets used by standalone tasks stay off the project list.
+- Navigation uses Chat / Projects / Memory tabs. Chat shows a project plan card with Approve/Edit. The Projects list and project detail show status, milestones, tasks, and a way to message the project agent. Memory can be browsed by Global / Projects / Ephemeral. Keep new UI simple; a later pass will apply the visual mockups.
+- Memory layers are `global` (Main), `project` shown as Projects (the project agent), and `temp` shown as Ephemeral (task workers, discarded when the task finishes). One writer per layer. Task retros are ingested by the project agent through `ingestTaskRetro`. Main can promote a cross-project lesson into global memory. Agents can hand context to another agent and read that agent's thread.
 - Confirmation cards call `POST /api/tasks/[id]/confirm` with `approve | edit | hold`.
 - Workers run only after approval, through the Workflow SDK (`workflows/run-task.ts`) with an in-process fallback.
 - When sandbox execution is enabled, approved tasks run in an ephemeral `@vercel/sandbox` Linux VM (`persistent: false`) with shell/file tools. Local/CI mock mode keeps the deterministic `provider.runStep` path.
 - GitHub access prefers a GitHub App installation: each sandbox run mints a 1-hour token scoped to one `owner/repo`. Callback linking requires GitHub user-to-server OAuth so a signed-in user can only attach installations they can access. `GITHUB_TOKEN` may publish the default repo only after the same live collaborator write-permission revalidation; it never bypasses membership.
+- Main and project agents read the project's repository through the GitHub API with a `contents:read` installation token (no sandbox). They can list the tree, read a file, and search code. Code search requires that repo-scoped installation token (the server PAT is not used), rejects `repo:`/`org:`/`user:` and other scope qualifiers in the query, confines the GitHub `q` to the authorized `owner/repo`, and drops hits whose repository identity does not match. Reads are limited by size, reject `..` paths, and redact tokens. Roadmap and design chat include that repository context so milestones match the real code.
 - Third-party connectors live in `src/lib/connectors`. Notion uses MCP OAuth with dynamic client registration. Slack uses MCP OAuth with `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`. Tokens are AES-256-GCM encrypted per user. Main chat can read connected tools and queues writes behind a Needs You card. Sandbox and mock workers do not receive connector tools; task-scoped worker access is a follow-up. Tokens never enter the sandbox.
 - Model access goes through `AgentProvider` so Gateway, subscriptions, or BYOK can swap later.
 - Memory scopes: `global`, `project`, `temp`. Concurrent project workers write findings and pull `created_at > last_seen_at` at each step boundary.
@@ -43,7 +47,7 @@ Every PR must keep these green:
 - `pnpm test:e2e` (Playwright, 390x844)
 - `pnpm build`
 
-Security regressions that must stay covered: unauthenticated `401` on API/SSE, cross-user isolation, rejection of unapproved execution, worker tool/budget caps, and project memory sharing between concurrent tasks.
+Security regressions that must stay covered: unauthenticated `401` on API/SSE, cross-user isolation, rejection of unapproved execution, worker tool/budget caps, project memory sharing between concurrent tasks, and read-only GitHub access that stays on `contents:read`, allowed repos, size limits, and token redaction.
 
 ## Env
 

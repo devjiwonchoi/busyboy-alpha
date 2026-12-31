@@ -82,11 +82,90 @@ export const projects = pgTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     name: text("name").notNull(),
+    kind: text("kind").notNull().default("workspace"),
+    status: text("status").notNull().default("active"),
+    goal: text("goal"),
+    completionCriterion: text("completion_criterion"),
+    nextStep: text("next_step"),
+    agentId: text("agent_id"),
+    repoFullName: text("repo_full_name"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("projects_user_id_idx").on(table.userId),
     uniqueIndex("projects_user_name_idx").on(table.userId, table.name),
+  ],
+);
+
+export const agents = pgTable(
+  "agents",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind").notNull(),
+    projectId: text("project_id"),
+    status: text("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("agents_user_id_idx").on(table.userId),
+    index("agents_project_id_idx").on(table.projectId),
+  ],
+);
+
+export const milestones = pgTable(
+  "milestones",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    projectId: text("project_id").notNull(),
+    title: text("title").notNull(),
+    completionCriterion: text("completion_criterion").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("milestones_user_id_idx").on(table.userId),
+    index("milestones_project_id_idx").on(table.projectId),
+  ],
+);
+
+export const projectPlans = pgTable(
+  "project_plans",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    projectId: text("project_id").notNull(),
+    status: text("status").notNull().default("needs_you"),
+    goal: text("goal").notNull(),
+    completionCriterion: text("completion_criterion").notNull(),
+    milestones: jsonb("milestones").$type<ProjectPlanMilestone[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("project_plans_user_id_idx").on(table.userId),
+    index("project_plans_project_id_idx").on(table.projectId),
+  ],
+);
+
+export const agentHandoffs = pgTable(
+  "agent_handoffs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    fromAgentId: text("from_agent_id").notNull(),
+    toAgentId: text("to_agent_id").notNull(),
+    fromProjectId: text("from_project_id"),
+    toProjectId: text("to_project_id"),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("agent_handoffs_user_id_idx").on(table.userId),
+    index("agent_handoffs_to_agent_idx").on(table.toAgentId),
   ],
 );
 
@@ -96,6 +175,7 @@ export const tasks = pgTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     projectId: text("project_id"),
+    milestoneId: text("milestone_id"),
     parentTaskId: text("parent_task_id"),
     refNumber: integer("ref_number").notNull(),
     intention: text("intention").notNull(),
@@ -125,6 +205,7 @@ export const tasks = pgTable(
     index("tasks_user_id_idx").on(table.userId),
     index("tasks_user_status_idx").on(table.userId, table.status),
     index("tasks_project_id_idx").on(table.projectId),
+    index("tasks_milestone_id_idx").on(table.milestoneId),
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
     index("tasks_pr_url_idx").on(table.prUrl),
     uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
@@ -188,12 +269,15 @@ export const messages = pgTable(
     kind: text("kind").notNull(),
     content: text("content").notNull(),
     taskId: text("task_id"),
+    projectId: text("project_id"),
+    thread: text("thread").notNull().default("main"),
     payload: jsonb("payload").$type<Record<string, unknown> | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("messages_user_id_idx").on(table.userId),
     index("messages_user_seq_idx").on(table.userId, table.seq),
+    index("messages_project_id_idx").on(table.projectId),
   ],
 );
 
@@ -245,6 +329,10 @@ export const memories = pgTable(
     userId: text("user_id").notNull(),
     scope: text("scope").notNull(),
     projectId: text("project_id"),
+    agentId: text("agent_id"),
+    taskId: text("task_id"),
+    kind: text("kind").notNull().default("note"),
+    writer: text("writer").notNull().default("main"),
     content: text("content").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -253,6 +341,7 @@ export const memories = pgTable(
     index("memories_user_id_idx").on(table.userId),
     index("memories_user_scope_idx").on(table.userId, table.scope),
     index("memories_project_id_idx").on(table.projectId),
+    index("memories_task_id_idx").on(table.taskId),
   ],
 );
 
@@ -392,3 +481,32 @@ export type MessageKind =
   | "error";
 
 export type MemoryScope = "global" | "project" | "temp";
+export type MemoryLayer = "global" | "agent" | "ephemeral";
+export type MemoryKind =
+  | "note"
+  | "preference"
+  | "roadmap"
+  | "decision"
+  | "retro"
+  | "lesson"
+  | "finding"
+  | "handoff";
+export type MemoryWriter = "main" | "project" | "worker";
+export type ProjectKind = "workspace" | "project";
+export type ProjectStatus = "planning" | "active" | "done" | "canceled";
+export type AgentKind = "main" | "project";
+export type MessageThread = "main" | "project";
+
+export type ProjectPlanTask = {
+  key: string;
+  intention: string;
+  endState: string;
+  steps: string[];
+  dependsOn?: string | null;
+};
+
+export type ProjectPlanMilestone = {
+  title: string;
+  completionCriterion: string;
+  tasks: ProjectPlanTask[];
+};

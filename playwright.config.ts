@@ -24,7 +24,7 @@ export default defineConfig({
     ? /auth\.spec\.ts/
     : isAttachmentSuite
       ? /attachments\.spec\.ts/
-      : /(mobile|github|z-connectors|loop)\.spec\.ts/,
+      : /(mobile|github|z-connectors|loop|projects)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,

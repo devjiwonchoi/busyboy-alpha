@@ -11,7 +11,9 @@ import {
   listUserInstallationRepos,
   mintInstallationTokenForRepo,
   mintReadInstallationTokenForRepo,
+  mintReadTokenForRepo,
   mintRepoInstallationToken,
+  resolveAgentGithubSearchToken,
   normalizeGithubAppPrivateKey,
   resolveRepoAccessForUser,
   resolveSandboxGithubToken,
@@ -1295,5 +1297,192 @@ describe("per-user GitHub repository scope", () => {
     expect(mintedReadTools.value).toBe(false);
     const saved = await db.getGithubInstallation("42");
     expect(saved?.allowedRepos).toEqual([]);
+  });
+});
+
+describe("read-only installation tokens", () => {
+  beforeEach(async () => {
+    restoreEnv();
+    configureGithubApp();
+    await resetDbForTests();
+  });
+
+  afterEach(() => {
+    restoreEnv();
+  });
+
+  it("mints a contents:read token for an allowed read-only repository", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/read-only-repo"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
+        const body = JSON.parse(String(init?.body)) as {
+          repositories?: string[];
+          permissions?: Record<string, string>;
+        };
+        expect(body.repositories).toEqual(["read-only-repo"]);
+        expect(body.permissions).toEqual({ metadata: "read", contents: "read" });
+        return new Response(JSON.stringify({ token: "ghs_repo_read" }), { status: 201 });
+      }
+      if (href.includes("/collaborators/octocat/permission")) {
+        return githubPermissionResponse({ permission: "read" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    await expect(
+      mintReadTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn,
+      }),
+    ).resolves.toBe("ghs_repo_read");
+
+    await expect(
+      mintInstallationTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("refuses a read token for a repository outside allowedRepos", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/read-only-repo"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    await expect(
+      mintReadTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "other-repo",
+        fetchFn: (async () => {
+          throw new Error("disallowed repo must not mint");
+        }) as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("refuses PAT fallback for code search and mints a repo-scoped installation token", async () => {
+    delete process.env.GITHUB_APP_ID;
+    delete process.env.GITHUB_APP_PRIVATE_KEY;
+    delete process.env.GITHUB_APP_SLUG;
+    process.env.GITHUB_TOKEN = "ghp_broad_server_pat";
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "devjiwonchoi",
+      accountType: "User",
+      allowedRepos: ["devjiwonchoi/busyboy-alpha"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    await expect(
+      resolveAgentGithubSearchToken({
+        userId: "tester",
+        owner: "devjiwonchoi",
+        repo: "busyboy-alpha",
+        fetchFn: (async (url) => {
+          throw new Error(`PAT search token must not be resolved: ${String(url)}`);
+        }) as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    configureGithubApp();
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/read-only-repo"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
+        const body = JSON.parse(String(init?.body)) as {
+          repositories?: string[];
+          permissions?: Record<string, string>;
+        };
+        expect(body.repositories).toEqual(["read-only-repo"]);
+        expect(body.permissions).toEqual({ metadata: "read", contents: "read" });
+        return new Response(JSON.stringify({ token: "ghs_repo_read" }), { status: 201 });
+      }
+      if (href.includes("/collaborators/octocat/permission")) {
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer ghs_repo_read");
+        return githubPermissionResponse({ permission: "read" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    await expect(
+      resolveAgentGithubSearchToken({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn,
+      }),
+    ).resolves.toBe("ghs_repo_read");
+  });
+
+  it("refuses a read token when live permission is none", async () => {
+    const db = createScopedDb("tester");
+    await db.upsertGithubInstallation({
+      installationId: "42",
+      accountLogin: "org",
+      accountType: "Organization",
+      allowedRepos: ["org/read-only-repo"],
+      writableRepos: [],
+      githubUserId: LINKED_GITHUB_USER.id,
+      githubUserLogin: LINKED_GITHUB_USER.login,
+    });
+
+    const fetchFn = (async (url, init) => {
+      const href = String(url);
+      if (href.includes("/access_tokens")) {
+        const body = JSON.parse(String(init?.body)) as {
+          permissions?: Record<string, string>;
+        };
+        expect(body.permissions?.contents).toBe("read");
+        return new Response(JSON.stringify({ token: "ghs_repo_read" }), { status: 201 });
+      }
+      if (href.includes("/collaborators/octocat/permission")) {
+        return githubPermissionResponse({ permission: "none" });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    }) as typeof fetch;
+
+    await expect(
+      mintReadTokenForRepo({
+        userId: "tester",
+        owner: "org",
+        repo: "read-only-repo",
+        fetchFn,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });

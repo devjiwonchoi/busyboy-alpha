@@ -379,6 +379,17 @@ async function runMockSubAgent(userId: string, taskId: string) {
         projectId: current.projectId,
         content: result.finding,
       });
+      if (current.projectId) {
+        await db.insertMemory({
+          scope: "temp",
+          projectId: current.projectId,
+          taskId,
+          kind: "finding",
+          writer: "worker",
+          content: result.finding,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        });
+      }
     }
 
     await db.updateTask(taskId, {
@@ -595,7 +606,7 @@ async function runSandboxSubAgent(
   });
 
   if (result.memoryNote) {
-    await writeProjectFinding(db, task.projectId, result.memoryNote);
+    await writeProjectFinding(db, task.projectId, result.memoryNote, taskId);
   }
 
   const afterSandbox = await readRunningTask(db, taskId);
