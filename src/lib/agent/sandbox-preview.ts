@@ -30,7 +30,7 @@ export type ScreenshotEvidence = ScreenshotCapture & {
   filename: string;
 };
 
-const PLAYWRIGHT_SCRIPT = `const { chromium } = require("playwright");
+export const PREVIEW_SCREENSHOT_SCRIPT = `const { chromium } = require("playwright");
 const fs = require("fs");
 
 async function main() {
@@ -71,7 +71,7 @@ function viewportSize(viewport: PreviewViewport) {
   return viewport === "desktop" ? DESKTOP_VIEWPORT : MOBILE_VIEWPORT;
 }
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
@@ -127,8 +127,36 @@ export function previewAppInstallCommand(manager: "pnpm" | "yarn" | "npm"): stri
   return "npm install --ignore-scripts --no-audit --no-fund";
 }
 
-export function previewPlaywrightInstallCommand(): string {
-  return `cd ${SANDBOX_PREVIEW_DIR} && npm install --ignore-scripts --no-audit --no-fund playwright@1.49.1 && npx playwright install chromium && touch .ready`;
+export function previewMkdirCommand(dir = SANDBOX_PREVIEW_DIR): string {
+  return `mkdir -p ${shellQuote(dir)}`;
+}
+
+export function previewReadyCheckCommand(dir = SANDBOX_PREVIEW_DIR): string {
+  return `test -f ${shellQuote(`${dir}/.ready`)} && echo ready || true`;
+}
+
+export function previewPlaywrightInstallCommand(dir = SANDBOX_PREVIEW_DIR): string {
+  return `cd ${shellQuote(dir)} && npm install --ignore-scripts --no-audit --no-fund playwright@1.49.1 && npx playwright install chromium && touch ${shellQuote(".ready")}`;
+}
+
+export function previewScreenshotCommand(input: {
+  url: string;
+  filename: string;
+  width: number;
+  height: number;
+  previewDir?: string;
+}): string {
+  const dir = input.previewDir ?? SANDBOX_PREVIEW_DIR;
+  return [
+    `cd ${shellQuote(dir)}`,
+    [
+      `BUSYBOY_PREVIEW_URL=${shellQuote(input.url)}`,
+      `BUSYBOY_SCREENSHOT_PATH=${shellQuote(`${dir}/${input.filename}`)}`,
+      `BUSYBOY_VIEWPORT_WIDTH=${shellQuote(String(input.width))}`,
+      `BUSYBOY_VIEWPORT_HEIGHT=${shellQuote(String(input.height))}`,
+      "node screenshot.cjs",
+    ].join(" "),
+  ].join(" && ");
 }
 
 const UBUNTU_CHROMIUM_PACKAGES_T64 = [
@@ -258,11 +286,11 @@ export async function ensurePreviewRuntime(session: SandboxSession): Promise<voi
   }
   await runOrThrow(
     session,
-    `mkdir -p ${SANDBOX_PREVIEW_DIR}`,
+    previewMkdirCommand(),
     15_000,
     "Creating preview directory",
   );
-  const ready = await session.runShell(`test -f ${SANDBOX_PREVIEW_DIR}/.ready && echo ready || true`);
+  const ready = await session.runShell(previewReadyCheckCommand());
   if (ready.stdout.includes("ready")) return;
 
   await runOrThrow(
@@ -273,7 +301,7 @@ export async function ensurePreviewRuntime(session: SandboxSession): Promise<voi
   );
 
   await session.writePreviewFile("package.json", Buffer.from('{"name":"busyboy-preview","private":true}\n'));
-  await session.writePreviewFile("screenshot.cjs", Buffer.from(PLAYWRIGHT_SCRIPT));
+  await session.writePreviewFile("screenshot.cjs", Buffer.from(PREVIEW_SCREENSHOT_SCRIPT));
   await runOrThrow(
     session,
     previewPlaywrightInstallCommand(),
@@ -348,14 +376,12 @@ export async function capturePreviewScreenshot(
   const url = `http://127.0.0.1:${PREVIEW_PORT}${route}`;
   await runOrThrow(
     session,
-    [
-      `cd ${SANDBOX_PREVIEW_DIR}`,
-      `BUSYBOY_PREVIEW_URL=${shellQuote(url)}`,
-      `BUSYBOY_SCREENSHOT_PATH=${shellQuote(`${SANDBOX_PREVIEW_DIR}/${filename}`)}`,
-      `BUSYBOY_VIEWPORT_WIDTH=${size.width}`,
-      `BUSYBOY_VIEWPORT_HEIGHT=${size.height}`,
-      "node screenshot.cjs",
-    ].join(" "),
+    previewScreenshotCommand({
+      url,
+      filename,
+      width: size.width,
+      height: size.height,
+    }),
     PREVIEW_SCREENSHOT_TIMEOUT_MS,
     "Capturing screenshot",
   );
