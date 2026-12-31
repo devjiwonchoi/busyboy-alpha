@@ -6,6 +6,7 @@ import { containsHangul } from "./language";
 import { isCasualChatOnly } from "./phatic";
 import { mentionsConnector } from "../connectors/intent";
 import { userTypedConfirmAction } from "./confirm-intent";
+import { isTaskStatusQuery } from "./task-status";
 import type {
   AgentProvider,
   Classification,
@@ -100,17 +101,26 @@ function classifyHeuristic(input: {
   activeTasks: TaskSummary[];
   awaiting: TaskSummary[];
   editingTasks: TaskSummary[];
+  otherTasks: TaskSummary[];
 }): Classification {
-  const { message, activeTasks, awaiting, editingTasks } = input;
+  const { message, activeTasks, awaiting, editingTasks, otherTasks } = input;
   const trimmed = message.trim();
   const text = trimmed.toLowerCase();
   const confirmPool = [...awaiting, ...editingTasks];
+  const knownTasks = [...activeTasks, ...confirmPool, ...otherTasks];
 
   if (isCasualChatOnly(trimmed) && confirmPool.length === 0) {
     return { kind: "chat" };
   }
   if (mentionsConnector(trimmed) && confirmPool.length === 0) {
     return { kind: "chat" };
+  }
+  if (isTaskStatusQuery(trimmed)) {
+    return {
+      kind: "task_status",
+      targetTaskId:
+        matchTaskByRef(trimmed, knownTasks)?.id ?? bestTaskMatch(trimmed, knownTasks)?.id,
+    };
   }
   const referenced = matchTaskByRef(trimmed, [
     ...activeTasks,
@@ -253,7 +263,7 @@ export const MARKDOWN_CHAT_REPLY = [
 ].join("\n");
 
 export const mockProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting, editingTasks, attachments }) {
+  async classify({ message, activeTasks, awaiting, editingTasks, otherTasks = [], attachments }) {
     void attachments;
     const visible = message;
     if (visible.trim() === FORCE_ROUTER_ERROR_MESSAGE) {
@@ -275,6 +285,7 @@ export const mockProvider: AgentProvider = {
       activeTasks,
       awaiting,
       editingTasks,
+      otherTasks,
     });
   },
 

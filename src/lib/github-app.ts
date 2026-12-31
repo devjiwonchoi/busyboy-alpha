@@ -523,6 +523,59 @@ export async function mintRepoInstallationToken(input: {
   });
 }
 
+export async function mintRepoReadInstallationToken(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  return mintInstallationAccessToken({
+    installationId: input.installationId,
+    repositories: [parsed.repo],
+    permissions: { metadata: "read", pull_requests: "read" },
+    fetchFn: input.fetchFn ?? githubAppFetch(),
+  });
+}
+
+export async function resolveGithubReadToken(input: {
+  userId?: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string | null> {
+  const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fetchFn = input.fetchFn ?? githubAppFetch();
+  try {
+    if (input.userId && isGitHubAppConfigured()) {
+      const db = createScopedDb(input.userId);
+      const installations = await db.listGithubInstallations();
+      if (installations.length > 0) {
+        const access = await resolveRepoAccessForUser({
+          userId: input.userId,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          fetchFn,
+        });
+        return await mintRepoReadInstallationToken({
+          installationId: access.installationId,
+          owner: access.owner,
+          repo: access.repo,
+          fetchFn,
+        });
+      }
+    }
+    return await resolveSandboxGithubToken({
+      userId: input.userId,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      fetchFn,
+    });
+  } catch {
+    return null;
+  }
+}
+
 function githubUserIdsMatch(left: unknown, right: unknown): boolean {
   const leftId = Number(left);
   const rightId = Number(right);
