@@ -327,9 +327,6 @@ export const mockProvider: AgentProvider = {
     if (attachments?.length) {
       return `I can see ${attachments.map((item) => item.filename).join(", ")}.`;
     }
-    if (needsWebSearch(message)) {
-      return "The latest Next.js documentation is on the Next.js site. Source: [Next.js Docs](https://nextjs.org/docs)";
-    }
     return chatReply(message);
   },
 

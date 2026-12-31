@@ -89,7 +89,11 @@ export async function runWebAwareChat(input: {
   fallbackReply?: string;
 }): Promise<WebChatResult> {
   if (agentProviderName() === "mock") {
-    if ((await retrievePublicWeb(input.message)).searched || !input.fallbackReply) {
+    const searched = (await retrievePublicWeb(input.message)).searched;
+    const needsPrivateAnswer =
+      (input.attachments?.length ?? 0) > 0 ||
+      Boolean(input.answerMessage && input.answerMessage !== input.message);
+    if (searched || needsPrivateAnswer || !input.fallbackReply) {
       return mockWebChat(input);
     }
     return { text: input.fallbackReply, sources: [], searched: false };
