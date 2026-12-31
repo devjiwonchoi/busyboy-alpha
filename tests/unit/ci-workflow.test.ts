@@ -33,4 +33,17 @@ describe("CI workflow credential isolation", () => {
     expect(workflow).toContain("cancel-in-progress:");
     expect(workflow).toContain("github.event.pull_request.number || github.ref");
   });
+
+  it("keeps quality as the aggregate gate over the full parallel suite", () => {
+    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-side]");
+    expect(workflow).toContain("if: always()");
+    expect(workflow).toContain("Require every CI job to succeed");
+    expect(workflow).toContain("node scripts/run-unit-shard.mjs");
+    expect(workflow).toContain("node scripts/run-e2e-shard.mjs");
+    expect(workflow).toContain("PLAYWRIGHT_SUITE=attachments pnpm test:e2e");
+    expect(workflow).toContain("PLAYWRIGHT_SUITE=auth pnpm test:e2e");
+    expect(workflow).toContain("pnpm typecheck");
+    expect(workflow).toContain("pnpm lint");
+    expect(workflow).toContain("pnpm build");
+  });
 });

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+base_ref="origin/main"
+if ! git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
+  base_ref="HEAD"
+fi
+
+mapfile -t changed < <(git diff --name-only --diff-filter=ACMR "$base_ref"...HEAD -- '*.js' '*.mjs' '*.cjs' '*.ts' '*.tsx')
+if [ "${#changed[@]}" -gt 0 ]; then
+  pnpm exec eslint "${changed[@]}"
+fi
+
+pnpm typecheck

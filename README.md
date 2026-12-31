@@ -44,7 +44,7 @@ Until those env vars are set, Settings shows Slack as **Not configured**.
 
 ## CI
 
-`quality` runs on every pull request, on pushes to `main`, and on `workflow_dispatch`, and stays secret-free. Branch pushes do not start a second copy of CI once a pull request exists. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.
+`quality` is the aggregate merge gate. It waits for static checks, the production build, four unit shards, four mobile E2E shards, and the auth/attachments E2E job. The full suite still runs on every pull request, on pushes to `main`, and on `workflow_dispatch`, and stays secret-free. Branch pushes do not start a second copy of CI once a pull request exists. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.
 
 Create a GitHub environment named `vercel-integration` with:
 

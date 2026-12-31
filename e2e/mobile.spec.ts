@@ -1404,9 +1404,9 @@ test.describe("mobile chat 390x844", () => {
     });
 
     await page.goto("/tasks");
+    await expect(page.getByTestId("tasks-loading")).toBeVisible();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByText("No tasks yet.")).toHaveCount(0);
-    await expect(page.getByTestId("tasks-loading")).toBeVisible();
     await expect(page.getByTestId("task-row").filter({ hasText: goal })).toBeVisible({
       timeout: 20_000,
     });
@@ -1415,6 +1415,7 @@ test.describe("mobile chat 390x844", () => {
       fullPage: false,
       scale: "css",
     });
+    await page.unroute(delayTasksList);
     await holdTasksMatching(page, goal);
   });
 
