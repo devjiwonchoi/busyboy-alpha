@@ -179,7 +179,7 @@ export function extractTypedPublicUrls(message: string): string[] {
   return urls.slice(0, 3);
 }
 
-function formatPublicWebBrief(input: {
+export function formatPublicWebBrief(input: {
   query: string;
   searchResults: Array<Record<string, unknown>>;
   pages: Array<{ url: string; title: string; content: string }>;

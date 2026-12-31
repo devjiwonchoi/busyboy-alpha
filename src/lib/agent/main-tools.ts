@@ -612,6 +612,21 @@ export function createMainTools(ctx: MainToolContext) {
   };
 }
 
+export function createPublicWebTools(ctx: MainToolContext) {
+  const tools = createMainTools(ctx);
+  return {
+    web_search: tools.web_search,
+    read_web_page: tools.read_web_page,
+  };
+}
+
+export function createPrivateMainTools(ctx: MainToolContext) {
+  const privateTools = { ...createMainTools(ctx) };
+  delete (privateTools as { web_search?: unknown }).web_search;
+  delete (privateTools as { read_web_page?: unknown }).read_web_page;
+  return privateTools;
+}
+
 export function isIrreversibleMainTool(name: string): boolean {
   return (
     name === "merge_to_main" ||

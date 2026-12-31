@@ -67,8 +67,20 @@ export async function runMockMainModel(input: {
   message: string;
   tools: Record<string, ExecutableTool>;
   ctx: MainToolContext;
+  phase?: "web" | "private";
 }): Promise<string> {
   const message = input.message.trim();
+  if (input.phase === "web") {
+    if (
+      /https?:\/\/\S+/i.test(message) ||
+      /\b(search|latest|look up)\b|검색|최신/i.test(message)
+    ) {
+      await callTool(input.tools, "web_search", {
+        query: message.slice(0, 128),
+      });
+    }
+    return "";
+  }
   if (message === FORCE_ROUTER_ERROR_MESSAGE) {
     const error = new Error(
       "Forced router failure: gateway auth missing Bearer test-secret-token sk-testsecretvalue",
@@ -195,11 +207,16 @@ export async function runMockMainModel(input: {
   }
 
   if (/https?:\/\/\S+/i.test(message) || /\b(search|latest|look up)\b|검색|최신/i.test(message)) {
-    const search = (await callTool(input.tools, "web_search", {
-      query: message.slice(0, 128),
-    })) as { error?: string; results?: Array<{ title: string; url: string }> };
-    if (search?.error) return search.error;
-    const source = search.results?.[0];
+    if (input.tools.web_search) {
+      const search = (await callTool(input.tools, "web_search", {
+        query: message.slice(0, 128),
+      })) as { error?: string; results?: Array<{ title: string; url: string }> };
+      if (search?.error) return search.error;
+      const source = search.results?.[0];
+      if (!source) return "Web search returned no results";
+      return `The latest Next.js documentation is on the Next.js site. Source: [${source.title}](${source.url})`;
+    }
+    const source = input.ctx.sources[0];
     if (!source) return "Web search returned no results";
     return `The latest Next.js documentation is on the Next.js site. Source: [${source.title}](${source.url})`;
   }

@@ -19,7 +19,7 @@ import { runWithUsageContext } from "../usage-context";
 import { runWithUserGatewayKey } from "../ai-gateway-key";
 import { insertReplyProgress } from "./reply-progress";
 import { isReplyProgressMessage, withInReplyTo } from "../reply-progress";
-import { runMainLoop } from "./main-loop";
+import { runMainLoop, runPublicWebPhase } from "./main-loop";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -118,6 +118,13 @@ async function routeMainMessage(
   const typed = message.content.trim();
   const content = typed || (publicAttachments.length > 0 ? "(attachment)" : message.content);
   const recentMessages = recentHistory(history, message.id);
+  // Public web tools see only the typed request, before memories, history,
+  // attachment bytes, or connector results are loaded into the private loop.
+  const retrieval = await runPublicWebPhase({
+    userId,
+    messageId: message.id,
+    message: content,
+  });
   const attachments = await loadModelAttachments(
     userId,
     stored.map((row) => row.id),
@@ -128,6 +135,7 @@ async function routeMainMessage(
     message: content,
     recentMessages,
     attachments,
+    retrieval,
   });
   const reply = loop.toolErrors.length
     ? [loop.text, ...loop.toolErrors.filter((error) => !loop.text.includes(error))]
