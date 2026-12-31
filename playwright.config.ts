@@ -24,7 +24,7 @@ export default defineConfig({
     ? /auth\.spec\.ts/
     : isAttachmentSuite
       ? /attachments\.spec\.ts/
-      : /(mobile|github|z-connectors|projects)\.spec\.ts/,
+      : /(mobile|github|z-connectors|projects|notifications)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
@@ -78,6 +78,11 @@ export default defineConfig({
       BUSYBOY_CONNECTOR_MOCK: "1",
       SLACK_CLIENT_ID: "",
       SLACK_CLIENT_SECRET: "",
+      VAPID_PUBLIC_KEY:
+        "BJDMiHAhDNQdSMnzlHDCAGmUN5ZoX465wtJ0z4ewVB455EkNFueGYzcl3gWZHriXDq9HwzpXjuW1_nCYZN0WoLo",
+      VAPID_PRIVATE_KEY: "3yZHnNtuIBCO-27NVvtLwKIdFRPtq3OxdhFfS4RSyAQ",
+      VAPID_SUBJECT: "mailto:test@busyboy.local",
+      NODE_TLS_REJECT_UNAUTHORIZED: "0",
     },
   },
 });

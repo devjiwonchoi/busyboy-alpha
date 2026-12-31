@@ -29,6 +29,10 @@ import type {
 } from "./provider";
 import { startApprovedTask } from "./start-task";
 import {
+  cancelNeedsYouReminders,
+  emitTaskNeedsYou,
+} from "../notifications/emit";
+import {
   isUserOriginatedApproval,
   userTypedConfirmAction,
 } from "./confirm-intent";
@@ -568,7 +572,14 @@ async function createPendingTask(
     type: "created",
     payload: { end_state: task.endState, steps: task.steps },
   });
-  await insertConfirmationCard(db, task);
+  const card = await insertConfirmationCard(db, task);
+  await emitTaskNeedsYou({
+    userId,
+    taskId: task.id,
+    refNumber: task.refNumber,
+    messageId: card.id,
+    detail: task.intention,
+  });
 }
 
 async function revisePendingTask(
@@ -631,7 +642,15 @@ async function revisePendingTask(
       steps: updated.steps,
     },
   });
-  await insertConfirmationCard(db, updated);
+  const card = await insertConfirmationCard(db, updated);
+  await emitTaskNeedsYou({
+    userId,
+    taskId: updated.id,
+    refNumber: updated.refNumber,
+    messageId: card.id,
+    detail: updated.intention,
+    planChange: true,
+  });
 }
 
 async function insertConfirmationCard(
@@ -645,7 +664,7 @@ async function insertConfirmationCard(
     refNumber?: number;
   },
 ) {
-  await db.insertMessage({
+  return db.insertMessage({
     role: "assistant",
     kind: "confirmation",
     content: task.endState,
@@ -677,6 +696,7 @@ export async function applyConfirmation(
   if (action === "hold") {
     await db.updateTask(taskId, { status: "todo", editRequested: false });
     await db.setLatestConfirmationDecision(taskId, "hold");
+    await cancelNeedsYouReminders(userId, { taskId });
     await db.insertTaskEvent({ taskId, type: "held" });
     await db.insertMessage({
       role: "assistant",
@@ -696,6 +716,7 @@ export async function applyConfirmation(
       steps: edited?.steps ?? task.steps,
     });
     await db.setLatestConfirmationDecision(taskId, "edit");
+    await cancelNeedsYouReminders(userId, { taskId });
     await db.insertTaskEvent({ taskId, type: "edit_requested" });
     await db.insertMessage({
       role: "assistant",
@@ -730,6 +751,7 @@ export async function applyConfirmation(
     throw new Error(`Cannot approve a task in status ${current?.status ?? "missing"}`);
   }
   await db.setLatestConfirmationDecision(taskId, "approve");
+  await cancelNeedsYouReminders(userId, { taskId });
   await db.insertTaskEvent({ taskId, type: "approved" });
   await db.insertMessage({
     role: "assistant",
@@ -774,6 +796,7 @@ export async function claimApprovedTaskRetry(userId: string, taskId: string) {
     throw new Error("Cannot retry a task that is no longer waiting");
   }
   await db.setLatestConfirmationDecision(taskId, "approve");
+  await cancelNeedsYouReminders(userId, { taskId });
   await db.insertTaskEvent({ taskId, type: "retried" });
   await db.insertMessage({
     role: "assistant",

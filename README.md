@@ -42,6 +42,10 @@ Slack uses the official remote MCP server at `https://mcp.slack.com/mcp`. Slack 
 
 Until those env vars are set, Settings shows Slack as **Not configured**.
 
+## Notifications
+
+BusyBoy is an installable PWA. Settings can enable Web Push for Needs You cards, plan changes, task failures, and pull request ready/merged/closed events. Generate VAPID keys with `pnpm exec web-push generate-vapid-keys` and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the deployment. If those values are missing, Settings shows **Notifications not configured**.
+
 ## CI
 
 `quality` runs on every push and pull request and stays secret-free. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.

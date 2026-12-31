@@ -254,6 +254,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   main_model text,
   worker_model text,
   ai_gateway_api_key_enc text,
+  reminder_minutes integer NOT NULL DEFAULT 30,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -319,6 +320,44 @@ CREATE TABLE IF NOT EXISTS connector_actions (
 );
 CREATE INDEX IF NOT EXISTS connector_actions_user_id_idx ON connector_actions(user_id);
 CREATE INDEX IF NOT EXISTS connector_actions_user_status_idx ON connector_actions(user_id, status);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  endpoint text NOT NULL,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  user_agent text,
+  expiration_time timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_user_endpoint_idx
+  ON push_subscriptions(user_id, endpoint);
+
+CREATE TABLE IF NOT EXISTS notify_events (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  type text NOT NULL,
+  title text NOT NULL,
+  body text NOT NULL,
+  url text NOT NULL,
+  task_id text,
+  project_id text,
+  project_plan_id text,
+  connector_action_id text,
+  message_id text,
+  dedupe_key text,
+  reminder_due_at timestamptz,
+  reminder_sent_at timestamptz,
+  answered_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notify_events_user_id_idx ON notify_events(user_id);
+CREATE INDEX IF NOT EXISTS notify_events_reminder_due_idx ON notify_events(reminder_due_at);
+CREATE UNIQUE INDEX IF NOT EXISTS notify_events_user_dedupe_idx
+  ON notify_events(user_id, dedupe_key);
 `;
 
 export const EMAIL_VERIFIED_TYPE_SQL = `
@@ -455,6 +494,9 @@ export const CONNECTOR_CONNECTION_GENERATION_SQL = [
 export const USER_SETTINGS_AI_GATEWAY_KEY_SQL =
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_gateway_api_key_enc text`;
 
+export const USER_SETTINGS_REMINDER_MINUTES_SQL =
+  `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS reminder_minutes integer NOT NULL DEFAULT 30`;
+
 export const ATTACHMENTS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS attachments (
   id text PRIMARY KEY,
@@ -465,7 +507,6 @@ CREATE TABLE IF NOT EXISTS attachments (
   content_type text NOT NULL,
   size_bytes integer NOT NULL,
   kind text NOT NULL,
-  purpose text NOT NULL DEFAULT 'upload',
   storage_key text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 )`;
@@ -479,6 +520,51 @@ export const ATTACHMENTS_INDEX_SQL = [
 
 export const ATTACHMENTS_PURPOSE_SQL =
   `ALTER TABLE attachments ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'upload'`;
+
+export const PUSH_SUBSCRIPTIONS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  endpoint text NOT NULL,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  user_agent text,
+  expiration_time timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const PUSH_SUBSCRIPTIONS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_user_endpoint_idx ON push_subscriptions(user_id, endpoint)`,
+] as const;
+
+export const NOTIFY_EVENTS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS notify_events (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  type text NOT NULL,
+  title text NOT NULL,
+  body text NOT NULL,
+  url text NOT NULL,
+  task_id text,
+  project_id text,
+  project_plan_id text,
+  connector_action_id text,
+  message_id text,
+  dedupe_key text,
+  reminder_due_at timestamptz,
+  reminder_sent_at timestamptz,
+  answered_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const NOTIFY_EVENTS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS notify_events_user_id_idx ON notify_events(user_id)`,
+  `CREATE INDEX IF NOT EXISTS notify_events_reminder_due_idx ON notify_events(reminder_due_at)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS notify_events_user_dedupe_idx ON notify_events(user_id, dedupe_key)`,
+  `ALTER TABLE notify_events ADD COLUMN IF NOT EXISTS project_plan_id text`,
+] as const;
 
 export const OWNER_USER_ID = "fi8jtKQ6fblQKmFCWmO4u5iFiyxe2OLU";
 
@@ -547,4 +633,3 @@ export const TASK_REF_CONSTRAINT_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS tasks_user_ref_idx ON tasks(user_id, ref_number)`,
   `CREATE INDEX IF NOT EXISTS tasks_parent_task_id_idx ON tasks(parent_task_id)`,
 ] as const;
-

@@ -5,6 +5,7 @@ import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
+import { NotificationsSettings } from "@/components/notifications-settings";
 import { PasswordInput } from "@/components/password-input";
 
 type CatalogModel = {
@@ -734,6 +735,8 @@ export function SettingsView({
             ))}
           </div>
         </section>
+
+        <NotificationsSettings headers={headers} />
 
         <section
           data-testid="settings-github"

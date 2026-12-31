@@ -242,4 +242,26 @@ describe("cross-user isolation", () => {
     expect(posted.status).toBe(404);
     expect(await alice.listProjectMessages(project.id)).toHaveLength(1);
   });
+
+  it("never returns another user's push subscriptions", async () => {
+    const alice = createScopedDb("alice");
+    const bob = createScopedDb("bob");
+    await alice.upsertPushSubscription({
+      endpoint: "https://fcm.googleapis.com/fcm/send/alice",
+      p256dh: "alice-p256dh-key-value-123456",
+      auth: "alice-auth-key",
+    });
+    await bob.upsertPushSubscription({
+      endpoint: "https://fcm.googleapis.com/fcm/send/bob",
+      p256dh: "bob-p256dh-key-value-12345678",
+      auth: "bob-auth-keyxx",
+    });
+    expect((await alice.listPushSubscriptions()).map((row) => row.endpoint)).toEqual([
+      "https://fcm.googleapis.com/fcm/send/alice",
+    ]);
+    expect(await alice.deletePushSubscription("https://fcm.googleapis.com/fcm/send/bob")).toBe(
+      false,
+    );
+    expect(await bob.listPushSubscriptions()).toHaveLength(1);
+  });
 });

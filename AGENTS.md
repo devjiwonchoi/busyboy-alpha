@@ -20,6 +20,7 @@ BusyBoy turns chat into aligned end states. Main classifies each message, new go
 - Third-party connectors live in `src/lib/connectors`. Notion uses MCP OAuth with dynamic client registration. Slack uses MCP OAuth with `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`. Tokens are AES-256-GCM encrypted per user. Main chat can read connected tools and queues writes behind a Needs You card. Sandbox and mock workers do not receive connector tools; task-scoped worker access is a follow-up. Tokens never enter the sandbox.
 - Model access goes through `AgentProvider` so Gateway, subscriptions, or BYOK can swap later.
 - Memory scopes: `global`, `project`, `temp`. Concurrent project workers write findings and pull `created_at > last_seen_at` at each step boundary.
+- Notifications: `emitUserEvent` in `src/lib/notifications/emit.ts` records meaningful events, writes compact chat cards when needed, and sends Web Push. Re-ping unanswered Needs You items through `/api/cron/notify-reminders`.
 - Every app query goes through `createScopedDb(userId)`.
 - Auth: Better Auth (Neon Auth / Managed Better Auth compatible) plus `ALLOWED_EMAILS`. Test auth is impossible in production.
 

@@ -1,0 +1,106 @@
+import { expect, test } from "@playwright/test";
+import { startPushReceiver } from "../tests/push-receiver";
+
+const testApiHeaders = {
+  "x-test-user-id": "tester",
+  "Content-Type": "application/json",
+  "Cache-Control": "no-cache",
+};
+
+test.describe("proactive notifications", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("settings shows notification controls and a visible unconfigured or permission state", async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-notifications")).toBeVisible();
+    await expect(page.getByTestId("settings-notifications-status")).toBeVisible();
+    await expect(page.getByTestId("settings-notifications-enable")).toBeVisible();
+    await expect(page.getByTestId("settings-notifications-test")).toBeVisible();
+    await expect(page.getByTestId("settings-notifications-reminder")).toBeVisible();
+  });
+
+  test("subscribe, emit a Needs You event, deliver the push payload, re-ping once, and cancel on answer", async ({
+    page,
+  }) => {
+    const receiver = await startPushReceiver();
+    try {
+      await page.goto("/");
+      const subscribed = await page.request.post("/api/notifications/subscribe", {
+        headers: testApiHeaders,
+        data: {
+          endpoint: receiver.endpoint,
+          keys: receiver.subscription.keys,
+        },
+      });
+      expect(subscribed.ok()).toBe(true);
+
+      const reminder = await page.request.patch("/api/notifications/reminder", {
+        headers: testApiHeaders,
+        data: { reminderMinutes: 0 },
+      });
+      expect(reminder.ok()).toBe(true);
+
+      await page.getByLabel("Message").fill(
+        `Create a plan that needs approval ${Date.now()}`,
+      );
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(page.getByTestId("confirmation-card").last()).toBeVisible({
+        timeout: 45_000,
+      });
+
+      await expect
+        .poll(() => receiver.received.length, { timeout: 20_000 })
+        .toBeGreaterThan(0);
+      const first = receiver.received[0]!.payload;
+      expect(first.title).toBe("Needs You");
+      expect(String(first.body)).toMatch(/Approve or edit/);
+      expect(String(first.url)).toMatch(/card=|\/tasks\//);
+
+      const listed = await page.request.get("/api/tasks", { headers: testApiHeaders });
+      const tasks = (await listed.json()) as {
+        tasks: Array<{ id: string; status: string }>;
+      };
+      const waiting = tasks.tasks.find((task) => task.status === "needs_you");
+      expect(waiting).toBeTruthy();
+
+      const beforeReminder = receiver.received.length;
+      const cron = await page.request.post("/api/cron/notify-reminders", {
+        headers: { authorization: "Bearer test-cron-secret" },
+      });
+      expect(cron.ok()).toBe(true);
+      const cronBody = (await cron.json()) as { sent: number };
+      expect(cronBody.sent).toBe(1);
+      await expect
+        .poll(() => receiver.received.length, { timeout: 10_000 })
+        .toBeGreaterThan(beforeReminder);
+      expect(
+        receiver.received.some((row) => row.payload.eventType === "reminder"),
+      ).toBe(true);
+
+      const cronAgain = await page.request.post("/api/cron/notify-reminders", {
+        headers: { authorization: "Bearer test-cron-secret" },
+      });
+      expect(((await cronAgain.json()) as { sent: number }).sent).toBe(0);
+
+      const held = await page.request.post(`/api/tasks/${waiting!.id}/confirm`, {
+        headers: testApiHeaders,
+        data: { action: "hold" },
+      });
+      expect(held.ok()).toBe(true);
+
+      const afterHold = await page.request.post("/api/cron/notify-reminders", {
+        headers: { authorization: "Bearer test-cron-secret" },
+      });
+      expect(((await afterHold.json()) as { sent: number }).sent).toBe(0);
+
+      await page.request.delete("/api/notifications/subscribe", {
+        headers: testApiHeaders,
+        data: { endpoint: receiver.endpoint },
+      });
+    } finally {
+      await receiver.close();
+    }
+  });
+});

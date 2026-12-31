@@ -145,6 +145,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const pinnedToBottom = useRef(true);
   const copiedTimer = useRef<number | undefined>(undefined);
+  const focusedCard = useRef(false);
 
   const scrollStreamToBottom = (behavior: ScrollBehavior) => {
     const stream = streamRef.current;
@@ -374,6 +375,20 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   useLayoutEffect(() => {
     if (view !== "chat") return;
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
+  }, [messages, view]);
+
+  useEffect(() => {
+    if (view !== "chat" || focusedCard.current) return;
+    const cardId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("card")
+        : null;
+    if (!cardId) return;
+    const node = document.querySelector(`[data-message-id="${CSS.escape(cardId)}"]`);
+    if (!node) return;
+    focusedCard.current = true;
+    pinnedToBottom.current = false;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [messages, view]);
 
   useEffect(() => {
@@ -1262,7 +1277,7 @@ function ChatRow({
 }) {
   if (isUserMessage(message)) {
     return (
-      <article className="flex w-full justify-end">
+      <article className="flex w-full justify-end" data-message-id={message.id}>
         <div
           data-testid="chat-bubble-user"
           className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--ui-primary)] px-3.5 py-2.5 text-[var(--ui-primary-foreground)] ${
@@ -1280,10 +1295,36 @@ function ChatRow({
     );
   }
 
+  const eventType =
+    typeof message.payload?.eventType === "string" ? message.payload.eventType : "";
+
   return (
-    <article className="flex w-full flex-col items-start gap-1">
+    <article className="flex w-full flex-col items-start gap-1" data-message-id={message.id}>
       <span className="px-1 text-xs text-[var(--ui-muted-foreground)]">BusyBoy</span>
-      {message.kind === "confirmation" &&
+      {eventType ? (
+        <section
+          data-testid="event-card"
+          data-event-type={eventType}
+          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+        >
+          <strong className="text-sm">
+            {eventType === "reminder"
+              ? "Still waiting on you"
+              : eventType === "pr_ready"
+                ? "PR ready for review"
+                : eventType === "pr_merged"
+                  ? "PR merged"
+                  : eventType === "pr_closed"
+                    ? "PR closed"
+                    : eventType === "plan_change"
+                      ? "Plan changed"
+                      : eventType === "task_failed"
+                        ? "Task failed"
+                        : "Needs You"}
+          </strong>
+          <p className="mt-1 text-sm leading-relaxed">{message.content}</p>
+        </section>
+      ) : message.kind === "confirmation" &&
       typeof message.payload?.connectorActionId === "string" ? (
         <ConnectorConfirmationCard
           message={message}
@@ -1385,6 +1426,7 @@ function ConnectorConfirmationCard({
       className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
       data-testid="connector-confirmation-card"
       data-action-id={actionId}
+      data-message-id={message.id}
     >
       <strong>Needs You</strong>
       <p className="leading-relaxed">{summary}</p>
@@ -1563,6 +1605,7 @@ function ConfirmationCard({
       className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
       data-testid="confirmation-card"
       data-task-id={taskId}
+      data-message-id={message.id}
     >
       <strong>Confirm end state</strong>
       <MarkdownMessage className="leading-relaxed">{endState}</MarkdownMessage>

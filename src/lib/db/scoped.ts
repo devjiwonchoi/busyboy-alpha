@@ -13,8 +13,10 @@ import {
   memories,
   messages,
   milestones,
+  notifyEvents,
   projectPlans,
   projects,
+  pushSubscriptions,
   streamMeta,
   taskEvents,
   tasks,
@@ -1173,6 +1175,7 @@ export function createScopedDb(userId: string) {
       mainModel?: string | null;
       workerModel?: string | null;
       aiGatewayApiKeyEnc?: string | null;
+      reminderMinutes?: number;
     }) {
       const db = await getDb();
       await db
@@ -1203,6 +1206,10 @@ export function createScopedDb(userId: string) {
         input.aiGatewayApiKeyEnc !== undefined
           ? input.aiGatewayApiKeyEnc
           : (current?.aiGatewayApiKeyEnc ?? null);
+      const nextReminder =
+        input.reminderMinutes !== undefined
+          ? input.reminderMinutes
+          : (current?.reminderMinutes ?? 30);
       const updatedAt = new Date();
 
       await db
@@ -1212,6 +1219,7 @@ export function createScopedDb(userId: string) {
           mainModel: nextMain,
           workerModel: nextWorker,
           aiGatewayApiKeyEnc: nextKeyEnc,
+          reminderMinutes: nextReminder,
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -1220,6 +1228,7 @@ export function createScopedDb(userId: string) {
             mainModel: nextMain,
             workerModel: nextWorker,
             aiGatewayApiKeyEnc: nextKeyEnc,
+            reminderMinutes: nextReminder,
             updatedAt,
           },
         });
@@ -1229,8 +1238,189 @@ export function createScopedDb(userId: string) {
         mainModel: nextMain,
         workerModel: nextWorker,
         aiGatewayApiKeyEnc: nextKeyEnc,
+        reminderMinutes: nextReminder,
         updatedAt,
       };
+    },
+
+    async listPushSubscriptions() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.userId, uid))
+        .orderBy(asc(pushSubscriptions.createdAt));
+    },
+
+    async upsertPushSubscription(input: {
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+      userAgent?: string | null;
+      expirationTime?: Date | null;
+    }) {
+      const db = await getDb();
+      const existing = await db
+        .select()
+        .from(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.userId, uid),
+            eq(pushSubscriptions.endpoint, input.endpoint),
+          ),
+        )
+        .limit(1);
+      const now = new Date();
+      if (existing[0]) {
+        const rows = await db
+          .update(pushSubscriptions)
+          .set({
+            p256dh: input.p256dh,
+            auth: input.auth,
+            userAgent: input.userAgent ?? existing[0].userAgent,
+            expirationTime:
+              input.expirationTime !== undefined
+                ? input.expirationTime
+                : existing[0].expirationTime,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(pushSubscriptions.userId, uid),
+              eq(pushSubscriptions.id, existing[0].id),
+            ),
+          )
+          .returning();
+        return rows[0] ?? existing[0];
+      }
+      const row = {
+        id: newId(),
+        userId: uid,
+        endpoint: input.endpoint,
+        p256dh: input.p256dh,
+        auth: input.auth,
+        userAgent: input.userAgent ?? null,
+        expirationTime: input.expirationTime ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(pushSubscriptions).values(row);
+      return row;
+    },
+
+    async deletePushSubscription(endpoint: string) {
+      const db = await getDb();
+      const rows = await db
+        .delete(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.userId, uid),
+            eq(pushSubscriptions.endpoint, endpoint),
+          ),
+        )
+        .returning({ id: pushSubscriptions.id });
+      return rows.length > 0;
+    },
+
+    async deletePushSubscriptionById(id: string) {
+      const db = await getDb();
+      const rows = await db
+        .delete(pushSubscriptions)
+        .where(and(eq(pushSubscriptions.userId, uid), eq(pushSubscriptions.id, id)))
+        .returning({ id: pushSubscriptions.id });
+      return rows.length > 0;
+    },
+
+    async insertNotifyEvent(input: {
+      type: string;
+      title: string;
+      body: string;
+      url: string;
+      taskId?: string | null;
+      projectId?: string | null;
+      projectPlanId?: string | null;
+      connectorActionId?: string | null;
+      messageId?: string | null;
+      dedupeKey?: string | null;
+      reminderDueAt?: Date | null;
+    }) {
+      const db = await getDb();
+      if (input.dedupeKey) {
+        const existing = await db
+          .select()
+          .from(notifyEvents)
+          .where(
+            and(
+              eq(notifyEvents.userId, uid),
+              eq(notifyEvents.dedupeKey, input.dedupeKey),
+            ),
+          )
+          .limit(1);
+        if (existing[0]) return { row: existing[0], inserted: false };
+      }
+      const row = {
+        id: newId(),
+        userId: uid,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        url: input.url,
+        taskId: input.taskId ?? null,
+        projectId: input.projectId ?? null,
+        projectPlanId: input.projectPlanId ?? null,
+        connectorActionId: input.connectorActionId ?? null,
+        messageId: input.messageId ?? null,
+        dedupeKey: input.dedupeKey ?? null,
+        reminderDueAt: input.reminderDueAt ?? null,
+        reminderSentAt: null,
+        answeredAt: null,
+        createdAt: new Date(),
+      };
+      await db.insert(notifyEvents).values(row);
+      return { row, inserted: true };
+    },
+
+    async markNotifyEventsAnswered(input: {
+      taskId?: string | null;
+      connectorActionId?: string | null;
+      projectPlanId?: string | null;
+    }) {
+      const db = await getDb();
+      const filters = [
+        eq(notifyEvents.userId, uid),
+        isNull(notifyEvents.answeredAt),
+      ];
+      if (input.taskId) filters.push(eq(notifyEvents.taskId, input.taskId));
+      if (input.connectorActionId) {
+        filters.push(eq(notifyEvents.connectorActionId, input.connectorActionId));
+      }
+      if (input.projectPlanId) {
+        filters.push(eq(notifyEvents.projectPlanId, input.projectPlanId));
+      }
+      if (!input.taskId && !input.connectorActionId && !input.projectPlanId) return 0;
+      const rows = await db
+        .update(notifyEvents)
+        .set({ answeredAt: new Date() })
+        .where(and(...filters))
+        .returning({ id: notifyEvents.id });
+      return rows.length;
+    },
+
+    async markNotifyReminderSent(eventId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(notifyEvents)
+        .set({ reminderSentAt: new Date() })
+        .where(
+          and(
+            eq(notifyEvents.userId, uid),
+            eq(notifyEvents.id, eventId),
+            isNull(notifyEvents.reminderSentAt),
+            isNull(notifyEvents.answeredAt),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
     },
 
     async listConnectorConnections() {

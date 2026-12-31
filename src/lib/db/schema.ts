@@ -346,8 +346,55 @@ export const userSettings = pgTable("user_settings", {
   mainModel: text("main_model"),
   workerModel: text("worker_model"),
   aiGatewayApiKeyEnc: text("ai_gateway_api_key_enc"),
+  reminderMinutes: integer("reminder_minutes").notNull().default(30),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    expirationTime: timestamp("expiration_time", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("push_subscriptions_user_id_idx").on(table.userId),
+    uniqueIndex("push_subscriptions_user_endpoint_idx").on(table.userId, table.endpoint),
+  ],
+);
+
+export const notifyEvents = pgTable(
+  "notify_events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    url: text("url").notNull(),
+    taskId: text("task_id"),
+    projectId: text("project_id"),
+    projectPlanId: text("project_plan_id"),
+    connectorActionId: text("connector_action_id"),
+    messageId: text("message_id"),
+    dedupeKey: text("dedupe_key"),
+    reminderDueAt: timestamp("reminder_due_at", { withTimezone: true }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("notify_events_user_id_idx").on(table.userId),
+    index("notify_events_reminder_due_idx").on(table.reminderDueAt),
+    uniqueIndex("notify_events_user_dedupe_idx").on(table.userId, table.dedupeKey),
+  ],
+);
 
 export const connectorOauthClients = pgTable(
   "connector_oauth_clients",

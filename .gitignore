@@ -24,6 +24,8 @@
 
 # local db
 .pglite/
+.pglite-browser/
+.pglite-unconfigured/
 .pglite-e2e-mobile/
 .pglite-e2e-auth/
 .pglite-e2e-attachments/
@@ -31,6 +33,8 @@
 
 # local attachment store
 .attachments/
+.attachments-browser/
+.attachments-unconfigured/
 .attachments-e2e-mobile/
 .attachments-e2e-auth/
 .attachments-e2e-attachments/

@@ -15,9 +15,14 @@ import {
   CONNECTOR_CONNECTION_GENERATION_SQL,
   SCHEMA_SQL,
   USER_SETTINGS_AI_GATEWAY_KEY_SQL,
+  USER_SETTINGS_REMINDER_MINUTES_SQL,
   ATTACHMENTS_TABLE_SQL,
   ATTACHMENTS_INDEX_SQL,
   ATTACHMENTS_PURPOSE_SQL,
+  PUSH_SUBSCRIPTIONS_TABLE_SQL,
+  PUSH_SUBSCRIPTIONS_INDEX_SQL,
+  NOTIFY_EVENTS_TABLE_SQL,
+  NOTIFY_EVENTS_INDEX_SQL,
   OWNER_EMAIL_VERIFIED_SQL,
   TASK_COLUMNS_SQL,
   TASK_MODEL_ADD_COLUMNS_SQL,
@@ -129,11 +134,20 @@ async function runMigrations(
     await query(statement);
   }
   await query(USER_SETTINGS_AI_GATEWAY_KEY_SQL);
+  await query(USER_SETTINGS_REMINDER_MINUTES_SQL);
   await query(ATTACHMENTS_TABLE_SQL);
   for (const statement of ATTACHMENTS_INDEX_SQL) {
     await query(statement);
   }
   await query(ATTACHMENTS_PURPOSE_SQL);
+  await query(PUSH_SUBSCRIPTIONS_TABLE_SQL);
+  for (const statement of PUSH_SUBSCRIPTIONS_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(NOTIFY_EVENTS_TABLE_SQL);
+  for (const statement of NOTIFY_EVENTS_INDEX_SQL) {
+    await query(statement);
+  }
   await query(OWNER_EMAIL_VERIFIED_SQL);
   for (const statement of PROJECT_MODEL_SQL) {
     await query(statement);
