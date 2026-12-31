@@ -10,6 +10,11 @@ import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { TasksList } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
+import {
+  MemoriesView,
+  type MemoryView,
+  type RetroView,
+} from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import {
@@ -102,6 +107,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
+  const [memories, setMemories] = useState<MemoryView[]>([]);
+  const [retros, setRetros] = useState<RetroView[]>([]);
+  const [memoriesLoading, setMemoriesLoading] = useState(false);
+  const [memoriesError, setMemoriesError] = useState<string | null>(null);
   const [pendingDecisions, setPendingDecisions] = useState<
     Record<string, ConfirmationDecision>
   >({});
@@ -645,6 +654,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     router.push("/usage");
   }
 
+  function openMemories() {
+    router.push("/memories");
+  }
+
   useEffect(() => {
     if (view !== "detail" || !route.taskRouteId || selectedTask) return;
     let cancelled = false;
@@ -716,6 +729,36 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     };
   }, [headers, view]);
 
+  useEffect(() => {
+    if (view !== "memories") return;
+    let cancelled = false;
+    async function loadMemories() {
+      setMemoriesLoading(true);
+      setMemoriesError(null);
+      const response = await clientFetch("/api/memories", {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      }).catch(() => null);
+      if (cancelled) return;
+      if (!response?.ok) {
+        setMemoriesError("Could not load memory.");
+        setMemoriesLoading(false);
+        return;
+      }
+      const data = (await response.json()) as {
+        memories?: MemoryView[];
+        retros?: RetroView[];
+      };
+      setMemories(data.memories ?? []);
+      setRetros(data.retros ?? []);
+      setMemoriesLoading(false);
+    }
+    void loadMemories();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers, view]);
+
   async function referenceTask(task: TaskRow) {
     const token = `#${task.refNumber} `;
     setDraft((current) => `${current}${token}`);
@@ -749,7 +792,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 data-testid="ref-copied"
                 className="text-xs text-[var(--ui-muted-foreground)]"
               >
-                #{copiedRef} 참조됨 ✓
+                #{copiedRef} referenced ✓
               </span>
             ) : null}
             <button
@@ -763,12 +806,21 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             </button>
             <button
               type="button"
+              data-testid="memories-link"
+              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
+              style={{ minHeight: 44 }}
+              onClick={openMemories}
+            >
+              Memory
+            </button>
+            <button
+              type="button"
               data-testid="settings-link"
               className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
               style={{ minHeight: 44 }}
               onClick={() => router.push("/settings")}
             >
-              설정
+              Settings
             </button>
             <button
               type="button"
@@ -862,6 +914,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         <UsagePanel
           summary={usage}
           loading={usageLoading}
+          onBack={() => router.push("/")}
+        />
+      ) : null}
+
+      {view === "memories" ? (
+        <MemoriesView
+          memories={memories}
+          retros={retros}
+          loading={memoriesLoading}
+          error={memoriesError}
           onBack={() => router.push("/")}
         />
       ) : null}
@@ -1001,7 +1063,7 @@ function ChatRow({
           className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-red-600 bg-red-50 px-3.5 py-2.5 text-red-950"
         >
           <strong className="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
-            Error · 에러
+            Error
           </strong>
           <MarkdownMessage className="mt-2 text-sm leading-relaxed">
             {message.content}
@@ -1099,7 +1161,7 @@ function ConnectorConfirmationCard({
           data-testid="connector-confirm-decided"
           className="text-sm font-medium text-[var(--ui-muted-foreground)]"
         >
-          {decision === "approve" ? "승인됨" : "보류됨"}
+          {decision === "approve" ? "Approved" : "Held"}
         </p>
       )}
     </section>
@@ -1107,9 +1169,9 @@ function ConnectorConfirmationCard({
 }
 
 function decidedLabel(decision: ConfirmationDecision): string {
-  if (decision === "approve") return "승인됨";
-  if (decision === "edit") return "수정 요청됨";
-  return "보류됨";
+  if (decision === "approve") return "Approved";
+  if (decision === "edit") return "Edit requested";
+  return "Held";
 }
 
 function ConfirmationCard({

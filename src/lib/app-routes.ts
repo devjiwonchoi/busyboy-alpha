@@ -1,4 +1,4 @@
-export type AppView = "chat" | "tasks" | "detail" | "usage" | "settings";
+export type AppView = "chat" | "tasks" | "detail" | "usage" | "settings" | "memories";
 
 export type AppRoute = {
   view: AppView;
@@ -8,6 +8,7 @@ export type AppRoute = {
 export function parseAppPath(pathname: string): AppRoute {
   if (pathname === "/settings") return { view: "settings", taskRouteId: null };
   if (pathname === "/usage") return { view: "usage", taskRouteId: null };
+  if (pathname === "/memories") return { view: "memories", taskRouteId: null };
   if (pathname === "/tasks") return { view: "tasks", taskRouteId: null };
   const detail = pathname.match(/^\/tasks\/([^/]+)$/);
   if (detail?.[1]) {

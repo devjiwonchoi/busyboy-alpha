@@ -603,7 +603,11 @@ export async function applyConfirmation(
     return db.getTask(taskId);
   }
 
-  if (task.status === "in_progress" || task.status === "done") {
+  if (
+    task.status === "in_progress" ||
+    task.status === "ready_for_review" ||
+    task.status === "done"
+  ) {
     await db.setLatestConfirmationDecision(taskId, "approve");
     return task;
   }
@@ -620,7 +624,12 @@ export async function applyConfirmation(
   const claimed = await db.claimTaskApproval(taskId);
   if (!claimed) {
     const current = await db.getTask(taskId);
-    if (current && (current.status === "in_progress" || current.status === "done")) {
+    if (
+      current &&
+      (current.status === "in_progress" ||
+        current.status === "ready_for_review" ||
+        current.status === "done")
+    ) {
       await db.setLatestConfirmationDecision(taskId, "approve");
       return current;
     }

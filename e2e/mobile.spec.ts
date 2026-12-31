@@ -77,7 +77,6 @@ test.describe("mobile chat 390x844", () => {
     const errorBubble = page.getByTestId("chat-bubble-error");
     await expect(errorBubble).toBeVisible({ timeout: 45_000 });
     await expect(errorBubble).toContainText(/Error/);
-    await expect(errorBubble).toContainText(/에러/);
     await expect(errorBubble).toContainText("GatewayAuthenticationError");
     await expect(errorBubble).toContainText("Forced router failure");
     await expect(errorBubble).toContainText("[redacted]");
@@ -147,7 +146,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_result_card.png");
   });
 
-  test("plan card shows 승인됨 immediately after Approve", async ({ page }) => {
+  test("plan card shows Approved immediately after Approve", async ({ page }) => {
     await page.goto("/");
     const goal = `Write a slow decided checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
@@ -156,7 +155,7 @@ test.describe("mobile chat 390x844", () => {
     const card = page.getByTestId("confirmation-card").filter({ hasText: "slow decided checklist" });
     await expect(card.getByTestId("confirm-approve")).toBeVisible();
     await card.getByTestId("confirm-approve").click();
-    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
     await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
     await expect(card.getByTestId("confirm-edit")).toHaveCount(0);
     await expect(card.getByTestId("confirm-hold")).toHaveCount(0);
@@ -179,12 +178,12 @@ test.describe("mobile chat 390x844", () => {
     await card.getByTestId("confirm-approve").click();
     await expect(page.getByTestId("result-card").last()).toBeVisible();
     await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
 
     await page.reload();
     const reloaded = page.getByTestId("confirmation-card").filter({ hasText: goal });
     await expect(reloaded).toBeVisible();
-    await expect(reloaded.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(reloaded.getByTestId("confirm-decided")).toHaveText("Approved");
     await expect(reloaded.getByTestId("confirm-approve")).toHaveCount(0);
     await expect(reloaded.getByTestId("confirm-edit")).toHaveCount(0);
     await expect(reloaded.getByTestId("confirm-hold")).toHaveCount(0);
@@ -242,7 +241,7 @@ test.describe("mobile chat 390x844", () => {
     expect(task?.status).not.toBe("canceled");
 
     await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
 
     try {
       await page.goto(`/tasks/${task!.refNumber}`);
@@ -251,7 +250,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("task-deliverable")).toContainText(
         "Forced worker failure",
       );
-      await expect(page.getByTestId("task-retry")).toHaveText("다시 시도");
+      await expect(page.getByTestId("task-retry")).toHaveText("Retry");
       await shot(page, "mobile_task_retry.png", { fullPage: false, scale: "css" });
       await page.getByTestId("task-retry").click();
       await expect
@@ -275,7 +274,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("task-retry")).toBeVisible({ timeout: 45_000 });
       await page.goto("/");
       await expect(errorBubble).toHaveCount(2);
-      await expect(card.getByTestId("confirm-decided")).toHaveText("승인됨");
+      await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
       await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
     } finally {
       await holdTasksMatching(page, goal);
@@ -315,7 +314,7 @@ test.describe("mobile chat 390x844", () => {
     const firstCard = page.getByTestId("confirmation-card").filter({ hasText: first });
     await expect(firstCard.getByTestId("confirm-approve")).toBeVisible();
     await firstCard.getByTestId("confirm-approve").click();
-    await expect(firstCard.getByTestId("confirm-decided")).toHaveText("승인됨");
+    await expect(firstCard.getByTestId("confirm-decided")).toHaveText("Approved");
     await expect(page.getByTestId("result-card").last()).toBeVisible();
 
     const second = `Write a slow generated plan ${Date.now()} __BUSYBOY_SLOW_PLAN__`;
@@ -328,7 +327,7 @@ test.describe("mobile chat 390x844", () => {
         await expect(firstCard.getByTestId("confirm-approve")).toHaveCount(0);
         await expect(firstCard.getByTestId("confirm-edit")).toHaveCount(0);
         await expect(firstCard.getByTestId("confirm-hold")).toHaveCount(0);
-        await expect(firstCard.getByTestId("confirm-decided")).toHaveText("승인됨");
+        await expect(firstCard.getByTestId("confirm-decided")).toHaveText("Approved");
         await page.waitForTimeout(150);
       }
 
@@ -339,10 +338,10 @@ test.describe("mobile chat 390x844", () => {
         timeout: 20_000,
       });
       await expect(firstCard.getByTestId("confirm-approve")).toHaveCount(0);
-      await expect(firstCard.getByTestId("confirm-decided")).toHaveText("승인됨");
+      await expect(firstCard.getByTestId("confirm-decided")).toHaveText("Approved");
       await page.reload();
       const reloadedFirst = page.getByTestId("confirmation-card").filter({ hasText: first });
-      await expect(reloadedFirst.getByTestId("confirm-decided")).toHaveText("승인됨");
+      await expect(reloadedFirst.getByTestId("confirm-decided")).toHaveText("Approved");
       await expect(reloadedFirst.getByTestId("confirm-approve")).toHaveCount(0);
       await shot(page, "mobile_decided_card_during_plan.png", { fullPage: false, scale: "css" });
     } finally {
@@ -760,7 +759,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page).toHaveURL(/\/tasks$/);
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-      await expect(page.getByTestId("tasks-back")).toHaveText("‹ 대화");
+      await expect(page.getByTestId("tasks-back")).toHaveText("‹ Chat");
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
       await expect(parentRow).toBeVisible();
@@ -777,7 +776,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
       await expect(page.getByTestId("task-detail")).toBeVisible();
       await expect(page.getByTestId("detail-back")).toHaveText("‹ Tasks");
-      await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} 참조`);
+      await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} reference`);
       await expect(page.getByTestId("status-priority-line")).toBeVisible();
       await expect(page.getByRole("button", { name: "완료" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "대화 이어가기" })).toHaveCount(0);
@@ -797,7 +796,7 @@ test.describe("mobile chat 390x844", () => {
         new RegExp(`#${parent!.refNumber}\\s*$`),
       );
       await expect(page.getByTestId("ref-copied")).toContainText(
-        `#${parent!.refNumber} 참조됨`,
+        `#${parent!.refNumber} referenced`,
       );
 
       await page.getByTestId("working-link").click();
@@ -842,11 +841,11 @@ test.describe("mobile chat 390x844", () => {
       }
       await expect(childRow).toBeVisible();
       if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-        await expect(page.getByTestId("closed-toggle")).toHaveText(/완료·취소 \d+건 보기/);
+        await expect(page.getByTestId("closed-toggle")).toHaveText(/Show \d+ done or canceled/);
         await page.getByTestId("closed-toggle").click();
       }
       await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
-      await expect(page.getByTestId("closed-toggle")).toHaveText("완료·취소 숨기기");
+      await expect(page.getByTestId("closed-toggle")).toHaveText("Hide done and canceled");
       await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
     } finally {
       try {
@@ -1060,14 +1059,14 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
-    await expect(page.getByTestId("settings-link")).toHaveText("설정");
+    await expect(page.getByTestId("settings-link")).toHaveText("Settings");
     await page.getByTestId("settings-link").click();
     await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
-    await expect(page.getByTestId("settings-back")).toHaveText("‹ 대화");
-    await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
-    await expect(page.getByText("메인 라우터 모델")).toBeVisible();
-    await expect(page.getByText("워커 모델")).toBeVisible();
+    await expect(page.getByTestId("settings-back")).toHaveText("‹ Chat");
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByText("Main router model")).toBeVisible();
+    await expect(page.getByText("Worker model")).toBeVisible();
 
     const sonnet = page
       .getByTestId("main-model-option")
@@ -1075,7 +1074,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(sonnet).toBeVisible({ timeout: 45_000 });
     await shot(page, "mobile_settings.png", { fullPage: false, scale: "css" });
     await sonnet.click();
-    await expect(page.getByTestId("settings-saved")).toHaveText("저장됨");
+    await expect(page.getByTestId("settings-saved")).toHaveText("Saved");
     await expect(sonnet).toContainText("✓");
 
     await page.reload();

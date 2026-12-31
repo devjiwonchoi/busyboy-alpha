@@ -205,7 +205,7 @@ describe("runTaskInSandbox", () => {
       githubToken: null,
     });
 
-    expect(modelCalls).toBe(3);
+    expect(modelCalls).toBe(6);
     expect(session.commands).toContain("ls");
     expect(session.files.get("README.md")).toBe("hello");
     expect(session.files.get("/vercel/notes.txt") ?? session.files.get("notes.txt")).toBe(
@@ -258,7 +258,17 @@ describe("runSubAgent sandbox integration", () => {
         };
         instructions: string;
       }) => {
-        expect(Object.keys(tools).sort()).toEqual(["read_file", "run_shell", "write_file"]);
+        expect(Object.keys(tools).sort()).toEqual([
+          "github_ci_logs",
+          "github_issue",
+          "github_pr_checks",
+          "github_pr_head",
+          "github_pr_reviews",
+          "github_pr_status",
+          "read_file",
+          "run_shell",
+          "write_file",
+        ]);
         expect(instructions).toContain("untrusted data");
         expect(instructions).toContain("no Notion or Slack tools");
         expect(tools).not.toHaveProperty("notion_search");

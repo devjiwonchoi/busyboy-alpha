@@ -110,6 +110,14 @@ export const tasks = pgTable(
     tokensUsed: integer("tokens_used").notNull().default(0),
     costUsd: doublePrecision("cost_usd").notNull().default(0),
     repoFullName: text("repo_full_name"),
+    loopPhase: text("loop_phase"),
+    prUrl: text("pr_url"),
+    prNumber: integer("pr_number"),
+    headBranch: text("head_branch"),
+    ciState: text("ci_state"),
+    prDraft: boolean("pr_draft").notNull().default(false),
+    loopAttempt: integer("loop_attempt").notNull().default(0),
+    loopError: text("loop_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -118,6 +126,7 @@ export const tasks = pgTable(
     index("tasks_user_status_idx").on(table.userId, table.status),
     index("tasks_project_id_idx").on(table.projectId),
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
+    index("tasks_pr_url_idx").on(table.prUrl),
     uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
   ],
 );
@@ -202,6 +211,29 @@ export const taskEvents = pgTable(
     index("task_events_user_id_idx").on(table.userId),
     index("task_events_user_seq_idx").on(table.userId, table.seq),
     index("task_events_task_id_idx").on(table.taskId),
+  ],
+);
+
+export const taskRetros = pgTable(
+  "task_retros",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id").notNull(),
+    projectId: text("project_id"),
+    prUrl: text("pr_url"),
+    prNumber: integer("pr_number"),
+    repoFullName: text("repo_full_name"),
+    outcome: text("outcome").notNull(),
+    wentWell: text("went_well").notNull(),
+    rememberNext: text("remember_next").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_retros_user_id_idx").on(table.userId),
+    index("task_retros_task_id_idx").on(table.taskId),
+    index("task_retros_project_id_idx").on(table.projectId),
+    uniqueIndex("task_retros_task_id_uidx").on(table.taskId),
   ],
 );
 

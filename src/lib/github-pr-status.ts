@@ -1,8 +1,8 @@
 import "server-only";
 
 import { parseGithubPullUrl, type CiState, type PrState } from "./task-result";
+import { GITHUB_API, githubApiFetch } from "./github-api";
 
-const GITHUB_API = "https://api.github.com";
 const GITHUB_HEADERS = {
   Accept: "application/vnd.github+json",
   "User-Agent": "busyboy-alpha",
@@ -15,6 +15,10 @@ export type PullRequestStatus = {
   ciState: CiState;
   title: string | null;
   body: string | null;
+  draft: boolean;
+  headSha: string | null;
+  headBranch: string | null;
+  nodeId: string | null;
 };
 
 type FetchFn = typeof fetch;
@@ -31,7 +35,7 @@ async function githubJson<T>(
   token: string | null,
   url: string,
 ): Promise<{ status: number; body: T | null }> {
-  const response = await fetchFn(url, { headers: githubHeaders(token) });
+  const response = await githubApiFetch(fetchFn, url, { headers: githubHeaders(token) });
   const body = (await response.json().catch(() => null)) as T | null;
   return { status: response.status, body };
 }
@@ -79,6 +83,10 @@ export async function readPullRequestStatus(input: {
       ciState: "unknown",
       title: null,
       body: null,
+      draft: false,
+      headSha: null,
+      headBranch: null,
+      nodeId: null,
     };
   }
 
@@ -91,7 +99,9 @@ export async function readPullRequestStatus(input: {
       merged_at?: string | null;
       title?: string;
       body?: string;
-      head?: { sha?: string };
+      draft?: boolean;
+      node_id?: string;
+      head?: { sha?: string; ref?: string };
     }>(
       fetchFn,
       token,
@@ -104,6 +114,10 @@ export async function readPullRequestStatus(input: {
         ciState: "unknown",
         title: null,
         body: null,
+        draft: false,
+        headSha: null,
+        headBranch: null,
+        nodeId: null,
       };
     }
 
@@ -129,6 +143,10 @@ export async function readPullRequestStatus(input: {
       ciState,
       title: pull.body.title?.trim() || null,
       body: pull.body.body?.trim() || null,
+      draft: Boolean(pull.body.draft),
+      headSha: sha || null,
+      headBranch: pull.body.head?.ref?.trim() || null,
+      nodeId: pull.body.node_id?.trim() || null,
     };
   } catch {
     return {
@@ -137,6 +155,10 @@ export async function readPullRequestStatus(input: {
       ciState: "unknown",
       title: null,
       body: null,
+      draft: false,
+      headSha: null,
+      headBranch: null,
+      nodeId: null,
     };
   }
 }

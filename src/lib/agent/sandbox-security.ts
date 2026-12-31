@@ -24,6 +24,8 @@ export const GITHUB_REPO_FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const GITHUB_REPO_URL =
   /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/;
 const BRANCH_NAME = /^busyboy\/task-[A-Za-z0-9]{1,40}$/;
+const EXISTING_BRANCH_NAME = /^[A-Za-z0-9._][A-Za-z0-9._/-]{0,199}$/;
+const BLOCKED_PUBLISH_BRANCHES = new Set(["main", "master", "HEAD"]);
 const SAFE_ARGV_CMD = /^[A-Za-z0-9._+-]+$/;
 const SAFE_ARGV_ARG = /^[^\0]*$/;
 
@@ -271,6 +273,26 @@ export function assertSafeBranchName(branch: string): string {
     throw new SandboxSecurityError("Branch name is invalid");
   }
   return branch;
+}
+
+export function assertPublishableBranchName(
+  branch: string,
+  options?: { allowExisting?: boolean },
+): string {
+  const value = branch.trim();
+  if (BRANCH_NAME.test(value)) return value;
+  if (
+    options?.allowExisting &&
+    EXISTING_BRANCH_NAME.test(value) &&
+    !value.includes("..") &&
+    !value.includes("//") &&
+    !value.endsWith("/") &&
+    !value.endsWith(".lock") &&
+    !BLOCKED_PUBLISH_BRANCHES.has(value)
+  ) {
+    return value;
+  }
+  throw new SandboxSecurityError("Branch name is invalid");
 }
 
 export function sanitizeGitText(value: string, max = MAX_GIT_TEXT_CHARS): string {

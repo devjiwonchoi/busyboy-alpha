@@ -75,12 +75,39 @@ CREATE TABLE IF NOT EXISTS tasks (
   tokens_used integer NOT NULL DEFAULT 0,
   cost_usd double precision NOT NULL DEFAULT 0,
   repo_full_name text,
+  loop_phase text,
+  pr_url text,
+  pr_number integer,
+  head_branch text,
+  ci_state text,
+  pr_draft boolean NOT NULL DEFAULT false,
+  loop_attempt integer NOT NULL DEFAULT 0,
+  loop_error text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks(user_id);
 CREATE INDEX IF NOT EXISTS tasks_user_status_idx ON tasks(user_id, status);
 CREATE INDEX IF NOT EXISTS tasks_project_id_idx ON tasks(project_id);
+CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url);
+
+CREATE TABLE IF NOT EXISTS task_retros (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  project_id text,
+  pr_url text,
+  pr_number integer,
+  repo_full_name text,
+  outcome text NOT NULL,
+  went_well text NOT NULL,
+  remember_next text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS task_retros_user_id_idx ON task_retros(user_id);
+CREATE INDEX IF NOT EXISTS task_retros_task_id_idx ON task_retros(task_id);
+CREATE INDEX IF NOT EXISTS task_retros_project_id_idx ON task_retros(project_id);
+CREATE UNIQUE INDEX IF NOT EXISTS task_retros_task_id_uidx ON task_retros(task_id);
 
 CREATE TABLE IF NOT EXISTS github_installations (
   id text PRIMARY KEY,
@@ -279,6 +306,37 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS edit_requested boolean NOT NULL DEFAULT false`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repo_full_name text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_phase text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pr_url text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pr_number integer`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS head_branch text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ci_state text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pr_draft boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_attempt integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_error text`,
+  `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
+] as const;
+
+export const TASK_RETROS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS task_retros (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  project_id text,
+  pr_url text,
+  pr_number integer,
+  repo_full_name text,
+  outcome text NOT NULL,
+  went_well text NOT NULL,
+  remember_next text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const TASK_RETROS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_retros_user_id_idx ON task_retros(user_id)`,
+  `CREATE INDEX IF NOT EXISTS task_retros_task_id_idx ON task_retros(task_id)`,
+  `CREATE INDEX IF NOT EXISTS task_retros_project_id_idx ON task_retros(project_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS task_retros_task_id_uidx ON task_retros(task_id)`,
 ] as const;
 
 export const GITHUB_INSTALLATION_ALLOWED_REPOS_SQL =

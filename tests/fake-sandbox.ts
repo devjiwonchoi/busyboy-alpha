@@ -207,17 +207,20 @@ export function mockGithubPublishFetch(options?: {
     if (href === "https://api.github.com/repos/devjiwonchoi/busyboy-alpha") {
       return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
     }
-    if (href.endsWith("/git/ref/heads/main")) {
+    if (href.includes("/git/ref/heads/")) {
       return new Response(
         JSON.stringify({ object: { sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }),
         { status: 200 },
       );
     }
-    if (href.includes("/git/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")) {
+    if (href.includes("/git/commits/")) {
       return new Response(
         JSON.stringify({ tree: { sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } }),
         { status: 200 },
       );
+    }
+    if (href.includes("/git/refs/heads/") && method === "PATCH") {
+      return new Response(JSON.stringify({ object: { sha: body?.sha } }), { status: 200 });
     }
     if (href.endsWith("/git/blobs") && method === "POST") {
       blobCount += 1;
@@ -239,11 +242,37 @@ export function mockGithubPublishFetch(options?: {
     if (href.endsWith("/git/refs") && method === "POST") {
       return new Response(JSON.stringify({ ref: body?.ref }), { status: 201 });
     }
+    if (href === "https://api.github.com/graphql" && method === "POST") {
+      return new Response(
+        JSON.stringify({
+          data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } },
+        }),
+        { status: 200 },
+      );
+    }
     if (href.includes("/pulls") && method === "POST") {
-      return new Response(JSON.stringify({ html_url: prUrl }), { status: 201 });
+      return new Response(JSON.stringify({ html_url: prUrl, draft: true }), { status: 201 });
     }
     if (href.includes("/pulls?") && method === "GET") {
-      return new Response(JSON.stringify([{ html_url: prUrl }]), { status: 200 });
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (href.includes("/reviews") && method === "GET") {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (href.includes("/comments") && method === "GET") {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (/\/issues\/\d+$/.test(href) && method === "GET") {
+      return new Response(
+        JSON.stringify({
+          number: 1,
+          title: "Issue",
+          body: "Issue body",
+          state: "open",
+          html_url: "https://github.com/devjiwonchoi/busyboy-alpha/issues/1",
+        }),
+        { status: 200 },
+      );
     }
     if (/\/pulls\/\d+$/.test(href) && method === "GET") {
       return new Response(
@@ -253,7 +282,12 @@ export function mockGithubPublishFetch(options?: {
           merged: false,
           title: "BusyBoy change",
           body: "Requested end state",
-          head: { sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" },
+          draft: true,
+          node_id: "PR_test_node",
+          head: {
+            sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            ref: "busyboy/task-test",
+          },
         }),
         { status: 200 },
       );

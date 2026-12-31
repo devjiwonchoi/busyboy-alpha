@@ -20,6 +20,7 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
+import { LOOP_PHASE_LABELS, normalizeLoopPhase } from "@/lib/loop-model";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
@@ -39,6 +40,11 @@ export type TaskDetailModel = {
   costUsd?: number;
   editRequested?: boolean;
   attachments?: PublicAttachment[];
+  loopPhase?: string | null;
+  prUrl?: string | null;
+  ciState?: string | null;
+  loopError?: string | null;
+  headBranch?: string | null;
 };
 
 const PICKER_CLASS =
@@ -96,7 +102,7 @@ export function TaskDetail({
           style={{ minHeight: 44 }}
           onClick={onReference}
         >
-          {copied ? `#${task.refNumber} 참조됨 ✓` : `#${task.refNumber} 참조`}
+          {copied ? `#${task.refNumber} referenced ✓` : `#${task.refNumber} reference`}
         </button>
       </header>
 
@@ -180,6 +186,42 @@ export function TaskDetail({
             {task.endState}
           </MarkdownMessage>
 
+          {task.loopPhase || task.prUrl || task.loopError ? (
+            <div
+              data-testid="task-loop"
+              className="flex flex-col gap-1 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-950/60"
+            >
+              <p data-testid="task-loop-phase">
+                Loop:{" "}
+                {normalizeLoopPhase(task.loopPhase)
+                  ? LOOP_PHASE_LABELS[normalizeLoopPhase(task.loopPhase)!]
+                  : task.loopPhase || "Align"}
+              </p>
+              {task.headBranch ? (
+                <p data-testid="task-loop-branch">Branch: {task.headBranch}</p>
+              ) : null}
+              {task.ciState ? (
+                <p data-testid="task-loop-ci">CI: {task.ciState}</p>
+              ) : null}
+              {task.prUrl ? (
+                <a
+                  data-testid="task-loop-pr"
+                  href={task.prUrl}
+                  className="underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {task.prUrl}
+                </a>
+              ) : null}
+              {task.loopError ? (
+                <p data-testid="task-loop-error" role="alert" className="text-red-700">
+                  {task.loopError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {task.attachments && task.attachments.length > 0 ? (
             <div data-testid="task-attachments">
               <MessageAttachments attachments={task.attachments} />
@@ -195,7 +237,7 @@ export function TaskDetail({
               disabled={retrying}
               onClick={onRetry}
             >
-              {retrying ? "다시 시도 중…" : "다시 시도"}
+              {retrying ? "Retrying…" : "Retry"}
             </button>
           ) : null}
         </section>
@@ -222,7 +264,7 @@ export function TaskDetail({
                 className="min-h-11 cursor-pointer text-sm font-medium"
                 style={{ minHeight: 44 }}
               >
-                작업 기록
+                Work log
               </summary>
               <div data-testid="task-deliverable" className="min-w-0 pt-2 leading-relaxed">
                 <MarkdownMessage>{task.result}</MarkdownMessage>
@@ -232,7 +274,7 @@ export function TaskDetail({
 
           {childTasks.length > 0 ? (
             <div data-testid="next-tasks" className="flex flex-col gap-1 pt-2">
-              <h2 className="text-sm text-zinc-500">다음 작업</h2>
+              <h2 className="text-sm text-zinc-500">Next tasks</h2>
               {childTasks.map((child) => (
                 <button
                   key={child.id}

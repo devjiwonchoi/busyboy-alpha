@@ -18,7 +18,13 @@ export function confirmationDecision(input: {
   if (isConfirmationDecision(input.localDecision)) return input.localDecision;
   const task = input.task;
   if (!task) return null;
-  if (task.status === "in_progress" || task.status === "done") return "approve";
+  if (
+    task.status === "in_progress" ||
+    task.status === "ready_for_review" ||
+    task.status === "done"
+  ) {
+    return "approve";
+  }
   if (task.status === "todo") return "hold";
   if (task.editRequested) return "edit";
   return null;

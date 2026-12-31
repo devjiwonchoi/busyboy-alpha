@@ -178,8 +178,10 @@ describe("sandbox chat vs task detail results", () => {
     const finished = await db.getTask(task.id);
     const chat = (await db.listMessages()).find((row) => row.kind === "result");
     expect(output).toBe(chat?.content);
-    expect(chat?.content).toContain("GitHub App setup is now documented for the team.");
+    expect(chat?.content).toContain("The pull request is ready for review.");
     expect(chat?.content).toContain(`[PR #42](${PR_URL})`);
+    expect(finished?.status).toBe("ready_for_review");
+    expect(finished?.status).not.toBe("done");
     expectChatSafe(chat?.content ?? "");
     expect(finished?.result).toContain("Commands run:");
     expect(finished?.result).toContain("pnpm test");
