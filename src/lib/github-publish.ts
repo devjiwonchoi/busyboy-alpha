@@ -471,6 +471,8 @@ export async function readFailedCheckLogs(input: {
       id?: number;
       name?: string;
       conclusion?: string | null;
+      html_url?: string;
+      details_url?: string;
       output?: { title?: string; summary?: string; text?: string };
     }>;
   }>(
@@ -489,10 +491,11 @@ export async function readFailedCheckLogs(input: {
       .filter(Boolean)
       .join("\n");
     if (summary) parts.push(summary);
-    if (check.id) {
+    const jobId = actionsJobIdFromCheck(check);
+    if (jobId) {
       const logs = await githubApiFetch(
         fetchFn,
-        `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/actions/jobs/${check.id}/logs`,
+        `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/actions/jobs/${jobId}/logs`,
         {
           headers: {
             Accept: "application/vnd.github+json",
@@ -508,4 +511,17 @@ export async function readFailedCheckLogs(input: {
     }
   }
   return parts.join("\n\n") || "CI failed, but GitHub returned no check logs.";
+}
+
+export function actionsJobIdFromCheck(check: {
+  id?: number;
+  html_url?: string;
+  details_url?: string;
+}): number | null {
+  for (const url of [check.details_url, check.html_url]) {
+    const match = url?.match(/\/actions\/runs\/\d+\/job\/(\d+)/i) ?? url?.match(/\/job\/(\d+)/i);
+    const jobId = match?.[1] ? Number(match[1]) : NaN;
+    if (Number.isInteger(jobId) && jobId > 0) return jobId;
+  }
+  return typeof check.id === "number" && check.id > 0 ? check.id : null;
 }

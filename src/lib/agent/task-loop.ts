@@ -153,6 +153,7 @@ export async function monitorPullRequestLoop(input: {
   prUrl: string;
   branch: string;
   token: string | null;
+  writeToken?: string | null;
   fetchFn?: typeof fetch;
   detail: string;
   selfReviewPassed: boolean;
@@ -210,12 +211,13 @@ export async function monitorPullRequestLoop(input: {
     }
 
     if (status.ciState === "passing" && input.selfReviewPassed) {
-      if (input.token) {
+      const writeToken = input.writeToken ?? input.token;
+      if (writeToken) {
         await markPullRequestReadyForReview({
           owner: parsed.owner,
           repo: parsed.repo,
           prNumber: parsed.number,
-          token: input.token,
+          token: writeToken,
           fetchFn: input.fetchFn,
         });
       }
@@ -399,10 +401,12 @@ export function loopDetail(input: {
   phase?: string | null;
   ciState?: string | null;
   error?: string | null;
+  prUrl?: string | null;
 }): string {
   return composeTaskDetailResult({
     chatResult: [
       input.chat,
+      input.prUrl ? `Pull request: ${input.prUrl}` : "",
       input.phase ? `Loop: ${input.phase}` : "",
       input.ciState ? `CI: ${input.ciState}` : "",
       input.error ?? "",

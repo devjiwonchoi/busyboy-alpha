@@ -51,14 +51,21 @@ export function parseExistingWorkTarget(input: {
   const parsedUrl = url ? parseGithubPullUrl(url) : null;
   const prRaw = firstMatch(text, PR_NUMBER_PATTERNS);
   const prNumber = parsedUrl?.number ?? (prRaw ? Number(prRaw) : null);
-  const branch = firstMatch(text, BRANCH_PATTERNS);
+  const branchRaw = firstMatch(text, BRANCH_PATTERNS);
+  const branch =
+    branchRaw &&
+    !branchRaw.includes("..") &&
+    !/^\d+$/.test(branchRaw) &&
+    (branchRaw.includes("/") || /^(busyboy|cursor)\b/.test(branchRaw))
+      ? branchRaw
+      : null;
   const reuseExisting =
     Boolean(prNumber) ||
     Boolean(branch) ||
     REUSE_HINT.test(text);
   return {
     prNumber: Number.isInteger(prNumber) && (prNumber ?? 0) > 0 ? prNumber : null,
-    branch: branch && !branch.includes("..") ? branch : null,
+    branch,
     reuseExisting,
   };
 }

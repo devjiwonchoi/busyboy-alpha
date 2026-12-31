@@ -238,7 +238,10 @@ async function finishMockPullRequestLoop(
   });
   const detail = loopDetail({
     chat: "Opened a draft pull request.",
+    prUrl: published.prUrl,
     changedFiles: ["README.md"],
+    commandsRun: ["write_file README.md", "pnpm test"],
+    diffStat: " README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
     phase: "publish",
   });
   const monitored = await monitorPullRequestLoop({
@@ -247,6 +250,7 @@ async function finishMockPullRequestLoop(
     prUrl: published.prUrl,
     branch: published.branch,
     token,
+    writeToken: token,
     detail,
     selfReviewPassed: true,
     fixCi: async () => {
@@ -261,7 +265,9 @@ async function finishMockPullRequestLoop(
         published: Boolean(fixed.prUrl),
         detail: loopDetail({
           chat: "Pushed a CI fix to the same branch.",
+          prUrl: published.prUrl,
           changedFiles: ["README.md"],
+          commandsRun: ["write_file README.md", "pnpm test"],
           phase: "fix_ci",
         }),
       };
@@ -633,6 +639,7 @@ async function runSandboxSubAgent(
       prUrl: result.prUrl,
       branch: result.branch || publishTarget.branch,
       token: githubReadToken ?? githubToken,
+      writeToken: githubToken,
       fetchFn: options.fetchFn,
       detail: detailResult,
       selfReviewPassed: true,

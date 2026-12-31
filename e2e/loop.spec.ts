@@ -6,11 +6,33 @@ const headers = {
   "Cache-Control": "no-cache",
 };
 
+function renderedHasText(value: string) {
+  return value.replaceAll("__", "");
+}
+
+async function holdTasksMatching(page: import("@playwright/test").Page, needle: string) {
+  const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
+  if (!listed.ok()) return;
+  const payload = (await listed.json()) as {
+    tasks: Array<{ id: string; intention: string; status: string }>;
+  };
+  for (const task of payload.tasks) {
+    if (!task.intention.includes(needle)) continue;
+    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
+    await page.request.post(`/api/tasks/${task.id}/confirm`, {
+      headers,
+      data: { action: "hold" },
+    });
+  }
+}
+
 async function sendAndApprove(page: import("@playwright/test").Page, goal: string) {
   await page.goto("/");
   await page.getByLabel("Message").fill(goal);
   await page.getByRole("button", { name: "Send" }).click();
-  const card = page.getByTestId("confirmation-card").filter({ hasText: goal.slice(0, 40) });
+  const card = page
+    .getByTestId("confirmation-card")
+    .filter({ hasText: renderedHasText(goal).slice(0, 40) });
   await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
   await card.getByTestId("confirm-approve").click();
 }
@@ -39,7 +61,8 @@ test.describe("post-approval loop 390x844", () => {
   test("red CI is fixed on the same branch, then the PR is ready for review and not Done", async ({
     page,
   }) => {
-    const goal = `Document a PR that covers loop recovery ${Date.now()} __BUSYBOY_CI_FAIL_THEN_PASS__`;
+    const goal = `Write a PR that covers loop recovery ${Date.now()} __BUSYBOY_CI_FAIL_THEN_PASS__`;
+    try {
     await sendAndApprove(page, goal);
     await expect
       .poll(async () => (await taskByIntention(page, "loop recovery"))?.status ?? "", {
@@ -49,15 +72,19 @@ test.describe("post-approval loop 390x844", () => {
     const task = await taskByIntention(page, "loop recovery");
     expect(task?.status).not.toBe("done");
     expect(task?.ciState).toBe("passing");
+    await expect(page.getByTestId("result-card").last()).toContainText("ready for review");
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-loop")).toBeVisible();
     await expect(page.getByTestId("task-loop-phase")).toContainText("Ready for review");
     await expect(page.getByTestId("task-status")).toHaveText("Ready for Review");
-    await expect(page.getByTestId("result-card").last()).toContainText("ready for review");
+    } finally {
+      await holdTasksMatching(page, "loop recovery");
+    }
   });
 
   test("Done is never reached while CI stays red", async ({ page }) => {
-    const goal = `Document a PR that covers stuck CI ${Date.now()} __BUSYBOY_CI_ALWAYS_FAIL__`;
+    const goal = `Write a PR that covers stuck CI ${Date.now()} __BUSYBOY_CI_ALWAYS_FAIL__`;
+    try {
     await sendAndApprove(page, goal);
     await expect
       .poll(async () => (await taskByIntention(page, "stuck CI"))?.status ?? "", {
@@ -70,12 +97,16 @@ test.describe("post-approval loop 390x844", () => {
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-loop-error")).toBeVisible();
     await expect(page.getByTestId("task-status")).toHaveText("Needs You");
+    } finally {
+      await holdTasksMatching(page, "stuck CI");
+    }
   });
 
   test("an existing-branch instruction pushes to the same pull request", async ({
     page,
   }) => {
     const goal = `Implement a fix for PR #29 and push to the existing branch ${Date.now()}`;
+    try {
     await sendAndApprove(page, goal);
     await expect
       .poll(async () => (await taskByIntention(page, "existing branch"))?.status ?? "", {
@@ -83,6 +114,7 @@ test.describe("post-approval loop 390x844", () => {
       })
       .toMatch(/ready_for_review|needs_you/);
     const task = await taskByIntention(page, "existing branch");
+    expect(task?.loopError ?? "").toBe("");
     expect(task?.prUrl).toBe("https://github.com/devjiwonchoi/busyboy-alpha/pull/29");
     expect(task?.headBranch).toBeTruthy();
     expect(task?.status).not.toBe("done");
@@ -91,10 +123,14 @@ test.describe("post-approval loop 390x844", () => {
       "href",
       "https://github.com/devjiwonchoi/busyboy-alpha/pull/29",
     );
+    } finally {
+      await holdTasksMatching(page, "existing branch");
+    }
   });
 
   test("a merge webhook records a retro and marks the task Done", async ({ page }) => {
-    const goal = `Document a PR that covers webhook retro ${Date.now()}`;
+    const goal = `Write a PR that covers webhook retro ${Date.now()}`;
+    try {
     await sendAndApprove(page, goal);
     await expect
       .poll(async () => (await taskByIntention(page, "webhook retro"))?.status ?? "", {
@@ -136,5 +172,8 @@ test.describe("post-approval loop 390x844", () => {
     await page.goto("/memories");
     await expect(page.getByTestId("memories-screen")).toBeVisible();
     await expect(page.getByTestId("retro-row").first()).toBeVisible();
+    } finally {
+      await holdTasksMatching(page, "webhook retro");
+    }
   });
 });

@@ -8,6 +8,8 @@ type MockCheck = {
   name: string;
   status: string;
   conclusion: string | null;
+  html_url: string;
+  details_url: string;
   output: { title: string; summary: string };
 };
 
@@ -128,12 +130,15 @@ function setChecks(repo: MockRepo, sha: string, pull: MockPull | undefined) {
     policy === "fail" || (policy === "fail_then_pass" && repo.commits <= 1);
   const id = store().nextCheckId;
   store().nextCheckId += 1;
+  const jobUrl = `https://github.com/${repo.owner}/${repo.repo}/actions/runs/1/job/${id}`;
   repo.checks.set(sha, [
     {
       id,
       name: "quality",
       status: "completed",
       conclusion: failing ? "failure" : "success",
+      html_url: jobUrl,
+      details_url: jobUrl,
       output: {
         title: failing ? "quality failed" : "quality passed",
         summary: failing

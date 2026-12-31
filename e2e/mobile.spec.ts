@@ -39,6 +39,28 @@ function renderedHasText(value: string) {
   return value.replaceAll("__", "");
 }
 
+async function openChat(page: import("@playwright/test").Page) {
+  await page.goto("/");
+  await expect(page.getByLabel("Message")).toBeVisible();
+  await expect(page.getByTestId("chat-stream")).toBeVisible();
+  const listed = await page.request.get("/api/messages", {
+    headers: testApiHeaders,
+  });
+  expect(listed.ok()).toBe(true);
+  const payload = (await listed.json()) as { messages?: unknown[] };
+  if ((payload.messages ?? []).length > 0) {
+    await expect(
+      page
+        .getByTestId("chat-bubble-user")
+        .or(page.getByTestId("chat-bubble-agent"))
+        .or(page.getByTestId("chat-bubble-error"))
+        .or(page.getByTestId("confirmation-card"))
+        .or(page.getByTestId("result-card"))
+        .first(),
+    ).toBeVisible();
+  }
+}
+
 async function shot(
   page: import("@playwright/test").Page,
   name: string,
@@ -69,26 +91,30 @@ test.describe("mobile chat 390x844", () => {
   test("router errors render a clearly marked error bubble with the real message", async ({
     page,
   }) => {
-    await page.goto("/");
-    await expect(page.getByLabel("Message")).toBeVisible();
+    await openChat(page);
+    const agentBubblesBefore = await page.getByTestId("chat-bubble-agent").count();
     await page.getByLabel("Message").fill("__BUSYBOY_FORCE_ROUTER_ERROR__");
     await page.getByRole("button", { name: "Send" }).click();
 
-    const errorBubble = page.getByTestId("chat-bubble-error");
+    const errorBubble = page
+      .getByTestId("chat-bubble-error")
+      .filter({ hasText: "GatewayAuthenticationError" });
     await expect(errorBubble).toBeVisible({ timeout: 45_000 });
     await expect(errorBubble).toContainText(/Error/);
     await expect(errorBubble).toContainText("GatewayAuthenticationError");
     await expect(errorBubble).toContainText("Forced router failure");
     await expect(errorBubble).toContainText("[redacted]");
     await expect(errorBubble).not.toContainText("sk-testsecretvalue");
-    await expect(page.getByTestId("chat-bubble-agent")).toHaveCount(0);
+    await expect(page.getByTestId("chat-bubble-agent")).toHaveCount(agentBubblesBefore);
     await shot(page, "mobile_error_bubble.png", { fullPage: false, scale: "css" });
   });
 
   test("안녕? gets a natural chat reply and no confirmation card", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openChat(page);
+    const cardsBefore = await page.getByTestId("confirmation-card").count();
+    const approveBefore = await page.getByTestId("confirm-approve").count();
     await page.getByLabel("Message").fill("안녕?");
     await page.getByRole("button", { name: "Send" }).click();
 
@@ -98,8 +124,8 @@ test.describe("mobile chat 390x844", () => {
     await expect(agentBubble).toBeVisible();
     await expect(agentBubble).not.toHaveText("");
     await expect(agentBubble).toContainText(/[가-힣]/);
-    await expect(page.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(page.getByTestId("confirmation-card")).toHaveCount(0);
+    await expect(page.getByTestId("confirm-approve")).toHaveCount(approveBefore);
+    await expect(page.getByTestId("confirmation-card")).toHaveCount(cardsBefore);
     await shot(page, "mobile_korean_greeting_chat.png", { fullPage: false, scale: "css" });
   });
 
@@ -363,13 +389,13 @@ test.describe("mobile chat 390x844", () => {
     await card.getByTestId("confirm-approve").click();
     const result = page.getByTestId("result-card").last();
     await expect(result).toBeVisible();
-    await expect(result).toContainText("Opened a pull request with the requested change.");
+    await expect(result).toContainText("The pull request is ready for review.");
     const prLink = result.getByTestId("pr-link");
     await expect(prLink).toHaveAttribute(
       "href",
-      "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+      /https:\/\/github\.com\/devjiwonchoi\/busyboy-alpha\/pull\/\d+$/,
     );
-    await expect(prLink).toHaveText("PR #22");
+    await expect(prLink).toHaveText(/PR #\d+/);
     await expect(prLink).toBeVisible();
     await expect(result).not.toContainText("README.md");
     await expect(result).not.toContainText("Commands run:");
@@ -387,8 +413,8 @@ test.describe("mobile chat 390x844", () => {
       tasks: Array<{ intention: string; refNumber: number; result: string | null }>;
     };
     const task = payload.tasks.find((row) => row.intention.includes(goal));
-    expect(task?.result).toContain(
-      "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+    expect(task?.result).toMatch(
+      /https:\/\/github\.com\/devjiwonchoi\/busyboy-alpha\/pull\/\d+/,
     );
     expect(task?.result).toContain("Changed files:");
     expect(task?.result).toContain("README.md");

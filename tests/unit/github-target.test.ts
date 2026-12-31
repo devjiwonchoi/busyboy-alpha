@@ -25,6 +25,13 @@ describe("existing branch and PR targeting", () => {
         endState: "the existing branch is updated",
       }).branch,
     ).toBe("busyboy/task-78edd2fe9aa8");
+
+    expect(
+      parseExistingWorkTarget({
+        intention: "Implement a fix for PR #29 and push to the existing branch 1798692334175",
+        endState: "PR #29 is updated",
+      }),
+    ).toMatchObject({ prNumber: 29, branch: null, reuseExisting: true });
   });
 
   it("treats PR work as a pull request loop", () => {

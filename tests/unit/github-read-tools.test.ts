@@ -86,6 +86,52 @@ describe("GitHub App read tools", () => {
     expect(logs.logs).toMatch(/quality failed|existing branch/i);
   });
 
+  it("reads failing Actions job logs from the check run job URL", async () => {
+    const { actionsJobIdFromCheck, readFailedCheckLogs } = await import(
+      "@/lib/github-publish"
+    );
+    expect(
+      actionsJobIdFromCheck({
+        id: 99,
+        details_url:
+          "https://github.com/devjiwonchoi/busyboy-alpha/actions/runs/12/job/34",
+      }),
+    ).toBe(34);
+
+    const seen: string[] = [];
+    const logs = await readFailedCheckLogs({
+      owner: "devjiwonchoi",
+      repo: "busyboy-alpha",
+      sha: "dddddddddddddddddddddddddddddddddddddddd",
+      token: "ghs_mock_token",
+      fetchFn: (async (url) => {
+        seen.push(String(url));
+        if (String(url).includes("/check-runs")) {
+          return Response.json({
+            check_runs: [
+              {
+                id: 99,
+                name: "quality",
+                conclusion: "failure",
+                details_url:
+                  "https://github.com/devjiwonchoi/busyboy-alpha/actions/runs/12/job/34",
+                output: { title: "quality failed", summary: "boom" },
+              },
+            ],
+          });
+        }
+        if (String(url).includes("/actions/jobs/34/logs")) {
+          return new Response("job log: expected existing branch", { status: 200 });
+        }
+        return new Response("missing", { status: 404 });
+      }) as typeof fetch,
+    });
+    expect(seen.some((url) => url.includes("/actions/jobs/34/logs"))).toBe(true);
+    expect(seen.some((url) => url.includes("/actions/jobs/99/logs"))).toBe(false);
+    expect(logs).toContain("job log: expected existing branch");
+    expect(logs).not.toContain("ghs_mock_token");
+  });
+
   it("reads review comments, review threads, and issues", async () => {
     const reviews = (await tools().github_pr_reviews.execute!(
       { prNumber: 29 },
