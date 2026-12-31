@@ -18,6 +18,7 @@ import { isAvailableModelId } from "../models";
 import { getAgentProvider } from "./get-provider";
 import { normalizeEndState } from "./language";
 import { compactPlanCopy } from "./reply-style";
+import { isTaskStatusQuery, taskStatusReply } from "./task-status";
 import { isBareAcknowledgement, isGreetingOrPhatic } from "./phatic";
 import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
@@ -229,6 +230,7 @@ async function routeMainMessage(
       activeTasks: activeTasks.map(toSummary),
       awaiting: [...awaiting, ...heldTasks].map(toSummary),
       editingTasks: editingTasks.map(toSummary),
+      otherTasks: allTasks.map(toSummary),
       recentMessages,
     }),
     awaiting.length + editingTasks.length + heldTasks.length + pendingConnectors.length,
@@ -247,6 +249,25 @@ async function routeMainMessage(
   }
   const mentioned = matchTaskByRef(content, allTasks);
   const targetHint = classification.targetTaskId ?? mentioned?.id;
+  if (
+    classification.kind !== "confirm_response" &&
+    (classification.kind === "task_status" || isTaskStatusQuery(typed))
+  ) {
+    const reply = await taskStatusReply({
+      userId,
+      message: typed,
+      tasks: allTasks,
+      history,
+      targetTaskId: targetHint,
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "assistant",
+      content: reply,
+      taskId: targetHint ?? null,
+    });
+    return;
+  }
 
   if (
     classification.kind === "chat" ||

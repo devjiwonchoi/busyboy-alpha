@@ -400,6 +400,24 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-deliverable").getByTestId("pr-link")).toBeVisible();
     await expect(page.getByTestId("task-deliverable")).toContainText("README.md");
     await expect(page.getByTestId("task-deliverable")).toContainText("Commands run:");
+
+    await page.goto("/");
+    await page.getByLabel("Message").fill(`#${task!.refNumber} status`);
+    await page.getByRole("button", { name: "Send" }).click();
+    const statusReply = page.getByTestId("chat-bubble-agent").last();
+    await expect(statusReply).toBeVisible({ timeout: 45_000 });
+    await expect(statusReply).toContainText(`#${task!.refNumber}`);
+    await expect(statusReply).toContainText(
+      /PR is open\.|PR was merged\.|PR was closed without merging\.|Couldn’t verify the PR status on GitHub\./,
+    );
+    await expect(statusReply.getByTestId("pr-link")).toHaveAttribute(
+      "href",
+      "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+    );
+    const afterStatus = await listTasks(page);
+    expect(
+      afterStatus.tasks.filter((row) => row.intention.includes(goal)),
+    ).toHaveLength(1);
   });
 
   test("screenshot evidence appears on the result card and task detail", async ({
