@@ -508,6 +508,15 @@ async function mintInstallationAccessToken(input: {
   return token;
 }
 
+export const GITHUB_READ_PERMISSIONS = {
+  metadata: "read",
+  contents: "read",
+  pull_requests: "read",
+  checks: "read",
+  actions: "read",
+  issues: "read",
+} as const;
+
 export async function mintRepoInstallationToken(input: {
   installationId: string;
   owner: string;
@@ -521,6 +530,39 @@ export async function mintRepoInstallationToken(input: {
     permissions: { contents: "write", pull_requests: "write" },
     fetchFn: input.fetchFn ?? githubAppFetch(),
   });
+}
+
+export async function mintRepoReadInstallationToken(input: {
+  installationId: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  return mintInstallationAccessToken({
+    installationId: input.installationId,
+    repositories: [parsed.repo],
+    permissions: { ...GITHUB_READ_PERMISSIONS },
+    fetchFn: input.fetchFn ?? githubAppFetch(),
+  });
+}
+
+export async function resolveGithubReadToken(input: {
+  userId?: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string | null> {
+  try {
+    return await resolveSandboxGithubReadToken({
+      userId: input.userId,
+      owner: input.owner,
+      repo: input.repo,
+      fetchFn: input.fetchFn,
+    });
+  } catch {
+    return null;
+  }
 }
 
 function githubUserIdsMatch(left: unknown, right: unknown): boolean {
@@ -599,6 +641,62 @@ async function assertLiveRepoWriteAccess(input: {
   }
 }
 
+async function assertLiveRepoReadAccess(input: {
+  userId: string;
+  installation: {
+    installationId: string;
+    githubUserId: number | null;
+    githubUserLogin: string | null;
+  };
+  owner: string;
+  repo: string;
+  fullName: string;
+  fetchFn: FetchFn;
+}): Promise<void> {
+  const githubUserId = input.installation.githubUserId;
+  const githubUserLogin = input.installation.githubUserLogin?.trim() ?? "";
+  if (!githubUserId || !githubUserLogin) {
+    throw new GithubAppError("GitHub installation must be re-linked", 403);
+  }
+
+  const readToken = await mintInstallationAccessToken({
+    installationId: input.installation.installationId,
+    repositories: [input.repo],
+    permissions: { metadata: "read", contents: "read" },
+    fetchFn: input.fetchFn,
+  });
+  const { status, body } = await githubJson<{
+    permission?: string;
+    user?: { id?: number | string } | null;
+  }>(
+    `${GITHUB_API}/repos/${input.owner}/${input.repo}/collaborators/${encodeURIComponent(githubUserLogin)}/permission`,
+    {
+      headers: {
+        ...GITHUB_HEADERS,
+        Authorization: `Bearer ${readToken}`,
+      },
+    },
+    input.fetchFn,
+  );
+  const permission = body?.permission?.trim() ?? "";
+  const idMatches = githubUserIdsMatch(body?.user?.id, githubUserId);
+  const canRead =
+    permission === "admin" ||
+    permission === "maintain" ||
+    permission === "write" ||
+    permission === "triage" ||
+    permission === "read";
+  if (status !== 200 || !idMatches || !canRead) {
+    await pruneRevokedRepoGrant({
+      userId: input.userId,
+      installationId: input.installation.installationId,
+      fullName: input.fullName,
+      removeAllowed: status === 404 || permission === "none",
+    });
+    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+  }
+}
+
 export async function resolveRepoAccessForUser(input: {
   userId: string;
   owner: string;
@@ -653,50 +751,6 @@ export async function mintInstallationTokenForRepo(input: {
 
 const READ_PERMISSIONS = new Set(["admin", "maintain", "write", "triage", "read"]);
 
-async function assertLiveRepoReadAccess(input: {
-  userId: string;
-  installation: {
-    installationId: string;
-    githubUserId: number | null;
-    githubUserLogin: string | null;
-  };
-  owner: string;
-  repo: string;
-  fullName: string;
-  token: string;
-  fetchFn: FetchFn;
-}): Promise<void> {
-  const githubUserId = input.installation.githubUserId;
-  const githubUserLogin = input.installation.githubUserLogin?.trim() ?? "";
-  if (!githubUserId || !githubUserLogin) {
-    throw new GithubAppError("GitHub installation must be re-linked", 403);
-  }
-  const { status, body } = await githubJson<{
-    permission?: string;
-    user?: { id?: number | string } | null;
-  }>(
-    `${GITHUB_API}/repos/${input.owner}/${input.repo}/collaborators/${encodeURIComponent(githubUserLogin)}/permission`,
-    {
-      headers: {
-        ...GITHUB_HEADERS,
-        Authorization: `Bearer ${input.token}`,
-      },
-    },
-    input.fetchFn,
-  );
-  const permission = body?.permission?.trim() ?? "";
-  const idMatches = githubUserIdsMatch(body?.user?.id, githubUserId);
-  if (status !== 200 || !idMatches || !READ_PERMISSIONS.has(permission)) {
-    await pruneRevokedRepoGrant({
-      userId: input.userId,
-      installationId: input.installation.installationId,
-      fullName: input.fullName,
-      removeAllowed: status === 404 || permission === "none",
-    });
-    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
-  }
-}
-
 export async function resolveRepoReadAccessForUser(input: {
   userId: string;
   owner: string;
@@ -717,19 +771,18 @@ export async function resolveRepoReadAccessForUser(input: {
   const installations = await db.listGithubInstallations();
   for (const installation of installations) {
     if (!installationAllowsRepo(installation.allowedRepos, fullName)) continue;
-    const token = await mintInstallationAccessToken({
-      installationId: installation.installationId,
-      repositories: [parsed.repo],
-      permissions: { metadata: "read", contents: "read" },
-      fetchFn,
-    });
     await assertLiveRepoReadAccess({
       userId: input.userId,
       installation,
       owner: parsed.owner,
       repo: parsed.repo,
       fullName: normalized,
-      token,
+      fetchFn,
+    });
+    const token = await mintInstallationAccessToken({
+      installationId: installation.installationId,
+      repositories: [parsed.repo],
+      permissions: { metadata: "read", contents: "read" },
       fetchFn,
     });
     return {
@@ -945,12 +998,85 @@ export async function listAccessibleGithubRepos(
   return repos;
 }
 
+export async function mintReadInstallationTokenForRepo(input: {
+  userId: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string> {
+  const access = await resolveRepoReadAccessForUser({
+    userId: input.userId,
+    owner: input.owner,
+    repo: input.repo,
+    fetchFn: input.fetchFn,
+  });
+  return mintRepoReadInstallationToken({
+    installationId: access.installationId,
+    owner: access.owner,
+    repo: access.repo,
+    fetchFn: input.fetchFn,
+  });
+}
+
+export async function resolveSandboxGithubReadToken(input: {
+  userId?: string;
+  owner: string;
+  repo: string;
+  fetchFn?: FetchFn;
+}): Promise<string | null> {
+  const { isGithubMockEnabled } = await import("./github-mock");
+  if (isGithubMockEnabled()) {
+    return "ghs_mock_token";
+  }
+  const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fullName = githubRepoFullName(parsed);
+  const fetchFn = input.fetchFn ?? githubAppFetch();
+  const defaultRepo = githubRepoFullName(parseGithubHttpsRepo(getDefaultRepoUrl()));
+
+  try {
+    if (input.userId && isGitHubAppConfigured()) {
+      const db = createScopedDb(input.userId);
+      const installations = await db.listGithubInstallations();
+      if (installations.length > 0) {
+        return await mintReadInstallationTokenForRepo({
+          userId: input.userId,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          fetchFn,
+        });
+      }
+    }
+
+    if (fullName !== defaultRepo) return null;
+    return await resolveDefaultRepoPatToken({
+      userId: input.userId,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      fetchFn,
+    });
+  } catch (error) {
+    if (error instanceof GithubAppError) {
+      throw new GithubAppError(
+        error.message.startsWith("GitHub read access for ")
+          ? error.message
+          : `GitHub read access for ${fullName} is not available: ${error.message}`,
+        error.status,
+      );
+    }
+    throw error;
+  }
+}
+
 export async function resolveSandboxGithubToken(input: {
   userId?: string;
   owner: string;
   repo: string;
   fetchFn?: FetchFn;
 }): Promise<string | null> {
+  const { isGithubMockEnabled } = await import("./github-mock");
+  if (isGithubMockEnabled()) {
+    return "ghs_mock_token";
+  }
   const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const fullName = githubRepoFullName(parsed);
   const fetchFn = input.fetchFn ?? githubAppFetch();

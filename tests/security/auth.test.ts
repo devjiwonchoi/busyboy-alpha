@@ -13,6 +13,8 @@ import { GET as getGithubStatus } from "@/app/api/github/status/route";
 import { POST as postAttachment } from "@/app/api/attachments/route";
 import { GET as getAttachment } from "@/app/api/attachments/[id]/route";
 import { GET as getGithubRepos } from "@/app/api/github/repos/route";
+import { GET as getMemories } from "@/app/api/memories/route";
+import { POST as postGithubWebhook } from "@/app/api/github/webhook/route";
 import { GET as getGithubInstall } from "@/app/api/github/install/route";
 import { GET as getGithubCallback } from "@/app/api/github/callback/route";
 import { GET as getConnectors } from "@/app/api/connectors/route";
@@ -52,6 +54,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/settings", (request) => getSettings(request)],
     ["GET /api/github/status", (request) => getGithubStatus(request)],
     ["GET /api/github/repos", (request) => getGithubRepos(request)],
+    ["GET /api/memories", (request) => getMemories(request)],
     ["POST /api/attachments", (request) => postAttachment(request)],
     ["GET /api/github/install", (request) => getGithubInstall(request)],
     ["GET /api/github/callback", (request) => getGithubCallback(request)],
@@ -158,6 +161,29 @@ describe("unauthenticated API and SSE routes", () => {
       { params: Promise.resolve({ installationId: "42" }) },
     );
     expect(response.status).toBe(401);
+  });
+
+  it("rejects a GitHub webhook with a missing or invalid signature", async () => {
+    const missing = await postGithubWebhook(
+      new Request("http://localhost/api/github/webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-github-event": "pull_request" },
+        body: JSON.stringify({ action: "closed" }),
+      }),
+    );
+    expect(missing.status).toBe(401);
+    const invalid = await postGithubWebhook(
+      new Request("http://localhost/api/github/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": "pull_request",
+          "x-hub-signature-256": "sha256=deadbeef",
+        },
+        body: JSON.stringify({ action: "closed" }),
+      }),
+    );
+    expect(invalid.status).toBe(401);
   });
 
   it("returns 401 for cron without secret", async () => {

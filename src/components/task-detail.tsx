@@ -20,6 +20,8 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
+import { LOOP_PHASE_LABELS, normalizeLoopPhase } from "@/lib/loop-model";
+import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
@@ -39,6 +41,11 @@ export type TaskDetailModel = {
   costUsd?: number;
   editRequested?: boolean;
   attachments?: PublicAttachment[];
+  loopPhase?: string | null;
+  prUrl?: string | null;
+  ciState?: string | null;
+  loopError?: string | null;
+  headBranch?: string | null;
   screenshots?: PublicAttachment[];
 };
 
@@ -73,6 +80,7 @@ export function TaskDetail({
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
   const showRetry = Boolean(onRetry) && canRetryTask(task);
+  const prLink = parseGithubPullUrl(task.prUrl);
 
   return (
     <div
@@ -180,6 +188,42 @@ export function TaskDetail({
           <MarkdownMessage className="leading-relaxed text-[var(--ui-foreground)]">
             {task.endState}
           </MarkdownMessage>
+
+          {task.loopPhase || task.prUrl || task.loopError ? (
+            <div
+              data-testid="task-loop"
+              className="flex flex-col gap-1 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-950/60"
+            >
+              <p data-testid="task-loop-phase">
+                Loop:{" "}
+                {normalizeLoopPhase(task.loopPhase)
+                  ? LOOP_PHASE_LABELS[normalizeLoopPhase(task.loopPhase)!]
+                  : task.loopPhase || "Align"}
+              </p>
+              {task.headBranch ? (
+                <p data-testid="task-loop-branch">Branch: {task.headBranch}</p>
+              ) : null}
+              {task.ciState ? (
+                <p data-testid="task-loop-ci">CI: {task.ciState}</p>
+              ) : null}
+              {prLink ? (
+                <a
+                  data-testid="task-loop-pr"
+                  href={prLink.url}
+                  className="underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {prLink.url}
+                </a>
+              ) : null}
+              {task.loopError ? (
+                <p data-testid="task-loop-error" role="alert" className="text-red-700">
+                  {task.loopError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {task.attachments && task.attachments.length > 0 ? (
             <div data-testid="task-attachments">

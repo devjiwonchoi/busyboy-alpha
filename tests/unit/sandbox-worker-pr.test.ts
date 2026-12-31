@@ -155,7 +155,8 @@ describe("sandbox worker PR flow", () => {
     expect(output).not.toContain("Commands run:");
     expect(output.split("\n").filter(Boolean).length).toBeLessThanOrEqual(3);
     const finished = await db.getTask(task.id);
-    expect(finished?.status).toBe("done");
+    expect(finished?.status).toBe("ready_for_review");
+    expect(finished?.status).not.toBe("done");
     expect(finished?.result).toContain(
       "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
     );
@@ -244,7 +245,8 @@ describe("sandbox worker PR flow", () => {
     expect(session.commands.join("\n")).not.toMatch(/git push/);
     expect(github.calls.some((call) => call.url.endsWith("/git/refs"))).toBe(true);
     expect(output).toContain("[PR #7](https://github.com/devjiwonchoi/busyboy-alpha/pull/7)");
-    expect((await db.getTask(task.id))?.status).toBe("done");
+    expect((await db.getTask(task.id))?.status).toBe("ready_for_review");
+    expect((await db.getTask(task.id))?.status).not.toBe("done");
   });
 
   it("refuses gh and git push from the worker shell", async () => {

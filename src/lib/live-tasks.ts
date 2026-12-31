@@ -40,6 +40,7 @@ const EVENT_STATUS: Record<
   retried: { status: "in_progress", editRequested: false },
   unblocked: { status: "in_progress", editRequested: false },
   completed: { status: "done", editRequested: false },
+  ready_for_review: { status: "ready_for_review", editRequested: false },
   held: { status: "todo", editRequested: false },
   failed: { status: "needs_you", editRequested: false },
   incomplete: { status: "needs_you", editRequested: false },
@@ -95,7 +96,7 @@ export function applyTaskEvent<T extends LiveTask>(
   const payload = event.payload ?? {};
   const mapped = EVENT_STATUS[type];
   const payloadStatus =
-    type === "updated" && typeof payload.status === "string"
+    (type === "updated" || type === "loop") && typeof payload.status === "string"
       ? payload.status
       : null;
   if (!mapped && !payloadStatus) return tasks;

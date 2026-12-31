@@ -1,6 +1,7 @@
 export const TASK_STATUSES = [
   "needs_you",
   "in_progress",
+  "ready_for_review",
   "todo",
   "done",
   "canceled",
@@ -22,6 +23,7 @@ export const DEFAULT_TASK_PRIORITY: TaskPriority = "medium";
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   needs_you: "Needs You",
   in_progress: "In Progress",
+  ready_for_review: "Ready for Review",
   todo: "Todo",
   done: "Done",
   canceled: "Canceled",
@@ -38,9 +40,10 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 const STATUS_RANK: Record<TaskStatus, number> = {
   needs_you: 0,
   in_progress: 1,
-  todo: 2,
-  done: 3,
-  canceled: 4,
+  ready_for_review: 2,
+  todo: 3,
+  done: 4,
+  canceled: 5,
 };
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {

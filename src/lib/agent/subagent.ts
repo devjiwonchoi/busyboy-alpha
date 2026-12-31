@@ -37,6 +37,7 @@ import {
   composeTaskDetailResult,
   defaultNextLine,
   fallbackOutcome,
+  parseGithubPullUrl,
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
@@ -44,6 +45,19 @@ import {
   FORCE_PR_RESULT_INTENTION,
   FORCE_SCREENSHOT_RESULT_INTENTION,
 } from "./mock-provider";
+import {
+  loopDetail,
+  monitorPullRequestLoop,
+  publishMockPullRequest,
+  resolvePublishBranch,
+  taskNeedsPullRequestLoop,
+} from "./task-loop";
+import { isGithubMockEnabled } from "../github-mock";
+import {
+  resolveSandboxGithubReadToken,
+  resolveSandboxGithubToken,
+} from "../github-app";
+import { sandboxBranchName } from "./sandbox-security";
 import { persistTaskScreenshots } from "../attachments/evidence";
 
 export class UnapprovedTaskError extends Error {
@@ -60,11 +74,17 @@ export type RunSubAgentOptions = {
   generateOutcomeFn?: SandboxRunInput["generateOutcomeFn"];
   model?: SandboxRunInput["model"];
   githubToken?: string | null;
+  githubReadToken?: string | null;
   fetchFn?: typeof fetch;
 };
 
 function isStoppedStatus(status: string) {
-  return status === "done" || status === "canceled" || status === "todo";
+  return (
+    status === "done" ||
+    status === "canceled" ||
+    status === "todo" ||
+    status === "ready_for_review"
+  );
 }
 
 async function readRunningTask(
@@ -167,6 +187,155 @@ async function markTaskFailed(
   });
 }
 
+async function finishMockPullRequestLoop(
+  userId: string,
+  task: {
+    id: string;
+    intention: string;
+    endState: string;
+    steps: string[];
+    repoFullName?: string | null;
+    projectId?: string | null;
+    prUrl?: string | null;
+    headBranch?: string | null;
+  },
+) {
+  const db = createScopedDb(userId);
+  const repoFullName = task.repoFullName?.trim() || "devjiwonchoi/busyboy-alpha";
+  const repo = parseGithubRepoFullName(repoFullName);
+  const token =
+    (await resolveSandboxGithubToken({
+      userId,
+      owner: repo.owner,
+      repo: repo.repo,
+    })) ?? (isGithubMockEnabled() ? "ghs_mock_token" : null);
+  if (!token) {
+    const reason =
+      "GitHub write access is missing, so the pull request loop could not start.";
+    await db.updateTask(task.id, {
+      status: "needs_you",
+      loopError: reason,
+      result: reason,
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "error",
+      content: reason,
+      taskId: task.id,
+    });
+    return reason;
+  }
+
+  await db.updateTask(task.id, { loopPhase: "implement", repoFullName });
+  const target = await resolvePublishBranch({
+    task: { ...task, repoFullName },
+    token,
+    defaultBranch: sandboxBranchName(task.id),
+  });
+  await db.updateTask(task.id, {
+    loopPhase: "self_review",
+    headBranch: target.branch,
+  });
+  const published = await publishMockPullRequest({
+    userId,
+    task: {
+      ...task,
+      repoFullName,
+      prNumber: target.prNumber,
+      prUrl: target.prUrl,
+    },
+    token,
+    branch: target.branch,
+    reuseExisting: target.reuseExisting,
+  });
+  const detail = loopDetail({
+    chat: "Opened a draft pull request.",
+    prUrl: published.prUrl,
+    changedFiles: ["README.md"],
+    commandsRun: ["write_file README.md", "pnpm test"],
+    diffStat: " README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
+    phase: "publish",
+  });
+  const monitored = await monitorPullRequestLoop({
+    userId,
+    task: { ...task, repoFullName },
+    prUrl: published.prUrl,
+    branch: published.branch,
+    token,
+    writeToken: token,
+    detail,
+    selfReviewPassed: true,
+    fixCi: async () => {
+      const { taskApprovalStillActive } = await import("./task-loop");
+      if (!(await taskApprovalStillActive(userId, task.id))) {
+        return { published: false, detail };
+      }
+      const current = await db.getTask(task.id);
+      const fixed = await publishMockPullRequest({
+        userId,
+        task: {
+          ...task,
+          repoFullName,
+          prUrl: published.prUrl,
+          prNumber: current?.prNumber ?? parseGithubPullUrl(published.prUrl)?.number ?? null,
+        },
+        token,
+        branch: published.branch,
+        reuseExisting: true,
+      });
+      return {
+        published: Boolean(fixed.prUrl),
+        detail: loopDetail({
+          chat: "Pushed a CI fix to the same branch.",
+          prUrl: published.prUrl,
+          changedFiles: ["README.md"],
+          commandsRun: ["write_file README.md", "pnpm test"],
+          phase: "fix_ci",
+        }),
+      };
+    },
+  });
+  if (monitored.status === "stopped") {
+    return monitored.chat;
+  }
+  if (monitored.status === "needs_you") {
+    await db.insertMessage({
+      role: "assistant",
+      kind: "error",
+      content: monitored.chat,
+      taskId: task.id,
+      payload: {
+        errorName: "CiFailedError",
+        prUrl: published.prUrl,
+        structured: monitored.structured,
+        loopError: monitored.detail,
+      },
+    });
+    return monitored.chat;
+  }
+  await db.insertTaskEvent({
+    taskId: task.id,
+    type: "ready_for_review",
+    payload: {
+      result: monitored.chat,
+      prUrl: published.prUrl,
+      structured: monitored.structured,
+    },
+  });
+  await db.insertMessage({
+    role: "assistant",
+    kind: "result",
+    content: monitored.chat,
+    taskId: task.id,
+    payload: {
+      result: monitored.chat,
+      prUrl: published.prUrl,
+      structured: monitored.structured,
+    },
+  });
+  return monitored.chat;
+}
+
 async function runMockSubAgent(userId: string, taskId: string) {
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
@@ -250,6 +419,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
     return finishedState.task.result ?? "";
   }
   const finished = finishedState.task;
+  if (finished && taskNeedsPullRequestLoop(finished)) {
+    return finishMockPullRequestLoop(userId, finished);
+  }
   const wantsPr = Boolean(finished?.intention.includes(FORCE_PR_RESULT_INTENTION));
   const wantsScreenshot = Boolean(
     finished?.intention.includes(FORCE_SCREENSHOT_RESULT_INTENTION),
@@ -363,12 +535,18 @@ async function runSandboxSubAgent(
     task.repoFullName?.trim() ||
     extractGithubRepoFullName(
       [task.intention, task.endState, ...task.steps].join("\n"),
-    );
+    ) ||
+    (isGithubMockEnabled() ? "devjiwonchoi/busyboy-alpha" : null);
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
     : getDefaultRepoUrl();
   const storedAttachments = await db.listTaskAttachments(taskId, "upload");
-  const attachments = [];
+  const attachments: Array<{
+    id: string;
+    filename: string;
+    bytes: Buffer;
+    contentType?: string;
+  }> = [];
   for (const row of storedAttachments) {
     let storageKey: string;
     try {
@@ -385,6 +563,45 @@ async function runSandboxSubAgent(
       contentType: row.contentType,
     });
   }
+  const githubToken =
+    options.githubToken === undefined
+      ? await resolveSandboxGithubToken({
+          userId,
+          owner: parseGithubRepoFullName(
+            repoFullName || "devjiwonchoi/busyboy-alpha",
+          ).owner,
+          repo: parseGithubRepoFullName(
+            repoFullName || "devjiwonchoi/busyboy-alpha",
+          ).repo,
+          fetchFn: options.fetchFn,
+        })
+      : options.githubToken;
+  const githubReadToken =
+    options.githubReadToken !== undefined
+      ? options.githubReadToken
+      : options.githubToken !== undefined
+        ? options.githubToken
+        : await resolveSandboxGithubReadToken({
+            userId,
+            owner: parseGithubRepoFullName(
+              repoFullName || "devjiwonchoi/busyboy-alpha",
+            ).owner,
+            repo: parseGithubRepoFullName(
+              repoFullName || "devjiwonchoi/busyboy-alpha",
+            ).repo,
+            fetchFn: options.fetchFn,
+          }).catch(() => null);
+  const publishTarget = await resolvePublishBranch({
+    task: { ...task, repoFullName },
+    token: githubReadToken ?? githubToken,
+    fetchFn: options.fetchFn,
+    defaultBranch: sandboxBranchName(taskId),
+  });
+  await db.updateTask(taskId, {
+    loopPhase: "implement",
+    headBranch: publishTarget.branch,
+    repoFullName,
+  });
   const result = await runner({
     taskId,
     userId,
@@ -400,9 +617,13 @@ async function runSandboxSubAgent(
     generateTextFn: options.generateTextFn,
     generateOutcomeFn: options.generateOutcomeFn,
     model: options.model,
-    githubToken: options.githubToken,
+    githubToken,
+    githubReadToken,
     fetchFn: options.fetchFn,
     attachments,
+    targetBranch: publishTarget.branch,
+    reuseExisting: publishTarget.reuseExisting,
+    prNumber: publishTarget.prNumber,
   });
 
   if (result.memoryNote) {
@@ -495,6 +716,98 @@ async function runSandboxSubAgent(
       detail: task.intention,
     });
     return chatError;
+  }
+
+  if (result.prUrl) {
+    const monitored = await monitorPullRequestLoop({
+      userId,
+      task: { ...task, repoFullName },
+      prUrl: result.prUrl,
+      branch: result.branch || publishTarget.branch,
+      token: githubReadToken,
+      writeToken: githubToken,
+      fetchFn: options.fetchFn,
+      detail: detailResult,
+      selfReviewPassed: true,
+      fixCi: async (logs) => {
+        const { taskApprovalStillActive } = await import("./task-loop");
+        if (!(await taskApprovalStillActive(userId, taskId))) {
+          return { published: false, detail: detailResult };
+        }
+        const retried = await runner({
+          taskId,
+          userId,
+          intention: task.intention,
+          endState: task.endState,
+          steps: task.steps,
+          projectMemory: shared,
+          repoUrl,
+          repoFullName,
+          timeoutMs: getSandboxTimeoutMs(),
+          maxSteps: getSandboxMaxSteps(),
+          sandboxFactory: options.sandboxFactory,
+          generateTextFn: options.generateTextFn,
+          generateOutcomeFn: options.generateOutcomeFn,
+          model: options.model,
+          githubToken,
+          githubReadToken,
+          fetchFn: options.fetchFn,
+          attachments,
+          targetBranch: result.branch || publishTarget.branch,
+          reuseExisting: true,
+          prNumber: publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
+          ciLogs: logs,
+        });
+        return {
+          published: Boolean(retried.prUrl),
+          detail: retried.detail || detailResult,
+        };
+      },
+    });
+    if (monitored.status === "stopped") {
+      return monitored.chat;
+    }
+    if (monitored.status === "needs_you") {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "error",
+        content: monitored.chat,
+        taskId,
+        payload: {
+          errorName: "CiFailedError",
+          result: monitored.chat,
+          prUrl: result.prUrl,
+          structured: monitored.structured,
+          loopError: monitored.detail,
+        },
+      });
+      return monitored.chat;
+    }
+    await db.insertTaskEvent({
+      taskId,
+      type: "ready_for_review",
+      payload: {
+        result: monitored.chat,
+        detail: monitored.detail,
+        prUrl: result.prUrl,
+        structured: monitored.structured,
+      },
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "result",
+      content: monitored.chat,
+      taskId,
+      payload: {
+        end_state: task.endState,
+        result: monitored.chat,
+        prUrl: result.prUrl,
+        changedFiles: result.changedFiles,
+        commandsRun: result.commandsRun,
+        structured: monitored.structured,
+      },
+    });
+    return monitored.chat;
   }
 
   const structured = result.structured;
