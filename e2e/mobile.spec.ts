@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { resetE2eUserState } from "./reset-state";
 
 const artifacts = "/opt/cursor/artifacts";
 
@@ -87,6 +88,10 @@ async function shot(
 
 test.describe("mobile chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterEach(async ({ request }) => {
+    await resetE2eUserState(request);
+  });
 
   test("router errors render a clearly marked error bubble with the real message", async ({
     page,
