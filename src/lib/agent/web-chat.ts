@@ -45,13 +45,18 @@ function formatRecentMessages(recentMessages: RecentMessage[]): string {
     .join("\n");
 }
 
-export async function insertWebSearchStatus(userId: string) {
+export async function insertWebSearchStatus(userId: string, inReplyTo?: string) {
   const db = createScopedDb(userId);
   await db.insertMessage({
     role: "assistant",
     kind: "status",
     content: WEB_SEARCH_STATUS,
-    payload: { webSearch: true },
+    payload: {
+      webSearch: true,
+      replyProgress: true,
+      phase: "searching",
+      ...(inReplyTo ? { inReplyTo } : {}),
+    },
   });
 }
 
@@ -63,10 +68,11 @@ async function mockWebChat(input: {
   recentMessages: RecentMessage[];
   attachments?: ProviderAttachment[];
   retrieval?: PublicWebRetrieval;
+  inReplyTo?: string;
 }): Promise<WebChatResult> {
   const retrieval = input.retrieval ?? EMPTY_RETRIEVAL;
   if (retrieval.searched) {
-    await insertWebSearchStatus(input.userId);
+    await insertWebSearchStatus(input.userId, input.inReplyTo);
     await new Promise((resolve) => setTimeout(resolve, 700));
     const source = {
       title: "Next.js Docs",
@@ -97,6 +103,7 @@ export async function runWebAwareChat(input: {
   attachments?: ProviderAttachment[];
   fallbackReply?: string;
   retrieval?: PublicWebRetrieval;
+  inReplyTo?: string;
 }): Promise<WebChatResult> {
   const retrieval = input.retrieval ?? EMPTY_RETRIEVAL;
   if (agentProviderName() === "mock") {
@@ -111,7 +118,7 @@ export async function runWebAwareChat(input: {
   }
 
   if (retrieval.searched) {
-    await insertWebSearchStatus(input.userId);
+    await insertWebSearchStatus(input.userId, input.inReplyTo);
   }
   if (retrieval.failed) {
     return { text: WEB_SEARCH_UNAVAILABLE, sources: [], searched: true };

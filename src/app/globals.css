@@ -39,3 +39,31 @@ body {
 .markdown-message pre {
   overflow-x: auto;
 }
+
+.reply-status-text {
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reply-status-text {
+    background-image: linear-gradient(
+      90deg,
+      var(--ui-muted-foreground) 0%,
+      var(--ui-foreground) 45%,
+      var(--ui-muted-foreground) 90%
+    );
+    background-size: 200% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: reply-status-shimmer 1.8s linear infinite;
+  }
+}
+
+@keyframes reply-status-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}

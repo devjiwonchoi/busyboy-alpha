@@ -14,6 +14,7 @@ import {
   cancelNeedsYouReminders,
   emitConnectorNeedsYou,
 } from "../notifications/emit";
+import { withInReplyTo } from "../reply-progress";
 
 
 function freezeArgs(args: Record<string, unknown>): Record<string, unknown> {
@@ -76,6 +77,7 @@ export async function applyConnectorActionDecision(input: {
   userId: string;
   actionId: string;
   decision: "approve" | "hold";
+  inReplyTo?: string;
 }) {
   const db = createScopedDb(input.userId);
   const action = await db.getConnectorAction(input.actionId);
@@ -103,7 +105,12 @@ export async function applyConnectorActionDecision(input: {
       role: "assistant",
       kind: "status",
       content: "Held. The connector write will wait until you approve it.",
-      payload: { connectorActionId: action.id, decision: "hold" },
+      payload: input.inReplyTo
+        ? withInReplyTo(input.inReplyTo, {
+            connectorActionId: action.id,
+            decision: "hold",
+          })
+        : { connectorActionId: action.id, decision: "hold" },
     });
     await markConfirmationDecision(db, action.id, "hold");
     return held;

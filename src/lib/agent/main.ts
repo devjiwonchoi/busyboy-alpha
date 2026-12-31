@@ -63,7 +63,9 @@ import {
   mentionsRepoRead,
 } from "../github-read";
 import { runWebAwareChat } from "./web-chat";
-import { retrievePublicWeb, type PublicWebRetrieval } from "./web-tools";
+import { retrievePublicWeb, needsWebSearch, type PublicWebRetrieval } from "./web-tools";
+import { insertReplyProgress } from "./reply-progress";
+import { isReplyProgressMessage, withInReplyTo } from "../reply-progress";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -102,7 +104,12 @@ function recentHistory(
   currentMessageId: string,
 ): RecentMessage[] {
   return history
-    .filter((row) => row.id !== currentMessageId && row.kind !== "error")
+    .filter(
+      (row) =>
+        row.id !== currentMessageId &&
+        row.kind !== "error" &&
+        !isReplyProgressMessage(row),
+    )
     .slice(-RECENT_MESSAGE_LIMIT)
     .map((row) => ({
       role: row.role,
@@ -193,8 +200,12 @@ async function runMainRouterInContext(userId: string, messageId: string) {
     const stored = await db.listMessageAttachments(message.id);
     const typed = message.content.trim();
     const content = typed || (stored.length > 0 ? "(attachment)" : message.content);
+    await insertReplyProgress(userId, message.id, "thinking");
     // Retrieve from the typed request before conversation history, memories,
     // attachment bytes, or connector results are loaded.
+    if (needsWebSearch(content)) {
+      await insertReplyProgress(userId, message.id, "searching");
+    }
     const retrieval = await retrievePublicWeb(content);
     const history = await db.listMainMessages();
     await routeMainMessage(userId, message, history, retrieval);
@@ -206,11 +217,11 @@ async function runMainRouterInContext(userId: string, messageId: string) {
         role: "assistant",
         kind: "error",
         content: formatted.content,
-        payload: {
+        payload: withInReplyTo(message.id, {
           errorName: formatted.errorName,
           statusCode: formatted.statusCode ?? null,
           message: formatted.message,
-        },
+        }),
       });
     } catch (insertError) {
       console.error("[busyboy] Failed to write Main error reply", insertError);
@@ -279,12 +290,13 @@ async function routeMainMessage(
 
   if (isHandoffMessage(content)) {
     try {
-      await handoffBetweenProjects(userId, content);
+      await handoffBetweenProjects(userId, content, message.id);
     } catch (error) {
       await db.insertMessage({
         role: "assistant",
         kind: "assistant",
         content: error instanceof Error ? error.message : "Could not hand off context.",
+        payload: withInReplyTo(message.id),
       });
     }
     return;
@@ -292,6 +304,7 @@ async function routeMainMessage(
 
   if (isProjectStartMessage(content)) {
     const created = await createProjectFromChat(userId, content);
+    await insertReplyProgress(userId, message.id, "planning");
     await insertProjectPlanCard(userId, {
       projectId: created.project.id,
       planId: created.plan.id,
@@ -299,6 +312,7 @@ async function routeMainMessage(
       goal: created.plan.goal,
       completionCriterion: created.plan.completionCriterion,
       milestones: created.plan.milestones,
+      inReplyTo: message.id,
     });
     return;
   }
@@ -319,6 +333,7 @@ async function routeMainMessage(
       role: "assistant",
       kind: "assistant",
       content: `${woken && "reply" in woken ? woken.reply : `The ${mentionedProjectRow.name} project agent is on it.`}${threadNote}`,
+      payload: withInReplyTo(message.id),
     });
     return;
   }
@@ -369,6 +384,7 @@ async function routeMainMessage(
       kind: "assistant",
       content: reply,
       taskId: targetHint ?? null,
+      payload: withInReplyTo(message.id),
     });
     return;
   }
@@ -389,6 +405,9 @@ async function routeMainMessage(
     const attachments = await modelAttachments();
     const wantsRepoRead =
       mentionsRepoRead(content) || /\b(design|roadmap|milestone|architecture)\b/i.test(content);
+    if (wantsRepoRead) {
+      await insertReplyProgress(userId, message.id, "reading_repo");
+    }
     const code = wantsRepoRead
       ? await gatherRepoCodeContext({
           userId,
@@ -403,6 +422,7 @@ async function routeMainMessage(
     // describe an image or file, so chat must run whenever attachments exist.
     // Classifier replies also cannot search the web, so non-phatic chat uses retrieval.
     if (mentionsConnector(content)) {
+      await insertReplyProgress(userId, message.id, "connectors");
       const reply = await runConnectorAwareChat({
         userId,
         message: content,
@@ -410,11 +430,13 @@ async function routeMainMessage(
         recentMessages,
         fallbackReply: classification.kind === "chat" ? classification.reply : undefined,
         retrieval: chatRetrieval,
+        inReplyTo: message.id,
       });
       await db.insertMessage({
         role: "assistant",
         kind: "assistant",
         content: reply,
+        payload: withInReplyTo(message.id),
       });
       return;
     }
@@ -432,12 +454,16 @@ async function routeMainMessage(
             attachments,
             fallbackReply,
             retrieval: chatRetrieval,
+            inReplyTo: message.id,
           });
     await db.insertMessage({
       role: "assistant",
       kind: "assistant",
       content: chat.text,
-      payload: chat.sources.length > 0 ? { sources: chat.sources } : null,
+      payload: withInReplyTo(
+        message.id,
+        chat.sources.length > 0 ? { sources: chat.sources } : null,
+      ),
     });
     return;
   }
@@ -458,6 +484,7 @@ async function routeMainMessage(
           role: "assistant",
           kind: "assistant",
           content: COPY.needTypedApproval,
+          payload: withInReplyTo(message.id),
         });
         return;
       }
@@ -466,6 +493,7 @@ async function routeMainMessage(
           role: "assistant",
           kind: "assistant",
           content: COPY.needTypedApproval,
+          payload: withInReplyTo(message.id),
         });
         return;
       }
@@ -473,6 +501,7 @@ async function routeMainMessage(
         userId,
         awaitingPlans[0]!.id,
         action === "approve" ? "approve" : (typedAction ?? action),
+        message.id,
       );
       return;
     }
@@ -481,6 +510,7 @@ async function routeMainMessage(
       message: typed,
       confirmAction: typedConfirm ?? undefined,
       hasTaskTarget: Boolean(classification.targetTaskId || mentioned),
+      inReplyTo: message.id,
     });
     if (connector.kind === "applied") return;
     if (connector.kind === "clarify") {
@@ -488,6 +518,7 @@ async function routeMainMessage(
         role: "assistant",
         kind: "assistant",
         content: connector.message,
+        payload: withInReplyTo(message.id),
       });
       return;
     }
@@ -501,6 +532,7 @@ async function routeMainMessage(
         role: "assistant",
         kind: "assistant",
         content: COPY.noAwaiting,
+        payload: withInReplyTo(message.id),
       });
       return;
     }
@@ -512,6 +544,7 @@ async function routeMainMessage(
         kind: "assistant",
         content: COPY.needTypedApproval,
         taskId: target.id,
+        payload: withInReplyTo(message.id),
       });
       return;
     }
@@ -521,6 +554,7 @@ async function routeMainMessage(
         kind: "assistant",
         content: COPY.needTypedApproval,
         taskId: target.id,
+        payload: withInReplyTo(message.id),
       });
       return;
     }
@@ -528,6 +562,8 @@ async function routeMainMessage(
       userId,
       target.id,
       action === "approve" ? "approve" : (typedAction ?? action),
+      undefined,
+      message.id,
     );
     return;
   }
@@ -545,6 +581,7 @@ async function routeMainMessage(
         recentMessages,
         publicAttachments,
         await modelAttachments(),
+        message.id,
       );
       return;
     }
@@ -565,6 +602,7 @@ async function routeMainMessage(
       kind: "assistant",
       content: COPY.supplemented(target.intention),
       taskId: target.id,
+      payload: withInReplyTo(message.id),
     });
     return;
   }
@@ -586,6 +624,7 @@ async function routeMainMessage(
         recentMessages,
         publicAttachments,
         await modelAttachments(),
+        message.id,
       );
       return;
     }
@@ -597,6 +636,7 @@ async function routeMainMessage(
     recentMessages,
     publicAttachments,
     await modelAttachments(),
+    message.id,
   );
 }
 
@@ -606,9 +646,11 @@ async function createPendingTask(
   recentMessages: RecentMessage[],
   publicAttachments: PublicAttachment[],
   attachments: ProviderAttachment[],
+  inReplyTo: string,
 ) {
   const db = createScopedDb(userId);
   const provider = getAgentProvider();
+  await insertReplyProgress(userId, inReplyTo, "planning");
   const memories = (await db.listMemories("global")).map((row) => row.content);
   const decomposition = await provider.decompose({
     message: content,
@@ -644,7 +686,7 @@ async function createPendingTask(
     type: "created",
     payload: { typedRequest: content, end_state: task.endState, steps: task.steps },
   });
-  const card = await insertConfirmationCard(db, task);
+  const card = await insertConfirmationCard(db, task, inReplyTo);
   await emitTaskNeedsYou({
     userId,
     taskId: task.id,
@@ -661,9 +703,11 @@ async function revisePendingTask(
   recentMessages: RecentMessage[],
   publicAttachments: PublicAttachment[],
   attachments: ProviderAttachment[],
+  inReplyTo: string,
 ) {
   const db = createScopedDb(userId);
   const provider = getAgentProvider();
+  await insertReplyProgress(userId, inReplyTo, "planning");
   const memories = (await db.listMemories("global")).map((row) => row.content);
   const decomposition = await runWithUsageContext(
     { userId, role: "main", taskId: task.id },
@@ -715,7 +759,7 @@ async function revisePendingTask(
       steps: updated.steps,
     },
   });
-  const card = await insertConfirmationCard(db, updated);
+  const card = await insertConfirmationCard(db, updated, inReplyTo);
   await emitTaskNeedsYou({
     userId,
     taskId: updated.id,
@@ -736,21 +780,32 @@ async function insertConfirmationCard(
     priority: TaskPriority;
     refNumber?: number;
   },
+  inReplyTo?: string,
 ) {
   return db.insertMessage({
     role: "assistant",
     kind: "confirmation",
     content: task.endState,
     taskId: task.id,
-    payload: {
-      taskId: task.id,
-      intention: task.intention,
-      end_state: task.endState,
-      steps: task.steps,
-      priority: task.priority,
-      refNumber: task.refNumber ?? null,
-      status: "needs_you",
-    },
+    payload: inReplyTo
+      ? withInReplyTo(inReplyTo, {
+          taskId: task.id,
+          intention: task.intention,
+          end_state: task.endState,
+          steps: task.steps,
+          priority: task.priority,
+          refNumber: task.refNumber ?? null,
+          status: "needs_you",
+        })
+      : {
+          taskId: task.id,
+          intention: task.intention,
+          end_state: task.endState,
+          steps: task.steps,
+          priority: task.priority,
+          refNumber: task.refNumber ?? null,
+          status: "needs_you",
+        },
   });
 }
 
@@ -759,6 +814,7 @@ export async function applyConfirmation(
   taskId: string,
   action: "approve" | "edit" | "hold",
   edited?: { endState?: string; steps?: string[]; intention?: string },
+  inReplyTo?: string,
 ) {
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
@@ -776,6 +832,7 @@ export async function applyConfirmation(
       kind: "status",
       content: COPY.held,
       taskId,
+      payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
     });
     return db.getTask(taskId);
   }
@@ -796,6 +853,7 @@ export async function applyConfirmation(
       kind: "assistant",
       content: COPY.edit,
       taskId,
+      payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
     });
     return db.getTask(taskId);
   }
@@ -840,6 +898,7 @@ export async function applyConfirmation(
     kind: "status",
     content: COPY.approved,
     taskId,
+    payload: inReplyTo ? withInReplyTo(inReplyTo) : null,
   });
   await startApprovedTask(userId, taskId);
   return db.getTask(taskId);
@@ -899,7 +958,10 @@ async function compactMainWithActiveModel(userId: string) {
   const db = createScopedDb(userId);
   const history = await db.listMainMessages();
   if (history.length < 12) return null;
-  const transcript = history.map((row) => `${row.role}: ${row.content}`).join("\n");
+  const transcript = history
+    .filter((row) => !isReplyProgressMessage(row))
+    .map((row) => `${row.role}: ${row.content}`)
+    .join("\n");
   const summary = await getAgentProvider().compact({ transcript });
   await db.insertMemory({ scope: "global", content: summary });
   return summary;

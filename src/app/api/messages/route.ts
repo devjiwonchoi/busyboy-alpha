@@ -2,6 +2,7 @@ export const maxDuration = 300;
 
 import { captureGatewayOidcToken, runWithCapturedGatewayAuth } from "@/lib/agent/gateway-auth";
 import { runMainRouter } from "@/lib/agent/main";
+import { insertReplyProgress } from "@/lib/agent/reply-progress";
 import { hydrateMessageAttachments } from "@/lib/attachments/hydrate";
 import { toPublicAttachment } from "@/lib/attachments/public";
 import { createScopedDb } from "@/lib/db/scoped";
@@ -62,6 +63,8 @@ export async function POST(request: Request) {
         return Response.json({ error: "Attachment not found" }, { status: 400 });
       }
     }
+
+    await insertReplyProgress(user.id, message.id, "working");
 
     // Capture OIDC before after(); request context / x-vercel-oidc-token may be
     // unavailable once the 202 response has been sent.
