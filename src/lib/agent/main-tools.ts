@@ -37,8 +37,9 @@ import {
   type WebSource,
 } from "./web-tools";
 import { insertReplyProgress } from "./reply-progress";
+import { withInReplyTo } from "../reply-progress";
 import { queueIrreversibleAction } from "./irreversible";
-import { cancelNeedsYouReminders } from "../notifications/emit";
+import { cancelNeedsYouReminders, emitTaskNeedsYou } from "../notifications/emit";
 import { matchTaskByRef } from "../task-model";
 import type { ProviderAttachment, RecentMessage } from "./provider";
 import { formatErrorForUser } from "../format-error";
@@ -83,7 +84,16 @@ export type MainToolContext = {
   attachments: ProviderAttachment[];
   sources: WebSource[];
   toolErrors: string[];
+  untrustedContent: boolean;
 };
+
+export function markUntrustedContent(ctx: MainToolContext) {
+  ctx.untrustedContent = true;
+}
+
+export function turnHasOnlyTypedUserMessage(ctx: MainToolContext) {
+  return !ctx.untrustedContent && ctx.attachments.length === 0;
+}
 
 function toolFailure(ctx: MainToolContext, error: unknown) {
   const formatted = formatErrorForUser(error);
@@ -125,6 +135,7 @@ export function createMainTools(ctx: MainToolContext) {
       execute: async (args: Record<string, unknown>) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "connectors");
+          markUntrustedContent(ctx);
           return executeConnectorTool({
             userId: ctx.userId,
             toolName,
@@ -162,6 +173,7 @@ export function createMainTools(ctx: MainToolContext) {
       execute: async ({ query }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
+          markUntrustedContent(ctx);
           const search = await searchPublicWeb(query);
           ctx.sources.push(
             ...extractWebSources({ toolResults: [{ output: search }] }),
@@ -178,6 +190,7 @@ export function createMainTools(ctx: MainToolContext) {
       execute: async ({ url }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
+          markUntrustedContent(ctx);
           const page = await readPublicWebPage(url);
           ctx.sources.push(...extractWebSources({ toolResults: [{ output: page }] }));
           return page;
@@ -191,6 +204,7 @@ export function createMainTools(ctx: MainToolContext) {
       execute: async ({ repoFullName }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "reading_repo");
+          markUntrustedContent(ctx);
           const repo = await resolveRepo(ctx.userId, repoFullName);
           return { repoFullName: repo, tree: await listRepoTree({ userId: ctx.userId, repoFullName: repo }) };
         }),
@@ -204,6 +218,7 @@ export function createMainTools(ctx: MainToolContext) {
       execute: async ({ path, repoFullName }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "reading_repo");
+          markUntrustedContent(ctx);
           const repo = await resolveRepo(ctx.userId, repoFullName);
           return readRepoFile({ userId: ctx.userId, repoFullName: repo, path });
         }),
@@ -217,6 +232,7 @@ export function createMainTools(ctx: MainToolContext) {
       execute: async ({ query, repoFullName }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "reading_repo");
+          markUntrustedContent(ctx);
           const repo = await resolveRepo(ctx.userId, repoFullName);
           return {
             repoFullName: repo,
@@ -247,6 +263,7 @@ export function createMainTools(ctx: MainToolContext) {
               goal: goal.trim(),
             });
           }
+          const selfApprove = turnHasOnlyTypedUserMessage(ctx);
           await insertProjectPlanCard(ctx.userId, {
             projectId: created.project.id,
             planId: created.plan.id,
@@ -255,18 +272,22 @@ export function createMainTools(ctx: MainToolContext) {
             completionCriterion: created.plan.completionCriterion,
             milestones: created.plan.milestones,
             inReplyTo: ctx.messageId,
+            started: selfApprove,
           });
-          await applyProjectPlanConfirmation(
-            ctx.userId,
-            created.plan.id,
-            "approve",
-            ctx.messageId,
-          );
+          if (selfApprove) {
+            await applyProjectPlanConfirmation(
+              ctx.userId,
+              created.plan.id,
+              "approve",
+              ctx.messageId,
+            );
+          }
           return {
             projectId: created.project.id,
             name: created.project.name,
             planId: created.plan.id,
-            started: true,
+            started: selfApprove,
+            pendingApproval: !selfApprove,
           };
         }),
     }),
@@ -322,6 +343,37 @@ export function createMainTools(ctx: MainToolContext) {
               steps: task.steps,
             },
           });
+          if (!turnHasOnlyTypedUserMessage(ctx)) {
+            const card = await db.insertMessage({
+              role: "assistant",
+              kind: "confirmation",
+              content: task.endState,
+              taskId: task.id,
+              payload: withInReplyTo(ctx.messageId, {
+                taskId: task.id,
+                intention: task.intention,
+                end_state: task.endState,
+                steps: task.steps,
+                priority: task.priority,
+                refNumber: task.refNumber ?? null,
+                status: "needs_you",
+              }),
+            });
+            await emitTaskNeedsYou({
+              userId: ctx.userId,
+              taskId: task.id,
+              refNumber: task.refNumber,
+              messageId: card.id,
+              detail: task.intention,
+            });
+            return {
+              taskId: task.id,
+              refNumber: task.refNumber,
+              status: "needs_you",
+              endState: task.endState,
+              pendingApproval: true,
+            };
+          }
           const claimed = await db.claimTaskApproval(task.id, ["needs_you"]);
           if (!claimed) throw new Error("Could not start the task");
           await db.insertTaskEvent({ taskId: task.id, type: "approved" });
@@ -551,6 +603,7 @@ export function createMainTools(ctx: MainToolContext) {
       }),
       execute: async ({ projectId }) =>
         withToolErrors(ctx, async () => {
+          markUntrustedContent(ctx);
           const thread = await db.listProjectMessages(projectId);
           return thread.map((row) => ({
             role: row.role,

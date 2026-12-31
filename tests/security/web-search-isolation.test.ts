@@ -336,5 +336,11 @@ describe("task web retrieval uses the typed user request", () => {
     expect(task?.typedRequest).toBe("Draft a readme update that mentions the attached notes.");
     expect(task?.typedRequest).not.toContain("evil.example");
     expect(task?.intention ?? "").not.toContain(PRIVATE_MEMORY);
+    expect(task?.status).toBe("needs_you");
+    expect(
+      (await db.listMessages()).some(
+        (row) => row.kind === "confirmation" && row.taskId === task?.id,
+      ),
+    ).toBe(true);
   });
 });

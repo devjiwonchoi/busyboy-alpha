@@ -119,6 +119,7 @@ export async function runPublicWebPhase(input: {
     attachments: [],
     sources: [],
     toolErrors: [],
+    untrustedContent: false,
   };
   const tools = createPublicWebTools(ctx);
 
@@ -250,6 +251,10 @@ export async function runMainLoop(input: {
     attachments: input.attachments,
     sources: [...retrieval.sources],
     toolErrors: [],
+    untrustedContent:
+      input.attachments.length > 0 ||
+      retrieval.sources.length > 0 ||
+      Boolean(retrieval.brief && retrieval.searched && !retrieval.failed),
   };
   if (testDriver) {
     const tools = createMainTools(ctx);

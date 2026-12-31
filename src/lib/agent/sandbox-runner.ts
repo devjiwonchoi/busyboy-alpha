@@ -422,6 +422,8 @@ async function maybePublishPullRequest(input: {
       draft: !input.reuseExisting,
       screenshotLinks: input.screenshotLinks,
       expectedPrNumber: input.prNumber,
+      userId: input.userId,
+      taskId: input.taskId,
     });
     return {
       prUrl: published.prUrl,
@@ -830,10 +832,8 @@ export async function runTaskInSandbox(
         : [];
 
     if (input.userId) {
-      const { createScopedDb } = await import("../db/scoped");
       const { taskApprovalStillActive } = await import("./task-loop");
-      const current = await createScopedDb(input.userId).getTask(input.taskId);
-      if (current && !(await taskApprovalStillActive(input.userId, input.taskId))) {
+      if (!(await taskApprovalStillActive(input.userId, input.taskId))) {
         throw new Error("Task approval was revoked, so the pull request was not published.");
       }
     }

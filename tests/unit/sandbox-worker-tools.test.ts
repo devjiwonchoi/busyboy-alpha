@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
+import { createScopedDb } from "@/lib/db/scoped";
 import { runTaskInSandbox } from "@/lib/agent/sandbox-runner";
 import { imageToolModelOutput, sniffSandboxImage } from "@/lib/agent/sandbox-images";
 import { createFakeSandboxSession, mockGithubPublishFetch } from "../fake-sandbox";
@@ -24,6 +25,13 @@ describe("sandbox worker patch, vision, and screenshots", () => {
     const github = mockGithubPublishFetch();
     let seenPrompt: unknown;
     let generateCalls = 0;
+    await createScopedDb("tester").insertTask({
+      id: "abcdef12-3456",
+      intention: "update the homepage",
+      endState: "It should update the homepage",
+      steps: ["edit", "screenshot"],
+      status: "in_progress",
+    });
     const result = await runTaskInSandbox({
       taskId: "abcdef12-3456",
       userId: "tester",

@@ -76,13 +76,17 @@ export async function insertProjectPlanCard(
     completionCriterion: string;
     milestones: Array<{ title: string; tasks: Array<{ intention: string }> }>;
     inReplyTo?: string;
+    started?: boolean;
   },
 ) {
   const db = createScopedDb(userId);
   await db.insertMessage({
     role: "assistant",
     kind: "assistant",
-    content: `The ${input.name} project agent broke the roadmap into milestones. Independent tasks are starting.`,
+    content:
+      input.started === false
+        ? `The ${input.name} project agent broke the roadmap into milestones. Approve the plan to start independent tasks.`
+        : `The ${input.name} project agent broke the roadmap into milestones. Independent tasks are starting.`,
     payload: input.inReplyTo ? withInReplyTo(input.inReplyTo) : null,
   });
   const card = await db.insertMessage({

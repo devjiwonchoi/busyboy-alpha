@@ -281,7 +281,15 @@ export async function publishSandboxChanges(input: {
   screenshotLinks?: string[];
   expectedPrNumber?: number | null;
   expectedHeadSha?: string | null;
+  userId?: string;
+  taskId?: string;
 }): Promise<PublishResult> {
+  if (input.userId && input.taskId) {
+    const { taskApprovalStillActive } = await import("./agent/task-loop");
+    if (!(await taskApprovalStillActive(input.userId, input.taskId))) {
+      throw new Error("Task approval was revoked, so the pull request was not published.");
+    }
+  }
   const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const token = input.token.trim();
   if (!token) {

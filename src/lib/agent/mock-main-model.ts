@@ -98,8 +98,12 @@ export async function runMockMainModel(input: {
       const started = (await callTool(input.tools, "start_task", { goal: message })) as {
         error?: string;
         refNumber?: number;
+        pendingApproval?: boolean;
       };
       if (started?.error) return started.error;
+      if (started?.pendingApproval) {
+        return `Approve the confirmation card to start task #${started.refNumber ?? ""}.`.trim();
+      }
       return `Started task #${started.refNumber ?? ""}.`.trim();
     }
     return chatReply(message, input.ctx.attachments);
@@ -113,8 +117,11 @@ export async function runMockMainModel(input: {
     const started = (await callTool(input.tools, "start_project", {
       name: name.slice(0, 80),
       goal: message,
-    })) as { error?: string; name?: string };
+    })) as { error?: string; name?: string; pendingApproval?: boolean };
     if (started?.error) return started.error;
+    if (started?.pendingApproval) {
+      return `Approve the ${started.name ?? name} roadmap to start the project.`;
+    }
     return `Started the ${started.name ?? name} project.`;
   }
 
@@ -266,8 +273,12 @@ export async function runMockMainModel(input: {
       error?: string;
       refNumber?: number;
       endState?: string;
+      pendingApproval?: boolean;
     };
     if (started?.error) return started.error;
+    if (started?.pendingApproval) {
+      return `Approve the confirmation card to start task #${started.refNumber ?? ""}.`.trim();
+    }
     return started.endState
       ? `Started the work. ${started.endState}`
       : "Started the work.";
