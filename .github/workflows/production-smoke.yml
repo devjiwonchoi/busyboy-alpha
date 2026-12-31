@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
   deployments: read
   statuses: read
 
@@ -36,28 +35,51 @@ jobs:
         github.event.context == 'Vercel'
       )
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      deploy_url: ${{ steps.smoke.outputs.deploy_url }}
+      deploy_sha: ${{ steps.gate.outputs.deploy_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
-      - name: Skip preview Vercel statuses
+          persist-credentials: false
+      - name: Require the deployment SHA to be on main
         id: gate
         env:
           EVENT_NAME: ${{ github.event_name }}
+          DEPLOYMENT_SHA: ${{ github.event.deployment.sha }}
           STATUS_SHA: ${{ github.event.sha }}
+          WORKFLOW_SHA: ${{ github.sha }}
         run: |
-          if [ "${EVENT_NAME}" != "status" ]; then
+          if [ "${EVENT_NAME}" = "deployment_status" ]; then
+            DEPLOY_SHA="${DEPLOYMENT_SHA}"
+          elif [ "${EVENT_NAME}" = "status" ]; then
+            DEPLOY_SHA="${STATUS_SHA}"
+          else
+            DEPLOY_SHA="${WORKFLOW_SHA}"
+          fi
+          echo "deploy_sha=${DEPLOY_SHA}" >> "$GITHUB_OUTPUT"
+          if [ -z "${DEPLOY_SHA}" ]; then
+            echo "::error title=production smoke::Deployment SHA is empty"
+            exit 1
+          fi
+          git fetch origin main
+          if git merge-base --is-ancestor "${DEPLOY_SHA}" origin/main; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git fetch origin main
-          if git merge-base --is-ancestor "${STATUS_SHA}" origin/main; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Vercel status ${STATUS_SHA} is not on main; skipping production smoke"
+          if [ "${EVENT_NAME}" = "status" ]; then
+            echo "Vercel status ${DEPLOY_SHA} is not on main; skipping production smoke"
             echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "::error title=production smoke::SHA ${DEPLOY_SHA} is not on main"
+          exit 1
       - name: Smoke production sign-in and database health
+        id: smoke
         if: steps.gate.outputs.run == 'true'
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -75,14 +97,22 @@ jobs:
             echo "::error title=production smoke::DEPLOY_URL is empty"
             exit 1
           fi
+          echo "deploy_url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
           echo "Smoking ${DEPLOY_URL}"
           DEPLOY_URL="${DEPLOY_URL}" node scripts/production-smoke.mjs
+
+  open-issue:
+    needs: smoke
+    if: always() && needs.smoke.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
       - name: Open a GitHub issue when production smoke fails
-        if: failure() && steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPLOY_URL: ${{ github.event.inputs.deploy_url || github.event.deployment_status.environment_url || 'https://busyboy-alpha.vercel.app' }}
-          DEPLOY_SHA: ${{ github.event.deployment.sha || github.event.sha || github.sha }}
+          DEPLOY_URL: ${{ needs.smoke.outputs.deploy_url || github.event.inputs.deploy_url || github.event.deployment_status.environment_url || 'https://busyboy-alpha.vercel.app' }}
+          DEPLOY_SHA: ${{ needs.smoke.outputs.deploy_sha || github.event.deployment.sha || github.event.sha || github.sha }}
         run: |
           body=$(cat <<EOF
           Production smoke failed after a successful deployment.

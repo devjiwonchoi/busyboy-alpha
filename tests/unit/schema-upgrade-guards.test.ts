@@ -31,9 +31,22 @@ describe("schema upgrade guards", () => {
     expect(smoke).toContain("steps.gate.outputs.run == 'true'");
     expect(smoke).toContain("node scripts/production-smoke.mjs");
     expect(smoke).toContain("gh issue create");
-    expect(smoke).toContain("if: failure()");
+    expect(smoke).toContain("needs.smoke.result == 'failure'");
+    expect(smoke).toContain("ref: main");
+    expect(smoke).toContain("persist-credentials: false");
+    expect(smoke).toContain("open-issue:");
     expect(smoke).not.toContain("continue-on-error");
     expect(smoke).not.toMatch(/rollback/i);
+
+    const smokeJob = smoke.split("open-issue:")[0] ?? "";
+    const issueJob = smoke.split("open-issue:")[1] ?? "";
+    expect(smokeJob).toContain("contents: read");
+    expect(smokeJob).not.toContain("issues: write");
+    expect(smokeJob).toContain("github.event.deployment.sha");
+    expect(smokeJob).toContain("github.event.sha");
+    expect(issueJob).toContain("issues: write");
+    expect(issueJob).not.toContain("actions/checkout");
+    expect(issueJob).not.toContain("production-smoke.mjs");
 
     const script = fs.readFileSync(
       path.resolve(__dirname, "../../scripts/production-smoke.mjs"),
