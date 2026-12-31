@@ -39,22 +39,28 @@ const BLOCKED_EGRESS_RESPONSE = {
   contentType: "text/plain",
 } as const;
 
+type SandboxNetworkRule =
+  | { match: { method: string[] }; transform: [] }
+  | { response: typeof BLOCKED_EGRESS_RESPONSE };
+
 type SandboxNetworkPolicy = {
-  allow: Record<
-    string,
-    Array<
-      | { match: { method: string[] }; transform: [] }
-      | { response: typeof BLOCKED_EGRESS_RESPONSE }
-    >
-  >;
+  allow: Record<string, SandboxNetworkRule[]>;
 };
 
 function methodRestrictedPolicy(
   hosts: readonly string[],
   methodsForHost: (host: string) => readonly string[],
+  options?: { interceptHosts?: (host: string) => boolean },
 ): SandboxNetworkPolicy {
   const allow: SandboxNetworkPolicy["allow"] = {};
   for (const host of hosts) {
+    // Empty rules allow the domain through SNI matching without TLS
+    // interception. Git and distro package managers are unreliable when the
+    // firewall terminates TLS to enforce method matchers.
+    if (options?.interceptHosts && !options.interceptHosts(host)) {
+      allow[host] = [];
+      continue;
+    }
     allow[host] = [
       { match: { method: [...methodsForHost(host)] }, transform: [] },
       { response: { ...BLOCKED_EGRESS_RESPONSE } },
@@ -69,6 +75,21 @@ function isGitSetupHost(host: string): boolean {
     host === "codeload.github.com" ||
     host === "*.githubusercontent.com"
   );
+}
+
+function isOsPackageHost(host: string): boolean {
+  return (
+    host === "archive.ubuntu.com" ||
+    host === "security.ubuntu.com" ||
+    host === "ports.ubuntu.com" ||
+    host === "esm.ubuntu.com" ||
+    host === "deb.debian.org" ||
+    host === "security.debian.org"
+  );
+}
+
+function skipTlsInterception(host: string): boolean {
+  return isGitSetupHost(host) || isOsPackageHost(host);
 }
 
 /**
@@ -120,12 +141,14 @@ export const SANDBOX_WORKER_NETWORK_HOSTS = [
 export const SANDBOX_SETUP_NETWORK_POLICY = methodRestrictedPolicy(
   SANDBOX_SETUP_NETWORK_HOSTS,
   (host) => (isGitSetupHost(host) ? GIT_METHODS : READ_METHODS),
+  { interceptHosts: (host) => !skipTlsInterception(host) },
 );
 
 /** Model-directed worker traffic is read-only package and OS fetches. */
 export const SANDBOX_WORKER_NETWORK_POLICY = methodRestrictedPolicy(
   SANDBOX_WORKER_NETWORK_HOSTS,
   () => READ_METHODS,
+  { interceptHosts: (host) => !isOsPackageHost(host) },
 );
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;

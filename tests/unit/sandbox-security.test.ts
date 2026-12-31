@@ -39,6 +39,9 @@ describe("sandbox path and repo guards", () => {
     expect(Object.keys(SANDBOX_SETUP_NETWORK_POLICY.allow)).not.toContain(
       "storage.googleapis.com",
     );
+    expect(SANDBOX_SETUP_NETWORK_POLICY.allow["github.com"]).toEqual([]);
+    expect(SANDBOX_SETUP_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
+    expect(SANDBOX_WORKER_NETWORK_POLICY.allow["archive.ubuntu.com"]).toEqual([]);
     expect(SANDBOX_WORKER_NETWORK_POLICY.allow["registry.npmjs.org"]).toEqual([
       { match: { method: ["GET", "HEAD"] }, transform: [] },
       {
