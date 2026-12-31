@@ -522,11 +522,9 @@ async function runSandboxSubAgent(
     : getDefaultRepoUrl();
   const events = await db.listTaskEvents(taskId);
   const project = task.projectId ? await db.getProject(task.projectId) : null;
-  const projectThread = task.projectId ? await db.listProjectMessages(task.projectId) : [];
   const typedRequest = [
     task.typedRequest ?? "",
     collectTypedWebRequests(events, project?.typedRequest ?? ""),
-    ...projectThread.filter((row) => row.role === "user").map((row) => row.content),
   ]
     .map((part) => part.trim())
     .filter(Boolean)

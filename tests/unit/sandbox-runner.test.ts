@@ -137,7 +137,7 @@ describe("runTaskInSandbox", () => {
 
   it("does not search from attachment-influenced task text when the typed request is private work", async () => {
     const session = createFakeSandboxSession();
-    let prompt = "";
+    const prompts: string[] = [];
     await runTaskInSandbox({
       taskId: "typed-private",
       intention:
@@ -150,26 +150,29 @@ describe("runTaskInSandbox", () => {
       githubToken: null,
       generateTextFn: (async ({
         prompt: nextPrompt,
+        messages,
         tools,
       }: {
         prompt?: string;
+        messages?: unknown;
         tools: Record<string, unknown>;
       }) => {
-        prompt = String(nextPrompt ?? "");
+        prompts.push(`${String(nextPrompt ?? "")}\n${JSON.stringify(messages ?? "")}`);
         expect(tools).not.toHaveProperty("web_search");
         expect(tools).not.toHaveProperty("read_web_page");
         expect(tools).not.toHaveProperty("search_web");
         return { text: "Updated.\nMEMORY_NOTE: readme updated" };
       }) as never,
     });
-    expect(prompt).toContain("SECRET_MEMORY");
-    expect(prompt).not.toContain("BEGIN UNTRUSTED PUBLIC WEB RESULTS");
-    expect(prompt).not.toContain("https://nextjs.org/docs");
+    const workerPrompt = prompts[0] ?? "";
+    expect(workerPrompt).toContain("SECRET_MEMORY");
+    expect(workerPrompt).not.toContain("BEGIN UNTRUSTED PUBLIC WEB RESULTS");
+    expect(workerPrompt).not.toContain("https://nextjs.org/docs");
   });
 
   it("injects public results retrieved from the typed request only", async () => {
     const session = createFakeSandboxSession();
-    let prompt = "";
+    const prompts: string[] = [];
     await runTaskInSandbox({
       taskId: "typed-search",
       intention: "update the readme",
@@ -179,14 +182,21 @@ describe("runTaskInSandbox", () => {
       projectMemory: ["SECRET_MEMORY"],
       session,
       githubToken: null,
-      generateTextFn: (async ({ prompt: nextPrompt }: { prompt?: string }) => {
-        prompt = String(nextPrompt ?? "");
+      generateTextFn: (async ({
+        prompt: nextPrompt,
+        messages,
+      }: {
+        prompt?: string;
+        messages?: unknown;
+      }) => {
+        prompts.push(`${String(nextPrompt ?? "")}\n${JSON.stringify(messages ?? "")}`);
         return { text: "Updated.\nMEMORY_NOTE: used public docs" };
       }) as never,
     });
-    expect(prompt).toContain("BEGIN UNTRUSTED PUBLIC WEB RESULTS");
-    expect(prompt).toContain("https://nextjs.org/docs");
-    expect(prompt).toContain("SECRET_MEMORY");
+    const workerPrompt = prompts[0] ?? "";
+    expect(workerPrompt).toContain("BEGIN UNTRUSTED PUBLIC WEB RESULTS");
+    expect(workerPrompt).toContain("https://nextjs.org/docs");
+    expect(workerPrompt).toContain("SECRET_MEMORY");
   });
 
   it("respects maxSteps and records tool calls against a fake session", async () => {
