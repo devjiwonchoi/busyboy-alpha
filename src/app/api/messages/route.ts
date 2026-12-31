@@ -14,7 +14,7 @@ import { withAuth } from "@/lib/with-auth";
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     const db = createScopedDb(user.id);
-    const rows = await db.listMessages();
+    const rows = await db.listMainMessages();
     const messages = await hydrateMessageAttachments(user.id, rows);
     return Response.json(
       { messages },

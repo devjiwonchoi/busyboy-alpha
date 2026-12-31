@@ -3,20 +3,50 @@ import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 
 describe("app routes", () => {
   it("maps chat, settings, usage, and task paths", () => {
-    expect(parseAppPath("/")).toEqual({ view: "chat", taskRouteId: null });
+    expect(parseAppPath("/")).toEqual({
+      view: "chat",
+      taskRouteId: null,
+      projectRouteId: null,
+    });
     expect(parseAppPath("/settings")).toEqual({
       view: "settings",
       taskRouteId: null,
+      projectRouteId: null,
     });
-    expect(parseAppPath("/usage")).toEqual({ view: "usage", taskRouteId: null });
-    expect(parseAppPath("/tasks")).toEqual({ view: "tasks", taskRouteId: null });
+    expect(parseAppPath("/usage")).toEqual({
+      view: "usage",
+      taskRouteId: null,
+      projectRouteId: null,
+    });
+    expect(parseAppPath("/memory")).toEqual({
+      view: "memory",
+      taskRouteId: null,
+      projectRouteId: null,
+    });
+    expect(parseAppPath("/tasks")).toEqual({
+      view: "tasks",
+      taskRouteId: null,
+      projectRouteId: null,
+    });
+    expect(parseAppPath("/projects")).toEqual({
+      view: "tasks",
+      taskRouteId: null,
+      projectRouteId: null,
+    });
     expect(parseAppPath("/tasks/8")).toEqual({
       view: "detail",
       taskRouteId: "8",
+      projectRouteId: null,
     });
     expect(parseAppPath("/tasks/%238")).toEqual({
       view: "detail",
       taskRouteId: "#8",
+      projectRouteId: null,
+    });
+    expect(parseAppPath("/projects/abc")).toEqual({
+      view: "project",
+      taskRouteId: null,
+      projectRouteId: "abc",
     });
   });
 

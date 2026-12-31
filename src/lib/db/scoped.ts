@@ -3,6 +3,8 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import {
+  agentHandoffs,
+  agents,
   attachments,
   connectorActions,
   connectorConnections,
@@ -10,6 +12,8 @@ import {
   githubInstallations,
   memories,
   messages,
+  milestones,
+  projectPlans,
   projects,
   streamMeta,
   taskEvents,
@@ -17,8 +21,14 @@ import {
   usageLogs,
   user,
   userSettings,
+  type MemoryKind,
   type MemoryScope,
+  type MemoryWriter,
   type MessageKind,
+  type MessageThread,
+  type ProjectKind,
+  type ProjectPlanMilestone,
+  type ProjectStatus,
   type TaskPriority,
   type TaskStatus,
 } from "./schema";
@@ -80,6 +90,35 @@ export function createScopedDb(userId: string) {
       return db.select().from(projects).where(eq(projects.userId, uid)).orderBy(asc(projects.createdAt));
     },
 
+    async listListedProjects() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.userId, uid), eq(projects.kind, "project")))
+        .orderBy(asc(projects.createdAt));
+    },
+
+    async getProject(projectId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.userId, uid), eq(projects.id, projectId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async getProjectByName(name: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.userId, uid), eq(projects.name, name)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
     async getOrCreateProject(name: string) {
       const db = await getDb();
       const existing = await db
@@ -88,14 +127,287 @@ export function createScopedDb(userId: string) {
         .where(and(eq(projects.userId, uid), eq(projects.name, name)))
         .limit(1);
       if (existing[0]) return existing[0];
+      const now = new Date();
       const row = {
         id: newId(),
         userId: uid,
         name,
-        createdAt: new Date(),
+        kind: "workspace" as ProjectKind,
+        status: "active" as ProjectStatus,
+        goal: null,
+        completionCriterion: null,
+        nextStep: null,
+        agentId: null,
+        repoFullName: null,
+        createdAt: now,
+        updatedAt: now,
       };
       await db.insert(projects).values(row);
       return row;
+    },
+
+    async insertProject(input: {
+      name: string;
+      kind?: ProjectKind;
+      status?: ProjectStatus;
+      goal?: string | null;
+      completionCriterion?: string | null;
+      nextStep?: string | null;
+      agentId?: string | null;
+      repoFullName?: string | null;
+    }) {
+      const db = await getDb();
+      const now = new Date();
+      const row = {
+        id: newId(),
+        userId: uid,
+        name: input.name,
+        kind: input.kind ?? "project",
+        status: input.status ?? "planning",
+        goal: input.goal ?? null,
+        completionCriterion: input.completionCriterion ?? null,
+        nextStep: input.nextStep ?? null,
+        agentId: input.agentId ?? null,
+        repoFullName: input.repoFullName ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(projects).values(row);
+      return row;
+    },
+
+    async updateProject(
+      projectId: string,
+      patch: Partial<{
+        name: string;
+        kind: ProjectKind;
+        status: ProjectStatus;
+        goal: string | null;
+        completionCriterion: string | null;
+        nextStep: string | null;
+        agentId: string | null;
+        repoFullName: string | null;
+      }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(projects)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(projects.userId, uid), eq(projects.id, projectId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async insertAgent(input: {
+      kind: "main" | "project";
+      projectId?: string | null;
+      status?: string;
+    }) {
+      const db = await getDb();
+      const row = {
+        id: newId(),
+        userId: uid,
+        kind: input.kind,
+        projectId: input.projectId ?? null,
+        status: input.status ?? "active",
+        createdAt: new Date(),
+        endedAt: null,
+      };
+      await db.insert(agents).values(row);
+      return row;
+    },
+
+    async getAgent(agentId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(agents)
+        .where(and(eq(agents.userId, uid), eq(agents.id, agentId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async getProjectAgent(projectId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(agents)
+        .where(
+          and(
+            eq(agents.userId, uid),
+            eq(agents.projectId, projectId),
+            eq(agents.kind, "project"),
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async getOrCreateMainAgent() {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(agents)
+        .where(and(eq(agents.userId, uid), eq(agents.kind, "main")))
+        .limit(1);
+      if (rows[0]) return rows[0];
+      return this.insertAgent({ kind: "main" });
+    },
+
+    async endAgent(agentId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(agents)
+        .set({ status: "ended", endedAt: new Date() })
+        .where(and(eq(agents.userId, uid), eq(agents.id, agentId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async insertMilestone(input: {
+      projectId: string;
+      title: string;
+      completionCriterion: string;
+      sortOrder: number;
+    }) {
+      const db = await getDb();
+      const row = {
+        id: newId(),
+        userId: uid,
+        projectId: input.projectId,
+        title: input.title,
+        completionCriterion: input.completionCriterion,
+        sortOrder: input.sortOrder,
+        createdAt: new Date(),
+      };
+      await db.insert(milestones).values(row);
+      return row;
+    },
+
+    async listMilestones(projectId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(milestones)
+        .where(and(eq(milestones.userId, uid), eq(milestones.projectId, projectId)))
+        .orderBy(asc(milestones.sortOrder), asc(milestones.createdAt));
+    },
+
+    async insertProjectPlan(input: {
+      projectId: string;
+      goal: string;
+      completionCriterion: string;
+      milestones: ProjectPlanMilestone[];
+      status?: string;
+    }) {
+      const db = await getDb();
+      const now = new Date();
+      const row = {
+        id: newId(),
+        userId: uid,
+        projectId: input.projectId,
+        status: input.status ?? "needs_you",
+        goal: input.goal,
+        completionCriterion: input.completionCriterion,
+        milestones: input.milestones,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(projectPlans).values(row);
+      return row;
+    },
+
+    async getProjectPlan(planId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(projectPlans)
+        .where(and(eq(projectPlans.userId, uid), eq(projectPlans.id, planId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async listAwaitingProjectPlans() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(projectPlans)
+        .where(and(eq(projectPlans.userId, uid), eq(projectPlans.status, "needs_you")))
+        .orderBy(asc(projectPlans.createdAt));
+    },
+
+    async updateProjectPlan(
+      planId: string,
+      patch: Partial<{
+        status: string;
+        goal: string;
+        completionCriterion: string;
+        milestones: ProjectPlanMilestone[];
+      }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(projectPlans)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(projectPlans.userId, uid), eq(projectPlans.id, planId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async claimProjectPlanApproval(planId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(projectPlans)
+        .set({ status: "approved", updatedAt: new Date() })
+        .where(
+          and(
+            eq(projectPlans.userId, uid),
+            eq(projectPlans.id, planId),
+            eq(projectPlans.status, "needs_you"),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async insertHandoff(input: {
+      fromAgentId: string;
+      toAgentId: string;
+      fromProjectId?: string | null;
+      toProjectId?: string | null;
+      content: string;
+    }) {
+      const db = await getDb();
+      const row = {
+        id: newId(),
+        userId: uid,
+        fromAgentId: input.fromAgentId,
+        toAgentId: input.toAgentId,
+        fromProjectId: input.fromProjectId ?? null,
+        toProjectId: input.toProjectId ?? null,
+        content: input.content,
+        createdAt: new Date(),
+      };
+      await db.insert(agentHandoffs).values(row);
+      return row;
+    },
+
+    async listHandoffs(agentId?: string) {
+      const db = await getDb();
+      const filters = [eq(agentHandoffs.userId, uid)];
+      if (agentId) {
+        filters.push(
+          or(
+            eq(agentHandoffs.fromAgentId, agentId),
+            eq(agentHandoffs.toAgentId, agentId),
+          )!,
+        );
+      }
+      return db
+        .select()
+        .from(agentHandoffs)
+        .where(and(...filters))
+        .orderBy(asc(agentHandoffs.createdAt));
     },
 
     async nextRefNumber() {
@@ -150,6 +462,7 @@ export function createScopedDb(userId: string) {
     async insertTask(input: {
       id?: string;
       projectId?: string | null;
+      milestoneId?: string | null;
       parentTaskId?: string | null;
       intention: string;
       endState: string;
@@ -164,6 +477,7 @@ export function createScopedDb(userId: string) {
         id: input.id ?? newId(),
         userId: uid,
         projectId: input.projectId ?? null,
+        milestoneId: input.milestoneId ?? null,
         parentTaskId: input.parentTaskId ?? null,
         refNumber: await this.nextRefNumber(),
         intention: input.intention,
@@ -189,6 +503,7 @@ export function createScopedDb(userId: string) {
       taskId: string,
       patch: Partial<{
         projectId: string | null;
+        milestoneId: string | null;
         parentTaskId: string | null;
         intention: string;
         endState: string;
@@ -313,9 +628,12 @@ export function createScopedDb(userId: string) {
       kind: MessageKind;
       content: string;
       taskId?: string | null;
+      projectId?: string | null;
+      thread?: MessageThread;
       payload?: Record<string, unknown> | null;
     }) {
       const db = await getDb();
+      const thread = input.thread ?? (input.projectId ? "project" : "main");
       const row = {
         id: newId(),
         userId: uid,
@@ -324,6 +642,8 @@ export function createScopedDb(userId: string) {
         kind: input.kind,
         content: input.content,
         taskId: input.taskId ?? null,
+        projectId: input.projectId ?? null,
+        thread,
         payload: input.payload ?? null,
         createdAt: new Date(),
       };
@@ -337,6 +657,35 @@ export function createScopedDb(userId: string) {
         .select()
         .from(messages)
         .where(eq(messages.userId, uid))
+        .orderBy(asc(messages.seq));
+    },
+
+    async listMainMessages() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            or(eq(messages.thread, "main"), isNull(messages.thread)),
+          ),
+        )
+        .orderBy(asc(messages.seq));
+    },
+
+    async listProjectMessages(projectId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            eq(messages.projectId, projectId),
+            eq(messages.thread, "project"),
+          ),
+        )
         .orderBy(asc(messages.seq));
     },
 
@@ -477,6 +826,27 @@ export function createScopedDb(userId: string) {
       return updated[0] ?? null;
     },
 
+    async setProjectPlanDecision(
+      planId: string,
+      decision: "approve" | "edit" | "hold" | null,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.userId, uid), eq(messages.kind, "confirmation")))
+        .orderBy(desc(messages.seq));
+      const current = rows.find((row) => row.payload?.projectPlanId === planId);
+      if (!current) return null;
+      const payload = { ...(current.payload ?? {}), decision };
+      const updated = await db
+        .update(messages)
+        .set({ payload })
+        .where(and(eq(messages.userId, uid), eq(messages.id, current.id)))
+        .returning();
+      return updated[0] ?? null;
+    },
+
     async setLatestConfirmationDecision(
       taskId: string,
       decision: "approve" | "edit" | "hold" | null,
@@ -533,7 +903,13 @@ export function createScopedDb(userId: string) {
         db
           .select()
           .from(messages)
-          .where(and(eq(messages.userId, uid), gt(messages.seq, seq)))
+          .where(
+            and(
+              eq(messages.userId, uid),
+              gt(messages.seq, seq),
+              or(eq(messages.thread, "main"), isNull(messages.thread)),
+            ),
+          )
           .orderBy(asc(messages.seq)),
         db
           .select()
@@ -560,6 +936,10 @@ export function createScopedDb(userId: string) {
     async insertMemory(input: {
       scope: MemoryScope;
       projectId?: string | null;
+      agentId?: string | null;
+      taskId?: string | null;
+      kind?: MemoryKind;
+      writer?: MemoryWriter;
       content: string;
       expiresAt?: Date | null;
     }) {
@@ -569,12 +949,50 @@ export function createScopedDb(userId: string) {
         userId: uid,
         scope: input.scope,
         projectId: input.projectId ?? null,
+        agentId: input.agentId ?? null,
+        taskId: input.taskId ?? null,
+        kind: input.kind ?? "note",
+        writer: input.writer ?? (input.scope === "global" ? "main" : input.scope === "temp" ? "worker" : "project"),
         content: input.content,
         expiresAt: input.expiresAt ?? null,
         createdAt: new Date(),
       };
       await db.insert(memories).values(row);
       return row;
+    },
+
+    async getMemory(memoryId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(memories)
+        .where(and(eq(memories.userId, uid), eq(memories.id, memoryId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async deleteMemory(memoryId: string) {
+      const db = await getDb();
+      const rows = await db
+        .delete(memories)
+        .where(and(eq(memories.userId, uid), eq(memories.id, memoryId)))
+        .returning({ id: memories.id });
+      return rows.length > 0;
+    },
+
+    async deleteTempMemoriesForTask(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .delete(memories)
+        .where(
+          and(
+            eq(memories.userId, uid),
+            eq(memories.scope, "temp"),
+            eq(memories.taskId, taskId),
+          ),
+        )
+        .returning({ id: memories.id });
+      return rows.length;
     },
 
     async listMemories(scope?: MemoryScope, projectId?: string | null) {
