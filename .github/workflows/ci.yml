@@ -145,6 +145,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: Install lsof for server cleanup
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lsof
       - name: Upgrade from the PR base database
         env:
           CI: "true"

@@ -76,30 +76,58 @@ function startApp(cwd, env) {
   return child;
 }
 
-async function stopApp(child) {
-  if (!child?.pid) return;
-  const killGroup = (signal) => {
-    try {
-      process.kill(-child.pid, signal);
-    } catch {
-      try {
-        child.kill(signal);
-      } catch {
-        // Process already exited.
-      }
-    }
-  };
-  killGroup("SIGTERM");
-  await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      killGroup("SIGKILL");
-      resolve(undefined);
-    }, 5_000);
-    child.on("exit", () => {
-      clearTimeout(timer);
-      resolve(undefined);
-    });
+function childPids(pid) {
+  const result = spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" });
+  return (result.stdout || "")
+    .split("\n")
+    .map((value) => Number(value.trim()))
+    .filter((value) => Number.isInteger(value) && value > 0);
+}
+
+function killTree(pid, signal) {
+  for (const child of childPids(pid)) {
+    killTree(child, signal);
+  }
+  try {
+    process.kill(pid, signal);
+  } catch {
+    // Process already exited.
+  }
+}
+
+function pidsOnPort(listenPort) {
+  const result = spawnSync("lsof", ["-t", `-iTCP:${listenPort}`, "-sTCP:LISTEN"], {
+    encoding: "utf8",
   });
+  return (result.stdout || "")
+    .split("\n")
+    .map((value) => Number(value.trim()))
+    .filter((value) => Number.isInteger(value) && value > 0);
+}
+
+async function stopApp(child) {
+  if (child?.pid) {
+    killTree(child.pid, "SIGTERM");
+    try {
+      process.kill(-child.pid, "SIGTERM");
+    } catch {
+      // Process group already exited.
+    }
+  }
+  for (const pid of pidsOnPort(port)) {
+    killTree(pid, "SIGTERM");
+  }
+
+  const start = Date.now();
+  while (Date.now() - start < 5_000) {
+    if (pidsOnPort(port).length === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+
+  if (child?.pid) killTree(child.pid, "SIGKILL");
+  for (const pid of pidsOnPort(port)) {
+    killTree(pid, "SIGKILL");
+  }
 }
 
 function appEnv(extra = {}) {
