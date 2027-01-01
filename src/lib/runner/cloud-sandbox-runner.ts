@@ -5,6 +5,8 @@ import {
   type SandboxRunInput,
   type SandboxRunResult,
 } from "../agent/sandbox-runner";
+import { createScopedDb } from "../db/scoped";
+import { persistStepSession, startStepSession } from "./step-session";
 import type { TaskRunner, TaskStepInput, TaskStepResult } from "./types";
 
 export type CloudSandboxRunnerOptions = Omit<
@@ -65,6 +67,16 @@ export class CloudSandboxRunner implements TaskRunner {
         commit: input.checkpoint.commit,
       },
     });
+    const startedTask = await createScopedDb(input.userId).getTask(input.taskId);
+    await startStepSession({
+      userId: input.userId,
+      taskId: input.taskId,
+      attempt: startedTask?.attempt ?? 0,
+      runnerId: this.id,
+      runnerKind: "cloud",
+      stepIndex: startedTask?.currentStep ?? 0,
+      stepTitle: startedTask?.steps[startedTask.currentStep] ?? null,
+    });
     const run = this.options.runTaskInSandbox ?? runTaskInSandbox;
     const reuseExisting = Boolean(
       input.context.reuseExisting || input.checkpoint.commit,
@@ -98,6 +110,21 @@ export class CloudSandboxRunner implements TaskRunner {
       ciLogs: input.context.ciLogs,
       checkpointCommit: input.checkpoint.commit,
     });
+    const task = await createScopedDb(input.userId).getTask(input.taskId);
+    await persistStepSession({
+      userId: input.userId,
+      taskId: input.taskId,
+      attempt: task?.attempt ?? 0,
+      runnerId: this.id,
+      runnerKind: "cloud",
+      cli: null,
+      cliSessionId: result.sessionId,
+      thread: result.sessionThread,
+      commitSha: result.commit,
+      artifacts: result.sessionArtifacts,
+      stepIndex: task?.currentStep ?? 0,
+      stepTitle: task?.steps[task.currentStep] ?? null,
+    });
     await input.onEvent?.({
       type: "runner_step_finished",
       payload: {
@@ -106,6 +133,7 @@ export class CloudSandboxRunner implements TaskRunner {
         branch: result.branch,
         commit: result.commit,
         prUrl: result.prUrl,
+        cliSessionId: result.sessionId,
       },
     });
     return toStepResult(result);

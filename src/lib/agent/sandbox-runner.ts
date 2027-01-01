@@ -68,6 +68,13 @@ import {
 import type { PublicAttachment } from "../attachments/limits";
 import { applyFilePatch } from "./sandbox-patch";
 import {
+  collectRunnerSecrets,
+  parseDotEnvSecrets,
+  redactArtifactBytes,
+  redactSessionText,
+  redactSessionThread,
+} from "../runner/redact-session";
+import {
   imageToolModelOutput,
   screenshotToolModelOutput,
   sniffSandboxImage,
@@ -163,6 +170,21 @@ export type SandboxRunResult = {
   structured: StructuredTaskResult;
   screenshots: ScreenshotEvidence[];
   screenshotAttachments: PublicAttachment[];
+  sessionId: string;
+  sessionThread: {
+    messages: Array<{ role: string; content: string }>;
+    toolCalls: Array<{ name: string; input: unknown; output: unknown }>;
+    commands: Array<{ command: string; output: string; exitCode: number | null }>;
+    fileEdits: Array<{ path: string; action: string }>;
+    commitSha: string | null;
+  };
+  sessionArtifacts: Array<{
+    name: string;
+    contentType: string;
+    kind: "screenshot" | "image" | "video" | "file";
+    threadRef: { kind: "message" | "tool" | "command" | "file"; index: number };
+    bytes: Buffer;
+  }>;
 };
 
 function workspaceRootOf(session: SandboxSession): string {
@@ -201,6 +223,23 @@ async function readSandboxBytes(
   }
   const text = await session.readFile(resolved);
   return text == null ? null : Buffer.from(text, "utf8");
+}
+
+async function collectSandboxDotEnvSecrets(
+  session: SandboxSession,
+  workspaceRoot: string,
+): Promise<string[]> {
+  const values: string[] = [];
+  for (const name of [".env", ".env.local", ".env.production"]) {
+    try {
+      const resolved = resolveReadableSandboxPath(name, workspaceRoot);
+      const contents = await session.readFile(resolved);
+      if (contents) values.push(...parseDotEnvSecrets(contents));
+    } catch {
+      // A workspace without that env file is normal.
+    }
+  }
+  return values;
 }
 
 function workerUserContent(input: {
@@ -549,8 +588,23 @@ export async function runTaskInSandbox(
       repoUrl,
       timeoutMs,
     }));
-  const commandsRun: string[] = [];
-  const screenshots: ScreenshotEvidence[] = [];
+    const commandsRun: string[] = [];
+    const screenshots: ScreenshotEvidence[] = [];
+    const sessionId = crypto.randomUUID();
+    const sessionThread = {
+      messages: [] as Array<{ role: string; content: string }>,
+      toolCalls: [] as Array<{ name: string; input: unknown; output: unknown }>,
+      commands: [] as Array<{ command: string; output: string; exitCode: number | null }>,
+      fileEdits: [] as Array<{ path: string; action: string }>,
+      commitSha: null as string | null,
+    };
+    const sessionArtifacts: Array<{
+      name: string;
+      contentType: string;
+      kind: "screenshot" | "image" | "video" | "file";
+      threadRef: { kind: "message" | "tool" | "command" | "file"; index: number };
+      bytes: Buffer;
+    }> = [];
   const generate = (input.generateTextFn ?? generateText) as (options: {
     model: unknown;
     tools: unknown;
@@ -636,9 +690,25 @@ export async function runTaskInSandbox(
           commandsRun.push(redactSandboxText(command));
           const blocked = blockedWorkerCommand(command);
           if (blocked) {
+            sessionThread.commands.push({
+              command: redactSandboxText(command),
+              output: blocked,
+              exitCode: 1,
+            });
             return { exitCode: 1, stdout: "", stderr: blocked };
           }
           const result = await session.runShell(command);
+          const output = `${truncateSandboxText(result.stdout)}\n${truncateSandboxText(result.stderr)}`.trim();
+          sessionThread.commands.push({
+            command: redactSandboxText(command),
+            output,
+            exitCode: result.exitCode,
+          });
+          sessionThread.toolCalls.push({
+            name: "run_shell",
+            input: { command },
+            output: { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr },
+          });
           return {
             exitCode: result.exitCode,
             stdout: truncateSandboxText(result.stdout),
@@ -676,6 +746,30 @@ export async function runTaskInSandbox(
         execute: async ({ path, content }) => {
           const resolved = resolveSandboxPath(path, workspaceRoot);
           await session.writeFile(resolved, content);
+          sessionThread.fileEdits.push({ path: resolved, action: "write" });
+          sessionThread.toolCalls.push({
+            name: "write_file",
+            input: { path: resolved },
+            output: { bytes: Buffer.byteLength(content, "utf8") },
+          });
+          const filename = resolved.split("/").pop() || resolved;
+          if (/\.(png|jpe?g|gif|webp|svg|mp4|webm|mov|pdf|csv|json|txt|md|html|zip)$/i.test(filename)) {
+            sessionArtifacts.push({
+              name: filename,
+              contentType: filename.toLowerCase().endsWith(".png")
+                ? "image/png"
+                : "application/octet-stream",
+              kind: /screenshot/i.test(filename)
+                ? "screenshot"
+                : /\.(png|jpe?g|gif|webp|svg)$/i.test(filename)
+                  ? "image"
+                  : /\.(mp4|webm|mov)$/i.test(filename)
+                    ? "video"
+                    : "file",
+              threadRef: { kind: "file", index: sessionThread.fileEdits.length - 1 },
+              bytes: Buffer.from(content, "utf8"),
+            });
+          }
           return { path: resolved, bytes: Buffer.byteLength(content, "utf8") };
         },
       }),
@@ -737,6 +831,18 @@ export async function runTaskInSandbox(
               ),
             };
             screenshots.push(evidence);
+            sessionThread.toolCalls.push({
+              name: "screenshot_page",
+              input: { route: evidence.route, viewport: evidence.viewport },
+              output: { filename: evidence.filename },
+            });
+            sessionArtifacts.push({
+              name: evidence.filename,
+              contentType: evidence.mediaType || "image/png",
+              kind: "screenshot",
+              threadRef: { kind: "tool", index: sessionThread.toolCalls.length - 1 },
+              bytes: evidence.bytes,
+            });
             commandsRun.push(
               `screenshot_page ${evidence.viewport} ${evidence.route}`,
             );
@@ -862,8 +968,36 @@ export async function runTaskInSandbox(
     });
 
     const diff = await runGit(session, ["diff", "--stat"], commandsRun);
+    const secrets = collectRunnerSecrets(process.env, [
+      githubToken ?? "",
+      githubReadToken ?? "",
+      ...(await collectSandboxDotEnvSecrets(session, workspaceRoot)),
+    ]);
+    if (result.text?.trim()) {
+      sessionThread.messages.push({
+        role: "assistant",
+        content: redactSessionText(result.text.trim(), secrets),
+      });
+    }
+    if (review.text?.trim()) {
+      sessionThread.messages.push({
+        role: "assistant",
+        content: redactSessionText(review.text.trim(), secrets),
+      });
+    }
+    const redactedThread = redactSessionThread(sessionThread, secrets);
+    sessionThread.messages = redactedThread.messages;
+    sessionThread.toolCalls = redactedThread.toolCalls;
+    sessionThread.commands = redactedThread.commands;
+    sessionThread.fileEdits = redactedThread.fileEdits;
+    for (const artifact of sessionArtifacts) {
+      artifact.bytes = redactArtifactBytes(artifact.bytes, artifact.contentType, secrets);
+    }
     const modelText = truncateSandboxText(
-      review.text?.trim() || result.text?.trim() || "Sandbox run finished.",
+      redactSessionText(
+        review.text?.trim() || result.text?.trim() || "Sandbox run finished.",
+        secrets,
+      ),
     );
 
     const screenshotAttachments =
@@ -910,7 +1044,9 @@ export async function runTaskInSandbox(
     );
 
     const narrative = stripMemoryNote(modelText);
-    const redactedCommands = commandsRun.map((command) => redactSandboxText(command));
+    const redactedCommands = commandsRun.map((command) =>
+      redactSessionText(command, secrets),
+    );
     const diffStat = diff.stdout.trim();
     const prStatus = pr.prUrl
       ? await readPullRequestStatus({
@@ -985,6 +1121,9 @@ export async function runTaskInSandbox(
       structured,
       screenshots,
       screenshotAttachments,
+      sessionId,
+      sessionThread: { ...sessionThread, commitSha: pr.commitSha },
+      sessionArtifacts,
     };
   } finally {
     await stopPreviewServer(session);

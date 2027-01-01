@@ -21,7 +21,7 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@/lib/attachments/limits";
 import type { ComposerAttachment } from "@/lib/attachments/client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function ComposerSendButton({
   disabled,
@@ -72,17 +72,36 @@ export function ComposerAttachments({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const onAddRef = useRef(onAdd);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const input = rootRef.current?.querySelector('input[type="file"]');
-    if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
-    onAdd(Array.from(input.files));
-    // Recover files chosen before hydration. Run once after mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    onAddRef.current = onAdd;
+  }, [onAdd]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const recover = () => {
+      const input = root.querySelector('input[type="file"]');
+      if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
+      onAddRef.current(Array.from(input.files));
+    };
+    recover();
+    root.addEventListener("change", recover, true);
+    setReady(true);
+    return () => {
+      root.removeEventListener("change", recover, true);
+    };
   }, []);
 
   return (
-    <div ref={rootRef} className="w-full">
+    <div
+      ref={rootRef}
+      className="w-full"
+      data-testid="composer-ready"
+      data-ready={ready ? "true" : "false"}
+    >
       <FileInput
         multiple
         className="w-full max-w-none"

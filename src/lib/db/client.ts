@@ -36,6 +36,18 @@ import {
   TASK_RETROS_TABLE_SQL,
   RUNNER_TABLE_SQL,
   RUNNER_INDEX_SQL,
+  RUNNER_TOKEN_HASH_SQL,
+  RUNNER_PAIRING_TABLE_SQL,
+  RUNNER_PAIRING_INDEX_SQL,
+  RUNNER_JOB_TABLE_SQL,
+  RUNNER_JOB_INDEX_SQL,
+  TASK_STEP_SESSION_TABLE_SQL,
+  TASK_STEP_SESSION_INDEX_SQL,
+  TASK_STEP_SESSION_ADD_COLUMNS_SQL,
+  TASK_STEP_ARTIFACT_TABLE_SQL,
+  TASK_STEP_ARTIFACT_INDEX_SQL,
+  TASK_CHECKS_TABLE_SQL,
+  TASK_CHECKS_INDEX_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
   MESSAGE_TAINTED_ADD_SQL,
@@ -218,6 +230,32 @@ async function runMigrations(
   await migrateMessageTainted(query);
   await query(RUNNER_TABLE_SQL);
   for (const statement of RUNNER_INDEX_SQL) {
+    await query(statement);
+  }
+  for (const statement of RUNNER_TOKEN_HASH_SQL) {
+    await query(statement);
+  }
+  await query(RUNNER_PAIRING_TABLE_SQL);
+  for (const statement of RUNNER_PAIRING_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(RUNNER_JOB_TABLE_SQL);
+  for (const statement of RUNNER_JOB_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(TASK_STEP_SESSION_TABLE_SQL);
+  for (const statement of TASK_STEP_SESSION_INDEX_SQL) {
+    await query(statement);
+  }
+  for (const statement of TASK_STEP_SESSION_ADD_COLUMNS_SQL) {
+    await query(statement);
+  }
+  await query(TASK_STEP_ARTIFACT_TABLE_SQL);
+  for (const statement of TASK_STEP_ARTIFACT_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(TASK_CHECKS_TABLE_SQL);
+  for (const statement of TASK_CHECKS_INDEX_SQL) {
     await query(statement);
   }
 }

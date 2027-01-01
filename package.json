@@ -17,6 +17,7 @@
     "eval:web-search": "node --conditions=react-server --import tsx evals/web-search/run.ts",
     "eval:readme-project": "node --conditions=react-server --import tsx evals/readme-project/run.ts",
     "eval:browser": "node --conditions=react-server --import tsx evals/browser/run.ts",
+    "runner": "tsx scripts/busyboy-runner.ts",
     "prepare": "git config core.hooksPath .githooks",
     "db:push": "drizzle-kit push"
   },

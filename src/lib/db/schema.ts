@@ -262,12 +262,214 @@ export const runner = pgTable(
     name: text("name").notNull(),
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
     capabilities: jsonb("capabilities").$type<RunnerCapabilities>().notNull().default({}),
+    tokenHash: text("token_hash"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("runner_user_id_idx").on(table.userId),
     uniqueIndex("runner_user_kind_name_idx").on(table.userId, table.kind, table.name),
+    uniqueIndex("runner_token_hash_idx").on(table.tokenHash),
+  ],
+);
+
+export const runnerPairing = pgTable(
+  "runner_pairing",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("runner_pairing_user_id_idx").on(table.userId),
+    uniqueIndex("runner_pairing_code_hash_idx").on(table.codeHash),
+  ],
+);
+
+export type RunnerJobStatus = "pending" | "running" | "done" | "failed" | "limit";
+
+export type RunnerJobInput = {
+  intention: string;
+  endState: string;
+  steps: string[];
+  cli: string;
+  checkpoint: { branch: string | null; commit: string | null };
+  repoUrl?: string;
+  repoFullName?: string | null;
+  typedRequest?: string;
+  projectMemory: string[];
+  ciLogs?: string;
+};
+
+export type RunnerJobResult = {
+  output: string;
+  detail: string;
+  memoryNote: string;
+  changedFiles: string[];
+  commandsRun: string[];
+  diffStat: string;
+  branch: string | null;
+  commit: string | null;
+  session?: {
+    cli: string;
+    cliSessionId: string | null;
+    thread: StepSessionThread;
+  };
+};
+
+export type StepSessionThreadRef = {
+  kind: "message" | "tool" | "command" | "file";
+  index: number;
+};
+
+export type StepSessionFileEdit = {
+  path: string;
+  action: string;
+  additions?: number;
+  deletions?: number;
+};
+
+export type StepSessionEvent =
+  | { type: "message"; role: string; content: string }
+  | { type: "command"; command: string; output: string; exitCode: number | null }
+  | { type: "edit"; path: string; additions?: number; deletions?: number }
+  | { type: "artifact"; artifactIds: string[] }
+  | { type: "file"; artifactId: string }
+  | { type: "commit"; sha: string; message?: string | null };
+
+export type StepSessionThread = {
+  messages: Array<{ role: string; content: string }>;
+  toolCalls: Array<{ name: string; input: unknown; output: unknown }>;
+  commands: Array<{ command: string; output: string; exitCode: number | null }>;
+  fileEdits: StepSessionFileEdit[];
+  commitSha: string | null;
+  commitMessage?: string | null;
+  events?: StepSessionEvent[];
+};
+
+export type TaskCheckKind = "human" | "auto";
+export type TaskCheckStatus =
+  | "pending"
+  | "running"
+  | "passed"
+  | "failed"
+  | "changes_requested";
+
+export type TaskCheckEvidenceRef = {
+  artifactId?: string;
+  sessionId?: string;
+  kind: "screenshot" | "output" | "log" | "file";
+  text?: string;
+  caption?: string;
+};
+
+export type TaskStepSessionStatus = "running" | "done" | "failed";
+
+export type StepSessionArtifactKind = "screenshot" | "image" | "video" | "file";
+
+export const runnerJob = pgTable(
+  "runner_job",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id").notNull(),
+    runnerId: text("runner_id").notNull(),
+    attempt: integer("attempt").notNull(),
+    status: text("status").$type<RunnerJobStatus>().notNull(),
+    input: jsonb("input").$type<RunnerJobInput>().notNull(),
+    result: jsonb("result").$type<RunnerJobResult | null>(),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("runner_job_user_id_idx").on(table.userId),
+    index("runner_job_runner_status_idx").on(table.runnerId, table.status),
+    index("runner_job_task_id_idx").on(table.taskId),
+  ],
+);
+
+export const taskStepSession = pgTable(
+  "task_step_session",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id").notNull(),
+    attempt: integer("attempt").notNull(),
+    runnerId: text("runner_id").notNull(),
+    runnerKind: text("runner_kind").notNull(),
+    cli: text("cli"),
+    cliSessionId: text("cli_session_id"),
+    resumeCommand: text("resume_command"),
+    thread: jsonb("thread").$type<StepSessionThread>().notNull(),
+    commitSha: text("commit_sha"),
+    jobId: text("job_id"),
+    stepIndex: integer("step_index"),
+    stepTitle: text("step_title"),
+    status: text("status").$type<TaskStepSessionStatus>().notNull().default("done"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    commitMessage: text("commit_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_step_session_user_id_idx").on(table.userId),
+    index("task_step_session_task_id_idx").on(table.taskId),
+    index("task_step_session_job_id_idx").on(table.jobId),
+    index("task_step_session_task_step_idx").on(table.taskId, table.stepIndex),
+  ],
+);
+
+export const taskChecks = pgTable(
+  "task_checks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id").notNull(),
+    text: text("text").notNull(),
+    kind: text("kind").$type<TaskCheckKind>().notNull(),
+    status: text("status").$type<TaskCheckStatus>().notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    howChecked: text("how_checked"),
+    failure: text("failure"),
+    evidence: jsonb("evidence").$type<TaskCheckEvidenceRef[]>().notNull().default([]),
+    sessionId: text("session_id"),
+    stepId: text("step_id"),
+    editRequest: text("edit_request"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_checks_user_id_idx").on(table.userId),
+    index("task_checks_task_id_idx").on(table.taskId),
+    index("task_checks_session_id_idx").on(table.sessionId),
+  ],
+);
+
+export const taskStepArtifact = pgTable(
+  "task_step_artifact",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    sessionId: text("session_id"),
+    taskId: text("task_id").notNull(),
+    jobId: text("job_id"),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    kind: text("kind").$type<StepSessionArtifactKind>().notNull(),
+    threadRef: jsonb("thread_ref").$type<StepSessionThreadRef>().notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_step_artifact_user_id_idx").on(table.userId),
+    index("task_step_artifact_session_id_idx").on(table.sessionId),
+    index("task_step_artifact_job_id_idx").on(table.jobId),
+    uniqueIndex("task_step_artifact_storage_key_idx").on(table.storageKey),
   ],
 );
 

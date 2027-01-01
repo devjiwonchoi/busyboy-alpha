@@ -152,70 +152,77 @@ export async function runLeasedTaskStep(input: {
   renewMs?: number;
 }): Promise<TaskStepResult> {
   const db = createScopedDb(input.userId);
-  const routed = await waitForRunnableRoute({
-    userId: input.userId,
-    taskId: input.taskId,
-  });
-  if (routed.kind === "local") {
-    throw new Error(
-      "A live local runner was selected, but this process has no local runner transport.",
-    );
-  }
-  await db.heartbeatRunner(routed.id);
-  const leased = await acquireWhenFree({
-    userId: input.userId,
-    taskId: input.taskId,
-    runnerId: routed.id,
-  });
-  const attempt = leased.attempt;
-  const ttlMs = input.ttlMs ?? TASK_LEASE_TTL_MS;
-  const renewMs = input.renewMs ?? TASK_LEASE_RENEW_MS;
-  const renewTimer = setInterval(() => {
-    void renewTaskLease({
+  for (;;) {
+    const routed = await waitForRunnableRoute({
       userId: input.userId,
       taskId: input.taskId,
-      runnerId: routed.id,
-      attempt,
-      ttlMs,
     });
-  }, renewMs);
-  try {
-    const current = await db.getTask(input.taskId);
-    const runner = input.createRunner(routed);
-    const result = await runner.runStep({
-      ...input.step,
-      userId: input.userId,
-      taskId: input.taskId,
-      checkpoint: input.step.checkpoint ?? {
-        branch: current?.headBranch ?? null,
-        commit: current?.headCommit ?? null,
-      },
-      onEvent: async (event) => {
-        await db.insertTaskEvent({
-          taskId: input.taskId,
-          type: event.type,
-          payload: event.payload ?? null,
-        });
-        await input.step.onEvent?.(event);
-      },
-    });
-    const stillHeld = await db.getTask(input.taskId);
-    if (
-      stillHeld?.leasedBy !== routed.id ||
-      stillHeld.attempt !== attempt
-    ) {
-      throw new Error("Task step lost its runner lease before the result was stored.");
+    if (routed.kind === "cloud") {
+      await db.heartbeatRunner(routed.id);
     }
-    await persistCheckpoint(input.userId, input.taskId, result);
-    return result;
-  } finally {
-    clearInterval(renewTimer);
-    await releaseTaskLease({
+    const leased = await acquireWhenFree({
       userId: input.userId,
       taskId: input.taskId,
       runnerId: routed.id,
-      attempt,
     });
+    const attempt = leased.attempt;
+    const ttlMs = input.ttlMs ?? TASK_LEASE_TTL_MS;
+    const renewMs = input.renewMs ?? TASK_LEASE_RENEW_MS;
+    const renewTimer = setInterval(() => {
+      void renewTaskLease({
+        userId: input.userId,
+        taskId: input.taskId,
+        runnerId: routed.id,
+        attempt,
+        ttlMs,
+      });
+    }, renewMs);
+    try {
+      const current = await db.getTask(input.taskId);
+      const runner = input.createRunner(routed);
+      const result = await runner.runStep({
+        ...input.step,
+        userId: input.userId,
+        taskId: input.taskId,
+        checkpoint: input.step.checkpoint ?? {
+          branch: current?.headBranch ?? null,
+          commit: current?.headCommit ?? null,
+        },
+        onEvent: async (event) => {
+          await db.insertTaskEvent({
+            taskId: input.taskId,
+            type: event.type,
+            payload: event.payload ?? null,
+          });
+          await input.step.onEvent?.(event);
+        },
+      });
+      const stillHeld = await db.getTask(input.taskId);
+      if (
+        stillHeld?.leasedBy !== routed.id ||
+        stillHeld.attempt !== attempt
+      ) {
+        throw new Error("Task step lost its runner lease before the result was stored.");
+      }
+      await persistCheckpoint(input.userId, input.taskId, result);
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const retryable =
+        routed.kind === "local" &&
+        (/offline/i.test(message) ||
+          /subscription limit/i.test(message) ||
+          /lost its runner lease/i.test(message));
+      if (!retryable) throw error;
+    } finally {
+      clearInterval(renewTimer);
+      await releaseTaskLease({
+        userId: input.userId,
+        taskId: input.taskId,
+        runnerId: routed.id,
+        attempt,
+      });
+    }
   }
 }
 
@@ -230,7 +237,7 @@ export async function withTaskLease<T>(input: {
   });
   if (routed.kind !== "cloud") {
     throw new Error(
-      "A live local runner was selected, but this process has no local runner transport.",
+      "A live local runner was selected for the mock worker path.",
     );
   }
   const leased = await acquireWhenFree({

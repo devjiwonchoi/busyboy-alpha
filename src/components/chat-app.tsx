@@ -14,6 +14,8 @@ import { ProjectDetail, type ProjectDetailModel } from "@/components/project-det
 import { CapabilitiesView } from "@/components/capabilities-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
+import { CheckEvidence } from "@/components/check-evidence";
+import { StepSessionScreen } from "@/components/step-session-view";
 import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
 import { ChatBubble } from "@/components/chat-bubble";
@@ -1236,7 +1238,11 @@ export function ChatApp({
   }
 
   useEffect(() => {
-    if (view !== "detail" || !route.taskRouteId) return;
+    if (
+      (view !== "detail" && view !== "check" && view !== "session") ||
+      !route.taskRouteId
+    )
+      return;
     let cancelled = false;
     const routeId = route.taskRouteId;
     async function loadDetail() {
@@ -1393,23 +1399,29 @@ export function ChatApp({
                 ? "Capabilities"
                 : "";
   const headerBackHref =
-    view === "project" || view === "detail"
-      ? "/tasks"
-      : view === "capabilities" ||
-          view === "memory" ||
-          view === "memories" ||
-          view === "usage"
-        ? "/settings"
-        : "/";
+    view === "check" || view === "session"
+      ? route.taskRouteId
+        ? `/tasks/${encodeURIComponent(route.taskRouteId)}`
+        : "/tasks"
+      : view === "project" || view === "detail"
+        ? "/tasks"
+        : view === "capabilities" ||
+            view === "memory" ||
+            view === "memories" ||
+            view === "usage"
+          ? "/settings"
+          : "/";
   const headerBackLabel =
-    view === "project" || view === "detail"
-      ? "Tasks"
-      : view === "capabilities" ||
-          view === "memory" ||
-          view === "memories" ||
-          view === "usage"
-        ? "Settings"
-        : "";
+    view === "check" || view === "session"
+      ? "Task"
+      : view === "project" || view === "detail"
+        ? "Tasks"
+        : view === "capabilities" ||
+            view === "memory" ||
+            view === "memories" ||
+            view === "usage"
+          ? "Settings"
+          : "";
   const backTestId =
     view === "tasks"
       ? "tasks-back"
@@ -1417,6 +1429,10 @@ export function ChatApp({
         ? "project-back"
         : view === "detail"
           ? "detail-back"
+          : view === "check"
+            ? "check-back"
+            : view === "session"
+              ? "session-back"
           : view === "settings"
             ? "settings-back"
             : view === "capabilities"
@@ -1698,6 +1714,22 @@ export function ChatApp({
           />
         ) : null}
 
+        {view === "check" && route.taskRouteId && route.checkRouteId ? (
+          <CheckEvidence
+            key={`${route.taskRouteId}:${route.checkRouteId}`}
+            taskRouteId={route.taskRouteId}
+            checkId={route.checkRouteId}
+          />
+        ) : null}
+
+        {view === "session" && route.taskRouteId && route.stepRouteId ? (
+          <StepSessionScreen
+            key={`${route.taskRouteId}:${route.stepRouteId}`}
+            taskRouteId={route.taskRouteId}
+            stepId={route.stepRouteId}
+          />
+        ) : null}
+
         {view === "detail" && !selectedTask ? (
           <div
             data-testid="task-missing"
@@ -1782,7 +1814,7 @@ export function ChatApp({
           />
         ) : null}
 
-        {view === "chat" ? (
+        {view === "chat" || view === "check" || view === "session" ? (
           <form
             className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-1 md:px-10"
             onSubmit={(event) => {

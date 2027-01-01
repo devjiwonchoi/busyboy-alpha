@@ -97,7 +97,9 @@ describe("sandbox worker patch, vision, and screenshots", () => {
           expect(shot.mediaType).toBe("image/png");
           expect(shot.data).toBeTruthy();
         }
-        return { text: "Updated the homepage.\nMEMORY_NOTE: homepage screenshot captured" };
+        return {
+          text: "Updated the homepage with ghs_installation_token.\nMEMORY_NOTE: homepage screenshot captured",
+        };
       }) as never,
     });
 
@@ -112,6 +114,16 @@ describe("sandbox worker patch, vision, and screenshots", () => {
       true,
     );
     expect(result.screenshotAttachments).toHaveLength(1);
+    expect(result.sessionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(result.sessionThread.toolCalls.some((call) => call.name === "screenshot_page")).toBe(
+      true,
+    );
+    expect(result.sessionArtifacts.some((artifact) => artifact.kind === "screenshot")).toBe(
+      true,
+    );
+    expect(JSON.stringify(result.sessionThread)).not.toContain("ghs_installation_token");
     const shotId = result.screenshotAttachments[0]?.id ?? "";
     const owner = await getAttachment(
       authedRequest(`http://localhost/api/attachments/${shotId}`),
@@ -214,5 +226,66 @@ describe("sandbox worker patch, vision, and screenshots", () => {
       }) as never,
     });
     expect(session.commands.join("\n")).not.toContain("storage.googleapis.com");
+  });
+
+  it("redacts sandbox env values and .env contents before the session leaves the runner", async () => {
+    const previous = process.env.CUSTOM_WORKER_TOKEN;
+    process.env.CUSTOM_WORKER_TOKEN = "sandbox-env-secret-value";
+    const session = createFakeSandboxSession({
+      files: {
+        "README.md": "hello",
+        ".env": "OPENAI_API_KEY=plain-sandbox-dotenv-secret\n",
+      },
+    });
+    try {
+      const result = await runTaskInSandbox({
+        taskId: "sandbox-redact",
+        intention: "write notes",
+        endState: "It should write notes",
+        steps: ["write"],
+        projectMemory: [],
+        session,
+        githubToken: "ghs_installation_token",
+        generateTextFn: (async ({
+          tools,
+        }: {
+          tools: {
+            write_file: {
+              execute: (input: { path: string; content: string }) => Promise<unknown>;
+            };
+            run_shell: {
+              execute: (input: { command: string }) => Promise<unknown>;
+            };
+          };
+        }) => {
+          await tools.write_file.execute({
+            path: "notes.txt",
+            content:
+              "sandbox-env-secret-value plain-sandbox-dotenv-secret ghs_installation_token\n",
+          });
+          await tools.run_shell.execute({
+            command: "echo sandbox-env-secret-value plain-sandbox-dotenv-secret",
+          });
+          return {
+            text: "used sandbox-env-secret-value and plain-sandbox-dotenv-secret\nMEMORY_NOTE: notes written",
+          };
+        }) as never,
+      });
+      const stored = JSON.stringify({
+        thread: result.sessionThread,
+        artifacts: result.sessionArtifacts.map((artifact) => ({
+          name: artifact.name,
+          text: artifact.bytes.toString("utf8"),
+        })),
+        commands: result.commandsRun,
+      });
+      expect(stored).not.toContain("sandbox-env-secret-value");
+      expect(stored).not.toContain("plain-sandbox-dotenv-secret");
+      expect(stored).not.toContain("ghs_installation_token");
+      expect(stored).toContain("[redacted]");
+    } finally {
+      if (previous === undefined) delete process.env.CUSTOM_WORKER_TOKEN;
+      else process.env.CUSTOM_WORKER_TOKEN = previous;
+    }
   });
 });

@@ -976,12 +976,21 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByRole("button", { name: "Continue chat" })).toHaveCount(0);
       await shot(page, "mobile_task_detail.png", { fullPage: false, scale: "css" });
 
+      const prioritySaved = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PATCH" &&
+          response.url().includes(`/api/tasks/${parent!.id}`) &&
+          response.ok(),
+      );
       await page.getByTestId("priority-picker").click();
       await page.getByRole("option", { name: "Urgent" }).click();
+      expect((await prioritySaved).ok()).toBe(true);
       await expect(page.getByTestId("priority-picker")).toContainText("Urgent");
       await expect
         .poll(async () => {
-          const persisted = await page.request.get(`/api/tasks/${parent!.id}`);
+          const persisted = await page.request.get(`/api/tasks/${parent!.id}`, {
+            headers: testApiHeaders,
+          });
           if (!persisted.ok()) return "";
           return ((await persisted.json()) as { task: { priority: string } }).task.priority;
         })
