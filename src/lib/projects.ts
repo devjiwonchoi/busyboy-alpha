@@ -22,6 +22,7 @@ import {
 } from "./project-model";
 import { extractGithubRepoFullName } from "./agent/sandbox-security";
 import { resolveProjectRepoFullName } from "./github-read";
+import { isOpenConfirmationDecision } from "./confirmation-card";
 import type { ProjectRoadmapPlan } from "./agent/project-roadmap";
 import {
   hashProjectPlanScope,
@@ -338,56 +339,70 @@ export async function promoteCrossProjectLesson(userId: string, lesson: string) 
 
 export async function listProjectOverviews(userId: string) {
   const db = createScopedDb(userId);
-  const [listed, tasks, plans] = await Promise.all([
-    db.listListedProjects(),
-    db.listTasks(),
-    db.listAwaitingProjectPlans(),
-  ]);
-  const projects = await Promise.all(
-    listed.map(async (project) => {
-      const projectTasks = tasks.filter((task) => task.projectId === project.id);
-      const counts = projectCounts(projectTasks);
-      const milestones = await db.listMilestones(project.id);
-      const progress = milestoneCompletion(milestones, projectTasks);
-      const memories = await db.listMemories("project", project.id);
-      return {
-        ...project,
-        counts,
-        summary: projectRowSummary(counts),
-        nextStep: nextProjectStep(projectTasks, project.nextStep),
-        milestoneCompleted: progress.completed,
-        milestoneTotal: progress.total,
-        currentMilestone: progress.currentTitle,
-        milestones: milestones.map((milestone) => {
-          const milestoneTasks = projectTasks.filter(
-            (task) => task.milestoneId === milestone.id,
-          );
-          const milestoneCounts = projectCounts(milestoneTasks);
-          const done =
-            milestoneCounts.total > 0 && milestoneCounts.done === milestoneCounts.total;
-          const status = done
-            ? "done"
-            : milestoneCounts.needsYou > 0
-              ? "needs_you"
-              : milestoneCounts.inProgress > 0
-                ? "in_progress"
-                : milestoneCounts.total === 0
-                  ? "todo"
-                  : "todo";
-          return {
-            id: milestone.id,
-            title: milestone.title,
-            status,
-            completed: milestoneCounts.done,
-            total: milestoneCounts.total,
-          };
-        }),
-        agentName: "Project agent",
-        memoryCount: memories.length,
-        workingCount: counts.inProgress,
-      };
-    }),
+  const [listed, tasks, plans, allMilestones, memoryCounts, mainMessages, unansweredNotify] =
+    await Promise.all([
+      db.listListedProjects(),
+      db.listTasks(),
+      db.listAwaitingProjectPlans(),
+      db.listMilestonesForUser(),
+      db.countProjectMemories(),
+      db.listMainMessages(),
+      db.listUnansweredNotifyEvents(),
+    ]);
+  const milestonesByProject = new Map<string, typeof allMilestones>();
+  for (const milestone of allMilestones) {
+    const list = milestonesByProject.get(milestone.projectId) ?? [];
+    list.push(milestone);
+    milestonesByProject.set(milestone.projectId, list);
+  }
+  const memoryCountByProject = new Map(
+    memoryCounts
+      .filter((row) => row.projectId)
+      .map((row) => [row.projectId as string, Number(row.count) || 0]),
   );
+  const projects = listed.map((project) => {
+    const projectTasks = tasks.filter((task) => task.projectId === project.id);
+    const counts = projectCounts(projectTasks);
+    const milestones = milestonesByProject.get(project.id) ?? [];
+    const progress = milestoneCompletion(milestones, projectTasks);
+    return {
+      ...project,
+      counts,
+      summary: projectRowSummary(counts),
+      nextStep: nextProjectStep(projectTasks, project.nextStep),
+      milestoneCompleted: progress.completed,
+      milestoneTotal: progress.total,
+      currentMilestone: progress.currentTitle,
+      milestones: milestones.map((milestone) => {
+        const milestoneTasks = projectTasks.filter(
+          (task) => task.milestoneId === milestone.id,
+        );
+        const milestoneCounts = projectCounts(milestoneTasks);
+        const done =
+          milestoneCounts.total > 0 && milestoneCounts.done === milestoneCounts.total;
+        const status = done
+          ? "done"
+          : milestoneCounts.needsYou > 0
+            ? "needs_you"
+            : milestoneCounts.inProgress > 0
+              ? "in_progress"
+              : milestoneCounts.total === 0
+                ? "todo"
+                : "todo";
+        return {
+          id: milestone.id,
+          title: milestone.title,
+          status,
+          completed: milestoneCounts.done,
+          total: milestoneCounts.total,
+        };
+      }),
+      agentName: "Project agent",
+      memoryCount: memoryCountByProject.get(project.id) ?? 0,
+      workingCount: counts.inProgress,
+    };
+  });
+  const pendingTaskIds = pendingDecisionTaskIds(tasks, mainMessages, unansweredNotify);
   const needsYou = [
     ...plans.map((plan) => {
       const project = listed.find((row) => row.id === plan.projectId);
@@ -401,7 +416,7 @@ export async function listProjectOverviews(userId: string) {
       };
     }),
     ...tasks
-      .filter((task) => task.status === "needs_you")
+      .filter((task) => pendingTaskIds.has(task.id))
       .map((task) => ({
         id: task.id,
         kind: "task" as const,
@@ -471,4 +486,61 @@ export async function getProjectDetail(userId: string, projectId: string) {
     thread,
     mainCanReadThread: mainThread.length >= 0,
   };
+}
+
+function pendingDecisionTaskIds(
+  tasks: Array<{ id: string; status: string; editRequested?: boolean }>,
+  messages: Array<{
+    id: string;
+    kind: string;
+    taskId?: string | null;
+    payload?: Record<string, unknown> | null;
+  }>,
+  unansweredNotify: Array<{
+    type: string;
+    taskId?: string | null;
+    messageId?: string | null;
+  }>,
+) {
+  const tasksById = new Map(tasks.map((task) => [task.id, task]));
+  const pending = new Set<string>();
+  for (const message of messages) {
+    if (!message.taskId) continue;
+    const task = tasksById.get(message.taskId);
+    if (
+      isOpenConfirmationDecision({
+        kind: message.kind,
+        payload: message.payload,
+        taskId: message.taskId,
+        task,
+      })
+    ) {
+      pending.add(message.taskId);
+    }
+  }
+  for (const event of unansweredNotify) {
+    if (!event.taskId) continue;
+    if (!["needs_you", "plan_change", "reminder"].includes(event.type)) continue;
+    const task = tasksById.get(event.taskId);
+    if (!task || task.status !== "needs_you" || task.editRequested) continue;
+    const related = messages.filter(
+      (message) =>
+        message.taskId === event.taskId &&
+        message.kind === "confirmation" &&
+        (!event.messageId || message.id === event.messageId),
+    );
+    if (
+      related.some((message) =>
+        isOpenConfirmationDecision({
+          kind: message.kind,
+          payload: message.payload,
+          taskId: message.taskId,
+          task,
+        }),
+      )
+    ) {
+      pending.add(event.taskId);
+    }
+  }
+  return pending;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormError } from "@/components/form-error";
+import { PageBackLink } from "@/components/page-back-link";
 import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
 import { useMemo, useState } from "react";
 
@@ -62,6 +63,7 @@ export function MemoryView({
       data-testid="memory-screen"
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
+      <PageBackLink href="/settings" label="Settings" testId="memory-settings-back" />
       <div className="flex shrink-0 flex-col gap-3 px-4 py-2">
         <input
           data-testid="memory-search"

@@ -114,7 +114,10 @@ async function migrateEmailVerifiedColumn(
 async function migrateTaskModel(
   query: (sqlText: string) => Promise<unknown>,
 ): Promise<void> {
+  const existing = readTaskColumns(await query(TASK_COLUMNS_SQL));
   for (const statement of TASK_MODEL_ADD_COLUMNS_SQL) {
+    const added = statement.match(/ADD COLUMN IF NOT EXISTS ([a-z_]+)/i);
+    if (added && existing.has(added[1])) continue;
     await query(statement);
   }
 
@@ -205,7 +208,11 @@ async function runMigrations(
   for (const statement of PROJECT_MODEL_SQL) {
     await query(statement);
   }
-  await backfillLegacyApprovedPlans(query);
+  try {
+    await backfillLegacyApprovedPlans(query);
+  } catch (error) {
+    console.error("[busyboy] Legacy approved-plan backfill failed", error);
+  }
   await migrateMessageTainted(query);
 }
 

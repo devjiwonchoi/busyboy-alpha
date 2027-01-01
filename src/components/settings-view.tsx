@@ -3,6 +3,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
@@ -501,21 +502,6 @@ export function SettingsView({
         ) : null}
 
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
-          <h2 className="text-sm font-medium">Capabilities</h2>
-          <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
-            Tools, execution, connections, memory, and the current model.
-          </p>
-          <a
-            href="/settings/capabilities"
-            data-testid="settings-capabilities-link"
-            className="mt-2 inline-flex min-h-11 items-center text-sm"
-            style={{ minHeight: 44 }}
-          >
-            View capabilities
-          </a>
-        </section>
-
-        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="main-model">
             <FieldLabel>Main router model</FieldLabel>
             <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
@@ -674,6 +660,39 @@ export function SettingsView({
             </button>
           </div>
         </section>
+
+        <nav
+          data-testid="settings-nav-links"
+          className="mb-4 flex flex-col rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)]"
+        >
+          <Link
+            href="/memory"
+            data-testid="settings-memory-link"
+            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
+            style={{ minHeight: 44 }}
+          >
+            Memory
+            <span aria-hidden>›</span>
+          </Link>
+          <Link
+            href="/usage"
+            data-testid="settings-usage-link"
+            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
+            style={{ minHeight: 44 }}
+          >
+            Usage
+            <span aria-hidden>›</span>
+          </Link>
+          <Link
+            href="/settings/capabilities"
+            data-testid="settings-capabilities-link"
+            className="flex min-h-11 items-center justify-between px-3.5 text-sm"
+            style={{ minHeight: 44 }}
+          >
+            Capabilities
+            <span aria-hidden>›</span>
+          </Link>
+        </nav>
 
         <section
           data-testid="settings-connections"

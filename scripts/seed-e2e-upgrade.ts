@@ -58,6 +58,33 @@ async function main() {
     ["e2e-upgrade-memory", userId, "remember the upgrade", now],
   );
   await db.query(
+    `INSERT INTO project_plans (
+       id, user_id, project_id, status, goal, completion_criterion, milestones, created_at, updated_at
+     ) VALUES ($1, $2, $3, 'approved', $4, $5, $6::jsonb, $7, $7)`,
+    [
+      "e2e-upgrade-plan",
+      userId,
+      "e2e-upgrade-project",
+      "Keep the old roadmap",
+      "The upgraded app still lists tasks",
+      JSON.stringify([
+        {
+          title: "Keep the old task",
+          completionCriterion: "The old task is still listed",
+          tasks: [
+            {
+              key: "keep-old",
+              intention: "Keep the old task",
+              endState: "The upgraded app still lists this task",
+              steps: ["preserve"],
+            },
+          ],
+        },
+      ]),
+      now,
+    ],
+  );
+  await db.query(
     `INSERT INTO stream_meta (id, next_seq) VALUES ('global', 2)
      ON CONFLICT (id) DO UPDATE SET next_seq = 2`,
   );
