@@ -18,15 +18,20 @@ describe("task progress model", () => {
     expect(checkerForCriterion("It should be easy to follow.")).toBe("human");
   });
 
-  it("maps loop phases onto the five stepper labels", () => {
-    expect(loopStepperIndex("align", "needs_you")).toBe(0);
-    expect(loopStepperIndex("research", "in_progress")).toBe(0);
-    expect(loopStepperIndex("execute", "in_progress")).toBe(1);
-    expect(loopStepperIndex("implement", "in_progress")).toBe(1);
-    expect(loopStepperIndex("moniterate", "in_progress")).toBe(2);
-    expect(loopStepperIndex("monitor", "in_progress")).toBe(2);
-    expect(loopStepperIndex("ready_for_review", "ready_for_review")).toBe(3);
-    expect(loopStepperIndex("retro", "done")).toBe(4);
+  it("maps loop phases onto the 11 stepper labels", () => {
+    expect(loopStepperIndex("intention", "needs_you")).toBe(0);
+    expect(loopStepperIndex("research", "in_progress")).toBe(1);
+    expect(loopStepperIndex("plan", "needs_you")).toBe(2);
+    expect(loopStepperIndex("align", "needs_you")).toBe(3);
+    expect(loopStepperIndex("execute", "in_progress")).toBe(4);
+    expect(loopStepperIndex("implement", "in_progress")).toBe(4);
+    expect(loopStepperIndex("review", "in_progress")).toBe(5);
+    expect(loopStepperIndex("iterate", "in_progress")).toBe(6);
+    expect(loopStepperIndex("push", "in_progress")).toBe(7);
+    expect(loopStepperIndex("moniterate", "in_progress")).toBe(8);
+    expect(loopStepperIndex("monitor", "in_progress")).toBe(8);
+    expect(loopStepperIndex("ready_for_review", "ready_for_review")).toBe(9);
+    expect(loopStepperIndex("retro", "done")).toBe(10);
   });
 
   it("uses the structured recovery action label when present", () => {
