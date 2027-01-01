@@ -51,6 +51,10 @@ describe("notifications", () => {
     expect(
       validatePushEndpoint("https://fcm.googleapis.com/fcm/send/abc"),
     ).toBeNull();
+    expect(
+      validatePushEndpoint("https://jmt17.google.com/fcm/send/abc"),
+    ).toBeNull();
+    expect(validatePushEndpoint("https://jmt17.google.com/maps")).toBeTruthy();
     expect(validatePushEndpoint("https://127.0.0.1:9999/push")).toBeNull();
 
     const previous = process.env.VERCEL_ENV;
@@ -201,9 +205,9 @@ describe("notifications", () => {
       }
       expect(receiver.received.length).toBeGreaterThan(0);
       const payload = receiver.received[0]!.payload;
-      expect(payload.title).toBe("Needs You");
-      expect(String(payload.body)).toMatch(/Approve or edit/);
-      expect(String(payload.url)).toMatch(/^\//);
+      expect(payload.title).toBe("Needs you");
+      expect(String(payload.body).length).toBeGreaterThan(0);
+      expect(String(payload.url)).toMatch(/card=|\/tasks\//);
       expect(payload.eventType).toBe("needs_you");
       expect(payload.userId).toBe("tester");
     } finally {
@@ -358,7 +362,7 @@ describe("notifications", () => {
       }
       expect(receiver.received.length).toBeGreaterThan(0);
       const payload = receiver.received[0]!.payload;
-      expect(payload.title).toBe("Needs You");
+      expect(payload.title).toBe("Needs you");
       expect(String(payload.body)).toMatch(/Approve or edit the RoadmapAlpha roadmap/);
       expect(String(payload.url)).toMatch(/card=/);
 

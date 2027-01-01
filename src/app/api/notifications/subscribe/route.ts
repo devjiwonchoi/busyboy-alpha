@@ -1,6 +1,6 @@
 import { createScopedDb } from "@/lib/db/scoped";
 import { validatePushEndpoint, validatePushKeys } from "@/lib/notifications/endpoint";
-import { isPushConfigured } from "@/lib/notifications/vapid";
+import { isPushConfigured, pushNotConfiguredResponse } from "@/lib/notifications/vapid";
 import { withAuth } from "@/lib/with-auth";
 import { z } from "zod";
 
@@ -16,7 +16,7 @@ const subscribeSchema = z.object({
 export async function POST(request: Request) {
   return withAuth(request, async (user) => {
     if (!isPushConfigured()) {
-      return Response.json({ error: "Notifications not configured" }, { status: 503 });
+      return pushNotConfiguredResponse();
     }
     const json = await request.json().catch(() => null);
     const parsed = subscribeSchema.safeParse(json);

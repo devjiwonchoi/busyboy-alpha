@@ -14,14 +14,17 @@ import { GET as getTask } from "@/app/api/tasks/[id]/route";
 import { POST as postNeedsYouAction } from "@/app/api/tasks/[id]/needs-you-action/route";
 import { authedRequest } from "../helpers";
 import {
+  FORCE_CLOSED_PR_INTENTION,
   FORCE_STALL_EXHAUST_INTENTION,
   FORCE_STALL_TASK_INTENTION,
   FORCE_WORKER_ERROR_INTENTION,
 } from "@/lib/agent/mock-provider";
 import { executeApprovedTask } from "@/lib/agent/worker";
+import { startApprovedTask } from "@/lib/agent/start-task";
+import { runTaskRecovery } from "@/lib/task-recovery";
 
-async function approvedTask(intention: string) {
-  const db = createScopedDb("tester");
+async function approvedTask(intention: string, userId = "tester") {
+  const db = createScopedDb(userId);
   const task = await db.insertTask({
     intention,
     endState: "The work is finished",
@@ -36,6 +39,11 @@ async function approvedTask(intention: string) {
     payload: { end_state: task.endState, steps: task.steps, decision: "approve" },
   });
   return task;
+}
+
+function eventTime(value: Date | string | null | undefined): number {
+  if (!value) return 0;
+  return value instanceof Date ? value.getTime() : Date.parse(String(value));
 }
 
 describe("task auto-recovery", () => {
@@ -230,5 +238,175 @@ describe("task auto-recovery", () => {
     const after = await db.getTask(task.id);
     expect(after?.status).toMatch(/done|ready_for_review|in_progress/);
     expect(after?.needsYouAction).toBeNull();
+  });
+
+  it("diagnoses a closed pull request instead of a generic exhaustion action", () => {
+    const action = heuristicNeedsYouAction({
+      error:
+        "PR #59 was closed and cannot be checked. Left the workspace unchanged to avoid duplicating PR #59.",
+      intention: "Deliver the README Local development section without duplicating PR #59",
+    });
+    expect(action.kind).toBe("custom");
+    expect(action.reason).toBe(
+      "PR #59 was closed; open a new PR for the README section.",
+    );
+    expect(action.reason).not.toMatch(/ran out of attempts/i);
+  });
+
+  it("keeps recovery serial when cron and reads trigger together", async () => {
+    const userId = "recovery-parallel";
+    const task = await approvedTask(FORCE_WORKER_ERROR_INTENTION, userId);
+    const db = createScopedDb(userId);
+    await db.updateTask(task.id, {
+      status: "failed",
+      loopError: "Forced worker failure",
+      result: "Forced worker failure",
+    });
+
+    await Promise.all([
+      runTaskRecovery(userId, task.id, "Forced worker failure"),
+      runTaskRecovery(userId, task.id, "Forced worker failure"),
+      reconcileUserTasks(userId),
+      reconcileUserTasks(userId),
+    ]);
+    await flushBackgroundWorkForTests();
+
+    const events = await db.listTaskEvents(task.id);
+    const started = events.filter(
+      (event) =>
+        event.type === "recovery_attempt" &&
+        (event.payload as { outcome?: string } | null)?.outcome === "started",
+    );
+    const attempts = started.map(
+      (event) => (event.payload as { attempt?: number } | null)?.attempt,
+    );
+    expect(new Set(attempts).size).toBe(attempts.length);
+    for (let index = 1; index < started.length; index += 1) {
+      expect(eventTime(started[index]?.createdAt)).toBeGreaterThanOrEqual(
+        eventTime(started[index - 1]?.createdAt),
+      );
+      const previousAttempt = attempts[index - 1];
+      const previousOutcome = events.find(
+        (event) =>
+          event.type === "recovery_attempt" &&
+          (event.payload as { attempt?: number; outcome?: string } | null)?.attempt ===
+            previousAttempt &&
+          (event.payload as { outcome?: string } | null)?.outcome !== "started",
+      );
+      expect(previousOutcome).toBeTruthy();
+      expect(eventTime(previousOutcome?.createdAt)).toBeLessThanOrEqual(
+        eventTime(started[index]?.createdAt),
+      );
+    }
+    const workerStarts = events.filter((event) => event.type === "started");
+    for (let index = 1; index < workerStarts.length; index += 1) {
+      expect(eventTime(workerStarts[index]?.createdAt)).toBeGreaterThanOrEqual(
+        eventTime(workerStarts[index - 1]?.createdAt),
+      );
+    }
+  });
+
+  it("lets each recovery attempt finish and waits out the backoff", async () => {
+    const userId = "recovery-fast-exhaust";
+    process.env.BUSYBOY_RECOVERY_BACKOFF_MS = "40";
+    const task = await approvedTask(FORCE_WORKER_ERROR_INTENTION, userId);
+    const db = createScopedDb(userId);
+    const startedAt = Date.now();
+    await expect(executeApprovedTask(userId, task.id)).rejects.toThrow(
+      /Forced worker failure/,
+    );
+    await flushBackgroundWorkForTests();
+    const elapsed = Date.now() - startedAt;
+
+    const exhausted = await db.getTask(task.id);
+    expect(exhausted?.status).toBe("needs_you");
+    const events = await db.listTaskEvents(task.id);
+    const recoveryStarts = events.filter(
+      (event) =>
+        event.type === "recovery_attempt" &&
+        (event.payload as { outcome?: string } | null)?.outcome === "started",
+    );
+    expect(recoveryStarts.length).toBeGreaterThan(0);
+    expect(elapsed).toBeGreaterThanOrEqual(40 * recoveryStarts.length);
+    const workerStarts = events.filter((event) => event.type === "started");
+    expect(workerStarts.length).toBeGreaterThanOrEqual(recoveryStarts.length);
+    for (const start of recoveryStarts) {
+      const attempt = (start.payload as { attempt?: number } | null)?.attempt;
+      const finished = events.find(
+        (event) =>
+          event.type === "recovery_attempt" &&
+          (event.payload as { attempt?: number; outcome?: string } | null)?.attempt ===
+            attempt &&
+          (event.payload as { outcome?: string } | null)?.outcome !== "started",
+      );
+      expect(finished).toBeTruthy();
+    }
+  });
+
+  it("does not run a worker after recovery exhausts to needs_you", async () => {
+    const userId = "recovery-post-exhaust";
+    const task = await approvedTask(FORCE_WORKER_ERROR_INTENTION, userId);
+    const db = createScopedDb(userId);
+    await expect(executeApprovedTask(userId, task.id)).rejects.toThrow(
+      /Forced worker failure/,
+    );
+    await flushBackgroundWorkForTests();
+    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+
+    const before = await db.listTaskEvents(task.id);
+    const exhaustedAt = before.findIndex((event) => event.type === "recovery_exhausted");
+    expect(exhaustedAt).toBeGreaterThanOrEqual(0);
+
+    await startApprovedTask(userId, task.id);
+    await runTaskRecovery(userId, task.id, "Forced worker failure");
+    await reconcileUserTasks(userId);
+    await flushBackgroundWorkForTests();
+    await executeApprovedTask(userId, task.id).catch(() => undefined);
+
+    const after = await db.listTaskEvents(task.id);
+    const postExhaust = after.slice(
+      after.findIndex((event) => event.type === "recovery_exhausted") + 1,
+    );
+    expect(postExhaust.some((event) => event.type === "started")).toBe(false);
+    expect(postExhaust.some((event) => event.type === "step_boundary")).toBe(false);
+    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+  });
+
+  it("skips switch_runner when no different live runner exists", async () => {
+    const userId = "recovery-no-op-switch";
+    process.env.BUSYBOY_RECOVERY_MAX_ATTEMPTS = "4";
+    const task = await approvedTask(FORCE_WORKER_ERROR_INTENTION, userId);
+    const db = createScopedDb(userId);
+    await db.updateTask(task.id, { preferredRunner: "cloud" });
+    await expect(executeApprovedTask(userId, task.id)).rejects.toThrow(
+      /Forced worker failure/,
+    );
+    await flushBackgroundWorkForTests();
+
+    const events = await db.listTaskEvents(task.id);
+    const strategies = events
+      .filter((event) => event.type === "recovery_attempt")
+      .map((event) => (event.payload as { strategy?: string } | null)?.strategy);
+    expect(strategies).not.toContain("switch_runner");
+    expect((await db.getTask(task.id))?.preferredRunner).not.toBe("local");
+  });
+
+  it("escalates a closed-PR failure with a concrete needs-you action", async () => {
+    const userId = "recovery-closed-pr";
+    const task = await approvedTask(
+      `Deliver the README Local development section without duplicating PR #59 ${FORCE_CLOSED_PR_INTENTION}`,
+      userId,
+    );
+    const db = createScopedDb(userId);
+    await expect(executeApprovedTask(userId, task.id)).rejects.toThrow(/PR #59 was closed/);
+    await flushBackgroundWorkForTests();
+
+    const exhausted = await db.getTask(task.id);
+    expect(exhausted?.status).toBe("needs_you");
+    expect(exhausted?.needsYouAction?.reason).toBe(
+      "PR #59 was closed; open a new PR for the README section.",
+    );
+    expect(exhausted?.needsYouAction?.label).toMatch(/README section/);
+    expect(exhausted?.needsYouAction?.reason).not.toMatch(/ran out of attempts/i);
   });
 });

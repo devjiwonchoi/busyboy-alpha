@@ -512,6 +512,8 @@ export function SettingsView({
           <FormError data-testid="settings-error">{saveError}</FormError>
         ) : null}
 
+        <NotificationsSettings headers={headers} />
+
         <div className="mb-2 flex flex-col">
           <button
             type="button"
@@ -857,8 +859,6 @@ export function SettingsView({
             ))}
           </div>
         </section>
-
-        <NotificationsSettings headers={headers} />
 
         <section
           data-testid="settings-github"

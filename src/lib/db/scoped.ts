@@ -19,6 +19,7 @@ import {
   pushSubscriptions,
   runner,
   streamMeta,
+  taskChecks,
   taskEvents,
   taskChecks,
   taskRetros,
@@ -37,6 +38,9 @@ import {
   type ProjectStatus,
   type RunnerCapabilities,
   type RunnerKind,
+  type TaskCheckEvidenceRef,
+  type TaskCheckKind,
+  type TaskCheckStatus,
   type TaskPriority,
   type TaskStatus,
 } from "./schema";
@@ -664,6 +668,9 @@ export function createScopedDb(userId: string) {
           status: "failed",
           result,
           loopError: result,
+          recoveryActive: false,
+          leasedBy: null,
+          leaseExpiresAt: null,
           lastProgressAt: new Date(),
           updatedAt: new Date(),
         })
@@ -674,6 +681,20 @@ export function createScopedDb(userId: string) {
             eq(tasks.status, "in_progress"),
           ),
         )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async clearTaskLease(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(tasks)
+        .set({
+          leasedBy: null,
+          leaseExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
         .returning();
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
@@ -729,7 +750,11 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
-    async claimTaskRecovery(taskId: string, maxAttempts: number) {
+    async claimTaskRecovery(
+      taskId: string,
+      maxAttempts: number,
+      expectedAttempt: number,
+    ) {
       const db = await getDb();
       const now = new Date();
       const rows = await db
@@ -739,6 +764,7 @@ export function createScopedDb(userId: string) {
           recoveryActive: true,
           recoveryAttempt: sql`${tasks.recoveryAttempt} + 1`,
           recoveryStartedAt: sql`coalesce(${tasks.recoveryStartedAt}, ${now})`,
+          workflowRunId: null,
           lastProgressAt: now,
           needsYouAction: null,
           updatedAt: now,
@@ -748,8 +774,14 @@ export function createScopedDb(userId: string) {
             eq(tasks.userId, uid),
             eq(tasks.id, taskId),
             eq(tasks.recoveryActive, false),
+            eq(tasks.recoveryAttempt, expectedAttempt),
             inArray(tasks.status, ["in_progress", "failed"]),
             lt(tasks.recoveryAttempt, maxAttempts),
+            or(
+              isNull(tasks.leasedBy),
+              isNull(tasks.leaseExpiresAt),
+              lt(tasks.leaseExpiresAt, now),
+            ),
           ),
         )
         .returning();
@@ -1657,11 +1689,61 @@ export function createScopedDb(userId: string) {
         auth: input.auth,
         userAgent: input.userAgent ?? null,
         expirationTime: input.expirationTime ?? null,
+        lastSuccessAt: null,
+        failureCount: 0,
         createdAt: now,
         updatedAt: now,
       };
       await db.insert(pushSubscriptions).values(row);
       return row;
+    },
+
+    async markPushSubscriptionSuccess(id: string) {
+      const db = await getDb();
+      const now = new Date();
+      await db
+        .update(pushSubscriptions)
+        .set({
+          lastSuccessAt: now,
+          failureCount: 0,
+          updatedAt: now,
+        })
+        .where(and(eq(pushSubscriptions.userId, uid), eq(pushSubscriptions.id, id)));
+    },
+
+    async markPushSubscriptionFailure(id: string) {
+      const db = await getDb();
+      await db
+        .update(pushSubscriptions)
+        .set({
+          failureCount: sql`${pushSubscriptions.failureCount} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(pushSubscriptions.userId, uid), eq(pushSubscriptions.id, id)));
+    },
+
+    async countNeedsYouItems() {
+      const db = await getDb();
+      const [taskRows, actionRows, planRows] = await Promise.all([
+        db
+          .select({ id: tasks.id, status: tasks.status })
+          .from(tasks)
+          .where(eq(tasks.userId, uid)),
+        db
+          .select({ id: connectorActions.id })
+          .from(connectorActions)
+          .where(
+            and(eq(connectorActions.userId, uid), eq(connectorActions.status, "needs_you")),
+          ),
+        db
+          .select({ id: projectPlans.id })
+          .from(projectPlans)
+          .where(and(eq(projectPlans.userId, uid), eq(projectPlans.status, "needs_you"))),
+      ]);
+      const taskCount = taskRows.filter(
+        (row) => row.status === "needs_you" || row.status === "ready_for_review",
+      ).length;
+      return taskCount + actionRows.length + planRows.length;
     },
 
     async deletePushSubscription(endpoint: string) {
@@ -1776,7 +1858,13 @@ export function createScopedDb(userId: string) {
       }
       const rows = await db
         .update(notifyEvents)
-        .set({ answeredAt: new Date() })
+        .set({
+          answeredAt: new Date(),
+          dedupeKey: sql`CASE
+            WHEN ${notifyEvents.dedupeKey} IS NULL THEN NULL
+            ELSE ${notifyEvents.dedupeKey} || ':answered:' || ${notifyEvents.id}
+          END`,
+        })
         .where(and(...filters))
         .returning({ id: notifyEvents.id });
       return rows.length;
@@ -2294,6 +2382,85 @@ export function createScopedDb(userId: string) {
         )
         .returning();
       return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async insertTaskCheck(input: {
+      id?: string;
+      taskId: string;
+      text: string;
+      kind: TaskCheckKind;
+      status: TaskCheckStatus;
+      checkedAt?: Date | null;
+      howChecked?: string | null;
+      failure?: string | null;
+      evidence?: TaskCheckEvidenceRef[];
+      sessionId?: string | null;
+      stepId?: string | null;
+      editRequest?: string | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .insert(taskChecks)
+        .values({
+          id: input.id ?? newId(),
+          userId: uid,
+          taskId: input.taskId,
+          text: input.text,
+          kind: input.kind,
+          status: input.status,
+          checkedAt: input.checkedAt ?? null,
+          howChecked: input.howChecked ?? null,
+          failure: input.failure ?? null,
+          evidence: input.evidence ?? [],
+          sessionId: input.sessionId ?? null,
+          stepId: input.stepId ?? null,
+          editRequest: input.editRequest ?? null,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async listTaskChecks(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.taskId, taskId)))
+        .orderBy(asc(taskChecks.createdAt));
+    },
+
+    async getTaskCheck(checkId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.id, checkId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async updateTaskCheck(
+      checkId: string,
+      patch: Partial<{
+        text: string;
+        kind: TaskCheckKind;
+        status: TaskCheckStatus;
+        checkedAt: Date | null;
+        howChecked: string | null;
+        failure: string | null;
+        evidence: TaskCheckEvidenceRef[];
+        sessionId: string | null;
+        stepId: string | null;
+        editRequest: string | null;
+      }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(taskChecks)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.id, checkId)))
+        .returning();
+      return rows[0] ?? null;
     },
   };
 }

@@ -41,7 +41,8 @@ test.describe("main harness chat 390x844", () => {
     const reply = page.getByTestId("chat-bubble-agent").last();
     await expect(reply).toContainText("Approve the merge card to continue.");
     await expect(reply.getByTestId("web-search-sources")).toHaveCount(0);
-    await card.getByTestId("connector-confirm-hold").click();
-    await expect(page.getByText("Held. The irreversible action will wait.")).toBeVisible();
+    await card.getByTestId("connector-confirm-edit").click();
+    await expect(card.getByTestId("connector-confirm-decided")).toHaveText("Edit requested");
+    await expect(page.getByTestId("reply-chip")).toBeVisible();
   });
 });

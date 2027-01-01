@@ -4,6 +4,7 @@ import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { applyProjectPlanConfirmation } from "@/lib/projects";
 import { createScopedDb } from "@/lib/db/scoped";
 import { formatErrorForUser } from "@/lib/format-error";
+import { isTrustedMutationOrigin } from "@/lib/request-origin";
 import { confirmSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
@@ -12,6 +13,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   return withAuth(request, async (user) => {
+    if (!isTrustedMutationOrigin(request)) {
+      return Response.json({ error: "Forbidden" }, { status: 403 });
+    }
     const { id } = await context.params;
     const json = await request.json().catch(() => null);
     const parsed = confirmSchema.safeParse(json);

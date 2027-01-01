@@ -38,6 +38,8 @@ import {
   TASK_PROGRESS_INDEX_SQL,
   RUNNER_TABLE_SQL,
   RUNNER_INDEX_SQL,
+  TASK_CHECKS_TABLE_SQL,
+  TASK_CHECKS_INDEX_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
   MESSAGE_TAINTED_ADD_SQL,
@@ -226,6 +228,10 @@ async function runMigrations(
     await query(statement);
   }
   for (const statement of TASK_PROGRESS_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(TASK_CHECKS_TABLE_SQL);
+  for (const statement of TASK_CHECKS_INDEX_SQL) {
     await query(statement);
   }
 }

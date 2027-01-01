@@ -66,18 +66,20 @@ test.describe("connectors 390x844", () => {
 
     const card = page.getByTestId("connector-confirmation-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
-    await expect(card.getByText("Needs You")).toBeVisible();
     await expect(card.getByTestId("connector-confirm-destination")).toHaveText(
       "Destination: Slack #general",
     );
     await expect(card.getByTestId("connector-confirm-body")).toHaveText("hello from e2e");
+    await expect(card.getByText("hello from e2e")).toHaveCount(1);
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
+    await expect(card.getByTestId("connector-confirm-edit")).toBeVisible();
     await expect(
       page.getByTestId("result-card").filter({ hasText: "Posted to Slack" }),
     ).toHaveCount(0);
 
-    await card.getByTestId("connector-confirm-hold").click();
+    await card.getByTestId("connector-confirm-edit").click();
     await expect(card.getByTestId("connector-confirm-approve")).toHaveCount(0);
+    await expect(card.getByTestId("connector-confirm-decided")).toHaveText("Edit requested");
     await expect(
       page.getByTestId("result-card").filter({ hasText: "Posted to Slack" }),
     ).toHaveCount(0);

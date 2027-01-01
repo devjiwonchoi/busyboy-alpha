@@ -178,7 +178,7 @@ test.describe("core project flow", () => {
     await expect(card).toContainText("Plan card — README");
     await expect(card).not.toContainText("**Plan card");
     await expect(card).not.toContainText("`pnpm dev`");
-    await expect(card).toContainText("Write docs");
+    await expect(card).toContainText("1 milestone · 1 task");
     await expect(card).not.toContainText("Write **docs**");
     await expect(
       page.getByTestId("chat-bubble-user").filter({ hasText: "Please run" }),
@@ -194,11 +194,10 @@ test.describe("core project flow", () => {
     const card = page.getByTestId("project-plan-card");
     await expect(card).toHaveCount(1, { timeout: 45_000 });
     await expect(card).toBeVisible();
-    await expect(card).toContainText("Document local development in README.md");
-    await expect(card.getByTestId("project-plan-task")).toContainText(
-      "Add a Local development section to README.md",
-    );
-    await expect(card).toContainText("End state:");
+    await expect(card).toContainText("Approve the project plan?");
+    await expect(card).toContainText("Add a Local development section to README.md");
+    await expect(card).toContainText("milestone");
+    await expect(card).toContainText("task");
     await expect(card).not.toContainText("Ship the first slice");
     await expect(card).not.toContainText("Read README.md, AGENTS.md");
     const approve = card.getByTestId("project-plan-approve");
@@ -258,6 +257,7 @@ test.describe("core project flow", () => {
     });
 
     await page.reload();
-    await expect(page.getByTestId("open-menu")).toHaveAttribute("aria-label", "Open menu");
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
+    await expect(page.getByTestId("nav-chat")).toHaveAttribute("aria-label", "Chat");
   });
 });

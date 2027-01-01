@@ -70,10 +70,25 @@ export function isOpenConfirmationDecision(input: {
     return !input.planStatus || input.planStatus === "needs_you";
   }
   if (typeof input.payload?.connectorActionId === "string") {
-    return input.payload?.status !== "held" && input.payload?.status !== "approved";
+    return (
+      input.payload?.status !== "held" &&
+      input.payload?.status !== "approved" &&
+      input.payload?.decision !== "edit"
+    );
   }
   if (typeof input.payload?.irreversibleAction === "string") {
     return true;
+  }
+  if (
+    input.payload?.recoveryExhausted === true ||
+    input.payload?.recoveryState === "exhausted" ||
+    (input.payload?.needsYouAction &&
+      typeof input.payload.needsYouAction === "object")
+  ) {
+    if (!input.taskId) return true;
+    if (!input.task) return false;
+    if (input.task.status === "canceled" || input.task.status === "done") return false;
+    return input.task.status === "needs_you" && !input.task.editRequested;
   }
   if (!input.taskId) return true;
   if (!input.task) return false;

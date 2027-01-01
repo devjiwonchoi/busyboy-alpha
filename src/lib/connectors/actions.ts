@@ -77,7 +77,7 @@ export async function queueConnectorWrite(input: {
 export async function applyConnectorActionDecision(input: {
   userId: string;
   actionId: string;
-  decision: "approve" | "hold";
+  decision: "approve" | "hold" | "edit";
   inReplyTo?: string;
 }) {
   const db = createScopedDb(input.userId);
@@ -115,6 +115,11 @@ export async function applyConnectorActionDecision(input: {
     });
     await markConfirmationDecision(db, action.id, "hold");
     return held;
+  }
+
+  if (input.decision === "edit") {
+    await markConfirmationDecision(db, action.id, "edit");
+    return action;
   }
 
   const claimed = await db.claimConnectorAction(action.id);
@@ -221,7 +226,7 @@ async function assertDisplayedWrite(
 async function markConfirmationDecision(
   db: ReturnType<typeof createScopedDb>,
   actionId: string,
-  decision: "approve" | "hold",
+  decision: "approve" | "hold" | "edit",
 ) {
   const messages = await db.listMessages();
   const card = [...messages]

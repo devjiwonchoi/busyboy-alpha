@@ -32,6 +32,22 @@ export function SessionPushGuard() {
       }
       if (cancelled) return;
       await writePushAccount(userId);
+      const notifications = await fetch("/api/notifications", {
+        cache: "no-store",
+      }).catch(() => null);
+      const payload = (await notifications?.json().catch(() => null)) as
+        | { needsYouCount?: number }
+        | null;
+      const count = payload?.needsYouCount;
+      if (typeof count === "number" && navigator.setAppBadge) {
+        try {
+          if (count > 0) await navigator.setAppBadge(count);
+          else if (navigator.clearAppBadge) await navigator.clearAppBadge();
+          else await navigator.setAppBadge(0);
+        } catch {
+          // Badging is optional.
+        }
+      }
     }
 
     void sync();

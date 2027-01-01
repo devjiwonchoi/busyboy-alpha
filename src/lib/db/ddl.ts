@@ -234,7 +234,53 @@ CREATE TABLE IF NOT EXISTS connector_actions (
 );
 CREATE INDEX IF NOT EXISTS connector_actions_user_id_idx ON connector_actions(user_id);
 CREATE INDEX IF NOT EXISTS connector_actions_user_status_idx ON connector_actions(user_id, status);
+
+CREATE TABLE IF NOT EXISTS task_checks (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  text text NOT NULL,
+  kind text NOT NULL,
+  status text NOT NULL,
+  checked_at timestamptz,
+  how_checked text,
+  failure text,
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+  session_id text,
+  step_id text,
+  edit_request text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS task_checks_user_id_idx ON task_checks(user_id);
+CREATE INDEX IF NOT EXISTS task_checks_task_id_idx ON task_checks(task_id);
+CREATE INDEX IF NOT EXISTS task_checks_session_id_idx ON task_checks(session_id);
 `;
+
+export const TASK_CHECKS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS task_checks (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  text text NOT NULL,
+  kind text NOT NULL,
+  status text NOT NULL,
+  checked_at timestamptz,
+  how_checked text,
+  failure text,
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+  session_id text,
+  step_id text,
+  edit_request text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const TASK_CHECKS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_checks_user_id_idx ON task_checks(user_id)`,
+  `CREATE INDEX IF NOT EXISTS task_checks_task_id_idx ON task_checks(task_id)`,
+  `CREATE INDEX IF NOT EXISTS task_checks_session_id_idx ON task_checks(session_id)`,
+] as const;
 
 export const EMAIL_VERIFIED_TYPE_SQL = `
 SELECT data_type AS "dataType"
@@ -515,11 +561,15 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   auth text NOT NULL,
   user_agent text,
   expiration_time timestamptz,
+  last_success_at timestamptz,
+  failure_count integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 )`;
 
 export const PUSH_SUBSCRIPTIONS_INDEX_SQL = [
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS last_success_at timestamptz`,
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS failure_count integer NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id)`,
   `DELETE FROM push_subscriptions
      WHERE id IN (

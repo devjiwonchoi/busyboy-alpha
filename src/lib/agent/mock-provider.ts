@@ -88,6 +88,9 @@ export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
 export const FORCE_STALL_TASK_INTENTION = "__BUSYBOY_STALL_TASK__";
 export const FORCE_STALL_EXHAUST_INTENTION = "__BUSYBOY_STALL_EXHAUST__";
+export const FORCE_CLOSED_PR_INTENTION = "__BUSYBOY_CLOSED_PR__";
+export const FORCE_CLOSED_PR_ERROR =
+  "PR #59 was closed and cannot be checked. Left the workspace unchanged to avoid duplicating PR #59. GitHub read access is unavailable.";
 export const FORCE_SLOW_PLAN_INTENTION = "__BUSYBOY_SLOW_PLAN__";
 export const FORCE_PR_RESULT_INTENTION = "__BUSYBOY_PR_RESULT__";
 export const FORCE_SCREENSHOT_RESULT_INTENTION = "__BUSYBOY_SCREENSHOT_RESULT__";
@@ -199,6 +202,9 @@ export const mockProvider: AgentProvider = {
       error.name = "GatewayInternalServerError";
       (error as Error & { statusCode: number }).statusCode = 503;
       throw error;
+    }
+    if (intention.includes(FORCE_CLOSED_PR_INTENTION)) {
+      throw new Error(FORCE_CLOSED_PR_ERROR);
     }
     const shared = memories.length > 0 ? ` Shared findings: ${memories.join(" | ")}` : "";
     await recordMockUsage({
