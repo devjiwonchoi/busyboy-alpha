@@ -58,6 +58,9 @@ export function isOpenConfirmationDecision(input: {
   planStatus?: string | null;
 }): boolean {
   if (input.kind !== "confirmation") return false;
+  if (input.payload?.superseded === true || input.payload?.skipped === true) {
+    return false;
+  }
   if (isConfirmationDecision(input.payload?.decision)) return false;
   const planId =
     typeof input.payload?.projectPlanId === "string"

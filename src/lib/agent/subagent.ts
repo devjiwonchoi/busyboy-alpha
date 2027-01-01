@@ -94,7 +94,12 @@ async function workerMayContinue(
   startedAttempt?: number,
 ) {
   const current = await db.getTask(taskId);
-  if (!current || current.status !== "in_progress" || current.editRequested) {
+  if (
+    !current ||
+    current.deletedAt ||
+    current.status !== "in_progress" ||
+    current.editRequested
+  ) {
     return false;
   }
   if (
@@ -115,7 +120,7 @@ async function readRunningTask(
   if (!current) {
     throw new UnapprovedTaskError(taskId, "missing");
   }
-  if (isStoppedStatus(current.status)) {
+  if (current.deletedAt || isStoppedStatus(current.status)) {
     return { stopped: true as const, task: current };
   }
   if (current.status !== "in_progress") {

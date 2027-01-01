@@ -115,7 +115,7 @@ describe("push trigger rules", () => {
     }
   });
 
-  it("uses Reconnect GitHub as the lock-screen title when GitHub access is missing", async () => {
+  it("uses Connect GitHub as the lock-screen title when GitHub is not connected", async () => {
     const receiver = await startPushReceiver();
     try {
       await subscribe(
@@ -146,7 +146,7 @@ describe("push trigger rules", () => {
         detail: "Send daily task summary is blocked. Tap to fix.",
       });
       expect(sent?.delivered).toBe(true);
-      expect(receiver.received[0]?.payload.title).toBe("Reconnect GitHub");
+      expect(receiver.received[0]?.payload.title).toBe("Connect GitHub");
       expect(receiver.received[0]?.payload.body).toBe(
         "Send daily task summary is blocked. Tap to fix.",
       );
@@ -193,7 +193,7 @@ describe("push trigger rules", () => {
         detail: "GitHub rejected the current credentials.",
       });
       expect(sent?.delivered).toBe(true);
-      expect(receiver.received[0]?.payload.title).toBe("Reconnect GitHub");
+      expect(receiver.received[0]?.payload.title).toBe("Connect GitHub");
       expect(receiver.received[0]?.payload.body).toBe(
         "Daily task summary is blocked. Tap to fix.",
       );

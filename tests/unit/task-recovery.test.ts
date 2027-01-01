@@ -138,7 +138,15 @@ describe("task auto-recovery", () => {
       repoFullName: "acme/web-app",
     });
     expect(action.kind).toBe("reconnect_github");
-    expect(action.label).toBe("Reconnect GitHub");
+    expect(action.label).toBe("Connect GitHub");
+    expect(action.reason).toBe("GitHub is not connected.");
+    const connected = heuristicNeedsYouAction({
+      error: "GitHub write access for acme/web-app is not available: missing token",
+      repoFullName: "acme/web-app",
+      githubConnected: true,
+    });
+    expect(connected.label).toBe("Reconnect GitHub");
+    expect(connected.reason).toBe("GitHub rejected the current credentials.");
     expect(action.attempts).toEqual([]);
   });
 
