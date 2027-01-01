@@ -714,6 +714,9 @@ test.describe("mobile chat 390x844", () => {
     const agentBubble = page.getByTestId("chat-bubble-agent").last();
     await expect(agentBubble).toBeVisible();
     await expect(agentBubble).toContainText(agentReply);
+    await expect(
+      page.locator("article").filter({ has: agentBubble }).getByText("Jarvis", { exact: true }),
+    ).toHaveCount(0);
     await expect(page.getByText("Compiling...")).toHaveCount(0);
 
     const viewport = page.viewportSize();
@@ -730,8 +733,8 @@ test.describe("mobile chat 390x844", () => {
     expect(userRightGap).toBeLessThan(userLeftGap);
 
     const agentLeftGap = agentBox!.x;
-    const agentRightGap = viewport!.width - (agentBox!.x + agentBox!.width);
-    expect(agentLeftGap).toBeLessThan(agentRightGap);
+    expect(agentLeftGap).toBeLessThan(24);
+    expect(agentBox!.width).toBeGreaterThan(viewport!.width * 0.8);
 
     const backgrounds = await page.evaluate(() => {
       const user = document.querySelector('[data-testid="chat-bubble-user"]');
@@ -742,7 +745,7 @@ test.describe("mobile chat 390x844", () => {
       };
     });
     expect(backgrounds.user).not.toEqual("");
-    expect(backgrounds.agent).not.toEqual("");
+    expect(backgrounds.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
     expect(backgrounds.user).not.toEqual(backgrounds.agent);
 
     const overflow = await page.evaluate(() => {
@@ -829,6 +832,7 @@ test.describe("mobile chat 390x844", () => {
           return payload.tasks.some((row) => row.intention.includes(`child${stamp}`));
         }, { timeout: 45_000 })
         .toBe(true);
+      await holdTasksMatching(page, `child${stamp}`);
 
       const listed = await page.request.get("/api/tasks");
       expect(listed.ok()).toBe(true);
@@ -1529,7 +1533,7 @@ test.describe("mobile chat 390x844", () => {
   test("v4 navigation opens the drawer, project, decision banner, and keeps the composer usable", async ({
     page,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     await openChat(page);
     await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
     await expect(page.getByTestId("app-header-title")).toHaveText("Jarvis");
@@ -1629,6 +1633,16 @@ test.describe("mobile chat 390x844", () => {
     ).toBeVisible();
     await waitForTaskAndApprove(page, slow);
     await holdTasksMatching(page, slow);
+
+    const prGoal = `Write a PR note nav${stamp} __BUSYBOY_PR_RESULT__`;
+    await page.getByLabel("Message").fill(prGoal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, prGoal);
+    const prResult = page.getByTestId("result-card").filter({ hasText: "pull request" }).last();
+    await expect(prResult.getByTestId("pr-link")).toBeVisible({ timeout: 45_000 });
+    await prResult.scrollIntoViewIfNeeded();
+    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
+    await holdTasksMatching(page, prGoal);
 
     await openMenu(page);
     await expect(page.getByTestId("drawer-jarvis")).toBeVisible();

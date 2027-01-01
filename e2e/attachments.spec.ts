@@ -46,6 +46,14 @@ test.describe("chat attachments 390x844", () => {
     const attachBox = await page.getByTestId("attach-button").boundingBox();
     expect(attachBox?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect((attachBox?.x ?? 0) < (sendBox?.x ?? 0)).toBe(true);
+    const pillBox = await page.getByTestId("composer-pill").boundingBox();
+    const fieldBox = await page.getByLabel("Message").boundingBox();
+    expect(pillBox?.height ?? 0).toBeGreaterThanOrEqual(46);
+    expect(pillBox?.height ?? 99).toBeLessThanOrEqual(56);
+    const centers = [attachBox, fieldBox, sendBox].map(
+      (box) => (box?.y ?? 0) + (box?.height ?? 0) / 2,
+    );
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(4);
     const composerBox = page.locator("form").filter({ has: page.getByLabel("Message") });
     const dropzone = composerBox.locator("[data-slot='file-input-dropzone']");
     const dropBorder = await dropzone.evaluate(

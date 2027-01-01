@@ -31,6 +31,7 @@ import {
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
+import { parseGithubPullUrl } from "@/lib/task-result";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import {
   confirmationDecision,
@@ -1589,8 +1590,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             >
               <Textarea
                 aria-label="Project message"
-                className="composer-field min-h-11 flex-1"
-                style={{ minHeight: 44 }}
+                className="composer-field flex-1"
+                rows={1}
+                autoResize
                 value={projectDraft}
                 onValueChange={setProjectDraft}
                 submitShortcut="enter"
@@ -1621,8 +1623,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             >
               <Textarea
                 aria-label="Message"
-                className="composer-field min-h-11 flex-1"
-                style={{ minHeight: 44 }}
+                className="composer-field flex-1"
+                rows={1}
+                autoResize
                 value={draft}
                 onValueChange={setDraft}
                 submitShortcut="enter"
@@ -1693,9 +1696,10 @@ function ChatRow({
   const eventType =
     typeof message.payload?.eventType === "string" ? message.payload.eventType : "";
 
+  const resultPr = resultPullRequest(message, tasks);
+
   return (
     <article className="flex w-full flex-col items-start gap-1" data-message-id={message.id}>
-      <span className="px-1 text-sm text-[var(--ui-muted-foreground)]">Jarvis</span>
       {eventType ? (
         <section
           data-testid="event-card"
@@ -1771,22 +1775,47 @@ function ChatRow({
         <section
           data-testid="result-card"
           data-task-id={message.taskId ?? undefined}
-          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+          className="flex w-full min-w-0 flex-col gap-2 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-3.5 py-3"
         >
-          <strong className="text-sm">Result</strong>
-          <MarkdownMessage className="mt-1 leading-relaxed">
-            {message.content}
+          <strong className="text-[15px]">Result</strong>
+          <MarkdownMessage className="leading-relaxed">
+            {resultPr
+              ? message.content
+                  .replace(
+                    /\n?\[PR #\d+\]\(https:\/\/github\.com\/[^)]+\)\n?/g,
+                    "\n",
+                  )
+                  .trim()
+              : message.content}
           </MarkdownMessage>
-          {messageAttachments(message).length > 0 ? (
-            <div data-testid="result-screenshot">
-              <MessageAttachments attachments={messageAttachments(message).slice(0, 1)} />
+          {resultPr || messageAttachments(message).length > 0 ? (
+            <div className="flex items-start justify-between gap-3">
+              {resultPr ? (
+                <a
+                  data-testid="pr-link"
+                  href={resultPr.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3 text-sm font-medium"
+                  style={{ minHeight: 44 }}
+                >
+                  PR #{resultPr.number}
+                </a>
+              ) : (
+                <span />
+              )}
+              {messageAttachments(message).length > 0 ? (
+                <div data-testid="result-screenshot" className="max-w-28">
+                  <MessageAttachments attachments={messageAttachments(message).slice(0, 1)} />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>
       ) : (
         <div
           data-testid="chat-bubble-agent"
-          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+          className="w-full min-w-0 px-1"
         >
           <MarkdownMessage className="leading-relaxed">
             {message.content.replace(/\n{0,2}Sources:\s[\s\S]*$/i, "").trim()}
@@ -1795,6 +1824,25 @@ function ChatRow({
         </div>
       )}
     </article>
+  );
+}
+
+function resultPullRequest(
+  message: ChatMessage,
+  tasks: TaskRow[],
+): { url: string; number: number } | null {
+  const payloadUrl =
+    typeof message.payload?.prUrl === "string" ? message.payload.prUrl : null;
+  const taskUrl = message.taskId
+    ? tasks.find((task) => task.id === message.taskId)?.prUrl
+    : null;
+  const fromText = message.content.match(
+    /https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+/,
+  )?.[0];
+  return (
+    parseGithubPullUrl(payloadUrl) ??
+    parseGithubPullUrl(taskUrl) ??
+    parseGithubPullUrl(fromText)
   );
 }
 

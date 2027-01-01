@@ -189,7 +189,7 @@ export function TaskDetail({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <section className="flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
+        <section className="flex flex-col gap-3">
           {parent ? (
             <button
               type="button"
@@ -202,7 +202,7 @@ export function TaskDetail({
             </button>
           ) : null}
 
-          <h2 className="text-2xl leading-snug font-medium break-words">
+          <h2 className="text-[28px] leading-tight font-semibold break-words">
             {taskTitle(task)}
           </h2>
 
@@ -274,7 +274,7 @@ export function TaskDetail({
             {task.endState}
           </MarkdownMessage>
 
-          {task.loopPhase || task.prUrl || task.loopError ? (
+          {task.headBranch || task.ciState || prLink || task.loopError ? (
             <div
               data-testid="task-loop"
               className="flex flex-col gap-1 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-950/60"
@@ -289,11 +289,12 @@ export function TaskDetail({
                 <a
                   data-testid="task-loop-pr"
                   href={prLink.url}
-                  className="underline"
+                  className="inline-flex min-h-11 w-fit items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 text-sm font-medium no-underline"
+                  style={{ minHeight: 44 }}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {prLink.url}
+                  PR #{prLink.number}
                 </a>
               ) : null}
               {task.loopError ? (
@@ -331,7 +332,7 @@ export function TaskDetail({
           ) : null}
         </section>
 
-        <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
+        <section className="mt-4 flex flex-col gap-3">
           <ol data-testid="task-steps" className="flex flex-col gap-2">
             {task.steps.map((step, index) => (
               <li key={`${step}-${index}`} className="flex gap-2 leading-relaxed">

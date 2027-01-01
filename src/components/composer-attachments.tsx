@@ -156,7 +156,7 @@ export function ComposerAttachments({
             </FileInputItem>
           </FileInputList>
         ) : null}
-        <div className="flex min-h-12 items-end gap-1 rounded-[28px] border border-[var(--ui-border)] bg-[var(--ui-background)] px-1.5 py-1.5 shadow-sm">
+        <div className="composer-pill" data-testid="composer-pill">
           <FileInputTrigger
             data-testid="attach-button"
             aria-label="Attach files"
