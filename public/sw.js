@@ -56,6 +56,23 @@ async function writePushAccount(userId) {
   }
 }
 
+async function setBadgeCount(count) {
+  if (!self.navigator || typeof self.navigator.setAppBadge !== "function") return;
+  try {
+    if (typeof count === "number" && Number.isFinite(count) && count > 0) {
+      await self.navigator.setAppBadge(Math.floor(count));
+      return;
+    }
+    if (typeof self.navigator.clearAppBadge === "function") {
+      await self.navigator.clearAppBadge();
+    } else {
+      await self.navigator.setAppBadge(0);
+    }
+  } catch {
+    // Badging is optional and must never hide the notification.
+  }
+}
+
 self.addEventListener("message", (event) => {
   if (!event.data || event.data.type !== "busyboy-account") return;
   const userId =
@@ -88,30 +105,41 @@ self.addEventListener("push", (event) => {
         sameAccount && typeof data.url === "string" && data.url.startsWith("/")
           ? data.url
           : "/";
+      const tag =
+        sameAccount && typeof data.tag === "string" && data.tag.trim()
+          ? data.tag.trim()
+          : undefined;
       await self.registration.showNotification(title, {
         body,
         icon: "/icon-192x192.png",
         badge: "/badge-72x72.png",
+        tag,
+        renotify: Boolean(tag),
         data: { url },
       });
+      if (sameAccount) {
+        await setBadgeCount(data.badge);
+      }
     })(),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url =
+  const path =
     event.notification.data && typeof event.notification.data.url === "string"
       ? event.notification.data.url
       : "/";
+  const url = new URL(path, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ("focus" in client) {
-          client.focus();
+          const focused = client.focus();
           if ("navigate" in client) {
-            return client.navigate(url);
+            return Promise.resolve(focused).then(() => client.navigate(url));
           }
+          return focused;
         }
       }
       if (self.clients.openWindow) {

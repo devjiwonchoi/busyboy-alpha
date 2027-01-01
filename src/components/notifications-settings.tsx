@@ -1,15 +1,23 @@
 "use client";
 
-import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
 import {
+  needsIosHomeScreenInstall,
+  notificationDeniedHint,
+  pushDeviceLabel,
   pushSupportError,
-  releaseBrowserPushSubscription,
-  rememberPushEndpoint,
-  urlBase64ToUint8Array,
-  writePushAccount,
+  subscribeToPush,
+  unsubscribeFromPush,
 } from "@/lib/notifications/client";
 
 type NotificationsPayload = {
@@ -17,8 +25,68 @@ type NotificationsPayload = {
   publicKey: string | null;
   subscribed: boolean;
   reminderMinutes: number;
+  needsYouCount?: number;
   error: string | null;
 };
+
+const HELPER = "Get notified when BusyBoy needs you or a PR is ready.";
+
+async function thisDeviceSubscribed(): Promise<boolean> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return false;
+  }
+  const registration = await navigator.serviceWorker.ready.catch(() => null);
+  const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+  return Boolean(subscription);
+}
+
+function BellIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="h-7 w-7 text-[var(--ui-primary)]"
+      fill="currentColor"
+    >
+      <path d="M12 3a6 6 0 0 0-6 6v2.2c0 .7-.2 1.4-.6 2L4 15.5c-.5.7 0 1.5.8 1.5h14.4c.8 0 1.3-.8.8-1.5l-1.4-2.3c-.4-.6-.6-1.3-.6-2V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 21Z" />
+    </svg>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="h-4 w-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    >
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </svg>
+  );
+}
+
+function ShareGlyph() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6 text-[var(--ui-primary)]" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M12 4v10" />
+      <path d="m8 8 4-4 4 4" />
+      <path d="M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6" />
+    </svg>
+  );
+}
+
+function PlusGlyph() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6 text-[var(--ui-primary)]" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
 
 export function NotificationsSettings({
   headers,
@@ -28,8 +96,10 @@ export function NotificationsSettings({
   const [payload, setPayload] = useState<NotificationsPayload | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [reminderDraft, setReminderDraft] = useState("30");
-  const [supportedError, setSupportedError] = useState<string | null>(null);
+  const [on, setOn] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [deviceLabel, setDeviceLabel] = useState("This device");
 
   async function load() {
     const response = await fetch("/api/notifications", { headers }).catch(() => null);
@@ -47,12 +117,17 @@ export function NotificationsSettings({
       return;
     }
     setPayload(body);
-    setReminderDraft(String(body.reminderMinutes ?? 30));
-    setSupportedError(pushSupportError());
+    const permission =
+      typeof Notification === "undefined" ? "default" : Notification.permission;
+    setDenied(permission === "denied");
+    const subscribedHere = await thisDeviceSubscribed();
+    setOn(subscribedHere && permission === "granted");
+    setDeviceLabel(pushDeviceLabel());
     if (!body.configured) {
-      setError("Notifications not configured");
+      setError(body.error || "Notifications not configured");
     } else {
-      setError("");
+      const support = needsIosHomeScreenInstall() ? null : pushSupportError();
+      setError(support ?? "");
     }
   }
 
@@ -78,12 +153,18 @@ export function NotificationsSettings({
         return;
       }
       setPayload(body);
-      setReminderDraft(String(body.reminderMinutes ?? 30));
-      setSupportedError(pushSupportError());
+      const permission =
+        typeof Notification === "undefined" ? "default" : Notification.permission;
+      setDenied(permission === "denied");
+      const subscribedHere = await thisDeviceSubscribed();
+      if (cancelled) return;
+      setOn(subscribedHere && permission === "granted");
+      setDeviceLabel(pushDeviceLabel());
       if (!body.configured) {
-        setError("Notifications not configured");
+        setError(body.error || "Notifications not configured");
       } else {
-        setError("");
+        const support = needsIosHomeScreenInstall() ? null : pushSupportError();
+        setError(support ?? "");
       }
     }
     void loadOnMount();
@@ -92,110 +173,45 @@ export function NotificationsSettings({
     };
   }, [headers]);
 
-  async function enable() {
+  async function enableFromTap() {
     setBusy(true);
     setError("");
-    const support = pushSupportError();
-    if (support) {
-      setSupportedError(support);
-      setError(support);
-      setBusy(false);
-      return;
-    }
-    if (!payload?.configured || !payload.publicKey) {
-      setError("Notifications not configured");
-      setBusy(false);
-      return;
-    }
     try {
-      const permission = await Promise.race([
-        Notification.requestPermission(),
-        new Promise<NotificationPermission>((resolve) => {
-          window.setTimeout(() => resolve(Notification.permission), 15_000);
-        }),
-      ]);
-      if (permission !== "granted") {
-        setError(
-          permission === "denied"
-            ? "Notification permission was denied."
-            : "Notification permission was not granted.",
-        );
-        setBusy(false);
+      const result = await subscribeToPush(headers);
+      if (!result.ok) {
+        const permission =
+          typeof Notification === "undefined" ? "default" : Notification.permission;
+        setDenied(permission === "denied");
+        setOn(false);
+        setError(result.error || "Could not enable notifications.");
         return;
       }
-      const registration = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise<never>((_, reject) => {
-          window.setTimeout(
-            () => reject(new Error("The notification service worker did not become ready.")),
-            10_000,
-          );
-        }),
-      ]);
-      const session = await fetch("/api/session", { headers, cache: "no-store" }).catch(
-        () => null,
-      );
-      const sessionBody = (await session?.json().catch(() => null)) as
-        | { user?: { id?: string } }
-        | null;
-      const userId = sessionBody?.user?.id?.trim() ?? "";
-      if (!userId) {
-        setError("Sign in to enable notifications.");
-        setBusy(false);
-        return;
-      }
-      await writePushAccount(userId);
-      const existing = await registration.pushManager.getSubscription();
-      if (existing) {
-        await existing.unsubscribe().catch(() => undefined);
-      }
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(payload.publicKey),
-      });
-      const json = subscription.toJSON();
-      const response = await fetch("/api/notifications/subscribe", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          endpoint: json.endpoint,
-          keys: json.keys,
-          expirationTime: json.expirationTime ?? null,
-        }),
-      }).catch(() => null);
-      if (!response) {
-        setError("Could not save the push subscription.");
-        setBusy(false);
-        return;
-      }
-      const body = (await response.json().catch(() => null)) as { error?: string } | null;
-      if (!response.ok) {
-        setError(body?.error || `Could not save the push subscription. (${response.status})`);
-        setBusy(false);
-        return;
-      }
-      rememberPushEndpoint(json.endpoint ?? subscription.endpoint);
+      setDenied(false);
+      setOn(true);
+      setDeviceLabel(pushDeviceLabel());
       await load();
     } catch (caught) {
-      const message =
+      setOn(false);
+      setError(
         caught instanceof Error && caught.message.trim()
           ? caught.message
-          : "Could not enable notifications.";
-      setError(message);
+          : "Could not enable notifications.",
+      );
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
-  async function disable() {
+  async function disableFromTap() {
     setBusy(true);
     setError("");
     try {
-      const released = await releaseBrowserPushSubscription(headers);
-      if (!released) {
-        setError("Could not disable notifications.");
-        setBusy(false);
+      const result = await unsubscribeFromPush(headers);
+      if (!result.ok) {
+        setError(result.error || "Could not disable notifications.");
         return;
       }
+      setOn(false);
       await load();
     } catch (caught) {
       setError(
@@ -203,8 +219,9 @@ export function NotificationsSettings({
           ? caught.message
           : "Could not disable notifications.",
       );
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function sendTest() {
@@ -228,131 +245,146 @@ export function NotificationsSettings({
     setBusy(false);
   }
 
-  async function saveReminder() {
-    setBusy(true);
-    setError("");
-    const reminderMinutes = Number.parseInt(reminderDraft, 10);
-    const response = await fetch("/api/notifications/reminder", {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ reminderMinutes }),
-    }).catch(() => null);
-    if (!response) {
-      setError("Could not save the reminder delay.");
-      setBusy(false);
-      return;
-    }
-    const body = (await response.json().catch(() => null)) as
-      | { reminderMinutes?: number; error?: string }
-      | null;
-    if (!response.ok) {
-      setError(body?.error || `Could not save the reminder delay. (${response.status})`);
-      setBusy(false);
-      return;
-    }
-    setReminderDraft(String(body?.reminderMinutes ?? reminderMinutes));
-    await load();
-    setBusy(false);
-  }
-
-  const loaded = payload !== null;
-  const configured = Boolean(payload?.configured);
-  const subscribed = Boolean(payload?.subscribed);
+  const note = denied ? notificationDeniedHint() : HELPER;
 
   return (
-    <section
-      data-testid="settings-notifications"
-      className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
-    >
-      <h2 className="text-sm font-medium">Notifications</h2>
-      <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
-        Get a push when a task needs you, a plan changes, a task fails, or a pull
-        request is ready, merged, or closed.
+    <section data-testid="settings-notifications" className="mb-8">
+      <div className="flex min-h-14 items-center gap-3" style={{ minHeight: 56 }}>
+        <BellIcon />
+        <span className="flex-1 text-[17px] font-semibold">Notifications</span>
+        <Switch
+          data-testid="settings-notifications-toggle"
+          checked={on}
+          disabled={busy}
+          aria-label="Notifications"
+          className="relative inline-flex h-[29px] w-12 shrink-0 cursor-pointer items-center rounded-full bg-[var(--ui-muted)] p-[3px] data-[checked]:bg-[var(--ui-primary)] data-[disabled]:opacity-50"
+          onCheckedChange={(next, details) => {
+            if (next && needsIosHomeScreenInstall()) {
+              details.cancel();
+              setInstallOpen(true);
+              return;
+            }
+            setOn(next);
+            if (next) {
+              void enableFromTap();
+              return;
+            }
+            void disableFromTap();
+          }}
+        >
+          <SwitchThumb className="block h-[23px] w-[23px] rounded-full bg-[var(--ui-primary-foreground)] shadow-sm transition-transform data-[checked]:translate-x-[19px]" />
+        </Switch>
+      </div>
+      <p
+        data-testid={
+          denied ? "settings-notifications-denied" : "settings-notifications-helper"
+        }
+        className={`mt-0.5 text-sm leading-5 ${
+          denied
+            ? "text-[var(--ui-foreground)]"
+            : "text-[var(--ui-muted-foreground)]"
+        }`}
+      >
+        {note}
       </p>
-      {loaded && !configured ? (
-        <FormError data-testid="settings-notifications-unconfigured">
-          Notifications not configured
-        </FormError>
-      ) : null}
-      {supportedError ? (
-        <FormError data-testid="settings-notifications-unsupported">
-          {supportedError}
-        </FormError>
-      ) : null}
-      {error && error !== "Notifications not configured" && error !== supportedError ? (
+      {error ? (
         <FormError data-testid="settings-notifications-error">{error}</FormError>
       ) : null}
-      <p
-        data-testid="settings-notifications-status"
-        className="mt-2 text-sm text-[var(--ui-muted-foreground)]"
-      >
-        {!loaded
-          ? "Loading…"
-          : !configured
-            ? "Notifications not configured"
-            : subscribed
-              ? "On"
-              : "Off"}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {subscribed ? (
+      {on ? (
+        <>
+          <p
+            data-testid="settings-notifications-device"
+            className="mt-4 flex items-center gap-2 text-sm text-[var(--ui-muted-foreground)]"
+          >
+            <PhoneIcon />
+            <span>This device</span>
+            <span className="ml-auto">{deviceLabel}</span>
+          </p>
           <button
             type="button"
-            data-testid="settings-notifications-disable"
-            className="min-h-11 rounded-xl px-3 text-sm"
-            style={{ minHeight: 44 }}
+            data-testid="settings-notifications-test"
+            className="mt-2 cursor-pointer bg-transparent p-0 text-sm font-medium text-[var(--ui-muted-foreground)] underline decoration-[var(--ui-border)] underline-offset-4 hover:text-[var(--ui-foreground)]"
             disabled={busy}
-            onClick={() => void disable()}
+            onClick={() => void sendTest()}
           >
-            {busy ? "Working…" : "Disable"}
+            Send test notification
           </button>
-        ) : (
-          <button
-            type="button"
-            data-testid="settings-notifications-enable"
-            className="min-h-11 rounded-xl px-3 text-sm"
-            style={{ minHeight: 44 }}
-            disabled={busy || !loaded || !configured}
-            onClick={() => void enable()}
-          >
-            {busy ? "Working…" : "Enable notifications"}
-          </button>
-        )}
-        <button
-          type="button"
-          data-testid="settings-notifications-test"
-          className="min-h-11 rounded-xl px-3 text-sm"
-          style={{ minHeight: 44 }}
-          disabled={busy || !configured || !subscribed}
-          onClick={() => void sendTest()}
+        </>
+      ) : null}
+
+      <Dialog open={installOpen} onOpenChange={setInstallOpen}>
+        <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_srgb,var(--ui-foreground)_28%,transparent)]" />
+        <DialogContent
+          data-testid="settings-notifications-install"
+          className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[var(--ui-background)] px-6 pb-6 pt-2.5 text-[var(--ui-foreground)]"
         >
-          Send test notification
-        </button>
-      </div>
-      <div className="mt-3">
-        <Field name="reminder-minutes">
-          <FieldLabel>Needs You reminder (minutes)</FieldLabel>
-          <Input
-            data-testid="settings-notifications-reminder"
-            type="number"
-            min={0}
-            max={1440}
-            aria-label="Needs You reminder minutes"
-            value={reminderDraft}
-            onValueChange={setReminderDraft}
+          <div
+            aria-hidden
+            className="mx-auto mb-5 h-1 w-9 rounded-full bg-[var(--ui-border)]"
           />
-        </Field>
-        <button
-          type="button"
-          data-testid="settings-notifications-reminder-save"
-          className="mt-2 min-h-11 rounded-xl px-3 text-sm"
-          style={{ minHeight: 44 }}
-          disabled={busy}
-          onClick={() => void saveReminder()}
-        >
-          Save reminder
-        </button>
-      </div>
+          <DialogTitle className="text-[22px] font-bold leading-7 tracking-[-0.025em]">
+            Install BusyBoy on iPhone
+          </DialogTitle>
+          <DialogDescription className="mt-2 text-sm leading-5 text-[var(--ui-muted-foreground)]">
+            On iPhone, notifications work in the installed app.
+          </DialogDescription>
+          <ol className="mt-5 flex list-none flex-col gap-3 p-0">
+            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
+              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--ui-muted)]">
+                <ShareGlyph />
+              </span>
+              <span>
+                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">1.</span>
+                Tap <strong>Share</strong> in Safari
+              </span>
+            </li>
+            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
+              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--ui-muted)]">
+                <PlusGlyph />
+              </span>
+              <span>
+                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">2.</span>
+                Choose <strong>Add to Home Screen</strong>
+              </span>
+            </li>
+            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
+              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[var(--ui-muted)]">
+                {/* Public PWA icon; next/image is unnecessary for a 34px static asset. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/apple-touch-icon.png"
+                  alt=""
+                  className="h-[34px] w-[34px] rounded-[9px]"
+                />
+              </span>
+              <span>
+                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">3.</span>
+                Open BusyBoy from your Home Screen
+              </span>
+            </li>
+            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
+              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--ui-muted)]">
+                <span className="flex h-[31px] w-[54px] items-center justify-end rounded-full bg-[var(--ui-primary)] p-[3px]">
+                  <span className="block h-[25px] w-[25px] rounded-full bg-[var(--ui-primary-foreground)]" />
+                </span>
+              </span>
+              <span>
+                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">4.</span>
+                Turn on <strong>Notifications</strong>
+              </span>
+            </li>
+          </ol>
+          <DialogClose
+            data-testid="settings-notifications-install-got-it"
+            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center rounded-2xl bg-[var(--ui-primary)] text-base font-semibold text-[var(--ui-primary-foreground)]"
+          >
+            Got it
+          </DialogClose>
+        </DialogContent>
+      </Dialog>
+      <span className="sr-only" data-testid="settings-notifications-status">
+        {payload === null ? "Loading" : on ? "On" : "Off"}
+      </span>
     </section>
   );
 }

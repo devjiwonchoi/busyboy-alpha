@@ -1,14 +1,16 @@
 import { createScopedDb } from "@/lib/db/scoped";
 import { sendPushToUser } from "@/lib/notifications/push";
-import { isPushConfigured } from "@/lib/notifications/vapid";
+import { isPushConfigured, pushNotConfiguredResponse } from "@/lib/notifications/vapid";
+import { notificationTag } from "@/lib/notifications/types";
 import { withAuth } from "@/lib/with-auth";
 
 export async function POST(request: Request) {
   return withAuth(request, async (user) => {
     if (!isPushConfigured()) {
-      return Response.json({ error: "Notifications not configured" }, { status: 503 });
+      return pushNotConfiguredResponse();
     }
-    const subscriptions = await createScopedDb(user.id).listPushSubscriptions();
+    const db = createScopedDb(user.id);
+    const subscriptions = await db.listPushSubscriptions();
     if (subscriptions.length === 0) {
       return Response.json(
         { error: "Enable notifications before sending a test." },
@@ -20,6 +22,8 @@ export async function POST(request: Request) {
       body: "Test notification delivered.",
       url: "/settings",
       eventType: "test",
+      tag: notificationTag({ state: "test", fallback: user.id }),
+      badge: await db.countNeedsYouItems(),
     });
     if (result.sent === 0) {
       return Response.json(

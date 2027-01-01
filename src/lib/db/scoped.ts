@@ -1624,11 +1624,61 @@ export function createScopedDb(userId: string) {
         auth: input.auth,
         userAgent: input.userAgent ?? null,
         expirationTime: input.expirationTime ?? null,
+        lastSuccessAt: null,
+        failureCount: 0,
         createdAt: now,
         updatedAt: now,
       };
       await db.insert(pushSubscriptions).values(row);
       return row;
+    },
+
+    async markPushSubscriptionSuccess(id: string) {
+      const db = await getDb();
+      const now = new Date();
+      await db
+        .update(pushSubscriptions)
+        .set({
+          lastSuccessAt: now,
+          failureCount: 0,
+          updatedAt: now,
+        })
+        .where(and(eq(pushSubscriptions.userId, uid), eq(pushSubscriptions.id, id)));
+    },
+
+    async markPushSubscriptionFailure(id: string) {
+      const db = await getDb();
+      await db
+        .update(pushSubscriptions)
+        .set({
+          failureCount: sql`${pushSubscriptions.failureCount} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(pushSubscriptions.userId, uid), eq(pushSubscriptions.id, id)));
+    },
+
+    async countNeedsYouItems() {
+      const db = await getDb();
+      const [taskRows, actionRows, planRows] = await Promise.all([
+        db
+          .select({ id: tasks.id, status: tasks.status })
+          .from(tasks)
+          .where(eq(tasks.userId, uid)),
+        db
+          .select({ id: connectorActions.id })
+          .from(connectorActions)
+          .where(
+            and(eq(connectorActions.userId, uid), eq(connectorActions.status, "needs_you")),
+          ),
+        db
+          .select({ id: projectPlans.id })
+          .from(projectPlans)
+          .where(and(eq(projectPlans.userId, uid), eq(projectPlans.status, "needs_you"))),
+      ]);
+      const taskCount = taskRows.filter(
+        (row) => row.status === "needs_you" || row.status === "ready_for_review",
+      ).length;
+      return taskCount + actionRows.length + planRows.length;
     },
 
     async deletePushSubscription(endpoint: string) {
@@ -1743,7 +1793,13 @@ export function createScopedDb(userId: string) {
       }
       const rows = await db
         .update(notifyEvents)
-        .set({ answeredAt: new Date() })
+        .set({
+          answeredAt: new Date(),
+          dedupeKey: sql`CASE
+            WHEN ${notifyEvents.dedupeKey} IS NULL THEN NULL
+            ELSE ${notifyEvents.dedupeKey} || ':answered:' || ${notifyEvents.id}
+          END`,
+        })
         .where(and(...filters))
         .returning({ id: notifyEvents.id });
       return rows.length;

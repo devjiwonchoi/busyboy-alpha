@@ -14,6 +14,29 @@ export function isIosDevice(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent);
 }
 
+export function needsIosHomeScreenInstall(): boolean {
+  return isIosDevice() && !isStandaloneDisplay();
+}
+
+export function pushDeviceLabel(): string {
+  if (typeof navigator === "undefined") return "This device";
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua)) return "iPad";
+  if (/Android/.test(ua)) return "Android";
+  if (/Mac/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "Windows";
+  if (/Linux/.test(ua)) return "Linux";
+  return "Browser";
+}
+
+export function notificationDeniedHint(): string {
+  if (isIosDevice()) {
+    return "Re-enable in iOS Settings → Notifications → BusyBoy.";
+  }
+  return "Re-enable notifications in your browser settings.";
+}
+
 export function isStandaloneDisplay(): boolean {
   if (typeof window === "undefined") return false;
   const media = window.matchMedia("(display-mode: standalone)").matches;
@@ -141,13 +164,93 @@ export async function releaseBrowserPushSubscription(
   return deleted;
 }
 
+export type PushSubscribeResult = {
+  ok: boolean;
+  error?: string;
+};
+
+export async function subscribeToPush(
+  headers: Record<string, string> = {},
+): Promise<PushSubscribeResult> {
+  const support = pushSupportError();
+  if (support) return { ok: false, error: support };
+
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    return {
+      ok: false,
+      error:
+        permission === "denied"
+          ? "Notification permission was denied."
+          : "Notification permission was not granted.",
+    };
+  }
+
+  const configResponse = await fetch("/api/notifications", {
+    headers,
+    cache: "no-store",
+  }).catch(() => null);
+  const config = (await configResponse?.json().catch(() => null)) as
+    | { configured?: boolean; publicKey?: string | null; error?: string | null }
+    | null;
+  if (!configResponse?.ok || !config?.configured || !config.publicKey) {
+    return {
+      ok: false,
+      error: config?.error || "Notifications not configured",
+    };
+  }
+
+  const registration = await navigator.serviceWorker.ready;
+  const existing = await registration.pushManager.getSubscription();
+  if (existing) {
+    await existing.unsubscribe().catch(() => undefined);
+  }
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(config.publicKey),
+  });
+  const json = subscription.toJSON();
+  const response = await fetch("/api/notifications/subscribe", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: json.endpoint,
+      keys: json.keys,
+      expirationTime: json.expirationTime ?? null,
+    }),
+  }).catch(() => null);
+  if (!response?.ok) {
+    const body = (await response?.json().catch(() => null)) as { error?: string } | null;
+    return {
+      ok: false,
+      error: body?.error || "Could not save the push subscription.",
+    };
+  }
+  rememberPushEndpoint(json.endpoint ?? subscription.endpoint);
+  const session = await fetch("/api/session", { headers, cache: "no-store" }).catch(
+    () => null,
+  );
+  const sessionBody = (await session?.json().catch(() => null)) as
+    | { user?: { id?: string } }
+    | null;
+  const userId = sessionBody?.user?.id?.trim() ?? "";
+  if (userId) await writePushAccount(userId);
+  return { ok: true };
+}
+
+export async function unsubscribeFromPush(
+  headers: Record<string, string> = {},
+): Promise<PushSubscribeResult> {
+  const released = await releaseBrowserPushSubscription(headers);
+  return released
+    ? { ok: true }
+    : { ok: false, error: "Could not disable notifications." };
+}
+
 export function pushSupportError(): string | null {
   if (typeof window === "undefined") return "Push notifications are not supported.";
   if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
     return "Push notifications are not supported in this browser.";
-  }
-  if (isIosDevice() && !isStandaloneDisplay()) {
-    return "On iPhone, add BusyBoy to the Home Screen, then enable notifications.";
   }
   return null;
 }

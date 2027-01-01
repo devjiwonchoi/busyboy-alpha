@@ -1,8 +1,15 @@
 import "server-only";
 
 import { sendNotification, setVapidDetails } from "web-push";
+import { isProductionRuntime } from "../env";
 import { createScopedDb } from "../db/scoped";
-import { isPushConfigured, vapidPrivateKey, vapidPublicKey, vapidSubject } from "./vapid";
+import {
+  isPushConfigured,
+  reportMissingVapid,
+  vapidPrivateKey,
+  vapidPublicKey,
+  vapidSubject,
+} from "./vapid";
 import type { NotificationPayload } from "./types";
 
 let vapidReady = false;
@@ -24,12 +31,19 @@ export async function sendPushToUser(
   payload: NotificationPayload,
 ): Promise<{ sent: number; removed: number; skipped: boolean }> {
   if (!isPushConfigured()) {
+    if (isProductionRuntime()) {
+      reportMissingVapid();
+    }
     return { sent: 0, removed: 0, skipped: true };
   }
   ensureVapid();
   const db = createScopedDb(userId);
   const subscriptions = await db.listPushSubscriptions();
-  const body = JSON.stringify({ ...payload, userId });
+  const badge =
+    typeof payload.badge === "number" && Number.isFinite(payload.badge)
+      ? payload.badge
+      : await db.countNeedsYouItems();
+  const body = JSON.stringify({ ...payload, badge, userId });
   let sent = 0;
   let removed = 0;
   const now = Date.now();
@@ -59,6 +73,7 @@ export async function sendPushToUser(
         body,
         { TTL: 60 * 60 },
       );
+      await db.markPushSubscriptionSuccess(owned.id);
       sent += 1;
     } catch (error) {
       const status = statusCodeOf(error);
@@ -67,6 +82,7 @@ export async function sendPushToUser(
         removed += 1;
         continue;
       }
+      await db.markPushSubscriptionFailure(owned.id);
       console.error("[busyboy] Push delivery failed", {
         userId,
         status,

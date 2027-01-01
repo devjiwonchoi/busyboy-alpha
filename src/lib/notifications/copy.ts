@@ -20,7 +20,7 @@ function taskLabel(refNumber?: number | null, detail?: string | null): string {
 export function notificationTitle(type: UserEventType | "reminder"): string {
   switch (type) {
     case "needs_you":
-      return "Needs You";
+      return "Needs you";
     case "plan_change":
       return "Plan changed";
     case "task_failed":
@@ -44,13 +44,13 @@ export function notificationBody(input: {
   const label = taskLabel(input.refNumber, input.detail);
   switch (input.type) {
     case "needs_you":
-      return clip(`Approve or edit ${label}.`);
+      return clip(input.detail?.trim() || `Approve or edit ${label}.`);
     case "plan_change":
       return clip(`Review the updated plan for ${label}.`);
     case "task_failed":
       return clip(`${label} needs a retry or a new end state.`);
     case "pr_ready":
-      return clip(`Review the pull request for ${label}.`);
+      return clip(input.detail?.trim() || `Review the pull request for ${label}.`);
     case "pr_merged":
       return clip(`The pull request for ${label} was merged.`);
     case "pr_closed":
@@ -67,13 +67,13 @@ export function notificationUrl(input: {
   messageId?: string | null;
 }): string {
   if (input.type === "test") return "/settings";
-  if (input.messageId && (input.type === "needs_you" || input.type === "plan_change" || input.type === "reminder")) {
-    return `/?card=${encodeURIComponent(input.messageId)}`;
-  }
   if (typeof input.refNumber === "number" && input.refNumber > 0) {
     return `/tasks/${input.refNumber}`;
   }
   if (input.taskId) return `/tasks/${encodeURIComponent(input.taskId)}`;
+  if (input.messageId && (input.type === "needs_you" || input.type === "plan_change" || input.type === "reminder")) {
+    return `/?card=${encodeURIComponent(input.messageId)}`;
+  }
   if (input.messageId) return `/?card=${encodeURIComponent(input.messageId)}`;
   return "/";
 }

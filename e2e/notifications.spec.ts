@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { startPushReceiver } from "../tests/push-receiver";
 
@@ -9,15 +13,131 @@ const testApiHeaders = {
 test.describe("proactive notifications", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("settings shows notification controls and a visible unconfigured or permission state", async ({
+  test("creates a subscription and sends a test push through the mocked push service", async ({
+    page,
+    e2eUser,
+  }) => {
+    const receiver = await startPushReceiver();
+    try {
+      await page.goto("/");
+      const subscribed = await page.request.post("/api/notifications/subscribe", {
+        headers: {
+          ...e2eUser.headers,
+          "Content-Type": "application/json",
+        },
+        data: {
+          endpoint: receiver.endpoint,
+          keys: receiver.subscription.keys,
+        },
+      });
+      expect(subscribed.ok()).toBe(true);
+
+      const sent = await page.request.post("/api/notifications/test", {
+        headers: e2eUser.headers,
+      });
+      expect(sent.ok()).toBe(true);
+      await expect
+        .poll(() => receiver.received.length, { timeout: 10_000 })
+        .toBeGreaterThan(0);
+      expect(receiver.received[0]?.payload.body).toBe("Test notification delivered.");
+      expect(receiver.received[0]?.payload.userId).toBe(e2eUser.id);
+      expect(receiver.received[0]?.payload.tag).toBe(`${e2eUser.id}:test`);
+    } finally {
+      await page.request.delete("/api/notifications/subscribe", {
+        headers: {
+          ...e2eUser.headers,
+          "Content-Type": "application/json",
+        },
+        data: { endpoint: receiver.endpoint },
+      });
+      await receiver.close();
+    }
+  });
+
+  test("settings shows the notifications toggle and helper copy", async ({
     page,
   }) => {
     await page.goto("/settings");
     await expect(page.getByTestId("settings-notifications")).toBeVisible();
-    await expect(page.getByTestId("settings-notifications-status")).toBeVisible();
-    await expect(page.getByTestId("settings-notifications-enable")).toBeVisible();
-    await expect(page.getByTestId("settings-notifications-test")).toBeVisible();
-    await expect(page.getByTestId("settings-notifications-reminder")).toBeVisible();
+    await expect(page.getByTestId("settings-notifications-toggle")).toBeVisible();
+    await expect(page.getByTestId("settings-notifications-helper")).toHaveText(
+      "Get notified when BusyBoy needs you or a PR is ready.",
+    );
+    await expect(page.getByTestId("settings-notifications-toggle")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+
+  test("turning notifications on subscribes this device and can send a test", async ({
+    e2eUser,
+    baseURL,
+  }) => {
+    const origin = baseURL ?? "http://127.0.0.1:3000";
+    const userDataDir = await mkdtemp(path.join(tmpdir(), "busyboy-push-"));
+    const context = await chromium.launchPersistentContext(userDataDir, {
+      channel: "chromium",
+      headless: true,
+      permissions: ["notifications"],
+      viewport: { width: 390, height: 844 },
+      baseURL: origin,
+    });
+    try {
+      await context.addCookies([
+        {
+          name: "busyboy_test_user",
+          value: e2eUser.id,
+          url: origin,
+        },
+      ]);
+      await context.setExtraHTTPHeaders({
+        "x-test-user-id": e2eUser.id,
+        "x-test-user-email": e2eUser.email,
+      });
+      const page = context.pages()[0] ?? (await context.newPage());
+      await page.goto("/settings");
+      await page.getByTestId("settings-notifications-toggle").click();
+      const error = page.getByTestId("settings-notifications-error");
+      await expect(page.getByTestId("settings-notifications-device")).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(error).toHaveCount(0);
+      await expect(page.getByTestId("settings-notifications-device")).toContainText(
+        "This device",
+      );
+      await expect(page.getByTestId("settings-notifications-test")).toBeVisible();
+      await expect(page.getByTestId("settings-notifications-toggle")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await page.getByTestId("settings-notifications-test").click();
+      await expect(error).toHaveCount(0);
+    } finally {
+      await context.close();
+      await rm(userDataDir, { recursive: true, force: true });
+    }
+  });
+
+  test("denied notification permission shows the re-enable hint", async ({
+    page,
+    context,
+  }) => {
+    await context.clearPermissions();
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", {
+        configurable: true,
+        get: () => "denied",
+      });
+      Notification.requestPermission = async () => "denied";
+    });
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-notifications-denied")).toHaveText(
+      "Re-enable notifications in your browser settings.",
+    );
+    await expect(page.getByTestId("settings-notifications-toggle")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   });
 
   test("subscribe, emit a Needs You event, deliver the push payload, re-ping once, and cancel on answer", async ({
@@ -54,8 +174,8 @@ test.describe("proactive notifications", () => {
         .poll(() => receiver.received.length, { timeout: 20_000 })
         .toBeGreaterThan(0);
       const first = receiver.received[0]!.payload;
-      expect(first.title).toBe("Needs You");
-      expect(String(first.body)).toMatch(/Approve or edit/);
+      expect(first.title).toBe("Needs you");
+      expect(String(first.body).length).toBeGreaterThan(0);
       expect(String(first.url)).toMatch(/card=|\/tasks\//);
       expect(first.userId).toBe(e2eUser.id);
 
@@ -208,5 +328,46 @@ test.describe("proactive notifications", () => {
       });
       await receiver.close();
     }
+  });
+});
+
+test.describe("iPhone Safari notifications", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+  });
+
+  test("toggle opens the install sheet instead of asking for permission", async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    await page.getByTestId("settings-notifications-toggle").click();
+    await expect(page.getByTestId("settings-notifications-install")).toBeVisible();
+    await expect(page.getByText("Install BusyBoy on iPhone")).toBeVisible();
+    await expect(page.getByText("On iPhone, notifications work in the installed app.")).toBeVisible();
+    await expect(page.getByText("Tap Share in Safari")).toBeVisible();
+    await expect(page.getByText("Choose Add to Home Screen")).toBeVisible();
+    await expect(page.getByText("Open BusyBoy from your Home Screen")).toBeVisible();
+    await expect(page.getByText("Turn on Notifications")).toBeVisible();
+    await page.getByTestId("settings-notifications-install-got-it").click();
+    await expect(page.getByTestId("settings-notifications-install")).toHaveCount(0);
+    await expect(page.getByTestId("settings-notifications-toggle")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+
+  test("denied permission shows the iOS re-enable hint", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", {
+        configurable: true,
+        get: () => "denied",
+      });
+    });
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-notifications-denied")).toHaveText(
+      "Re-enable in iOS Settings → Notifications → BusyBoy.",
+    );
   });
 });

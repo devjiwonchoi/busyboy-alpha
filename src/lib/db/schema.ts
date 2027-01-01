@@ -453,6 +453,8 @@ export const pushSubscriptions = pgTable(
     auth: text("auth").notNull(),
     userAgent: text("user_agent"),
     expirationTime: timestamp("expiration_time", { withTimezone: true }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

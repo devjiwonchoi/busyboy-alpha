@@ -3,10 +3,12 @@ import "server-only";
 import { createScopedDb } from "../db/scoped";
 import { chatCardText, notificationBody, notificationTitle, notificationUrl } from "./copy";
 import { sendPushToUser } from "./push";
+import { shouldNotifyTaskState, taskPushDedupeKey } from "./triggers";
 import {
   clampReminderMinutes,
   DEFAULT_REMINDER_MINUTES,
   REMINDER_EVENT_TYPES,
+  notificationTag,
   type EmitUserEventInput,
   type NotificationPayload,
   type UserEventType,
@@ -106,6 +108,12 @@ export async function emitUserEvent(
       eventType: input.type,
       taskId: input.taskId ?? null,
       messageId: input.messageId ?? null,
+      tag: notificationTag({
+        taskId: input.taskId,
+        state: input.type,
+        fallback: input.connectorActionId ?? input.projectPlanId ?? input.messageId,
+      }),
+      badge: await db.countNeedsYouItems(),
     };
     await sendPushToUser(userId, payload);
     return { id: row.id, delivered: true };
@@ -138,16 +146,46 @@ export async function emitTaskNeedsYou(input: {
   refNumber?: number | null;
   messageId?: string | null;
   detail?: string | null;
+  title?: string | null;
   planChange?: boolean;
 }) {
+  const task = await createScopedDb(input.userId).getTask(input.taskId);
+  if (task && !shouldNotifyTaskState(task.status) && task.status !== "needs_you") {
+    return null;
+  }
+  if (task && (task.status === "in_progress" || task.status === "todo")) {
+    return null;
+  }
+  const action = task?.needsYouAction ?? null;
+  const rawTitle = input.title?.trim() ?? "";
+  const genericTitle = !rawTitle || /^needs you$/i.test(rawTitle);
+  const githubBlocked =
+    action?.kind === "reconnect_github" ||
+    /github/i.test(task?.loopError ?? "") ||
+    /github write access is missing|reconnect github/i.test(input.detail ?? "");
+  const title = !genericTitle
+    ? rawTitle
+    : githubBlocked
+      ? "Reconnect GitHub"
+      : action?.label?.trim() ||
+        task?.intention?.trim() ||
+        (input.planChange ? "Plan changed" : "Needs you");
+  const detail = githubBlocked
+    ? `${task?.intention?.trim() || "This task"} is blocked. Tap to fix.`
+    : input.detail?.trim() && input.detail.trim() !== title
+      ? input.detail.trim()
+      : action?.reason?.trim() || task?.loopError?.trim() || "Tap to review.";
   return emitUserEvent(input.userId, {
     type: input.planChange ? "plan_change" : "needs_you",
     taskId: input.taskId,
-    refNumber: input.refNumber,
+    refNumber: input.refNumber ?? task?.refNumber,
     messageId: input.messageId,
-    detail: input.detail,
+    title,
+    detail,
     skipChatCard: true,
-    dedupeKey: `${input.planChange ? "plan_change" : "needs_you"}:task:${input.taskId}:${input.messageId ?? "card"}`,
+    dedupeKey: input.planChange
+      ? `plan_change:task:${input.taskId}`
+      : taskPushDedupeKey(input.taskId, "needs_you"),
   });
 }
 
@@ -175,14 +213,22 @@ export async function emitPrEvent(input: {
   detail?: string | null;
   skipChatCard?: boolean;
 }) {
+  const task =
+    input.type === "pr_ready"
+      ? await createScopedDb(input.userId).getTask(input.taskId)
+      : null;
   return emitUserEvent(input.userId, {
     type: input.type,
     taskId: input.taskId,
-    refNumber: input.refNumber,
-    detail: input.detail,
+    refNumber: input.refNumber ?? task?.refNumber,
+    title: input.type === "pr_ready" ? "PR ready for review" : undefined,
+    detail: input.detail?.trim() || task?.intention || input.detail,
     skipChatCard: input.skipChatCard ?? input.type === "pr_ready",
     reminder: false,
-    dedupeKey: `${input.type}:task:${input.taskId}`,
+    dedupeKey:
+      input.type === "pr_ready"
+        ? taskPushDedupeKey(input.taskId, "ready_for_review")
+        : `${input.type}:task:${input.taskId}`,
   });
 }
 
@@ -229,7 +275,7 @@ export async function emitProjectPlanNeedsYou(input: {
     projectId: input.projectId,
     projectPlanId: input.projectPlanId,
     messageId: input.messageId,
-    title: "Needs You",
+    title: "Needs you",
     detail: `Approve or edit the ${name} roadmap.`,
     skipChatCard: true,
     dedupeKey: `needs_you:plan:${input.projectPlanId}:${input.messageId ?? "card"}`,

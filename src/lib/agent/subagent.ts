@@ -221,6 +221,7 @@ async function finishMockPullRequestLoop(
     projectId?: string | null;
     prUrl?: string | null;
     headBranch?: string | null;
+    refNumber?: number | null;
   },
 ) {
   const db = createScopedDb(userId);

@@ -193,7 +193,11 @@ export async function exhaustTaskRecovery(input: {
     taskId: task.id,
     refNumber: task.refNumber,
     messageId: message.id,
-    detail: action.reason,
+    title: action.label,
+    detail:
+      action.kind === "reconnect_github"
+        ? `${task.intention} is blocked. Tap to fix.`
+        : action.reason,
   });
   return db.getTask(task.id);
 }
