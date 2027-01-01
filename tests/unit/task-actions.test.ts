@@ -97,13 +97,15 @@ describe("task cancel, delete, skip, and card reconcile", () => {
       endState: "Today's tasks are summarized",
       steps: ["collect"],
       status: "needs_you",
+      repoFullName: "acme/web-app",
     });
     const action = heuristicNeedsYouAction({
-      error: "GitHub write access is missing",
+      error: "GitHub write access for acme/web-app is not available: missing token",
+      repoFullName: "acme/web-app",
     });
     await db.updateTask(task.id, {
       needsYouAction: action,
-      result: "GitHub write access is missing",
+      result: "GitHub write access for acme/web-app is not available: missing token",
       currentStep: 1,
     });
     for (let i = 0; i < 2; i += 1) {

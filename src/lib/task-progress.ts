@@ -209,14 +209,14 @@ export async function syncTaskProgress(userId: string, taskId: string) {
       current.howChecked === "Automatic check failed with the task."
     ) {
       await sql
-        .update(taskProgressChecks)
+        .update(taskChecks)
         .set({
           status: "pending",
           howChecked: null,
           checkedAt: null,
           updatedAt: now,
         })
-        .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, current.id)));
+        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
       continue;
     }
     if (current.status === "pending" && derived.status !== "pending") {
