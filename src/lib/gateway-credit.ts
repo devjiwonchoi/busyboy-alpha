@@ -76,6 +76,8 @@ export async function insertGatewayCreditChatMessage(input: {
   inReplyTo?: string | null;
   error?: unknown;
   tainted?: boolean;
+  projectId?: string | null;
+  thread?: "main" | "project";
 }): Promise<void> {
   const hasOwnKey = await userHasOwnGatewayKey(input.userId);
   const recovery = gatewayCreditRecovery(hasOwnKey);
@@ -85,6 +87,8 @@ export async function insertGatewayCreditChatMessage(input: {
     kind: "error",
     content: recovery.message,
     tainted: input.tainted === true,
+    projectId: input.projectId ?? null,
+    thread: input.thread ?? (input.projectId ? "project" : "main"),
     payload: {
       ...(input.inReplyTo ? withInReplyTo(input.inReplyTo) : {}),
       gatewayInsufficientFunds: true,

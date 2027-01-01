@@ -10,6 +10,7 @@ import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { SharedCreditCapNotice } from "@/components/shared-credit-cap-notice";
 import { GatewayCreditNotice } from "@/components/gateway-credit-notice";
+import { isGatewayInsufficientFundsText } from "@/lib/format-error";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
@@ -2259,24 +2260,33 @@ function ChatRow({
     );
   }
 
-  if (message.payload?.gatewayInsufficientFunds === true) {
+  if (
+    message.payload?.gatewayInsufficientFunds === true ||
+    (message.kind === "error" &&
+      (message.payload?.statusCode === 402 ||
+        isGatewayInsufficientFundsText(message.content)))
+  ) {
     return (
       <div data-message-id={message.id} data-task-id={message.taskId ?? undefined}>
         <GatewayCreditNotice
-          message={message.content}
+          message={
+            message.payload?.gatewayInsufficientFunds === true
+              ? message.content
+              : undefined
+          }
           href={
-            typeof message.payload.recoveryHref === "string"
+            typeof message.payload?.recoveryHref === "string"
               ? message.payload.recoveryHref
               : undefined
           }
           label={
-            typeof message.payload.recoveryLabel === "string"
+            typeof message.payload?.recoveryLabel === "string"
               ? message.payload.recoveryLabel
               : undefined
           }
           creditSource={
-            message.payload.creditSource === "user" ||
-            message.payload.creditSource === "shared"
+            message.payload?.creditSource === "user" ||
+            message.payload?.creditSource === "shared"
               ? message.payload.creditSource
               : undefined
           }
