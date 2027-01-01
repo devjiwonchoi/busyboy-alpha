@@ -198,14 +198,14 @@ export async function runMockMainModel(input: {
           text: slack?.[2]?.trim() || message,
         })) as { error?: string; summary?: string };
         if (queued?.error) return queued.error;
-        return `Needs You: ${queued.summary ?? "Slack write"}`;
+        return "Approve the Slack card to continue.";
       }
       const queued = (await callTool(input.tools, "notion_create_page", {
         title: message.slice(0, 80),
         content: message,
       })) as { error?: string; summary?: string };
       if (queued?.error) return queued.error;
-      return `Needs You: ${queued.summary ?? "Notion write"}`;
+      return "Approve the Notion card to continue.";
     }
     if (/\bslack\b|슬랙/i.test(message)) {
       const read = await callTool(input.tools, "slack_search", { query: message });

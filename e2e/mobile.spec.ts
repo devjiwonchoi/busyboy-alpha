@@ -744,9 +744,14 @@ test.describe("mobile chat 390x844", () => {
         agent: agent ? getComputedStyle(agent).backgroundColor : "",
       };
     });
-    expect(backgrounds.user).not.toEqual("");
+    expect(backgrounds.user).toMatch(/rgb\(239,\s*239,\s*236\)/);
     expect(backgrounds.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
     expect(backgrounds.user).not.toEqual(backgrounds.agent);
+    const userColor = await page
+      .getByTestId("chat-bubble-user")
+      .last()
+      .evaluate((node) => getComputedStyle(node).color);
+    expect(userColor).toMatch(/rgb\(28,\s*28,\s*28\)/);
 
     const overflow = await page.evaluate(() => {
       const root = document.documentElement;
@@ -1586,6 +1591,9 @@ test.describe("mobile chat 390x844", () => {
     const decisionReply = page.getByTestId("chat-bubble-agent").last();
     await expect(decisionReply).toContainText("Approve the merge card to continue.");
     await expect(decisionReply.getByTestId("web-search-sources")).toHaveCount(0);
+    await expect(
+      page.getByTestId("chat-bubble-agent").filter({ hasText: /^Needs You:/ }),
+    ).toHaveCount(0);
     await shot(page, "after-05-decision-in-chat.png", { fullPage: false, scale: "css" });
 
     await openMenu(page);

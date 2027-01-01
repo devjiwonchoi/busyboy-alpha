@@ -145,5 +145,8 @@ describe("main harness tool loop", () => {
     );
     expect(card).toBeTruthy();
     expect(card?.payload?.decision).toBeUndefined();
+    expect(
+      (await db.listMessages()).some((row) => row.content.startsWith("Needs You:")),
+    ).toBe(false);
   });
 });

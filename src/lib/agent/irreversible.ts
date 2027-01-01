@@ -48,12 +48,6 @@ export async function queueIrreversibleAction(input: {
           status: "needs_you",
         },
   });
-  await db.insertMessage({
-    role: "assistant",
-    kind: "status",
-    content: `Needs You: ${input.summary}`,
-    payload: input.inReplyTo ? withInReplyTo(input.inReplyTo) : null,
-  });
   await emitIrreversibleNeedsYou({
     userId: input.userId,
     messageId: card.id,

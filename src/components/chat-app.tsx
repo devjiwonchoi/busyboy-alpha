@@ -1670,7 +1670,7 @@ function ChatRow({
       <article className="flex w-full justify-end" data-message-id={message.id}>
         <div
           data-testid="chat-bubble-user"
-          className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--ui-primary)] px-3.5 py-2.5 text-[var(--ui-primary-foreground)] ${
+          className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[#efefec] px-3.5 py-2.5 text-[#1c1c1c] ${
             message.pending ? "opacity-80" : ""
           }`}
         >

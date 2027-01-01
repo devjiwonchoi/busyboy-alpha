@@ -253,7 +253,7 @@ export function ProjectDetail({
                     }
                     className={`mb-2 max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm ${
                       message.role === "user"
-                        ? "ml-auto bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)]"
+                        ? "ml-auto bg-[#efefec] text-[#1c1c1c]"
                         : "border border-[var(--ui-border)] bg-[var(--ui-muted)]"
                     }`}
                   >
