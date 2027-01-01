@@ -2,6 +2,7 @@ import { canRetryTask } from "@/lib/confirmation-card";
 import { normalizeStatus } from "@/lib/task-model";
 import {
   deriveNeedsYouAction,
+  isGithubConnectWait,
   splitEndStateChecks,
 } from "@/lib/task-progress-model";
 
@@ -34,6 +35,7 @@ export type TaskContractSource = {
   result?: string | null;
   loopError?: string | null;
   prUrl?: string | null;
+  repoFullName?: string | null;
   recovering?: { attempt: number; description: string } | null;
   needsYouAction?: unknown;
   stepProgress?: TaskContractStep[];
@@ -62,6 +64,7 @@ function resolvedAction(task: TaskContractSource) {
       stalled: task.stalled,
       recovering: task.recovering,
       needsYouAction: task.needsYouAction as never,
+      repoFullName: task.repoFullName,
       checks: task.checks,
     })
   );
@@ -69,6 +72,7 @@ function resolvedAction(task: TaskContractSource) {
 
 export function taskContractFailed(task: TaskContractSource): boolean {
   const status = normalizeStatus(task.status);
+  if (isGithubConnectWait(task)) return false;
   const action = actionRecord(resolvedAction(task));
   const storedAction = Boolean(action?.stored || action?.kind);
   return (

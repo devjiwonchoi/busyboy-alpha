@@ -355,27 +355,47 @@ export const TASK_PROGRESS_TABLE_SQL = [
   finished_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now()
 )`,
-  `CREATE TABLE IF NOT EXISTS task_progress_checks (
-  id text PRIMARY KEY,
-  user_id text NOT NULL,
-  task_id text NOT NULL,
-  sort_order integer NOT NULL,
-  criterion text NOT NULL,
-  status text NOT NULL,
-  checker text NOT NULL,
-  checked_at timestamptz,
-  how_checked text,
-  evidence_refs jsonb NOT NULL DEFAULT '[]'::jsonb,
-  updated_at timestamptz NOT NULL DEFAULT now()
-)`,
 ] as const;
 
 export const TASK_PROGRESS_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS task_steps_user_task_idx ON task_steps(user_id, task_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS task_steps_task_order_idx ON task_steps(task_id, sort_order)`,
-  `CREATE INDEX IF NOT EXISTS task_progress_checks_user_task_idx ON task_progress_checks(user_id, task_id)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS task_progress_checks_task_order_idx ON task_progress_checks(task_id, sort_order)`,
 ] as const;
+
+export const TASK_CHECKS_SORT_SQL = `ALTER TABLE task_checks ADD COLUMN IF NOT EXISTS sort_order integer`;
+
+export const TASK_CHECKS_MERGE_SQL = `
+INSERT INTO task_checks (
+  id, user_id, task_id, text, kind, status, checked_at, how_checked,
+  evidence, sort_order, created_at, updated_at
+)
+SELECT
+  id,
+  user_id,
+  task_id,
+  criterion,
+  checker,
+  CASE status
+    WHEN 'pass' THEN 'passed'
+    WHEN 'fail' THEN 'failed'
+    ELSE status
+  END,
+  checked_at,
+  how_checked,
+  COALESCE((
+    SELECT jsonb_agg(jsonb_build_object('kind', 'log', 'text', item))
+    FROM jsonb_array_elements_text(COALESCE(evidence_refs, '[]'::jsonb)) AS item
+  ), '[]'::jsonb),
+  sort_order,
+  COALESCE(updated_at, now()),
+  COALESCE(updated_at, now())
+FROM task_progress_checks
+ON CONFLICT (id) DO NOTHING
+`;
+
+export const TASK_CHECKS_DROP_PROGRESS_SQL = `DROP TABLE IF EXISTS task_progress_checks`;
+
+export const TASK_CHECKS_ORDER_INDEX_SQL = `CREATE UNIQUE INDEX IF NOT EXISTS task_checks_task_order_idx ON task_checks(task_id, sort_order) WHERE sort_order IS NOT NULL`;
 
 export const RUNNER_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS runner (
