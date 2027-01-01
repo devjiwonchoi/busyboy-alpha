@@ -75,12 +75,12 @@ export function ChatBubble({
     >
       <div
         data-testid={testId}
-        className={`relative max-w-[78%] ${
+        className={`relative ${
           align === "end"
-            ? `rounded-[22px] bg-[var(--ui-muted)] px-4 py-2.5 text-[16px] leading-[1.45] text-[var(--ui-foreground)] ${
+            ? `max-w-[78%] rounded-[22px] bg-[var(--ui-muted)] px-4 py-2.5 text-[16px] leading-[1.45] text-[var(--ui-foreground)] ${
                 pending ? "opacity-80" : ""
               }`
-            : "w-full min-w-0 max-w-full px-1"
+            : "max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5 text-[16px] leading-[1.45] text-[var(--ui-foreground)]"
         }`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

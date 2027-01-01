@@ -820,30 +820,46 @@ test.describe("mobile chat 390x844", () => {
     expect(userRightGap).toBeLessThan(userLeftGap);
 
     const agentLeftGap = agentBox!.x;
+    const agentRightGap = viewport!.width - (agentBox!.x + agentBox!.width);
+    expect(agentLeftGap).toBeLessThan(agentRightGap);
     expect(agentLeftGap).toBeLessThan(24);
-    expect(agentBox!.width).toBeGreaterThan(viewport!.width * 0.8);
+    expect(agentBox!.width).toBeLessThanOrEqual(viewport!.width * 0.9);
 
     const colors = await page.evaluate(() => {
       const user = document.querySelector('[data-testid="chat-bubble-user"]');
       const agent = document.querySelector('[data-testid="chat-bubble-agent"]');
       const probe = document.createElement("div");
       probe.style.backgroundColor = "var(--ui-muted)";
+      probe.style.borderColor = "var(--ui-border)";
       probe.style.color = "var(--ui-foreground)";
       document.body.appendChild(probe);
       const muted = getComputedStyle(probe).backgroundColor;
+      const border = getComputedStyle(probe).borderColor;
       const foreground = getComputedStyle(probe).color;
       probe.remove();
+      const userStyle = user ? getComputedStyle(user) : null;
+      const agentStyle = agent ? getComputedStyle(agent) : null;
       return {
-        user: user ? getComputedStyle(user).backgroundColor : "",
-        agent: agent ? getComputedStyle(agent).backgroundColor : "",
-        userColor: user ? getComputedStyle(user).color : "",
+        user: userStyle?.backgroundColor ?? "",
+        agent: agentStyle?.backgroundColor ?? "",
+        userColor: userStyle?.color ?? "",
+        userBorder: userStyle?.borderTopWidth ?? "",
+        agentBorderWidth: agentStyle?.borderTopWidth ?? "",
+        agentBorderColor: agentStyle?.borderTopColor ?? "",
+        agentRadius: agentStyle?.borderTopLeftRadius ?? "",
+        agentTail: agentStyle?.borderBottomLeftRadius ?? "",
         muted,
+        border,
         foreground,
       };
     });
     expect(colors.user).toBe(colors.muted);
-    expect(colors.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(colors.user).not.toEqual(colors.agent);
+    expect(colors.agent).toBe(colors.muted);
+    expect(colors.agent).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(colors.userBorder).toBe("0px");
+    expect(colors.agentBorderWidth).toBe("1px");
+    expect(colors.agentBorderColor).toBe(colors.border);
+    expect(colors.agentRadius).not.toBe(colors.agentTail);
     expect(colors.userColor).toBe(colors.foreground);
 
     const overflow = await page.evaluate(() => {
