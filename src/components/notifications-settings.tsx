@@ -216,7 +216,7 @@ export function NotificationsSettings({
           checked={on}
           disabled={busy}
           aria-label="Notifications"
-          className="relative inline-flex min-h-11 w-12 shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
+          className="relative inline-flex min-h-11 w-16 shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
           onCheckedChange={(next, details) => {
             if (next && needsIosHomeScreenInstall()) {
               details.cancel();
@@ -231,7 +231,7 @@ export function NotificationsSettings({
             void disableFromTap();
           }}
         >
-          <SwitchThumb className="block h-6 w-6 bg-primary-foreground transition-transform data-[checked]:translate-x-5" />
+          <SwitchThumb className="block h-6 w-6 bg-primary-foreground transition-transform data-[checked]:translate-x-8" />
         </Switch>
       </div>
       <p
