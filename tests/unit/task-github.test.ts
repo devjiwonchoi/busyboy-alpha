@@ -82,6 +82,32 @@ describe("task GitHub targeting", () => {
     expect(githubCallCount("tester")).toBe(0);
   });
 
+  it("posts the written non-repo note in the sandbox chat result", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "open example.com and tell me the h1",
+      endState: "The h1 is delivered in chat",
+      steps: ["Open example.com"],
+      priority: 1,
+      status: "in_progress",
+    });
+    const result = await runTaskInSandbox({
+      taskId: task.id,
+      userId: "tester",
+      intention: "open example.com and tell me the h1",
+      endState: "The h1 is delivered in chat",
+      steps: ["Open example.com"],
+      projectMemory: [],
+      sandboxFactory: async () => createFakeSandboxSession(),
+      generateTextFn: (async () => ({
+        text: "The h1 is Example Domain.\nSee https://example.com for the page.",
+      })) as never,
+    });
+    expect(result.output).toContain("The h1 is Example Domain.");
+    expect(result.output).toContain("https://example.com");
+    expect(result.detail).toContain("The h1 is Example Domain.");
+  });
+
   it("does not give invited users the owner default repo outside unit shims", async () => {
     const previous = process.env.VITEST;
     process.env.VITEST = "false";
