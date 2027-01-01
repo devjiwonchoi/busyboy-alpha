@@ -98,6 +98,16 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
+  if (/connect github to run this repository task/.test(lower)) {
+    return {
+      label: "Connect GitHub",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "Connect GitHub to run this repository task.",
+      attempts,
+    };
+  }
+
   if (
     /github/.test(lower) &&
     /(auth|credential|401|403|permission|token|reconnect|write access)/.test(lower)

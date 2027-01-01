@@ -980,7 +980,9 @@ export async function listAccessibleGithubRepos(
   const db = createScopedDb(userId);
   const installations = await db.listGithubInstallations();
   if (installations.length === 0) {
-    return getGithubToken() ? [defaultRepoSummary()] : [];
+    if (!getGithubToken()) return [];
+    const { userMayUseOwnerDefaultRepo } = await import("./task-github");
+    return (await userMayUseOwnerDefaultRepo(userId)) ? [defaultRepoSummary()] : [];
   }
 
   const seen = new Set<string>();
@@ -1029,6 +1031,11 @@ export async function resolveSandboxGithubReadToken(input: {
   fetchFn?: FetchFn;
 }): Promise<string | null> {
   const { isGithubMockEnabled } = await import("./github-mock");
+  const { isTestGithubDisconnected, noteGithubCall } = await import("./task-github");
+  noteGithubCall(input.userId);
+  if (isTestGithubDisconnected(input.userId)) {
+    return null;
+  }
   if (isGithubMockEnabled()) {
     return "ghs_mock_token";
   }
@@ -1078,6 +1085,11 @@ export async function resolveSandboxGithubToken(input: {
   fetchFn?: FetchFn;
 }): Promise<string | null> {
   const { isGithubMockEnabled } = await import("./github-mock");
+  const { isTestGithubDisconnected, noteGithubCall } = await import("./task-github");
+  noteGithubCall(input.userId);
+  if (isTestGithubDisconnected(input.userId)) {
+    throw new GithubAppError("GitHub repository is not authorized for this user", 403);
+  }
   if (isGithubMockEnabled()) {
     return "ghs_mock_token";
   }

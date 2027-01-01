@@ -14,6 +14,7 @@ const isolatedSpecs = new Set([
   "detail-screens.spec.ts",
   "redesign.spec.ts",
   "shared-credit.spec.ts",
+  "non-repo-github.spec.ts",
   "tasks.spec.ts",
   "web-search.spec.ts",
   "z-connectors.spec.ts",
