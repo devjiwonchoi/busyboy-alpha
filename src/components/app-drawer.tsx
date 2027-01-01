@@ -33,7 +33,7 @@ function DrawerIcon({ children }: { children: ReactNode }) {
   );
 }
 
-function JarvisIcon() {
+function BusyBoyIcon() {
   return (
     <DrawerIcon>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -110,7 +110,7 @@ export function DrawerBody({
   workingCount,
   recentThreads,
   accountName,
-  onJarvis,
+  onBusyBoy,
   onOverview,
   onMemory,
   onSettings,
@@ -127,7 +127,7 @@ export function DrawerBody({
   workingCount: number;
   recentThreads: RecentThread[];
   accountName: string;
-  onJarvis: () => void;
+  onBusyBoy: () => void;
   onOverview: () => void;
   onMemory: () => void;
   onSettings: () => void;
@@ -152,11 +152,11 @@ export function DrawerBody({
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex flex-col gap-0.5">
             <DrawerRow
-              testId="drawer-jarvis"
+              testId="drawer-busyboy"
               selected={view === "chat"}
-              label="Jarvis"
-              icon={<JarvisIcon />}
-              onClick={onJarvis}
+              label="BusyBoy"
+              icon={<BusyBoyIcon />}
+              onClick={onBusyBoy}
             />
             <DrawerRow
               testId="drawer-overview"

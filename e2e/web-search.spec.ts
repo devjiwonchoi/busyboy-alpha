@@ -8,7 +8,7 @@ test.describe("web search 390x844", () => {
     await resetE2eUserState(request);
   });
 
-  test("asks a fresh-info question, shows search status, and cites a source", async ({
+  test("asks a fresh-info question, shows search status, and cites a source inline", async ({
     page,
   }) => {
     await page.goto("/");
@@ -26,11 +26,11 @@ test.describe("web search 390x844", () => {
     const reply = page.getByTestId("chat-bubble-agent").last();
     await expect(reply).toBeVisible({ timeout: 45_000 });
     await expect(reply).toContainText("Next.js");
-    const source = reply.getByTestId("web-search-source-link");
+    const source = reply.getByRole("link", { name: "Next.js docs" });
     await expect(source).toBeVisible();
     await expect(source).toHaveAttribute("href", "https://nextjs.org/docs");
-    await expect(reply.getByTestId("web-search-sources")).toHaveCount(1);
-    await expect(reply).not.toContainText("Sources: [");
+    await expect(reply.getByTestId("web-search-sources")).toHaveCount(0);
+    await expect(reply).not.toContainText("Sources:");
     await expect(source).not.toHaveAttribute("href", /#\d+$/);
     await expect(source).not.toHaveText(/Banner Zone|title: Next|政治/);
     await expect(
@@ -38,6 +38,23 @@ test.describe("web search 390x844", () => {
         hasText: "What is the latest stable Next.js version?",
       }),
     ).toHaveCount(0);
+  });
+
+  test("renders inline search links and no separate Sources block", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Message").fill("What is the latest stable Next.js version?");
+    await page.getByRole("button", { name: "Send" }).click();
+    const reply = page.getByTestId("chat-bubble-agent").last();
+    await expect(reply).toBeVisible({ timeout: 45_000 });
+    const source = reply.getByRole("link", { name: "Next.js docs" });
+    await expect(source).toBeVisible();
+    await expect(source).toHaveAttribute("href", "https://nextjs.org/docs");
+    await expect(source).toHaveText("Next.js docs");
+    await expect(page.getByTestId("web-search-sources")).toHaveCount(0);
+    await expect(page.getByTestId("web-search-source-link")).toHaveCount(0);
+    await expect(reply).not.toContainText(/^Sources:/);
   });
 
   test("answers with today's date from harness clock context", async ({ page }) => {

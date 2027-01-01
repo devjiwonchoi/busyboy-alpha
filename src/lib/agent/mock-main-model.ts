@@ -68,6 +68,25 @@ function clockDateFromSystem(system?: string): string | null {
   return match?.[1] ?? null;
 }
 
+function citeUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hash === "#1" || /^#\d+$/.test(parsed.hash)) parsed.hash = "";
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+function citedSearchReply(url: string | undefined, message: string): string {
+  if (!url) return "Web search returned no results";
+  const href = citeUrl(url);
+  if (containsHangul(message)) {
+    return `최신 Next.js 문서는 [Next.js 문서](${href})에 있습니다.`;
+  }
+  return `The latest Next.js documentation is on the [Next.js docs](${href}).`;
+}
+
 function mockNeedsPublicWeb(message: string): boolean {
   if (/\bmerge\b/i.test(message) && /github\.com\/.+\/pull\/\d+/i.test(message)) {
     return false;
@@ -239,12 +258,10 @@ export async function runMockMainModel(input: {
       })) as { error?: string; results?: Array<{ title: string; url: string }> };
       if (search?.error) return search.error;
       const source = search.results?.[0];
-      if (!source) return "Web search returned no results";
-      return "The latest Next.js documentation is on the Next.js site.";
+      return citedSearchReply(source?.url, message);
     }
     const source = input.ctx.sources[0];
-    if (!source) return "Web search returned no results";
-    return "The latest Next.js documentation is on the Next.js site.";
+    return citedSearchReply(source?.url, message);
   }
 
   if (/^(make|change|revise|edit)\b/i.test(message)) {

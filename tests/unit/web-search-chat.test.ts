@@ -35,6 +35,7 @@ describe("web search chat", () => {
     expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
     expect(messages.some((row) => row.content === WEB_SEARCH_STATUS)).toBe(true);
     const reply = [...messages].reverse().find((row) => row.kind === "assistant");
+    expect(reply?.content).toMatch(/\[Next\.js docs\]\(https:\/\/nextjs\.org\/docs\)/);
     expect(reply?.content).not.toMatch(/Sources:/i);
     const sources = (reply?.payload?.sources ?? []) as Array<{ title: string; url: string }>;
     expect(sources).toHaveLength(1);
