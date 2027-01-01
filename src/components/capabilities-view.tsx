@@ -9,6 +9,8 @@ type CapabilityTool = {
   displayName: string;
   description: string;
   asksFirst: boolean;
+  available: boolean;
+  availabilityLabel: string | null;
 };
 
 type CapabilitiesPayload = {
@@ -21,7 +23,9 @@ type CapabilitiesPayload = {
   connections: Array<{
     id: string;
     name: string;
+    status: string;
     statusLabel: string;
+    tools: CapabilityTool[];
   }>;
   memory: Array<{
     id: string;
@@ -38,6 +42,13 @@ function parseCapabilities(value: unknown): CapabilitiesPayload | null {
   if (!value || typeof value !== "object") return null;
   const body = value as CapabilitiesPayload;
   if (!Array.isArray(body.tools) || !Array.isArray(body.connections)) return null;
+  if (
+    body.connections.some(
+      (connection) => !connection || !Array.isArray(connection.tools),
+    )
+  ) {
+    return null;
+  }
   if (!body.execution || !Array.isArray(body.execution.tools)) return null;
   if (!Array.isArray(body.memory) || !body.model) return null;
   if (typeof body.model.mainModelId !== "string") return null;
@@ -55,14 +66,24 @@ function ToolRow({ tool }: { tool: CapabilityTool }) {
           <p className="text-sm font-medium">{tool.displayName}</p>
           <p className="text-sm text-[var(--ui-muted-foreground)]">{tool.name}</p>
         </div>
-        {tool.asksFirst ? (
-          <span
-            data-testid={`capability-tool-${tool.name}-asks-first`}
-            className="shrink-0 text-sm text-[var(--ui-muted-foreground)]"
-          >
-            Asks you first
-          </span>
-        ) : null}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {tool.asksFirst ? (
+            <span
+              data-testid={`capability-tool-${tool.name}-asks-first`}
+              className="text-sm text-[var(--ui-muted-foreground)]"
+            >
+              Asks you first
+            </span>
+          ) : null}
+          {!tool.available && tool.availabilityLabel ? (
+            <span
+              data-testid={`capability-tool-${tool.name}-unavailable`}
+              className="text-sm text-[var(--ui-muted-foreground)]"
+            >
+              {tool.availabilityLabel}
+            </span>
+          ) : null}
+        </div>
       </div>
       <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
         {tool.description}
@@ -185,15 +206,20 @@ export function CapabilitiesView({
                 <div
                   key={connection.id}
                   data-testid={`capability-connection-${connection.id}`}
-                  className="flex min-h-11 items-center justify-between gap-2 py-1"
+                  className="border-t border-[var(--ui-border)] py-2 first:border-t-0 first:pt-0"
                 >
-                  <p className="text-sm">{connection.name}</p>
-                  <p
-                    data-testid={`capability-connection-${connection.id}-status`}
-                    className="text-sm text-[var(--ui-muted-foreground)]"
-                  >
-                    {connection.statusLabel}
-                  </p>
+                  <div className="flex min-h-11 items-center justify-between gap-2">
+                    <p className="text-sm">{connection.name}</p>
+                    <p
+                      data-testid={`capability-connection-${connection.id}-status`}
+                      className="text-sm text-[var(--ui-muted-foreground)]"
+                    >
+                      {connection.statusLabel}
+                    </p>
+                  </div>
+                  {connection.tools.map((tool) => (
+                    <ToolRow key={tool.name} tool={tool} />
+                  ))}
                 </div>
               ))}
             </section>

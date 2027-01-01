@@ -24,9 +24,11 @@ import {
 import { taskStatusReply } from "./task-status";
 import { listConnectorStatuses } from "../connectors/status";
 import {
+  connectorIdForTool,
   connectorToolKind,
   connectorToolSchemas,
   executeConnectorTool,
+  isConnectorToolName,
   type ConnectorToolName,
 } from "../connectors/tools";
 import { queueConnectorWrite } from "../connectors/actions";
@@ -760,11 +762,64 @@ export function createPrivateMainTools(ctx: MainToolContext) {
   return privateTools;
 }
 
+export async function connectedConnectorIds(userId: string): Promise<Set<string>> {
+  const statuses = await listConnectorStatuses(userId);
+  return new Set(
+    statuses
+      .filter((row) => row.status === "connected")
+      .map((row) => row.id),
+  );
+}
+
+export function connectorToolIsUsable(
+  name: string,
+  connectedIds: Set<string>,
+): boolean {
+  if (!isConnectorToolName(name)) return true;
+  return connectedIds.has(connectorIdForTool(name));
+}
+
+export async function omitUnusableConnectorTools<T extends Record<string, unknown>>(
+  userId: string,
+  tools: T,
+): Promise<T> {
+  const connectedIds = await connectedConnectorIds(userId);
+  const next = { ...tools };
+  for (const name of Object.keys(next)) {
+    if (!connectorToolIsUsable(name, connectedIds)) {
+      delete next[name];
+    }
+  }
+  return next;
+}
+
+export async function createRuntimeMainTools(ctx: MainToolContext) {
+  return omitUnusableConnectorTools(ctx.userId, createMainTools(ctx));
+}
+
+export async function createRuntimePrivateMainTools(ctx: MainToolContext) {
+  return omitUnusableConnectorTools(ctx.userId, createPrivateMainTools(ctx));
+}
+
 export function isIrreversibleMainTool(name: string): boolean {
   return (
     name === "merge_to_main" ||
     name === "delete_memory" ||
     connectorToolKindSafe(name) === "write"
+  );
+}
+
+export const MAIN_TOOLS_ASK_ON_TAINTED_TURN = [
+  "start_project",
+  "start_task",
+  "supplement_task",
+  "revise_task",
+] as const;
+
+export function mainToolAsksFirst(name: string): boolean {
+  return (
+    isIrreversibleMainTool(name) ||
+    (MAIN_TOOLS_ASK_ON_TAINTED_TURN as readonly string[]).includes(name)
   );
 }
 

@@ -209,6 +209,9 @@ export async function runMockMainModel(input: {
     await callTool(input.tools, "connectors_status", {});
     if (/\b(post|send|write|create|edit|update)\b|올려|보내|작성/i.test(message)) {
       if (/\bslack\b|슬랙/i.test(message)) {
+        if (!input.tools.slack_send_message) {
+          return "Slack is not connected.";
+        }
         const slack = message.match(
           /(?:post|send|write).{0,40}slack(?:\s+(?:to|in|#)?\s*([#\w-]+))?\s*[:\-]?\s*(.+)$/i,
         );
@@ -219,6 +222,9 @@ export async function runMockMainModel(input: {
         if (queued?.error) return queued.error;
         return "Approve the Slack card to continue.";
       }
+      if (!input.tools.notion_create_page) {
+        return "Notion is not connected.";
+      }
       const queued = (await callTool(input.tools, "notion_create_page", {
         title: message.slice(0, 80),
         content: message,
@@ -227,8 +233,14 @@ export async function runMockMainModel(input: {
       return "Approve the Notion card to continue.";
     }
     if (/\bslack\b|슬랙/i.test(message)) {
+      if (!input.tools.slack_search) {
+        return "Slack is not connected.";
+      }
       const read = await callTool(input.tools, "slack_search", { query: message });
       return typeof read === "string" ? read : JSON.stringify(read);
+    }
+    if (!input.tools.notion_search) {
+      return "Notion is not connected.";
     }
     const read = await callTool(input.tools, "notion_search", { query: message });
     return typeof read === "string" ? read : JSON.stringify(read);

@@ -1228,8 +1228,20 @@ test.describe("mobile chat 390x844", () => {
       page.getByTestId("capability-connection-github-status"),
     ).toBeVisible();
     await expect(
-      page.getByTestId("capability-connection-linear-status"),
+      page.getByTestId("capability-connection-notion-status"),
     ).toHaveText("Not connected");
+    await expect(
+      page.getByTestId("capability-tool-notion_search-unavailable"),
+    ).toHaveText("Unavailable — not connected");
+    await expect(
+      page.getByTestId("capability-connection-slack-status"),
+    ).toHaveText("Not configured");
+    await expect(
+      page.getByTestId("capability-tool-slack_send_message-unavailable"),
+    ).toHaveText("Unavailable — not connected");
+    await expect(
+      page.getByTestId("capability-tool-merge_to_main-asks-first"),
+    ).toHaveText("Asks you first");
     await expect(page.getByTestId("capabilities-main-model")).toBeVisible();
     await shot(page, "mobile_capabilities.png", { fullPage: false, scale: "css" });
   });
