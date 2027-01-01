@@ -3,16 +3,27 @@ import "server-only";
 import {
   displayMetaForTool,
   SANDBOX_WORKER_FILE_TOOL_NAMES,
-  toolAsksFirst,
   type ToolCategory,
   type ToolLoop,
 } from "./agent/tool-display";
-import { createMainTools, type MainToolContext } from "./agent/main-tools";
-import { GITHUB_READ_TOOL_NAMES } from "./agent/github-tools";
+import {
+  createRuntimeMainTools,
+  mainToolAsksFirst,
+  type MainToolContext,
+} from "./agent/main-tools";
+import { createGithubReadTools } from "./agent/github-tools";
 import { getUserAiGatewayKeyStatus } from "./ai-gateway-key";
-import { listConnectorStatuses } from "./connectors/status";
+import {
+  connectorRuntimeStatusLabel,
+  listConnectorStatuses,
+} from "./connectors/status";
+import {
+  CONNECTOR_TOOL_NAMES,
+  connectorIdForTool,
+  isConnectorToolName,
+} from "./connectors/tools";
 import { createScopedDb } from "./db/scoped";
-import { isSandboxEnabled } from "./env";
+import { getGithubToken, isGitHubAppConfigured, isSandboxEnabled } from "./env";
 import { getUserModelSettings } from "./model-settings";
 import { MEMORY_LAYER_LABELS } from "./project-model";
 
@@ -24,12 +35,16 @@ export type CapabilityTool = {
   loop: ToolLoop;
   asksFirst: boolean;
   irreversible: boolean;
+  available: boolean;
+  availabilityLabel: string | null;
 };
 
 export type CapabilityConnection = {
   id: string;
   name: string;
+  status: string;
   statusLabel: string;
+  tools: CapabilityTool[];
 };
 
 export type CapabilityMemoryLayer = {
@@ -53,9 +68,9 @@ export type CapabilitiesPayload = {
   };
 };
 
-function listingContext(): MainToolContext {
+function listingContext(userId: string): MainToolContext {
   return {
-    userId: "capabilities",
+    userId,
     messageId: "capabilities",
     typedRequest: "",
     recentMessages: [],
@@ -66,15 +81,22 @@ function listingContext(): MainToolContext {
   };
 }
 
-export function listRegisteredMainToolNames(): string[] {
-  return Object.keys(createMainTools(listingContext()));
+export async function listRuntimeMainToolNames(userId: string): Promise<string[]> {
+  return Object.keys(await createRuntimeMainTools(listingContext(userId)));
 }
 
 export function listRegisteredWorkerToolNames(): string[] {
-  return [...GITHUB_READ_TOOL_NAMES, ...SANDBOX_WORKER_FILE_TOOL_NAMES];
+  return [
+    ...Object.keys(createGithubReadTools(null)),
+    ...SANDBOX_WORKER_FILE_TOOL_NAMES,
+  ];
 }
 
-function toCapabilityTool(name: string, loop: ToolLoop): CapabilityTool {
+function toCapabilityTool(
+  name: string,
+  loop: ToolLoop,
+  available = true,
+): CapabilityTool {
   const meta = displayMetaForTool(name, loop);
   return {
     name,
@@ -82,81 +104,111 @@ function toCapabilityTool(name: string, loop: ToolLoop): CapabilityTool {
     description: meta.description,
     category: meta.category,
     loop,
-    asksFirst: toolAsksFirst(meta),
+    asksFirst: loop === "main" ? mainToolAsksFirst(name) : meta.irreversible,
     irreversible: meta.irreversible,
+    available,
+    availabilityLabel: available ? null : "Unavailable — not connected",
   };
 }
 
-function gatewayEnvKeySet(): boolean {
+function gatewayRuntimeKeySet(userKeyConfigured: boolean): boolean {
   return Boolean(
-    process.env.AI_GATEWAY_API_KEY?.trim() ||
+    userKeyConfigured ||
+      process.env.AI_GATEWAY_API_KEY?.trim() ||
       process.env.VERCEL_OIDC_TOKEN?.trim(),
   );
 }
 
-function connectorStatusLabel(status: string): string {
-  if (status === "connected") return "Connected";
-  if (status === "needs_reconnect") return "Needs reconnect";
-  return "Not connected";
+function githubRuntimeStatus(input: {
+  configured: boolean;
+  installationCount: number;
+  fallbackPatConfigured: boolean;
+}): { status: string; statusLabel: string } {
+  if (input.installationCount > 0) {
+    return { status: "connected", statusLabel: "Installed" };
+  }
+  if (input.fallbackPatConfigured) {
+    return { status: "fallback", statusLabel: "Fallback token configured" };
+  }
+  if (!input.configured) {
+    return { status: "not_configured", statusLabel: "Not configured" };
+  }
+  return { status: "disconnected", statusLabel: "Not connected" };
 }
 
 export async function getCapabilitiesPayload(
   userId: string,
 ): Promise<CapabilitiesPayload> {
-  const [models, gateway, connectors, installations] = await Promise.all([
-    getUserModelSettings(userId),
-    getUserAiGatewayKeyStatus(userId),
-    listConnectorStatuses(userId),
-    createScopedDb(userId).listGithubInstallations(),
-  ]);
+  const [models, gateway, connectors, installations, runtimeMainNames] =
+    await Promise.all([
+      getUserModelSettings(userId),
+      getUserAiGatewayKeyStatus(userId),
+      listConnectorStatuses(userId),
+      createScopedDb(userId).listGithubInstallations(),
+      listRuntimeMainToolNames(userId),
+    ]);
 
-  const registeredMain = listRegisteredMainToolNames().map((name) =>
+  const runtimeMain = new Set(runtimeMainNames);
+  const registeredMain = runtimeMainNames.map((name) =>
     toCapabilityTool(name, "main"),
   );
   const registeredWorker = listRegisteredWorkerToolNames().map((name) =>
     toCapabilityTool(name, "worker"),
   );
 
-  const tools = registeredMain.filter((tool) => tool.category !== "execution");
+  const tools = registeredMain.filter(
+    (tool) =>
+      tool.category !== "execution" && !isConnectorToolName(tool.name),
+  );
   const executionTools = [
     ...registeredMain.filter((tool) => tool.category === "execution"),
     ...registeredWorker,
   ];
 
-  const githubLabel = installations.length > 0 ? "Installed" : "Not connected";
-
-  const gatewayKeySet = gateway.aiGatewayKeyConfigured || gatewayEnvKeySet();
+  const github = githubRuntimeStatus({
+    configured: isGitHubAppConfigured(),
+    installationCount: installations.length,
+    fallbackPatConfigured: Boolean(getGithubToken()),
+  });
+  const gatewayKeySet = gatewayRuntimeKeySet(gateway.aiGatewayKeyConfigured);
+  const sandboxEnabled = isSandboxEnabled();
 
   const connections: CapabilityConnection[] = [
     {
       id: "github",
       name: "GitHub App",
-      statusLabel: githubLabel,
+      status: github.status,
+      statusLabel: github.statusLabel,
+      tools: [],
     },
     {
       id: "ai-gateway",
       name: "AI Gateway",
+      status: gatewayKeySet ? "key_set" : "key_not_set",
       statusLabel: gatewayKeySet ? "Key set" : "Key not set",
+      tools: [],
     },
-    ...connectors.map((connector) => ({
-      id: connector.id,
-      name: connector.name,
-      statusLabel: connectorStatusLabel(connector.status),
-    })),
-    {
-      id: "linear",
-      name: "Linear",
-      statusLabel: "Not connected",
-    },
+    ...connectors.map((connector) => {
+      const available = connector.status === "connected";
+      return {
+        id: connector.id,
+        name: connector.name,
+        status: connector.status,
+        statusLabel: connectorRuntimeStatusLabel(connector.status),
+        tools: CONNECTOR_TOOL_NAMES.filter(
+          (name) => connectorIdForTool(name) === connector.id,
+        ).map((name) =>
+          toCapabilityTool(name, "main", available && runtimeMain.has(name)),
+        ),
+      };
+    }),
   ];
 
   return {
     tools,
     execution: {
-      sandboxEnabled: isSandboxEnabled(),
-      sandboxLabel: isSandboxEnabled()
-        ? "Vercel Sandbox on"
-        : "Vercel Sandbox off",
+      sandboxEnabled,
+      sandboxLabel: sandboxEnabled ? "Vercel Sandbox on" : "Vercel Sandbox off",
       tools: executionTools,
     },
     connections,
@@ -184,9 +236,26 @@ export async function getCapabilitiesPayload(
   };
 }
 
-export function capabilitiesToolNames(payload: CapabilitiesPayload): string[] {
+export function capabilitiesRuntimeToolNames(
+  payload: CapabilitiesPayload,
+): string[] {
+  const connectorTools = payload.connections.flatMap((connection) =>
+    connection.tools.filter((tool) => tool.available).map((tool) => tool.name),
+  );
   return [
     ...payload.tools.map((tool) => tool.name),
-    ...payload.execution.tools.map((tool) => tool.name),
+    ...connectorTools,
+    ...payload.execution.tools
+      .filter((tool) => tool.loop === "main")
+      .map((tool) => tool.name),
+  ];
+}
+
+export function capabilitiesToolNames(payload: CapabilitiesPayload): string[] {
+  return [
+    ...capabilitiesRuntimeToolNames(payload),
+    ...payload.execution.tools
+      .filter((tool) => tool.loop === "worker")
+      .map((tool) => tool.name),
   ];
 }

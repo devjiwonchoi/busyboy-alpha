@@ -10,9 +10,9 @@ import {
   BUSYBOY_METHODOLOGY_PROMPT,
 } from "./harness-prompt";
 import {
-  createMainTools,
-  createPrivateMainTools,
   createPublicWebTools,
+  createRuntimeMainTools,
+  createRuntimePrivateMainTools,
   type MainToolContext,
 } from "./main-tools";
 import { runMockMainModel } from "./mock-main-model";
@@ -30,7 +30,7 @@ import { getUserTimeZone } from "../model-settings";
 
 export type MainLoopDriver = (input: {
   message: string;
-  tools: ReturnType<typeof createMainTools>;
+  tools: Awaited<ReturnType<typeof createRuntimeMainTools>>;
   ctx: MainToolContext;
   system: string;
 }) => Promise<string>;
@@ -278,7 +278,7 @@ export async function runMainLoop(input: {
       input.recentMessages.some((row) => row.tainted === true),
   };
   if (testDriver) {
-    const tools = createMainTools(ctx);
+    const tools = await createRuntimeMainTools(ctx);
     const text = await testDriver({
       message: input.message,
       tools,
@@ -294,7 +294,7 @@ export async function runMainLoop(input: {
     };
   }
 
-  const tools = createPrivateMainTools(ctx);
+  const tools = await createRuntimePrivateMainTools(ctx);
 
   const attachmentAnalysis = await analyzeAttachmentsIsolated({
     message: input.message,

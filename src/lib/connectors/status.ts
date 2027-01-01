@@ -38,6 +38,15 @@ export async function listConnectorStatuses(userId: string): Promise<ConnectorPu
   });
 }
 
+export function connectorRuntimeStatusLabel(
+  status: ConnectorPublicStatus["status"],
+): string {
+  if (status === "connected") return "Connected";
+  if (status === "needs_reconnect") return "Needs reconnect";
+  if (status === "not_configured") return "Not configured";
+  return "Not connected";
+}
+
 export function publicConnectorConnection(row: {
   connectorId: string;
   accountName: string;
