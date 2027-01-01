@@ -17,6 +17,7 @@ export type NeedsYouActionKind =
   | "add_env_var"
   | "switch_runner"
   | "approve_scope"
+  | "add_gateway_key"
   | "custom";
 
 export type NeedsYouAttempt = {
@@ -487,6 +488,7 @@ export const usageLogs = pgTable(
     outputTokens: integer("output_tokens").notNull().default(0),
     totalTokens: integer("total_tokens").notNull().default(0),
     costUsd: doublePrecision("cost_usd").notNull().default(0),
+    creditSource: text("credit_source").notNull().default("shared"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -505,6 +507,7 @@ export const userSettings = pgTable("user_settings", {
   aiGatewayApiKeyEnc: text("ai_gateway_api_key_enc"),
   reminderMinutes: integer("reminder_minutes").notNull().default(30),
   timezone: text("timezone"),
+  sharedCreditCapUsd: doublePrecision("shared_credit_cap_usd"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

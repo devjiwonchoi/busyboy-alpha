@@ -11,6 +11,7 @@ export const NEEDS_YOU_ACTION_KINDS = [
   "add_env_var",
   "switch_runner",
   "approve_scope",
+  "add_gateway_key",
   "custom",
 ] as const;
 
@@ -58,6 +59,16 @@ export function heuristicNeedsYouAction(input: {
     .join("\n");
   const lower = combined.toLowerCase();
   const attempts = input.attempts ?? [];
+
+  if (/included credit/.test(lower) && /ai gateway key/.test(lower)) {
+    return {
+      label: "Add your AI Gateway key",
+      kind: "add_gateway_key",
+      payload: { href: "/settings#ai-gateway-key" },
+      reason: error,
+      attempts,
+    };
+  }
   const closedPr = closedPullRequestNumber(combined);
   if (
     closedPr &&
@@ -170,6 +181,7 @@ export function sanitizeNeedsYouPayload(
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
   if (kind === "reconnect_github") return { href: "/settings" };
+  if (kind === "add_gateway_key") return { href: "/settings#ai-gateway-key" };
   if (kind === "add_env_var") {
     return typeof payload.name === "string" && ENV_NAME.test(payload.name)
       ? { name: payload.name }

@@ -93,6 +93,8 @@ describe("production schema upgrade", () => {
     expect(added.has("memories.task_id")).toBe(true);
     expect(added.has("user_settings.reminder_minutes")).toBe(true);
     expect(added.has("user_settings.timezone")).toBe(true);
+    expect(added.has("user_settings.shared_credit_cap_usd")).toBe(true);
+    expect(added.has("usage_logs.credit_source")).toBe(true);
     expect(added.has("notify_events.project_plan_id")).toBe(true);
     expect(SCHEMA_SQL).not.toMatch(/push_subscriptions_endpoint_idx/);
     expect(SCHEMA_SQL).not.toMatch(/reminder_minutes/);

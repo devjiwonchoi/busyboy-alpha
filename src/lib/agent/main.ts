@@ -91,9 +91,32 @@ async function runMainRouterInContext(userId: string, messageId: string) {
 
   const history = await db.listMainMessages();
   try {
+    const { getSharedCreditStatus, insertSharedCreditCapChatMessage } = await import(
+      "../shared-credit"
+    );
+    const credit = await getSharedCreditStatus(userId);
+    if (credit.blocked) {
+      await insertSharedCreditCapChatMessage({
+        userId,
+        inReplyTo: message.id,
+        capUsd: credit.capUsd,
+      });
+      return;
+    }
     await insertReplyProgress(userId, message.id, "thinking");
     await routeMainMessage(userId, message, history);
   } catch (error) {
+    const { isSharedCreditCapError, insertSharedCreditCapChatMessage } = await import(
+      "../shared-credit"
+    );
+    if (isSharedCreditCapError(error)) {
+      await insertSharedCreditCapChatMessage({
+        userId,
+        inReplyTo: message.id,
+        capUsd: error.capUsd,
+      });
+      return;
+    }
     console.error("[busyboy] Main router failed", error);
     const formatted = formatErrorForUser(error);
     try {

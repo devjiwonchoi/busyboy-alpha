@@ -15,7 +15,14 @@ export type UserModelSettings = {
   effectiveWorkerModel: string;
 };
 
-export type UserSettingsPayload = UserModelSettings & AiGatewayKeyStatus;
+export type UserSettingsPayload = UserModelSettings &
+  AiGatewayKeyStatus & {
+    sharedCredit: {
+      applies: boolean;
+      spentUsd: number;
+      capUsd: number;
+    };
+  };
 
 export function resolveEffectiveModels(input: {
   mainModel?: string | null;
@@ -58,11 +65,20 @@ export async function saveUserModelSettings(
 export async function getUserSettingsPayload(
   userId: string,
 ): Promise<UserSettingsPayload> {
-  const [models, keyStatus] = await Promise.all([
+  const [models, keyStatus, credit] = await Promise.all([
     getUserModelSettings(userId),
     getUserAiGatewayKeyStatus(userId),
+    import("./shared-credit").then((mod) => mod.getSharedCreditStatus(userId)),
   ]);
-  return { ...models, ...keyStatus };
+  return {
+    ...models,
+    ...keyStatus,
+    sharedCredit: {
+      applies: credit.applies,
+      spentUsd: credit.spentUsd,
+      capUsd: credit.capUsd,
+    },
+  };
 }
 
 export async function getUserTimeZone(userId: string): Promise<string> {

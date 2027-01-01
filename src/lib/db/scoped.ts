@@ -603,7 +603,7 @@ export function createScopedDb(userId: string) {
         recoveryFreshSandbox: boolean;
         needsYouAction: {
           label: string;
-          kind: "reconnect_github" | "add_env_var" | "switch_runner" | "approve_scope" | "custom";
+          kind: "reconnect_github" | "add_env_var" | "switch_runner" | "approve_scope" | "add_gateway_key" | "custom";
           payload: Record<string, unknown>;
           reason: string;
           attempts: Array<{ what: string; outcome: string; at: string }>;

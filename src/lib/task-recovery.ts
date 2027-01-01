@@ -185,10 +185,12 @@ async function chooseNeedsYouAction(input: {
   }
   try {
     const { generateText } = await import("ai");
-    const { gateway } = await import("@ai-sdk/gateway");
+    const { getGatewayModel } = await import("./agent/gateway-provider");
     const { getActiveGatewayModelId } = await import("./agent/model-context");
+    const { assertSharedCreditAvailable } = await import("./shared-credit");
+    await assertSharedCreditAvailable(input.userId);
     const result = await generateText({
-      model: gateway(getActiveGatewayModelId()),
+      model: getGatewayModel(undefined, getActiveGatewayModelId()),
       prompt: [
         "Diagnose the root cause of this failed task from the failure text and recovery attempts.",
         "Pick ONE concrete next action a person must take. Name the real blocker.",
@@ -419,6 +421,18 @@ export async function runTaskRecovery(userId: string, taskId: string, reason: st
   if (current.status !== "in_progress" && current.status !== "failed") return;
   if (current.recoveryActive) return;
 
+  const { getSharedCreditStatus, isSharedCreditCapError, parkTaskForSharedCredit } =
+    await import("./shared-credit");
+  if (isSharedCreditCapError(reason) || /included credit/i.test(reason)) {
+    await parkTaskForSharedCredit({ userId, taskId });
+    return;
+  }
+  const credit = await getSharedCreditStatus(userId);
+  if (credit.blocked) {
+    await parkTaskForSharedCredit({ userId, taskId, capUsd: credit.capUsd });
+    return;
+  }
+
   const maxAttempts = taskRecoveryMaxAttempts();
   if (
     current.recoveryAttempt >= maxAttempts ||
@@ -568,6 +582,13 @@ export async function claimNeedsYouAction(userId: string, taskId: string) {
   const action = parseNeedsYouAction(task.needsYouAction);
   if (!action) {
     throw new Error("Task is not waiting on a needs-you action");
+  }
+  if (action.kind === "add_gateway_key") {
+    const { getSharedCreditStatus } = await import("./shared-credit");
+    const credit = await getSharedCreditStatus(userId);
+    if (credit.blocked) {
+      throw new Error(action.reason);
+    }
   }
 
   const { claimApprovedTaskRetry } = await import("./agent/main");

@@ -491,6 +491,12 @@ export const USER_SETTINGS_REMINDER_MINUTES_SQL =
 export const USER_SETTINGS_TIMEZONE_SQL =
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS timezone text`;
 
+export const USER_SETTINGS_SHARED_CREDIT_CAP_SQL =
+  `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS shared_credit_cap_usd double precision`;
+
+export const USAGE_LOGS_CREDIT_SOURCE_SQL =
+  `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS credit_source text NOT NULL DEFAULT 'shared'`;
+
 export const ATTACHMENTS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS attachments (
   id text PRIMARY KEY,
