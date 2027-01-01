@@ -1,0 +1,184 @@
+import { expect, test, type Page } from "./fixtures";
+
+async function seedRecovery(
+  page: Page,
+  data: Record<string, unknown> = {},
+) {
+  const response = await page.request.post("/api/tasks/test-recovery-fixture", {
+    headers: { "content-type": "application/json" },
+    data,
+  });
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as {
+    taskId: string;
+    messageId?: string;
+    refNumber?: number;
+  };
+}
+
+async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
+  const box = await locator.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+}
+
+test.describe("tasks lifecycle isolated flows", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("skip dismisses an action card and Undo restores it", async ({ page }) => {
+    await page.goto("/");
+    await seedRecovery(page);
+    await page.reload();
+    const card = page.getByTestId("recovery-decision-card").last();
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    await card.getByTestId("decision-skip").click();
+    await expect(page.getByTestId("skip-undo-toast")).toBeVisible();
+    await expect(card.getByTestId("decision-skip")).toHaveCount(0);
+    await page.getByTestId("skip-undo").click();
+    await expect(page.getByTestId("recovery-decision-card").last()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByTestId("recovery-decision-card").last().getByRole("button", { name: "Approve" }),
+    ).toBeVisible();
+  });
+
+  test("cancel keeps history and delete removes the task from lists", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const seeded = await seedRecovery(page);
+    await page.goto("/tasks?view=all");
+    const row = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await longPress(page, row);
+    await page.getByTestId("task-row-cancel").click();
+    await expect
+      .poll(async () => {
+        const listed = await page.request.get("/api/tasks");
+        const body = (await listed.json()) as {
+          tasks: Array<{ id: string; status: string }>;
+        };
+        return body.tasks.find((task) => task.id === seeded.taskId)?.status;
+      })
+      .toBe("canceled");
+
+    await page.goto("/tasks?view=all");
+    await page.getByTestId("closed-toggle").click();
+    const canceled = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
+    await expect(canceled).toBeVisible({ timeout: 20_000 });
+    await longPress(page, canceled);
+    await page.getByTestId("task-row-delete").click();
+    await expect(page.getByTestId("task-delete-confirm")).toBeVisible();
+    await page.getByTestId("task-delete-confirm-button").click();
+    await expect
+      .poll(async () => {
+        const listed = await page.request.get("/api/tasks");
+        const body = (await listed.json()) as { tasks: Array<{ id: string }> };
+        return body.tasks.some((task) => task.id === seeded.taskId);
+      })
+      .toBe(false);
+  });
+
+  test("dedupes GitHub cards and keeps banner, strip, and list counts aligned", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await seedRecovery(page, { duplicateCard: true });
+    await seedRecovery(page, { extraPlan: true });
+    await page.reload();
+    await expect(page.getByTestId("pinned-needs-you-multi")).toBeVisible({
+      timeout: 20_000,
+    });
+    const listed = await page.request.get("/api/tasks");
+    const body = (await listed.json()) as {
+      needsYou: Array<{ taskId: string | null }>;
+      awaiting: number;
+    };
+    expect(body.awaiting).toBe(body.needsYou.length);
+    const messages = await page.request.get("/api/messages");
+    const chat = (await messages.json()) as {
+      messages: Array<{
+        kind: string;
+        taskId?: string | null;
+        payload?: { superseded?: boolean; decision?: string };
+      }>;
+    };
+    const openGithub = chat.messages.filter(
+      (row) =>
+        row.kind === "confirmation" &&
+        !row.payload?.decision &&
+        row.payload?.superseded !== true,
+    );
+    expect(openGithub.length).toBe(body.needsYou.length);
+    await expect(page.getByTestId("pinned-needs-you-multi")).toContainText(
+      `${body.awaiting} need you`,
+    );
+    await page.goto("/tasks");
+    await expect(page.getByTestId("pending-decision-banner")).toContainText(
+      `${body.awaiting} decisions need you`,
+    );
+    await expect(page.getByTestId("needs-you-section").getByTestId("task-row")).toHaveCount(
+      body.needsYou.length,
+    );
+  });
+
+  test("list rows use a short title instead of the raw intention", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const intention =
+      "Open https://example.com in a browser, capture the homepage, and save a screenshot";
+    await seedRecovery(page, { intention });
+    const listed = await page.request.get("/api/tasks");
+    const body = (await listed.json()) as {
+      tasks: Array<{ intention: string; shortTitle?: string }>;
+    };
+    const task = body.tasks.find((row) => row.intention.includes("example.com"));
+    expect(task?.shortTitle).toBeTruthy();
+    expect(task?.shortTitle).not.toBe(task?.intention);
+    expect(task!.shortTitle!.split(" ").length).toBeLessThanOrEqual(6);
+    await page.goto("/tasks?view=all");
+    const row = page.getByTestId("task-row").filter({ hasText: task!.shortTitle! }).first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await expect(row).not.toContainText("https://example.com");
+  });
+
+  test("asks to Connect GitHub when disconnected and Reconnect GitHub when linked", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await seedRecovery(page);
+    await page.reload();
+    await expect(page.getByTestId("recovery-decision-card").last()).toContainText(
+      "Connect GitHub?",
+    );
+    await expect(page.getByTestId("pinned-needs-you-single")).toContainText("Connect GitHub");
+
+    await seedRecovery(page, { githubConnected: true });
+    await page.reload();
+    await expect(page.getByText("Reconnect GitHub?").last()).toBeVisible({
+      timeout: 20_000,
+    });
+  });
+
+  test("unchecked end-state checks stay pending until a check runs", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const seeded = await seedRecovery(page);
+    const detail = await page.request.get(`/api/tasks/${seeded.taskId}`);
+    expect(detail.ok()).toBe(true);
+    const body = (await detail.json()) as {
+      task: { checks?: Array<{ status: string; checkedAt?: string | null }> };
+    };
+    expect(body.task.checks?.length).toBeGreaterThan(0);
+    expect(body.task.checks?.every((check) => check.status === "pending")).toBe(true);
+    expect(body.task.checks?.every((check) => !check.checkedAt)).toBe(true);
+  });
+});
