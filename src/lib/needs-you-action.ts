@@ -168,7 +168,7 @@ export function heuristicNeedsYouAction(input: {
     kind: "approve_scope",
     payload: {},
     reason:
-      "Diagnosis could not name a closed pull request, missing credential, runner, model, or env var from the failure and attempts.",
+      "Automatic recovery ran out of attempts. The failure did not name a closed pull request, missing credential, runner, model, or env var.",
     attempts,
   };
 }

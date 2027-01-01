@@ -16,11 +16,8 @@ import { CapabilitiesView } from "@/components/capabilities-view";
 import { ChangePasswordView } from "@/components/change-password-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import {
-  PlanCardContract,
-  planCardContractFromTask,
-  planCardSteps,
-} from "@/components/chat/plan-card-contract";
+import { TaskContract } from "@/components/task-contract";
+import type { TaskContractSource } from "@/lib/task-contract-view";
 import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
 import { AppHeader } from "@/components/app-header";
@@ -2485,7 +2482,13 @@ function TaskDecisionCard({
 }) {
   const taskId = message.taskId ?? "";
   const task = tasks.find((row) => row.id === taskId);
-  const contract = planCardContractFromTask(task, {
+  const payloadSteps = Array.isArray(message.payload?.steps)
+    ? message.payload.steps.filter(
+        (step): step is string => typeof step === "string" && step.trim().length > 0,
+      )
+    : [];
+  const contract: TaskContractSource = task ?? {
+    id: taskId,
     intention:
       typeof message.payload?.intention === "string" && message.payload.intention.trim()
         ? message.payload.intention
@@ -2494,10 +2497,10 @@ function TaskDecisionCard({
       typeof message.payload?.end_state === "string"
         ? message.payload.end_state
         : message.content,
-    steps: planCardSteps(message.payload?.steps),
+    steps: payloadSteps,
     currentStep: 0,
     status: "needs_you",
-  });
+  };
   const latestConfirmationId = [...messages]
     .reverse()
     .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
@@ -2554,7 +2557,7 @@ function TaskDecisionCard({
             ›
           </span>
         </span>
-        <PlanCardContract task={contract} />
+        <TaskContract task={contract} />
       </Link>
     </DecisionCard>
   );

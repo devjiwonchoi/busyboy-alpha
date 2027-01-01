@@ -158,29 +158,24 @@ test.describe("chat redesign isolated flows", () => {
     const card = page.getByTestId("confirmation-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByTestId("plan-card-open")).toBeVisible();
-    await expect(card.getByTestId("plan-card-intention")).toContainText(goal);
-    await expect(card.getByTestId("plan-card-end-state")).toContainText("It should");
-    await expect(card.getByTestId("plan-card-steps")).toContainText("Align the end state");
-    await expect(card.getByTestId("plan-card-steps")).toContainText("Carry out the work");
-    await expect(card.getByTestId("plan-card-steps")).toContainText(
+    await expect(card.getByTestId("task-contract-intention")).toContainText(goal);
+    await expect(card.getByTestId("task-contract-end-state")).toContainText("It should");
+    await expect(card.getByTestId("task-steps")).toContainText("Align the end state");
+    await expect(card.getByTestId("task-steps")).toContainText("Carry out the work");
+    await expect(card.getByTestId("task-steps")).toContainText(
       "Verify the result against the end state",
     );
     await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
     await expect(card.getByText("View plan")).toHaveCount(0);
 
-    const intention = (await card.getByTestId("plan-card-intention").innerText()).trim();
+    const intention = (await card.getByTestId("task-contract-intention").innerText()).trim();
     const endState = (
-      await card
-        .getByTestId("plan-card-end-state")
-        .locator("li > span:not(.sr-only)")
-        .allInnerTexts()
+      await card.getByTestId("task-contract-end-state").locator("li").allInnerTexts()
     )
       .map((line) => line.trim())
       .filter(Boolean);
-    const steps = (
-      await card.getByTestId("plan-card-steps").locator("li > span:not(.sr-only)").allInnerTexts()
-    )
+    const steps = (await card.getByTestId("task-steps").locator("li").allInnerTexts())
       .map((line) => line.trim())
       .filter(Boolean);
     expect(intention).toContain(goal);
@@ -193,7 +188,19 @@ test.describe("chat redesign isolated flows", () => {
 
     await card.getByTestId("plan-card-open").click();
     await expect(page).toHaveURL(/\/tasks\//);
-    await expect(page.getByTestId("task-detail")).toBeVisible();
+    const detail = page.getByTestId("task-detail");
+    await expect(detail).toBeVisible();
+    await expect(detail.getByTestId("task-contract-intention")).toHaveText(intention);
+    expect(
+      (await detail.getByTestId("task-contract-end-state").locator("li").allInnerTexts()).map(
+        (line) => line.trim(),
+      ),
+    ).toEqual(endState);
+    expect(
+      (await detail.getByTestId("task-steps").locator("li").allInnerTexts()).map((line) =>
+        line.trim(),
+      ),
+    ).toEqual(steps);
   });
 
   test("approved plan card updates step progress live without reload", async ({
