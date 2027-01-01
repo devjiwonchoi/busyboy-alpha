@@ -83,5 +83,25 @@ export function chatCardText(input: {
   refNumber?: number | null;
   detail?: string | null;
 }): string {
-  return `${notificationTitle(input.type)}. ${notificationBody(input)}`;
+  return notificationBody(input);
+}
+
+const EVENT_TYPES = new Set([
+  "needs_you",
+  "plan_change",
+  "task_failed",
+  "pr_ready",
+  "pr_merged",
+  "pr_closed",
+  "reminder",
+]);
+
+export function statusLineText(content: string, eventType?: string | null): string {
+  const trimmed = content.trim();
+  if (!eventType || !EVENT_TYPES.has(eventType)) return trimmed;
+  const title = notificationTitle(eventType as UserEventType | "reminder");
+  const prefix = `${title}. `;
+  if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+  if (trimmed === title) return trimmed;
+  return trimmed;
 }

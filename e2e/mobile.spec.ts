@@ -3,8 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
 import {
-  closeMenu,
-  openMenu,
   openMemory,
   openModelSettings,
   openOverview,
@@ -175,7 +173,7 @@ test.describe("mobile chat 390x844", () => {
 
     const approve = page.getByTestId("connector-confirm-approve").last();
     await expect(approve).toBeVisible({ timeout: 45_000 });
-    for (const id of ["connector-confirm-approve", "connector-confirm-hold"]) {
+    for (const id of ["connector-confirm-approve", "connector-confirm-edit"]) {
       const box = await page.getByTestId(id).last().boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
@@ -894,12 +892,11 @@ test.describe("mobile chat 390x844", () => {
       })
       .toBe(0);
     await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
-    await openMenu(page);
-    await expect(page.getByTestId("drawer-chat")).toBeVisible();
-    await expect(page.getByTestId("drawer-tasks")).toBeVisible();
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
+    await expect(page.getByTestId("nav-chat")).toBeVisible();
+    await expect(page.getByTestId("nav-tasks")).toBeVisible();
     await expect(page.getByTestId("settings-link")).toBeVisible();
-    await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
-    await closeMenu(page);
+    await expect(page.getByTestId("nav-tasks-needs-you")).toHaveCount(0);
 
     const stamp = Date.now();
     const parentGoal = `Draft a parent launch plan parent${stamp} __BUSYBOY_SLOW_TASK__`;
@@ -1404,11 +1401,10 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(page.getByTestId("open-menu")).toBeVisible();
+    await expect(page.getByTestId("nav-tasks")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    await openMenu(page);
-    await page.getByTestId("drawer-chat").click();
+    await page.getByTestId("nav-chat").click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
   });
@@ -1441,7 +1437,7 @@ test.describe("mobile chat 390x844", () => {
       const card = page.getByTestId("connector-confirmation-card").last();
       await expect(card).toBeVisible({ timeout: 45_000 });
       await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
-      await expect(card.getByTestId("connector-confirm-hold")).toBeVisible();
+      await expect(card.getByTestId("connector-confirm-edit")).toBeVisible();
       await shot(page, "mobile_live_confirmation_actions.png", {
         fullPage: false,
         scale: "css",
@@ -1464,9 +1460,7 @@ test.describe("mobile chat 390x844", () => {
         ).length;
       })
       .toBe(0);
-    await openMenu(page);
-    await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
-    await closeMenu(page);
+    await expect(page.getByTestId("nav-tasks-needs-you")).toHaveCount(0);
 
     const stamp = Date.now();
     const goal = `Write a slow live counter ${stamp} __BUSYBOY_SLOW_TASK__`;
@@ -1502,9 +1496,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("result-card").last()).toContainText(
         "The requested work is finished.",
       );
-      await openMenu(page);
-      await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
-      await closeMenu(page);
+      await expect(page.getByTestId("nav-tasks-needs-you")).toHaveCount(0);
       await shot(page, "mobile_live_working_count.png", {
         fullPage: false,
         scale: "css",
@@ -1564,9 +1556,7 @@ test.describe("mobile chat 390x844", () => {
       expect(afterSlowStep.tasks.find((row) => row.id === taskId)?.status).toBe(
         "todo",
       );
-      await openMenu(page);
-      await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
-      await closeMenu(page);
+      await expect(page.getByTestId("nav-tasks-needs-you")).toHaveCount(0);
     } finally {
       await holdTasksMatching(page, goal);
     }
@@ -1727,12 +1717,13 @@ test.describe("mobile chat 390x844", () => {
     await holdTasksMatching(page, "slow plan checklist");
   });
 
-  test("v4 navigation opens the drawer, project, decision banner, and keeps the composer usable", async ({
+  test("bottom nav opens Tasks, project, decision banner, and keeps the composer usable", async ({
     page,
   }) => {
     test.setTimeout(180_000);
     await openChat(page);
     await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
     await expect(page.getByTestId("app-header-title")).toHaveText("BusyBoy");
     await expect(page.getByLabel("Message")).toBeEnabled();
 
@@ -1767,8 +1758,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await openMenu(page);
-    await page.getByTestId("drawer-chat").click();
+    await page.getByTestId("nav-chat").click();
     await expect(page.getByLabel("Message")).toBeVisible();
 
     const decision = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main nav${stamp}`;
@@ -1778,10 +1768,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible({
       timeout: 45_000,
     });
-    await expect(page.getByTestId("open-menu")).toHaveAttribute(
-      "aria-label",
-      /needs you/,
-    );
+    await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
     const decisionReply = page.getByTestId("chat-bubble-agent").last();
     await expect(decisionReply).toContainText("Approve the merge card to continue.");
     await expect(decisionReply.getByTestId("web-search-sources")).toHaveCount(0);
@@ -1790,10 +1777,9 @@ test.describe("mobile chat 390x844", () => {
     ).toHaveCount(0);
     await shot(page, "after-05-decision-in-chat.png", { fullPage: false, scale: "css" });
 
-    await openMenu(page);
-    await expect(page.getByTestId("drawer-tasks-needs-you")).toBeVisible();
-    await shot(page, "after-02-drawer-open.png", { fullPage: false });
-    await page.getByTestId("drawer-tasks").click();
+    await page.getByTestId("nav-tasks").click();
+    await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
+    await shot(page, "after-02-tasks-nav.png", { fullPage: false });
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await page.getByTestId("project-row").filter({ hasText: project }).click();
     await expect(page).toHaveURL(/\/projects\//);
@@ -1806,8 +1792,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await openMenu(page);
-    await page.getByTestId("drawer-chat").click();
+    await page.getByTestId("nav-chat").click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
     await openMemory(page);
@@ -1848,25 +1833,24 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
     await holdTasksMatching(page, prGoal);
 
-    await openMenu(page);
-    await expect(page.getByTestId("drawer-chat")).toBeVisible();
-    await closeMenu(page);
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
   });
 
-  test("desktop sidebar hides Back on Overview and Memory", async ({ page }) => {
+  test("desktop layout keeps bottom nav and settings gear without a sidebar", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openChat(page);
-    await expect(page.getByTestId("app-drawer")).toBeVisible();
-    await expect(page.getByTestId("open-menu")).toBeHidden();
-    await page.getByTestId("drawer-tasks").click();
+    await expect(page.getByTestId("app-drawer")).toHaveCount(0);
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
+    await expect(page.getByTestId("settings-link")).toBeVisible();
+    await page.getByTestId("nav-tasks").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
     await page.getByTestId("settings-link").click();
     await page.getByTestId("settings-memory-link").click();
     await expect(page.getByTestId("memory-screen")).toBeVisible();
-    await expect(page.getByTestId("memory-back")).toHaveCount(0);
+    await expect(page.getByTestId("memory-back")).toBeVisible();
     await page.getByTestId("settings-link").click();
-    await expect(page.getByTestId("settings-back")).toHaveCount(0);
-    await expect(page.getByTestId("open-menu")).toBeHidden();
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-back")).toBeVisible();
   });
 });

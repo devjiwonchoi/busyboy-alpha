@@ -234,7 +234,7 @@ test.describe("Tasks page prod regressions 390x844", () => {
     await page.goto("/tasks");
     const screen = page.getByTestId("tasks-screen");
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    await expect(page.getByTestId("open-menu")).toBeVisible();
+    await expect(page.getByTestId("nav-tasks")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
     await expect(page.getByLabel("Message")).toHaveCount(0);
 

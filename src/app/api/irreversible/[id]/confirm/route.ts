@@ -4,7 +4,7 @@ import { withAuth } from "@/lib/with-auth";
 import { z } from "zod";
 
 const schema = z.object({
-  action: z.enum(["approve", "hold"]),
+  action: z.enum(["approve", "hold", "edit"]),
 });
 
 export async function POST(

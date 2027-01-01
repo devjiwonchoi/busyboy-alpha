@@ -258,6 +258,7 @@ test.describe("core project flow", () => {
     });
 
     await page.reload();
-    await expect(page.getByTestId("open-menu")).toHaveAttribute("aria-label", "Open menu");
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
+    await expect(page.getByTestId("nav-chat")).toHaveAttribute("aria-label", "Chat");
   });
 });

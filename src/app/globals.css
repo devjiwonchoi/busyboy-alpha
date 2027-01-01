@@ -36,6 +36,7 @@ body {
 :root {
   --ui-font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
+  --ui-warning: light-dark(oklch(0.75 0.16 75), oklch(0.82 0.14 80));
 }
 
 .markdown-message,

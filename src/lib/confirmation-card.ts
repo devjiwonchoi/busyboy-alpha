@@ -70,7 +70,11 @@ export function isOpenConfirmationDecision(input: {
     return !input.planStatus || input.planStatus === "needs_you";
   }
   if (typeof input.payload?.connectorActionId === "string") {
-    return input.payload?.status !== "held" && input.payload?.status !== "approved";
+    return (
+      input.payload?.status !== "held" &&
+      input.payload?.status !== "approved" &&
+      input.payload?.decision !== "edit"
+    );
   }
   if (typeof input.payload?.irreversibleAction === "string") {
     return true;
