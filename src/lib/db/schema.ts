@@ -280,27 +280,6 @@ export const taskSteps = pgTable(
   ],
 );
 
-export const taskProgressChecks = pgTable(
-  "task_progress_checks",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
-    taskId: text("task_id").notNull(),
-    sortOrder: integer("sort_order").notNull(),
-    criterion: text("criterion").notNull(),
-    status: text("status").$type<TaskProgressCheckStatus>().notNull(),
-    checker: text("checker").$type<TaskProgressCheckChecker>().notNull(),
-    checkedAt: timestamp("checked_at", { withTimezone: true }),
-    howChecked: text("how_checked"),
-    evidenceRefs: jsonb("evidence_refs").$type<string[]>().notNull().default([]),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    index("task_progress_checks_user_task_idx").on(table.userId, table.taskId),
-    uniqueIndex("task_progress_checks_task_order_idx").on(table.taskId, table.sortOrder),
-  ],
-);
-
 export const runner = pgTable(
   "runner",
   {
@@ -444,6 +423,7 @@ export const taskChecks = pgTable(
     sessionId: text("session_id"),
     stepId: text("step_id"),
     editRequest: text("edit_request"),
+    sortOrder: integer("sort_order"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
