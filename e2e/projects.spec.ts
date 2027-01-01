@@ -1,5 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { openMemory, openOverview } from "./nav";
 
 async function approveRoadmap(page: Page, card: Locator, name: string) {
@@ -17,10 +16,6 @@ async function approveRoadmap(page: Page, card: Locator, name: string) {
 
 test.describe("projects and memory", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("creates a project from chat, approves the roadmap, and shows milestone status", async ({
     page,

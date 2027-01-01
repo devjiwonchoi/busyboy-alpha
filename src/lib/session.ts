@@ -31,10 +31,14 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
     if (testUser) return testUser;
   } else if (isTestAuthEnabled()) {
     const hdrs = await headers();
+    const headerId = hdrs.get("x-test-user-id")?.trim();
+    const headerEmail = hdrs.get("x-test-user-email")?.trim();
     const cookie = hdrs.get("cookie") ?? "";
     const match = cookie.match(new RegExp(`${TEST_COOKIE}=([^;]+)`));
-    const id = match?.[1] ? decodeURIComponent(match[1]) : "tester";
-    return { id, email: `${id}@example.com`, name: id };
+    const cookieId = match?.[1] ? decodeURIComponent(match[1]) : "";
+    const id = headerId || cookieId || "tester";
+    const email = headerEmail || `${id}@example.com`;
+    return { id, email, name: id };
   }
 
   try {

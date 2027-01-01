@@ -1,7 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
 const headers = {
-  "x-test-user-id": "tester",
   "Cache-Control": "no-cache",
 };
 

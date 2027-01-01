@@ -1,13 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test } from "./fixtures";
 import { openSettings } from "./nav";
 
 test.describe("GitHub App API 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("rejects unauthenticated GitHub status and repos requests", async ({
     playwright,
@@ -24,7 +19,7 @@ test.describe("GitHub App API 390x844", () => {
   test("returns authenticated GitHub status and repo listing", async ({
     request,
   }) => {
-    const headers = { "x-test-user-id": "tester" };
+    const headers = { "Cache-Control": "no-cache" };
     const status = await request.get("/api/github/status", { headers });
     expect(status.status()).toBe(200);
     await expect(status.json()).resolves.toEqual({
@@ -43,7 +38,7 @@ test.describe("GitHub App API 390x844", () => {
   }) => {
     await page.goto("/");
     const status = await page.request.get("/api/github/status", {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
     });
     expect(status.status()).toBe(200);
     const body = (await status.json()) as {

@@ -124,7 +124,14 @@ function decidedFromMessages(
   return decided;
 }
 
-export function ChatApp({ testAuth }: { testAuth: boolean }) {
+export function ChatApp({
+  testAuth,
+  testUserId,
+}: {
+  testAuth: boolean;
+  testUserId?: string;
+}) {
+  const resolvedTestUserId = testUserId?.trim() || "tester";
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -217,9 +224,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   const headers = useMemo(() => {
     const next: Record<string, string> = { "Content-Type": "application/json" };
-    if (testAuth) next["x-test-user-id"] = "tester";
+    if (testAuth) next["x-test-user-id"] = resolvedTestUserId;
     return next;
-  }, [testAuth]);
+  }, [resolvedTestUserId, testAuth]);
 
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
@@ -350,9 +357,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   useEffect(() => {
     if (testAuth) {
-      document.cookie = "busyboy_test_user=tester; path=/";
+      document.cookie = `busyboy_test_user=${encodeURIComponent(resolvedTestUserId)}; path=/`;
     }
-  }, [testAuth]);
+  }, [resolvedTestUserId, testAuth]);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
@@ -531,9 +538,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   const uploadHeaders = useMemo(() => {
     const next: Record<string, string> = {};
-    if (testAuth) next["x-test-user-id"] = "tester";
+    if (testAuth) next["x-test-user-id"] = resolvedTestUserId;
     return next;
-  }, [testAuth]);
+  }, [resolvedTestUserId, testAuth]);
 
   function addComposerFiles(files: File[]) {
     setAttachmentError(null);

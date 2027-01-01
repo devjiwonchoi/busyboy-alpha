@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-e2e-isolation.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:sandbox": "vitest run --config vitest.sandbox.config.ts",

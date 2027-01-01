@@ -1,14 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import fs from "node:fs";
 import path from "node:path";
-import { resetE2eUserState } from "./reset-state";
 import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
 import { closeMenu, openMenu, openOverview, openSettings, openUsage } from "./nav";
 
 const artifacts = "/opt/cursor/artifacts";
 
 const testApiHeaders = {
-  "x-test-user-id": "tester",
   "Cache-Control": "no-cache",
 };
 
@@ -89,10 +87,6 @@ async function shot(
 
 test.describe("mobile chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("router errors render a clearly marked error bubble with the real message", async ({
     page,
@@ -593,7 +587,7 @@ test.describe("mobile chat 390x844", () => {
     await page.context().setOffline(true);
     const missed = `offline recovery ${Date.now()}`;
     const posted = await request.post("/api/messages", {
-      headers: { "x-test-user-id": "tester", "content-type": "application/json" },
+      headers: { "Cache-Control": "no-cache", "content-type": "application/json" },
       data: { content: missed },
     });
     expect(posted.status()).toBe(202);
@@ -1084,7 +1078,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_task_usage.png", { fullPage: false, scale: "css" });
 
     const listed = await request.get("/api/tasks", {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
     });
     expect(listed.ok()).toBe(true);
     const payload = (await listed.json()) as {
