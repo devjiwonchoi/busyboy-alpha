@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { isAllowedGithubPullUrl, parseGithubRepoFullName } from "./agent/sandbox-security";
 import { findTasksByPullRequest } from "./db/lookup";
 import { createScopedDb } from "./db/scoped";
-import { draftRetroCopy, recordTaskRetro } from "./retros";
+import { recordTaskRetro, writeTaskRetro } from "./retros";
 import { composeChatTaskResult, parseGithubPullUrl } from "./task-result";
 import { payloadHasExternalContent } from "./agent/taint";
 import { completeTaskAndFanOut } from "./task-updates";
@@ -125,11 +125,10 @@ export async function handleGithubWebhookEvent(input: {
       continue;
     }
 
-    const copy = draftRetroCopy({
+    const copy = await writeTaskRetro({
+      userId: match.userId,
+      taskId: task.id,
       outcome: merged ? "merged" : "closed",
-      intention: task.intention,
-      ciFixes: task.loopAttempt ?? 0,
-      reusedBranch: Boolean(task.headBranch && !task.headBranch.startsWith("busyboy/task-")),
     });
     await recordTaskRetro({
       userId: match.userId,

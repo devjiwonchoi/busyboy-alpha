@@ -38,26 +38,82 @@ export function exportRetro(row: TaskRetro): RetroExport {
   };
 }
 
-export function draftRetroCopy(input: {
+export async function writeTaskRetro(input: {
+  userId: string;
+  taskId: string;
   outcome: "merged" | "closed";
-  intention: string;
-  ciFixes: number;
-  reusedBranch: boolean;
-}): { wentWell: string; rememberNext: string } {
-  if (input.outcome === "merged") {
+}): Promise<{ wentWell: string; rememberNext: string }> {
+  const db = createScopedDb(input.userId);
+  const task = await db.getTask(input.taskId);
+  if (!task) throw new Error("Task not found");
+  const events = await db.listTaskEvents(task.id);
+  const history = [
+    `Intention: ${task.intention}`,
+    `End state: ${task.endState}`,
+    `Steps: ${task.steps.join("; ")}`,
+    `Result: ${task.result ?? "(none)"}`,
+    `CI fixes: ${task.loopAttempt ?? 0}`,
+    `Loop error: ${task.loopError ?? "(none)"}`,
+    task.researchBrief
+      ? `Research: ${task.researchBrief.summary}\nPractices: ${task.researchBrief.practices.join("; ")}`
+      : "Research: (none)",
+    `Events: ${events.map((event) => event.type).join(", ") || "(none)"}`,
+    `Outcome: ${input.outcome}`,
+  ].join("\n");
+
+  const { agentProviderName } = await import("./env");
+  if (agentProviderName() === "mock" || process.env.VITEST === "true") {
+    const practice = task.researchBrief?.practices[0];
     return {
       wentWell:
-        input.ciFixes > 0
-          ? `The pull request merged after ${input.ciFixes} CI fix ${input.ciFixes === 1 ? "pass" : "passes"}.`
-          : "The pull request merged after self-review and green CI.",
-      rememberNext: input.reusedBranch
-        ? "Keep pushing follow-up fixes to the existing pull request branch."
-        : "Wait for CI to go green before treating a pull request as ready.",
+        task.result?.trim() ||
+        (input.outcome === "merged"
+          ? `${task.intention} merged.`
+          : `${task.intention} closed without merging.`),
+      rememberNext:
+        practice ||
+        task.loopError?.trim() ||
+        (input.outcome === "merged"
+          ? "Reuse the research brief and CI notes on the next similar task."
+          : "Start a new task if this work is still needed."),
     };
   }
+
+  const { generateText, Output } = await import("ai");
+  const { z } = await import("zod");
+  const { getGatewayModel } = await import("./agent/gateway-provider");
+  const { getActiveGatewayModelId } = await import("./agent/model-context");
+  const { recordGenerateTextUsage } = await import("./usage");
+  const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
+  await assertSharedCreditForCurrentCall();
+  const result = await generateText({
+    model: getGatewayModel(),
+    output: Output.object({
+      schema: z.object({
+        wentWell: z.string().trim().min(1).max(600),
+        rememberNext: z.string().trim().min(1).max(600),
+      }),
+    }),
+    prompt: [
+      "Write a short task retro from this history.",
+      "wentWell: what went well.",
+      "rememberNext: what to remember next time.",
+      "Use only facts from the history. Do not invent causes.",
+      history,
+    ].join("\n"),
+  });
+  await recordGenerateTextUsage(result, {
+    role: "main",
+    model: getActiveGatewayModelId(),
+    taskId: task.id,
+  });
+  const parsed = result.output;
+  if (!parsed?.wentWell?.trim() || !parsed.rememberNext?.trim()) {
+    throw new Error("The retro model returned an empty retro.");
+  }
   return {
-    wentWell: "The pull request closed without merging, and the task was canceled.",
-    rememberNext: "If the work is still needed, open a new task instead of reviving a closed pull request.",
+    wentWell: parsed.wentWell.trim(),
+    rememberNext: parsed.rememberNext.trim(),
   };
 }
 
