@@ -1,9 +1,11 @@
 export {
+  Button,
   Page,
   Row,
   Section,
   Stack,
   Text,
+  type ButtonVariant,
   type SpaceToken,
   type TextVariant,
 } from "./layout";
@@ -44,5 +46,7 @@ export {
   WarningCircleIcon,
   XCircleIcon,
   XIcon,
+  Icon,
   type IconProps,
+  type IconSize,
 } from "./icons";

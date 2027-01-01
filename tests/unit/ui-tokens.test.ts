@@ -10,18 +10,21 @@ const icons = readFileSync(path.resolve("src/ui/icons.tsx"), "utf8");
 describe("design tokens", () => {
   it("defines spacing, type, and radius CSS variables", () => {
     for (const token of [
-      "--ui-space-1",
-      "--ui-space-5",
-      "--ui-space-8",
+      "--ui-space-1: 4px",
+      "--ui-space-2: 8px",
+      "--ui-space-3: 12px",
+      "--ui-space-4: 16px",
+      "--ui-space-6: 24px",
+      "--ui-space-8: 32px",
       "--ui-text-title",
       "--ui-text-section",
       "--ui-text-body",
       "--ui-text-meta",
-      "--ui-leading-title",
-      "--ui-weight-title",
-      "--ui-radius-sm",
-      "--ui-radius-lg",
-      "--ui-radius-full",
+      "--ui-weight-regular: 400",
+      "--ui-weight-bold: 700",
+      "--ui-radius: 8px",
+      "--ui-radius-lg: 16px",
+      "--ui-tap: 44px",
     ]) {
       expect(tokens).toContain(token);
     }
@@ -29,9 +32,12 @@ describe("design tokens", () => {
 
   it("maps tokens into the Tailwind theme", () => {
     expect(tokens).toContain("@theme inline");
-    expect(tokens).toContain("--spacing-ui-5: var(--ui-space-5)");
+    expect(tokens).toContain("--spacing-ui-4: var(--ui-space-4)");
     expect(tokens).toContain("--text-ui-title: var(--ui-text-title)");
-    expect(tokens).toContain("--radius-ui-md: var(--ui-radius-md)");
+    expect(tokens).toContain("--radius-ui-lg: var(--ui-radius-lg)");
+    expect(tokens).not.toContain("--ui-space-5");
+    expect(tokens).not.toContain("--ui-radius-md");
+    expect(tokens).not.toContain("--ui-radius-full");
     expect(globals).toContain('@import "../ui/tokens.css"');
   });
 });
@@ -43,6 +49,7 @@ describe("layout primitives", () => {
     expect(layout).toContain("export function Row");
     expect(layout).toContain("export function Stack");
     expect(layout).toContain("export function Text");
+    expect(layout).toContain("export function Button");
   });
 
   it("separates sections with whitespace and no lines or card bubbles", () => {
@@ -54,6 +61,8 @@ describe("layout primitives", () => {
   });
 
   it("uses token gap and type classes instead of arbitrary values", () => {
+    expect(layout).toContain("px-ui-4");
+    expect(layout).toContain("min-h-11");
     expect(layout).toContain("gap-ui-3");
     expect(layout).toContain("text-ui-title");
     expect(layout).toContain("text-ui-section");
@@ -71,6 +80,8 @@ describe("Phosphor icons", () => {
     expect(icons).toContain('data-weight="bold"');
     expect(icons).toContain('viewBox="0 0 256 256"');
     expect(icons).toContain('fill="currentColor"');
+    expect(icons).toContain("export type IconSize = 16 | 20 | 24");
+    expect(icons).toContain("export function Icon");
   });
 
   it("uses Fill for status and nav icons and Bold for arrows and chevrons", () => {

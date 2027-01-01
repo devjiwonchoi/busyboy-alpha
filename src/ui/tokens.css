@@ -1,4 +1,6 @@
-/* BusyBoy spacing, type, and radius tokens. Colors stay on --ui-* from the UI SDK. */
+/* BusyBoy spacing, type, and radius tokens. Colors stay on --ui-* from the UI SDK.
+   Spacing: 4, 8, 12, 16, 24, 32. Type: Title, Section, Body, Meta. Weights: 400 and 700.
+   Radii: 8 and 16. */
 
 :root {
   --ui-space-0: 0px;
@@ -6,11 +8,8 @@
   --ui-space-2: 8px;
   --ui-space-3: 12px;
   --ui-space-4: 16px;
-  --ui-space-5: 20px;
   --ui-space-6: 24px;
   --ui-space-8: 32px;
-  --ui-space-10: 40px;
-  --ui-space-12: 48px;
 
   --ui-text-title: 28px;
   --ui-leading-title: 1.15;
@@ -32,12 +31,14 @@
   --ui-weight-meta: 400;
   --ui-tracking-meta: 0em;
 
-  --ui-radius-sm: 8px;
-  --ui-radius-md: 12px;
+  --ui-weight-regular: 400;
+  --ui-weight-bold: 700;
+
+  --ui-radius: 8px;
   --ui-radius-lg: 16px;
-  --ui-radius-full: 999px;
 
   --ui-page-max: 720px;
+  --ui-tap: 44px;
 }
 
 @theme inline {
@@ -46,11 +47,8 @@
   --spacing-ui-2: var(--ui-space-2);
   --spacing-ui-3: var(--ui-space-3);
   --spacing-ui-4: var(--ui-space-4);
-  --spacing-ui-5: var(--ui-space-5);
   --spacing-ui-6: var(--ui-space-6);
   --spacing-ui-8: var(--ui-space-8);
-  --spacing-ui-10: var(--ui-space-10);
-  --spacing-ui-12: var(--ui-space-12);
 
   --text-ui-title: var(--ui-text-title);
   --text-ui-title--line-height: var(--ui-leading-title);
@@ -72,10 +70,8 @@
   --text-ui-meta--font-weight: var(--ui-weight-meta);
   --text-ui-meta--letter-spacing: var(--ui-tracking-meta);
 
-  --radius-ui-sm: var(--ui-radius-sm);
-  --radius-ui-md: var(--ui-radius-md);
+  --radius-ui: var(--ui-radius);
   --radius-ui-lg: var(--ui-radius-lg);
-  --radius-ui-full: var(--ui-radius-full);
 
   --container-ui-page: var(--ui-page-max);
 }

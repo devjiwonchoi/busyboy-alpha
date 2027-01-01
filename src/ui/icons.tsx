@@ -1,12 +1,14 @@
 import type { ReactNode, SVGProps } from "react";
 
+export type IconSize = 16 | 20 | 24;
+
 export type IconProps = {
-  size?: number;
+  size?: IconSize;
   className?: string;
   title?: string;
 } & Omit<SVGProps<SVGSVGElement>, "width" | "height" | "children">;
 
-function Icon({
+export function Icon({
   size = 20,
   className,
   title,

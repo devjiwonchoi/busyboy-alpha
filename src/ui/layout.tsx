@@ -1,7 +1,9 @@
-import type { CSSProperties, ElementType, HTMLAttributes, ReactNode } from "react";
+import type { ElementType, HTMLAttributes, ReactNode } from "react";
+import { Button as UiButton, type ButtonProps as UiButtonProps } from "@ui-sdk/react/button";
 
-export type SpaceToken = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12;
+export type SpaceToken = 0 | 1 | 2 | 3 | 4 | 6 | 8;
 export type TextVariant = "title" | "section" | "body" | "meta";
+export type ButtonVariant = "primary" | "secondary";
 
 const GAP_CLASS: Record<SpaceToken, string> = {
   0: "gap-ui-0",
@@ -9,16 +11,13 @@ const GAP_CLASS: Record<SpaceToken, string> = {
   2: "gap-ui-2",
   3: "gap-ui-3",
   4: "gap-ui-4",
-  5: "gap-ui-5",
   6: "gap-ui-6",
   8: "gap-ui-8",
-  10: "gap-ui-10",
-  12: "gap-ui-12",
 };
 
 const TEXT_CLASS: Record<TextVariant, string> = {
-  title: "text-ui-title font-bold tracking-tight text-foreground",
-  section: "text-ui-section font-bold text-foreground",
+  title: "text-ui-title text-foreground",
+  section: "text-ui-section text-foreground",
   body: "text-ui-body text-foreground",
   meta: "text-ui-meta text-muted-foreground",
 };
@@ -31,11 +30,15 @@ export function Page({
   children,
   testId,
   className,
+  header,
+  contentClassName,
   ...rest
 }: {
   children: ReactNode;
   testId?: string;
   className?: string;
+  header?: ReactNode;
+  contentClassName?: string;
 } & HTMLAttributes<HTMLDivElement>) {
   return (
     <div
@@ -46,7 +49,13 @@ export function Page({
       )}
       {...rest}
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-ui-page flex-1 flex-col overflow-y-auto px-ui-5 pb-ui-8 pt-ui-2 md:px-ui-10 md:pt-ui-4">
+      {header}
+      <div
+        className={cx(
+          "mx-auto flex min-h-0 w-full max-w-ui-page flex-1 flex-col overflow-y-auto px-ui-4 pb-ui-8 pt-ui-2 md:px-ui-8 md:pt-ui-4",
+          contentClassName,
+        )}
+      >
         {children}
       </div>
     </div>
@@ -87,10 +96,7 @@ export function Stack({
   testId?: string;
 }) {
   return (
-    <div
-      data-testid={testId}
-      className={cx("flex flex-col", GAP_CLASS[gap], className)}
-    >
+    <div data-testid={testId} className={cx("flex flex-col", GAP_CLASS[gap], className)}>
       {children}
     </div>
   );
@@ -120,7 +126,7 @@ export function Row({
   return (
     <div
       data-testid={testId}
-      className={cx("flex min-w-0", alignClass, GAP_CLASS[gap], className)}
+      className={cx("flex min-h-11 min-w-0", alignClass, GAP_CLASS[gap], className)}
     >
       {children}
     </div>
@@ -134,7 +140,6 @@ export function Text({
   className,
   muted,
   testId,
-  style,
 }: {
   variant?: TextVariant;
   as?: ElementType;
@@ -142,7 +147,6 @@ export function Text({
   className?: string;
   muted?: boolean;
   testId?: string;
-  style?: CSSProperties;
 }) {
   const Tag = as ?? (variant === "title" ? "h1" : variant === "section" ? "h2" : "p");
   return (
@@ -153,9 +157,38 @@ export function Text({
         muted && variant !== "meta" ? "text-muted-foreground" : null,
         className,
       )}
-      style={style}
     >
       {children}
     </Tag>
+  );
+}
+
+const BUTTON_CLASS: Record<ButtonVariant, string> = {
+  primary: "bg-[var(--ui-accent)] text-[var(--ui-accent-foreground)]",
+  secondary: "bg-transparent text-foreground",
+};
+
+export function Button({
+  variant = "primary",
+  children,
+  className,
+  type = "button",
+  ...rest
+}: {
+  variant?: ButtonVariant;
+  className?: string;
+} & UiButtonProps) {
+  return (
+    <UiButton
+      type={type}
+      className={cx(
+        "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-ui-lg px-ui-4 text-ui-body font-bold disabled:opacity-60",
+        BUTTON_CLASS[variant],
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </UiButton>
   );
 }
