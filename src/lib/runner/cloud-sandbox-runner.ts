@@ -5,6 +5,8 @@ import {
   type SandboxRunInput,
   type SandboxRunResult,
 } from "../agent/sandbox-runner";
+import { createScopedDb } from "../db/scoped";
+import { persistStepSession } from "./step-session";
 import type { TaskRunner, TaskStepInput, TaskStepResult } from "./types";
 
 export type CloudSandboxRunnerOptions = Omit<
@@ -98,6 +100,19 @@ export class CloudSandboxRunner implements TaskRunner {
       ciLogs: input.context.ciLogs,
       checkpointCommit: input.checkpoint.commit,
     });
+    const task = await createScopedDb(input.userId).getTask(input.taskId);
+    await persistStepSession({
+      userId: input.userId,
+      taskId: input.taskId,
+      attempt: task?.attempt ?? 0,
+      runnerId: this.id,
+      runnerKind: "cloud",
+      cli: null,
+      cliSessionId: result.sessionId,
+      thread: result.sessionThread,
+      commitSha: result.commit,
+      artifacts: result.sessionArtifacts,
+    });
     await input.onEvent?.({
       type: "runner_step_finished",
       payload: {
@@ -106,6 +121,7 @@ export class CloudSandboxRunner implements TaskRunner {
         branch: result.branch,
         commit: result.commit,
         prUrl: result.prUrl,
+        cliSessionId: result.sessionId,
       },
     });
     return toStepResult(result);

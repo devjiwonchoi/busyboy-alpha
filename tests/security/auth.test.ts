@@ -10,6 +10,11 @@ import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getModels } from "@/app/api/models/route";
 import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/route";
 import { GET as getCapabilities } from "@/app/api/capabilities/route";
+import { GET as getRunners } from "@/app/api/runners/route";
+import { GET as getTaskSessions } from "@/app/api/tasks/[id]/sessions/route";
+import { POST as startRunnerPair } from "@/app/api/runners/pair/start/route";
+import { POST as runnerHeartbeat } from "@/app/api/runners/heartbeat/route";
+import { GET as getRunnerJobs } from "@/app/api/runners/jobs/route";
 import { GET as getGithubStatus } from "@/app/api/github/status/route";
 import { POST as postAttachment } from "@/app/api/attachments/route";
 import { GET as getAttachment } from "@/app/api/attachments/[id]/route";
@@ -55,6 +60,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/models", (request) => getModels(request)],
     ["GET /api/settings", (request) => getSettings(request)],
     ["GET /api/capabilities", (request) => getCapabilities(request)],
+    ["GET /api/runners", (request) => getRunners(request)],
     ["GET /api/github/status", (request) => getGithubStatus(request)],
     ["GET /api/github/repos", (request) => getGithubRepos(request)],
     ["GET /api/memories", (request) => getMemories(request)],
@@ -71,6 +77,35 @@ describe("unauthenticated API and SSE routes", () => {
       expect(response.status).toBe(401);
     });
   }
+
+  it("returns 401 for POST /api/runners/pair/start", async () => {
+    const response = await startRunnerPair(
+      new Request("http://localhost/api/runners/pair/start", { method: "POST" }),
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for POST /api/runners/heartbeat without a runner token", async () => {
+    const response = await runnerHeartbeat(
+      new Request("http://localhost/api/runners/heartbeat", { method: "POST" }),
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for GET /api/tasks/:id/sessions", async () => {
+    const response = await getTaskSessions(
+      new Request("http://localhost/api/tasks/abc/sessions"),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for GET /api/runners/jobs without a runner token", async () => {
+    const response = await getRunnerJobs(
+      new Request("http://localhost/api/runners/jobs"),
+    );
+    expect(response.status).toBe(401);
+  });
 
   it("returns 401 for PATCH /api/settings", async () => {
     const response = await patchSettings(

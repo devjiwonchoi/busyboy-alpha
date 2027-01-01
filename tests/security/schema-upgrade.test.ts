@@ -353,6 +353,34 @@ describe("production schema upgrade", () => {
         "name",
         "last_heartbeat_at",
         "capabilities",
+        "token_hash",
+      ]),
+    );
+    expect(await columnNames(db, "runner_pairing")).toEqual(
+      expect.arrayContaining(["id", "user_id", "code_hash", "expires_at"]),
+    );
+    expect(await columnNames(db, "runner_job")).toEqual(
+      expect.arrayContaining(["id", "user_id", "task_id", "runner_id", "status"]),
+    );
+    expect(await columnNames(db, "task_step_session")).toEqual(
+      expect.arrayContaining([
+        "id",
+        "user_id",
+        "task_id",
+        "cli_session_id",
+        "thread",
+        "commit_sha",
+      ]),
+    );
+    expect(await columnNames(db, "task_step_artifact")).toEqual(
+      expect.arrayContaining([
+        "id",
+        "session_id",
+        "name",
+        "size_bytes",
+        "kind",
+        "thread_ref",
+        "storage_key",
       ]),
     );
     expect(await columnNames(db, "projects")).toEqual(

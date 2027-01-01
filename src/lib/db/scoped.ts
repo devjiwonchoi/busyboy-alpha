@@ -18,6 +18,10 @@ import {
   projects,
   pushSubscriptions,
   runner,
+  runnerJob,
+  runnerPairing,
+  taskStepArtifact,
+  taskStepSession,
   streamMeta,
   taskEvents,
   taskRetros,
@@ -34,7 +38,13 @@ import {
   type ProjectPlanMilestone,
   type ProjectStatus,
   type RunnerCapabilities,
+  type RunnerJobInput,
+  type RunnerJobResult,
+  type RunnerJobStatus,
   type RunnerKind,
+  type StepSessionArtifactKind,
+  type StepSessionThread,
+  type StepSessionThreadRef,
   type TaskPriority,
   type TaskStatus,
 } from "./schema";
@@ -2168,6 +2178,250 @@ export function createScopedDb(userId: string) {
         )
         .returning();
       return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async setRunnerTokenHash(runnerId: string, tokenHash: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(runner)
+        .set({ tokenHash, updatedAt: new Date() })
+        .where(and(eq(runner.userId, uid), eq(runner.id, runnerId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async insertRunnerPairing(input: {
+      id: string;
+      codeHash: string;
+      expiresAt: Date;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .insert(runnerPairing)
+        .values({
+          id: input.id,
+          userId: uid,
+          codeHash: input.codeHash,
+          expiresAt: input.expiresAt,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async insertRunnerJob(input: {
+      id: string;
+      taskId: string;
+      runnerId: string;
+      attempt: number;
+      payload: RunnerJobInput;
+    }) {
+      const db = await getDb();
+      const now = new Date();
+      const rows = await db
+        .insert(runnerJob)
+        .values({
+          id: input.id,
+          userId: uid,
+          taskId: input.taskId,
+          runnerId: input.runnerId,
+          attempt: input.attempt,
+          status: "pending",
+          input: input.payload,
+          result: null,
+          error: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async getRunnerJob(jobId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(runnerJob)
+        .where(and(eq(runnerJob.userId, uid), eq(runnerJob.id, jobId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async claimRunnerJob(runnerId: string) {
+      const db = await getDb();
+      const pending = await db
+        .select()
+        .from(runnerJob)
+        .where(
+          and(
+            eq(runnerJob.userId, uid),
+            eq(runnerJob.runnerId, runnerId),
+            eq(runnerJob.status, "pending"),
+          ),
+        )
+        .orderBy(asc(runnerJob.createdAt))
+        .limit(1);
+      const job = pending[0];
+      if (!job) return null;
+      const rows = await db
+        .update(runnerJob)
+        .set({ status: "running", updatedAt: new Date() })
+        .where(
+          and(
+            eq(runnerJob.userId, uid),
+            eq(runnerJob.id, job.id),
+            eq(runnerJob.status, "pending"),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async finishRunnerJob(input: {
+      jobId: string;
+      runnerId: string;
+      status: Extract<RunnerJobStatus, "done" | "failed" | "limit">;
+      result?: RunnerJobResult | null;
+      error?: string | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .update(runnerJob)
+        .set({
+          status: input.status,
+          result: input.result ?? null,
+          error: input.error ?? null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(runnerJob.userId, uid),
+            eq(runnerJob.id, input.jobId),
+            eq(runnerJob.runnerId, input.runnerId),
+            eq(runnerJob.status, "running"),
+          ),
+        )
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async insertTaskStepSession(input: {
+      id: string;
+      taskId: string;
+      attempt: number;
+      runnerId: string;
+      runnerKind: string;
+      cli: string | null;
+      cliSessionId: string | null;
+      resumeCommand: string | null;
+      thread: StepSessionThread;
+      commitSha: string | null;
+      jobId: string | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .insert(taskStepSession)
+        .values({
+          id: input.id,
+          userId: uid,
+          taskId: input.taskId,
+          attempt: input.attempt,
+          runnerId: input.runnerId,
+          runnerKind: input.runnerKind,
+          cli: input.cli,
+          cliSessionId: input.cliSessionId,
+          resumeCommand: input.resumeCommand,
+          thread: input.thread,
+          commitSha: input.commitSha,
+          jobId: input.jobId,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async listTaskStepSessions(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskStepSession)
+        .where(and(eq(taskStepSession.userId, uid), eq(taskStepSession.taskId, taskId)))
+        .orderBy(asc(taskStepSession.createdAt));
+    },
+
+    async getTaskStepSession(sessionId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskStepSession)
+        .where(and(eq(taskStepSession.userId, uid), eq(taskStepSession.id, sessionId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async insertTaskStepArtifact(input: {
+      id: string;
+      sessionId: string | null;
+      taskId: string;
+      jobId: string | null;
+      name: string;
+      contentType: string;
+      sizeBytes: number;
+      kind: StepSessionArtifactKind;
+      threadRef: StepSessionThreadRef;
+      storageKey: string;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .insert(taskStepArtifact)
+        .values({
+          id: input.id,
+          userId: uid,
+          sessionId: input.sessionId,
+          taskId: input.taskId,
+          jobId: input.jobId,
+          name: input.name,
+          contentType: input.contentType,
+          sizeBytes: input.sizeBytes,
+          kind: input.kind,
+          threadRef: input.threadRef,
+          storageKey: input.storageKey,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async listTaskStepArtifacts(sessionId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskStepArtifact)
+        .where(
+          and(eq(taskStepArtifact.userId, uid), eq(taskStepArtifact.sessionId, sessionId)),
+        )
+        .orderBy(asc(taskStepArtifact.createdAt));
+    },
+
+    async getTaskStepArtifact(artifactId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskStepArtifact)
+        .where(and(eq(taskStepArtifact.userId, uid), eq(taskStepArtifact.id, artifactId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async attachRunnerJobArtifacts(jobId: string, sessionId: string) {
+      const db = await getDb();
+      await db
+        .update(taskStepArtifact)
+        .set({ sessionId })
+        .where(
+          and(
+            eq(taskStepArtifact.userId, uid),
+            eq(taskStepArtifact.jobId, jobId),
+            isNull(taskStepArtifact.sessionId),
+          ),
+        );
     },
   };
 }

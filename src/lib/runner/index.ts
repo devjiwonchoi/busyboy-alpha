@@ -1,4 +1,5 @@
 export { CloudSandboxRunner } from "./cloud-sandbox-runner";
+export { LocalDaemonRunner } from "./local-daemon-runner";
 export {
   acquireTaskLease,
   expireTaskLease,

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
+import { LocalRunnerSettings } from "@/components/local-runner-settings";
 import { NotificationsSettings } from "@/components/notifications-settings";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
@@ -857,6 +858,8 @@ export function SettingsView({
             ))}
           </div>
         </section>
+
+        <LocalRunnerSettings headers={headers} />
 
         <NotificationsSettings headers={headers} />
 

@@ -29,7 +29,16 @@ import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
-import { CloudSandboxRunner, runLeasedTaskStep, withTaskLease } from "../runner";
+import {
+  CloudSandboxRunner,
+  LocalDaemonRunner,
+  runLeasedTaskStep,
+  withTaskLease,
+} from "../runner";
+import { chooseRunner } from "../runner/route";
+import { persistStepSession } from "../runner/step-session";
+import { cloudRunnerId } from "../runner/types";
+import { ensureCloudRunner } from "../runner/execute-step";
 import { retrievePublicWeb } from "./web-tools";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
@@ -506,23 +515,51 @@ async function runMockSubAgent(userId: string, taskId: string) {
         commandsRun: ["write_file README.md", "pnpm test"],
       })
     : summary;
+  const screenshotEvidence = wantsScreenshot
+    ? [
+        {
+          filename: "screenshot-1-mobile-home.png",
+          bytes: Buffer.from(
+            "89504e470d0a1a0a0000000d4948445200000190000000c80802000000497720b5000002054944415478daedd4310d00000804b1778244b4e208150c244daae0864bf500bc100900c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c803b0b54bb90955ffcbe6d0000000049454e44ae426082",
+            "hex",
+          ),
+          mediaType: "image/png",
+        },
+      ]
+    : [];
   const screenshots = wantsScreenshot
     ? await persistTaskScreenshots({
         userId,
         taskId,
-        screenshots: [
-          {
-            filename: "screenshot-1-mobile-home.png",
-            bytes: Buffer.from(
-              "89504e470d0a1a0a0000000d4948445200000190000000c80802000000497720b5000002054944415478daedd4310d00000804b1778244b4e208150c244daae0864bf500bc100900c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c803b0b54bb90955ffcbe6d0000000049454e44ae426082",
-              "hex",
-            ),
-            mediaType: "image/png",
-          },
-        ],
+        screenshots: screenshotEvidence,
       })
     : [];
   const chatScreenshot = screenshots[0] ?? null;
+  const finishedTask = await db.getTask(taskId);
+  await persistStepSession({
+    userId,
+    taskId,
+    attempt: finishedTask?.attempt ?? 0,
+    runnerId: cloudRunnerId(userId),
+    runnerKind: "cloud",
+    cli: null,
+    cliSessionId: crypto.randomUUID(),
+    thread: {
+      messages: [{ role: "assistant", content: summary }],
+      toolCalls: [],
+      commands: [],
+      fileEdits: wantsPr ? [{ path: "README.md", action: "update" }] : [],
+      commitSha: finishedTask?.headCommit ?? null,
+    },
+    commitSha: finishedTask?.headCommit ?? null,
+    artifacts: screenshotEvidence.map((shot, index) => ({
+      name: shot.filename,
+      contentType: shot.mediaType || "image/png",
+      kind: "screenshot" as const,
+      threadRef: { kind: "message" as const, index },
+      bytes: shot.bytes,
+    })),
+  });
   await completeTaskAndFanOut(userId, taskId, detail);
   await db.insertTaskEvent({
     taskId,
@@ -696,7 +733,10 @@ async function runSandboxSubAgent(
   const result = await runLeasedTaskStep({
     userId,
     taskId,
-    createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
+    createRunner: (record) =>
+      record.kind === "local"
+        ? new LocalDaemonRunner(record.id, userId)
+        : new CloudSandboxRunner(record.id, cloudRunnerOptions),
     step: {
       intention: task.intention,
       endState: task.endState,
@@ -898,7 +938,10 @@ async function runSandboxSubAgent(
         const retried = await runLeasedTaskStep({
           userId,
           taskId,
-          createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
+          createRunner: (record) =>
+            record.kind === "local"
+              ? new LocalDaemonRunner(record.id, userId)
+              : new CloudSandboxRunner(record.id, cloudRunnerOptions),
           step: {
             intention: task.intention,
             endState: task.endState,
@@ -1043,6 +1086,96 @@ async function runSandboxSubAgent(
   return chatResult;
 }
 
+async function localRunnerPreferred(userId: string) {
+  await ensureCloudRunner(userId);
+  const runners = (await createScopedDb(userId).listRunners()).map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    kind: row.kind === "local" ? ("local" as const) : ("cloud" as const),
+    name: row.name,
+    lastHeartbeatAt: row.lastHeartbeatAt,
+    capabilities: row.capabilities ?? {},
+  }));
+  const decision = chooseRunner(runners);
+  return decision.action === "wait" || decision.runner.kind === "local";
+}
+
+class CloudFallbackError extends Error {
+  constructor() {
+    super("cloud-fallback");
+    this.name = "CloudFallbackError";
+  }
+}
+
+async function runLocalMockSubAgent(userId: string, taskId: string) {
+  const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
+  if (!task) throw new Error("Task not found");
+  try {
+    const repoFullName =
+      task.repoFullName?.trim() ||
+      extractGithubRepoFullName(
+        [task.intention, task.endState, ...task.steps].join("\n"),
+      ) ||
+      (isGithubMockEnabled() ? "devjiwonchoi/busyboy-alpha" : null);
+    const repoUrl = repoFullName
+      ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
+      : getDefaultRepoUrl();
+    const result = await runLeasedTaskStep({
+      userId,
+      taskId,
+      createRunner: (record) => {
+        if (record.kind !== "local") throw new CloudFallbackError();
+        return new LocalDaemonRunner(record.id, userId);
+      },
+      step: {
+        intention: task.intention,
+        endState: task.endState,
+        steps: task.steps,
+        context: {
+          projectMemory: [],
+          typedRequest: task.typedRequest ?? undefined,
+          repoUrl,
+          repoFullName,
+        },
+        checkpoint: {
+          branch: task.headBranch,
+          commit: task.headCommit ?? null,
+        },
+      },
+    });
+    const detail = result.detail || result.output;
+    await completeTaskAndFanOut(userId, taskId, detail);
+    await db.insertTaskEvent({
+      taskId,
+      type: "completed",
+      payload: {
+        result: result.output,
+        detail,
+        prUrl: result.prUrl,
+        structured: result.structured,
+        mode: "local",
+      },
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "result",
+      content: result.structured.outcome || result.output,
+      taskId,
+    });
+    return detail;
+  } catch (error) {
+    if (error instanceof CloudFallbackError) {
+      return withTaskLease({
+        userId,
+        taskId,
+        run: () => runMockSubAgent(userId, taskId),
+      });
+    }
+    throw error;
+  }
+}
+
 export async function runSubAgent(
   userId: string,
   taskId: string,
@@ -1067,6 +1200,12 @@ export async function runSubAgent(
         return await runWithUsageContext(
           { userId, taskId, role: "sandbox" },
           () => runSandboxSubAgent(userId, taskId, options),
+        );
+      }
+      if (await localRunnerPreferred(userId)) {
+        return await runWithUsageContext(
+          { userId, taskId, role: "worker" },
+          () => runLocalMockSubAgent(userId, taskId),
         );
       }
       return await runWithUsageContext(

@@ -97,7 +97,9 @@ describe("sandbox worker patch, vision, and screenshots", () => {
           expect(shot.mediaType).toBe("image/png");
           expect(shot.data).toBeTruthy();
         }
-        return { text: "Updated the homepage.\nMEMORY_NOTE: homepage screenshot captured" };
+        return {
+          text: "Updated the homepage with ghs_installation_token.\nMEMORY_NOTE: homepage screenshot captured",
+        };
       }) as never,
     });
 
@@ -112,6 +114,16 @@ describe("sandbox worker patch, vision, and screenshots", () => {
       true,
     );
     expect(result.screenshotAttachments).toHaveLength(1);
+    expect(result.sessionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(result.sessionThread.toolCalls.some((call) => call.name === "screenshot_page")).toBe(
+      true,
+    );
+    expect(result.sessionArtifacts.some((artifact) => artifact.kind === "screenshot")).toBe(
+      true,
+    );
+    expect(JSON.stringify(result.sessionThread)).not.toContain("ghs_installation_token");
     const shotId = result.screenshotAttachments[0]?.id ?? "";
     const owner = await getAttachment(
       authedRequest(`http://localhost/api/attachments/${shotId}`),

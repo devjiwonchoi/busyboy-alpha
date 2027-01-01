@@ -300,6 +300,93 @@ export const RUNNER_INDEX_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS runner_user_kind_name_idx ON runner(user_id, kind, name)`,
 ] as const;
 
+export const RUNNER_TOKEN_HASH_SQL = [
+  `ALTER TABLE runner ADD COLUMN IF NOT EXISTS token_hash text`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS runner_token_hash_idx ON runner(token_hash)`,
+] as const;
+
+export const RUNNER_PAIRING_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS runner_pairing (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  code_hash text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const RUNNER_PAIRING_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS runner_pairing_user_id_idx ON runner_pairing(user_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS runner_pairing_code_hash_idx ON runner_pairing(code_hash)`,
+] as const;
+
+export const RUNNER_JOB_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS runner_job (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  runner_id text NOT NULL,
+  attempt integer NOT NULL,
+  status text NOT NULL,
+  input jsonb NOT NULL,
+  result jsonb,
+  error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const RUNNER_JOB_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS runner_job_user_id_idx ON runner_job(user_id)`,
+  `CREATE INDEX IF NOT EXISTS runner_job_runner_status_idx ON runner_job(runner_id, status)`,
+  `CREATE INDEX IF NOT EXISTS runner_job_task_id_idx ON runner_job(task_id)`,
+] as const;
+
+export const TASK_STEP_SESSION_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS task_step_session (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  attempt integer NOT NULL,
+  runner_id text NOT NULL,
+  runner_kind text NOT NULL,
+  cli text,
+  cli_session_id text,
+  resume_command text,
+  thread jsonb NOT NULL,
+  commit_sha text,
+  job_id text,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const TASK_STEP_SESSION_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_step_session_user_id_idx ON task_step_session(user_id)`,
+  `CREATE INDEX IF NOT EXISTS task_step_session_task_id_idx ON task_step_session(task_id)`,
+  `CREATE INDEX IF NOT EXISTS task_step_session_job_id_idx ON task_step_session(job_id)`,
+] as const;
+
+export const TASK_STEP_ARTIFACT_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS task_step_artifact (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  session_id text,
+  task_id text NOT NULL,
+  job_id text,
+  name text NOT NULL,
+  content_type text NOT NULL,
+  size_bytes integer NOT NULL,
+  kind text NOT NULL,
+  thread_ref jsonb NOT NULL,
+  storage_key text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const TASK_STEP_ARTIFACT_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_step_artifact_user_id_idx ON task_step_artifact(user_id)`,
+  `CREATE INDEX IF NOT EXISTS task_step_artifact_session_id_idx ON task_step_artifact(session_id)`,
+  `CREATE INDEX IF NOT EXISTS task_step_artifact_job_id_idx ON task_step_artifact(job_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS task_step_artifact_storage_key_idx ON task_step_artifact(storage_key)`,
+] as const;
+
 export const TASK_RETROS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS task_retros (
   id text PRIMARY KEY,

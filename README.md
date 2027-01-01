@@ -46,6 +46,26 @@ Until those env vars are set, Settings shows Slack as **Not configured**.
 
 BusyBoy is an installable PWA. Settings can enable Web Push for Needs You cards, plan changes, task failures, and pull request ready/merged/closed events. Generate VAPID keys with `pnpm exec web-push generate-vapid-keys` and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the deployment. If those values are missing, Settings shows **Notifications not configured**.
 
+## MacBook local runner
+
+Install the official Claude Code and Codex CLIs on the Mac, then pair the daemon with BusyBoy.
+
+1. Sign in to BusyBoy, open **Settings**, and click **Create pairing code**.
+2. On the Mac, from this repository:
+
+```bash
+pnpm install
+pnpm runner -- --url https://busyboy-alpha.vercel.app --code PAIRING_CODE --name MacBook
+```
+
+Use `http://localhost:3000` instead of the production URL when pairing against a local server. The daemon stores its token in `~/.busyboy/runner.json`. Leave the process running. It heartbeats every 15 seconds, runs leased task steps with the CLI the model chooses, and pushes the task branch. Each step stores the Claude or Codex session id, the thread, and any screenshots or generated files. Resume a local session on the Mac with `claude --resume <id>` or `codex resume <id>`. If the Claude or Codex subscription limit is hit, BusyBoy waits and Settings shows the reset time. If the Mac goes offline, new steps run in the cloud.
+
+To restart later without a new code:
+
+```bash
+pnpm runner -- --url https://busyboy-alpha.vercel.app
+```
+
 ## CI
 
 `quality` is the aggregate merge gate. It waits for static checks, the production build, four unit shards, four mobile E2E shards, the attachments E2E job, and the auth E2E job. The full suite still runs on every pull request, on pushes to `main`, and on `workflow_dispatch`, and stays secret-free. Branch pushes do not start a second copy of CI once a pull request exists. Real Vercel Sandbox integration runs only in `sandbox-integration`, and only on `push` to `main` or `workflow_dispatch` from `main`.

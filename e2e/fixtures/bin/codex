@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'local runner change from codex\n' >> LOCAL_RUNNER.md
+sid="22222222-2222-4222-8222-222222222222"
+echo "{\"type\":\"thread.started\",\"thread_id\":\"${sid}\"}"
+echo "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"file_change\",\"changes\":[{\"path\":\"LOCAL_RUNNER.md\",\"kind\":\"update\"}]}}"
+echo "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_2\",\"type\":\"agent_message\",\"text\":\"codex finished the local step\"}}"
