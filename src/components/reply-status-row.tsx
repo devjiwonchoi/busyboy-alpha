@@ -28,7 +28,7 @@ export function ReplyStatusRow({
         <p
           data-testid="chat-bubble-error"
           role="alert"
-          className="min-w-0 flex-1 text-sm leading-relaxed text-red-600"
+          className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--ui-destructive)]"
         >
           <span className="font-medium">Error</span>
           <span aria-hidden="true"> · </span>

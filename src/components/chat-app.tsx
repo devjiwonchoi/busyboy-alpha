@@ -1304,9 +1304,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                   aria-busy="true"
                   aria-label="Loading chat"
                 >
-                  <div className="h-10 w-2/3 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
-                  <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
-                  <div className="h-16 w-5/6 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />
+                  <div className="h-10 w-2/3 animate-pulse rounded-2xl bg-[var(--ui-muted)]" />
+                  <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-[var(--ui-muted)]" />
+                  <div className="h-16 w-5/6 animate-pulse rounded-2xl bg-[var(--ui-muted)]" />
                 </div>
               ) : null}
               {messagesReady && messagesError ? (
@@ -1604,7 +1604,7 @@ function ChatRow({
       <article className="flex w-full justify-end" data-message-id={message.id}>
         <div
           data-testid="chat-bubble-user"
-          className={`max-w-[78%] rounded-[22px] bg-[#efefec] px-4 py-2.5 text-[16px] leading-[1.45] text-[#191919] ${
+          className={`max-w-[78%] rounded-[22px] bg-[var(--ui-muted)] px-4 py-2.5 text-[16px] leading-[1.45] text-[var(--ui-foreground)] ${
             message.pending ? "opacity-80" : ""
           }`}
         >
@@ -1751,7 +1751,7 @@ function ChatRow({
           data-testid="chat-bubble-agent"
           className="w-full min-w-0 px-1"
         >
-          <MarkdownMessage className="text-[16px] leading-[1.5] text-[#191919]">
+          <MarkdownMessage className="text-[16px] leading-[1.5] text-[var(--ui-foreground)]">
             {message.content}
           </MarkdownMessage>
         </div>
@@ -1819,19 +1819,19 @@ function ConnectorConfirmationCard({
   if (irreversibleAction === "merge_to_main") {
     return (
       <section
-        className="flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-[#e6e6e1] bg-white px-4 py-3"
+        className="flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 py-3"
         data-testid="connector-confirmation-card"
         data-action-id={actionId}
         data-message-id={message.id}
       >
-        <p className="min-w-0 flex-1 text-[16px] font-medium text-[#191919]">
+        <p className="min-w-0 flex-1 text-[16px] font-medium text-[var(--ui-foreground)]">
           Merge{" "}
           {mergePr ? (
             <a
               href={mergePr.url}
               target="_blank"
               rel="noreferrer"
-              className="cursor-pointer text-[#3154d5] no-underline hover:underline"
+              className="cursor-pointer text-[var(--ui-foreground)] no-underline hover:underline"
             >
               PR #{mergePr.number}
             </a>
@@ -1844,7 +1844,7 @@ function ConnectorConfirmationCard({
             <button
               type="button"
               data-testid="connector-confirm-hold"
-              className="min-h-11 cursor-pointer px-2 text-[16px] text-[#191919] hover:opacity-70"
+              className="min-h-11 cursor-pointer px-2 text-[16px] text-[var(--ui-foreground)] hover:opacity-70"
               style={{ minHeight: 44 }}
               onClick={() => onConfirm(actionId, "hold")}
             >
@@ -1853,7 +1853,7 @@ function ConnectorConfirmationCard({
             <button
               type="button"
               data-testid="connector-confirm-approve"
-              className="min-h-11 cursor-pointer rounded-xl bg-[#3154d5] px-4 text-[15px] font-semibold text-white hover:bg-[#2746b8]"
+              className="min-h-11 cursor-pointer rounded-xl bg-[var(--ui-primary)] px-4 text-[15px] font-semibold text-[var(--ui-primary-foreground)] hover:opacity-90"
               style={{ minHeight: 44 }}
               onClick={() => onConfirm(actionId, "approve")}
             >
@@ -1863,7 +1863,7 @@ function ConnectorConfirmationCard({
         ) : (
           <p
             data-testid="connector-confirm-decided"
-            className="text-sm font-medium text-[#777772]"
+            className="text-sm font-medium text-[var(--ui-muted-foreground)]"
           >
             {decision === "approve" ? "Approved" : "Held"}
           </p>
@@ -1968,12 +1968,12 @@ function ProjectPlanCard({
       <MarkdownMessage className="text-[15px] font-semibold">{name}</MarkdownMessage>
       {goal ? <MarkdownMessage className="text-sm">{goal}</MarkdownMessage> : null}
       {completionCriterion ? (
-        <MarkdownMessage className="text-sm text-zinc-600">
+        <MarkdownMessage className="text-sm text-[var(--ui-muted-foreground)]">
           {`Done when: ${completionCriterion}`}
         </MarkdownMessage>
       ) : null}
       {repoFullName ? (
-        <p className="text-sm text-zinc-600">Repository: {repoFullName}</p>
+        <p className="text-sm text-[var(--ui-muted-foreground)]">Repository: {repoFullName}</p>
       ) : null}
       <ol className="flex flex-col gap-2">
         {milestones.map((milestone, index) => (
@@ -1984,38 +1984,38 @@ function ProjectPlanCard({
                   {index + 1}{" "}
                   {plainTextFromMarkdown(milestone.title ?? "")}
                 </span>
-                <span className="shrink-0 text-zinc-500">
+                <span className="shrink-0 text-[var(--ui-muted-foreground)]">
                   {(milestone.tasks ?? []).length} task
                   {(milestone.tasks ?? []).length === 1 ? "" : "s"}
                 </span>
               </summary>
               {milestone.completionCriterion ? (
-                <p className="mt-2 text-zinc-600">{milestone.completionCriterion}</p>
+                <p className="mt-2 text-[var(--ui-muted-foreground)]">{milestone.completionCriterion}</p>
               ) : null}
               <ul className="mt-2 flex flex-col gap-2">
                 {(milestone.tasks ?? []).map((task, taskIndex) => (
                   <li
                     key={`${task.intention ?? "task"}-${taskIndex}`}
-                    className="rounded-lg bg-zinc-50 px-3 py-2"
+                    className="rounded-lg bg-[var(--ui-muted)] px-3 py-2"
                     data-testid="project-plan-task"
                   >
                     <MarkdownMessage className="font-medium">
                       {task.intention ?? ""}
                     </MarkdownMessage>
                     {task.endState ? (
-                      <MarkdownMessage className="mt-1 text-zinc-600">
+                      <MarkdownMessage className="mt-1 text-[var(--ui-muted-foreground)]">
                         {`End state: ${task.endState}`}
                       </MarkdownMessage>
                     ) : null}
                     {(task.steps ?? []).length > 0 ? (
-                      <ol className="mt-1 list-decimal pl-4 text-zinc-600">
+                      <ol className="mt-1 list-decimal pl-4 text-[var(--ui-muted-foreground)]">
                         {(task.steps ?? []).map((step) => (
                           <li key={step}>{step}</li>
                         ))}
                       </ol>
                     ) : null}
                     {repoFullName ? (
-                      <p className="mt-1 text-zinc-500">
+                      <p className="mt-1 text-[var(--ui-muted-foreground)]">
                         Pull request target: {repoFullName}
                       </p>
                     ) : null}

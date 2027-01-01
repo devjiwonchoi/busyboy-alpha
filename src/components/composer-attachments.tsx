@@ -33,7 +33,7 @@ export function ComposerSendButton({
       type="submit"
       aria-label="Send"
       disabled={disabled}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-[#1c1c1c] p-0 text-white hover:bg-black disabled:opacity-40"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-[var(--ui-primary)] p-0 text-[var(--ui-primary-foreground)] hover:opacity-90 disabled:opacity-40"
       style={{ minHeight: 44, minWidth: 44 }}
     >
       <svg

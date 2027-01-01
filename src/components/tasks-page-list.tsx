@@ -23,9 +23,9 @@ type TasksPageItem = TaskListItem & {
 };
 
 function statusClass(status: string) {
-  if (isNeedsYouTask(status)) return "text-[#b86a12]";
-  if (status === "in_progress") return "text-[#3154d5]";
-  return "text-[#777772]";
+  if (isNeedsYouTask(status)) return "text-[var(--ui-destructive)]";
+  if (status === "in_progress") return "text-[var(--ui-foreground)]";
+  return "text-[var(--ui-muted-foreground)]";
 }
 
 function TaskRow({
@@ -38,7 +38,7 @@ function TaskRow({
   const pr = parseGithubPullUrl(task.prUrl);
   const needsYou = isNeedsYouTask(task.status);
   return (
-    <li className="flex min-h-[52px] items-start gap-3 border-b border-[#efefec] py-3.5 last:border-b-0 md:items-center">
+    <li className="flex min-h-[52px] items-start gap-3 border-b border-[var(--ui-border)] py-3.5 last:border-b-0 md:items-center">
       <NavLink
         href={taskHref(task)}
         data-testid="task-row"
@@ -51,7 +51,7 @@ function TaskRow({
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm md:shrink-0 md:justify-end">
           {projectName ? (
-            <span data-testid="task-row-project" className="break-words text-[#777772]">
+            <span data-testid="task-row-project" className="break-words text-[var(--ui-muted-foreground)]">
               {projectName}
             </span>
           ) : null}
@@ -60,9 +60,9 @@ function TaskRow({
             className={`inline-flex items-center gap-1.5 ${statusClass(task.status)}`}
           >
             {needsYou ? (
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#e08a1e]" aria-hidden />
-            ) : statusClass(task.status) === "text-[#3154d5]" ? (
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3154d5]" aria-hidden />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ui-destructive)]" aria-hidden />
+            ) : statusClass(task.status) === "text-[var(--ui-foreground)]" ? (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ui-primary)]" aria-hidden />
             ) : null}
             {taskStateLabel(task.status)}
           </span>
@@ -74,7 +74,7 @@ function TaskRow({
           target="_blank"
           rel="noreferrer"
           data-testid="task-row-pr"
-          className="shrink-0 pt-0.5 text-sm font-medium text-[#3154d5] hover:underline md:pt-0"
+          className="shrink-0 pt-0.5 text-sm font-medium text-[var(--ui-foreground)] hover:underline md:pt-0"
         >
           PR #{pr.number}
         </a>
@@ -99,7 +99,7 @@ function DoneGroup({
       <button
         type="button"
         data-testid="closed-toggle"
-        className="min-h-11 cursor-pointer text-left text-sm text-[#777772]"
+        className="min-h-11 cursor-pointer text-left text-sm text-[var(--ui-muted-foreground)]"
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
@@ -147,17 +147,17 @@ function ProjectHeading({
         {needsYou ? (
           <span
             data-testid="project-needs-you"
-            className="h-2 w-2 shrink-0 rounded-full bg-[#e08a1e]"
+            className="h-2 w-2 shrink-0 rounded-full bg-[var(--ui-destructive)]"
             aria-label="Needs you"
           />
         ) : null}
-        <span aria-hidden className="text-zinc-400">
+        <span aria-hidden className="text-[var(--ui-muted-foreground)]">
           ›
         </span>
       </NavLink>
       <span
         data-testid="project-progress"
-        className="shrink-0 text-sm text-[#777772]"
+        className="shrink-0 text-sm text-[var(--ui-muted-foreground)]"
       >
         {done}/{total}
       </span>
@@ -204,7 +204,7 @@ export function TasksPageList({
   return (
     <div
       data-testid="tasks-screen"
-      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="mx-auto flex min-h-0 w-full max-w-[860px] flex-1 flex-col overflow-y-auto px-5 pt-2 pb-8 md:px-10 md:pt-12">
         <div className="mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-center">
@@ -213,7 +213,7 @@ export function TasksPageList({
           </h1>
           <nav
             aria-label="Task views"
-            className="flex w-full items-center rounded-full bg-[#f1f1ee] p-1 text-sm md:ml-auto md:w-auto"
+            className="flex w-full items-center rounded-full bg-[var(--ui-muted)] p-1 text-sm md:ml-auto md:w-auto"
           >
             <NavLink
               href="/tasks?view=projects"
@@ -221,8 +221,8 @@ export function TasksPageList({
               aria-current={tasksView === "projects" ? "page" : undefined}
               className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-4 md:flex-none ${
                 tasksView === "projects"
-                  ? "bg-white font-semibold text-[#191919] shadow-sm"
-                  : "text-[#777772] hover:text-[#191919]"
+                  ? "bg-[var(--ui-background)] font-semibold text-[var(--ui-foreground)] shadow-sm"
+                  : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)]"
               }`}
             >
               Projects
@@ -233,8 +233,8 @@ export function TasksPageList({
               aria-current={tasksView === "all" ? "page" : undefined}
               className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-4 md:flex-none ${
                 tasksView === "all"
-                  ? "bg-white font-semibold text-[#191919] shadow-sm"
-                  : "text-[#777772] hover:text-[#191919]"
+                  ? "bg-[var(--ui-background)] font-semibold text-[var(--ui-foreground)] shadow-sm"
+                  : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)]"
               }`}
             >
               All
@@ -243,7 +243,7 @@ export function TasksPageList({
         </div>
 
         {loading ? (
-          <p data-testid="tasks-loading" className="py-6 text-sm text-[#777772]">
+          <p data-testid="tasks-loading" className="py-6 text-sm text-[var(--ui-muted-foreground)]">
             Loading tasks…
           </p>
         ) : error ? (
@@ -263,7 +263,7 @@ export function TasksPageList({
           </div>
         ) : tasksView === "all" ? (
           allOpen.length === 0 && doneTasks.length === 0 ? (
-            <p className="py-6 text-sm text-[#777772]">No tasks yet.</p>
+            <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">No tasks yet.</p>
           ) : (
             <div data-testid="tasks-list">
               <ul className="flex flex-col">
@@ -287,7 +287,7 @@ export function TasksPageList({
         ) : projects.length === 0 &&
           standaloneOpen.length === 0 &&
           standaloneDone.length === 0 ? (
-          <p className="py-6 text-sm text-[#777772]">No tasks yet.</p>
+          <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">No tasks yet.</p>
         ) : (
           <div data-testid="projects-list" className="flex flex-col gap-8">
             {projects.map((project) => {
@@ -319,7 +319,7 @@ export function TasksPageList({
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-sm text-[#777772]">No open tasks.</p>
+                    <p className="mt-2 text-sm text-[var(--ui-muted-foreground)]">No open tasks.</p>
                   )}
                   <DoneGroup
                     tasks={done}

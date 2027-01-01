@@ -99,7 +99,7 @@ export function ProjectDetail({
   return (
     <div
       data-testid="project-screen"
-      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="hidden px-5 pt-6 md:block md:px-10">
         <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
@@ -112,9 +112,9 @@ export function ProjectDetail({
             aria-busy="true"
             aria-label="Loading project"
           >
-            <div className="h-8 w-2/3 animate-pulse rounded bg-zinc-200" />
-            <div className="h-10 w-full animate-pulse rounded bg-zinc-100" />
-            <div className="h-10 w-full animate-pulse rounded bg-zinc-100" />
+            <div className="h-8 w-2/3 animate-pulse rounded bg-[var(--ui-muted)]" />
+            <div className="h-10 w-full animate-pulse rounded bg-[var(--ui-muted)]" />
+            <div className="h-10 w-full animate-pulse rounded bg-[var(--ui-muted)]" />
           </div>
         ) : error ? (
           <div className="flex flex-col items-start gap-2 py-6">
@@ -130,7 +130,7 @@ export function ProjectDetail({
             </button>
           </div>
         ) : !detail ? (
-          <p className="py-6 text-sm text-[#777772]">Project not found.</p>
+          <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">Project not found.</p>
         ) : (
           <div className="mx-auto flex w-full max-w-[720px] flex-col">
             <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
@@ -153,7 +153,7 @@ export function ProjectDetail({
             </button>
 
             {detail.milestones.length === 0 ? (
-              <p className="mt-8 text-sm text-[#777772]">
+              <p className="mt-8 text-sm text-[var(--ui-muted-foreground)]">
                 Approve the roadmap in chat to create milestones.
               </p>
             ) : (
@@ -165,7 +165,7 @@ export function ProjectDetail({
                     <section
                       key={milestone.id}
                       data-testid="project-milestone"
-                      className="border-b border-[#efefec]"
+                      className="border-b border-[var(--ui-border)]"
                     >
                       <button
                         type="button"
@@ -185,11 +185,11 @@ export function ProjectDetail({
                           {milestone.title}
                         </span>
                         {done ? (
-                          <span aria-hidden className="text-[#777772]">
+                          <span aria-hidden className="text-[var(--ui-muted-foreground)]">
                             ✓
                           </span>
                         ) : null}
-                        <span aria-hidden className="text-[#b0b0aa]">
+                        <span aria-hidden className="text-[var(--ui-muted-foreground)]">
                           {expanded ? "⌄" : "›"}
                         </span>
                       </button>
@@ -210,7 +210,7 @@ export function ProjectDetail({
                               >
                                 {active ? (
                                   <span
-                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3154d5]"
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ui-primary)]"
                                     aria-hidden
                                   />
                                 ) : (
@@ -218,7 +218,7 @@ export function ProjectDetail({
                                 )}
                                 <span
                                   className={`min-w-0 flex-1 text-[16px] ${
-                                    active ? "font-medium" : "text-[#777772]"
+                                    active ? "font-medium" : "text-[var(--ui-muted-foreground)]"
                                   }`}
                                 >
                                   {taskTitle(task)}
@@ -238,7 +238,7 @@ export function ProjectDetail({
                 href={pr.url}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-6 cursor-pointer text-[16px] text-[#3154d5] no-underline hover:underline"
+                className="mt-6 cursor-pointer text-[16px] text-[var(--ui-foreground)] no-underline hover:underline"
               >
                 PR #{pr.number}
               </a>
