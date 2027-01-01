@@ -8,12 +8,14 @@ export function AppHeader({
   backHref,
   backLabel,
   backTestId,
+  iconOnly = false,
 }: {
   title: string;
   pushed: boolean;
   backHref?: string;
   backLabel?: string;
   backTestId?: string;
+  iconOnly?: boolean;
 }) {
   return (
     <header
@@ -25,13 +27,33 @@ export function AppHeader({
           href={backHref}
           data-testid={backTestId ?? "nav-back"}
           aria-label={backLabel ? `Back to ${backLabel}` : "Back"}
-          className="inline-flex min-h-11 cursor-pointer items-center gap-1 pr-2 text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-70"
-          style={{ minHeight: 44 }}
+          className={`inline-flex min-h-11 cursor-pointer items-center text-[var(--ui-foreground)] no-underline hover:opacity-70 ${
+            iconOnly ? "h-11 w-11 justify-center" : "gap-1 pr-2 text-[17px]"
+          }`}
+          style={{ minHeight: 44, minWidth: iconOnly ? 44 : undefined }}
         >
-          <span aria-hidden className="text-[22px] leading-none">
-            ‹
-          </span>
-          {backLabel ?? ""}
+          {iconOnly ? (
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          ) : (
+            <>
+              <span aria-hidden className="text-[22px] leading-none">
+                ‹
+              </span>
+              {backLabel ?? ""}
+            </>
+          )}
         </Link>
       ) : (
         <span />

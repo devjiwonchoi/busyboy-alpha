@@ -7,6 +7,12 @@ import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
 import { POST as postNeedsYouAction } from "@/app/api/tasks/[id]/needs-you-action/route";
 import { POST as retryTask } from "@/app/api/tasks/[id]/retry/route";
 import { GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
+import { GET as getTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/route";
+import { POST as approveTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/approve/route";
+import { POST as editTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/edit/route";
+import { POST as retryTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/retry/route";
+import { GET as getTaskStep } from "@/app/api/tasks/[id]/steps/[stepId]/route";
+import { POST as seedDetailFixture } from "@/app/api/tasks/test-detail-fixture/route";
 import { GET as getSession } from "@/app/api/session/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getModels } from "@/app/api/models/route";
@@ -130,6 +136,53 @@ describe("unauthenticated API and SSE routes", () => {
     );
     expect(getResponse.status).toBe(401);
     expect(patchResponse.status).toBe(401);
+  });
+
+  it("returns 401 for check and step session routes", async () => {
+    const checkParams = { params: Promise.resolve({ id: "abc", checkId: "check-1" }) };
+    const stepParams = { params: Promise.resolve({ id: "abc", stepId: "0" }) };
+    expect(
+      (
+        await getTaskCheck(new Request("http://localhost/api/tasks/abc/checks/check-1"), checkParams)
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await approveTaskCheck(
+          new Request("http://localhost/api/tasks/abc/checks/check-1/approve", { method: "POST" }),
+          checkParams,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await editTaskCheck(
+          new Request("http://localhost/api/tasks/abc/checks/check-1/edit", {
+            method: "POST",
+            body: JSON.stringify({ text: "Change the copy." }),
+          }),
+          checkParams,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await retryTaskCheck(
+          new Request("http://localhost/api/tasks/abc/checks/check-1/retry", { method: "POST" }),
+          checkParams,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (await getTaskStep(new Request("http://localhost/api/tasks/abc/steps/0"), stepParams)).status,
+    ).toBe(401);
+    expect(
+      (
+        await seedDetailFixture(
+          new Request("http://localhost/api/tasks/test-detail-fixture", { method: "POST" }),
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("returns 401 for connector OAuth, disconnect, confirm, and seed", async () => {

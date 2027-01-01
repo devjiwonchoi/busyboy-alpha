@@ -6,7 +6,9 @@ import path from "node:path";
 const artifacts = "/opt/cursor/artifacts";
 const ALLOWED_EMAIL = "tester@example.com";
 const BLOCKED_EMAIL = "blocked@example.com";
+const NOT_INVITED_EMAIL = "not-invited@example.com";
 const PASSWORD = "correct-horse-battery";
+const INVITE_MESSAGE = "This email isn't invited yet. Ask for an invite.";
 const WRONG_PASSWORD = "wrong-password-value";
 
 async function shot(page: Page, name: string) {
@@ -101,6 +103,32 @@ test.describe("real Better Auth 390x844", () => {
     await expectSignInError(page);
     await expect(page.getByText("User already exists")).toHaveCount(0);
     await shot(page, "auth_allowlist_rejected.png");
+  });
+
+  test("rejects a provisioned non-allowlisted user with an invite message and no session", async ({
+    page,
+  }) => {
+    await page.goto("/sign-in");
+    await submitSignIn(page, NOT_INVITED_EMAIL, PASSWORD);
+    await expectSignInError(page);
+    await expect(page.getByTestId("sign-in-error")).toHaveText(INVITE_MESSAGE);
+    await expect(page.getByRole("heading", { name: "BusyBoy" })).toBeVisible();
+    await expect(page.getByLabel("Message")).toHaveCount(0);
+    await shot(page, "auth_provisioned_not_invited.png");
+
+    const session = await page.request.get("/api/session");
+    expect(session.status()).toBe(401);
+
+    const cookies = await page.context().cookies();
+    expect(
+      cookies.some(
+        (cookie) =>
+          cookie.name.includes("session_token") && Boolean(cookie.value),
+      ),
+    ).toBe(false);
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/sign-in/);
   });
 
   test("rejects public sign-up for an unused allowlisted email", async ({
