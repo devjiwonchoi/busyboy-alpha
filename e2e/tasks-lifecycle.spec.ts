@@ -174,21 +174,25 @@ test.describe("tasks lifecycle isolated flows", () => {
     await expect(row).not.toContainText("https://example.com");
   });
 
-  test("asks to Connect GitHub when disconnected and Reconnect GitHub when linked", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await seedRecovery(page);
-    await page.reload();
-    await expect(page.getByTestId("recovery-decision-card").last()).toContainText(
-      "Connect GitHub?",
-    );
-    await expect(page.getByTestId("pinned-needs-you-single")).toContainText("Connect GitHub");
+  test.describe("disconnected GitHub labels", () => {
+    test.use({ githubConnected: false });
 
-    await seedRecovery(page, { githubConnected: true });
-    await page.reload();
-    await expect(page.getByText("Reconnect GitHub?").last()).toBeVisible({
-      timeout: 20_000,
+    test("asks to Connect GitHub when disconnected and Reconnect GitHub when linked", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await seedRecovery(page);
+      await page.reload();
+      await expect(page.getByTestId("recovery-decision-card").last()).toContainText(
+        "Connect GitHub?",
+      );
+      await expect(page.getByTestId("pinned-needs-you-single")).toContainText("Connect GitHub");
+
+      await seedRecovery(page, { githubConnected: true });
+      await page.reload();
+      await expect(page.getByText("Reconnect GitHub?").last()).toBeVisible({
+        timeout: 20_000,
+      });
     });
   });
 

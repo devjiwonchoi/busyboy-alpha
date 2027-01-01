@@ -19,6 +19,7 @@ const isolatedSpecs = new Set([
   "stale-reply.spec.ts",
   "research.spec.ts",
   "non-repo-deliverable.spec.ts",
+  "gateway-credit.spec.ts",
   "tasks.spec.ts",
   "tasks-lifecycle.spec.ts",
   "web-search.spec.ts",

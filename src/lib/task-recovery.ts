@@ -449,6 +449,12 @@ export async function runTaskRecovery(userId: string, taskId: string, reason: st
     await parkTaskForSharedCredit({ userId, taskId });
     return;
   }
+  const { isGatewayInsufficientFundsText } = await import("./format-error");
+  if (isGatewayInsufficientFundsText(reason)) {
+    const { parkTaskForGatewayCredit } = await import("./gateway-credit");
+    await parkTaskForGatewayCredit({ userId, taskId });
+    return;
+  }
   const { isNonRetryableGithubConnectFailure, parkTaskForGithubConnect } = await import(
     "./task-github"
   );
