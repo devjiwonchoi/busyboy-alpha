@@ -1,5 +1,4 @@
-import { createServer } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import "../helpers";
 import {
   assertBrowserUrlSync,
@@ -7,22 +6,9 @@ import {
   looksLikeProtectedPreview,
 } from "@/lib/agent/browser-url";
 import { BROWSER_TOOL_NAMES, createBrowserTools } from "@/lib/agent/browser-tools";
-import { createLocalBrowserSession } from "@/lib/agent/browser-session";
 import { MAIN_TOOL_NAMES } from "@/lib/agent/main-tools";
 import { assembleMainSystemPrompt } from "@/lib/agent/harness-prompt";
 import { SANDBOX_BROWSER_NETWORK_POLICY, SANDBOX_WORKER_NETWORK_HOSTS } from "@/lib/agent/sandbox-security";
-
-const FIXTURE = `<!doctype html>
-<html><body>
-  <h1>BusyBoy browser fixture</h1>
-  <button id="verify-flow" type="button">Verify flow</button>
-  <p id="status">idle</p>
-  <script>
-    document.getElementById("verify-flow").addEventListener("click", function () {
-      document.getElementById("status").textContent = "verified";
-    });
-  </script>
-</body></html>`;
 
 describe("browser tool guards and definitions", () => {
   it("exposes the browser tools on Main and keeps worker egress hosts unchanged", () => {
@@ -75,41 +61,54 @@ describe("browser tool guards and definitions", () => {
   });
 });
 
-describe("local browser session against a test page", () => {
-  let closeServer: (() => Promise<void>) | null = null;
-
-  afterEach(async () => {
-    await closeServer?.();
-    closeServer = null;
-  });
-
-  it("opens, clicks, reads, and screenshots a local fixture", async () => {
-    const server = createServer((_req, res) => {
-      res.writeHead(200, { "content-type": "text/html" });
-      res.end(FIXTURE);
+describe("browser tools against a fixture session", () => {
+  it("opens, clicks, reads, and screenshots without launching Chromium in unit CI", async () => {
+    let text = "idle";
+    const png = Buffer.from(
+      "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+      "hex",
+    );
+    const tools = createBrowserTools({
+      session: {
+        open: async ({ url }) => ({
+          ok: true,
+          url,
+          title: "BusyBoy browser fixture",
+          text,
+        }),
+        click: async () => {
+          text = "verified";
+          return { ok: true, text };
+        },
+        type: async ({ text: typed }) => ({ ok: true, text: typed }),
+        read: async () => ({ ok: true, text }),
+        screenshot: async () => ({
+          ok: true,
+          url: "http://127.0.0.1/browser-fixture",
+          viewport: "mobile",
+          width: 390,
+          height: 844,
+          mediaType: "image/png",
+          bytes: png,
+        }),
+        close: async () => undefined,
+      },
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("missing port");
-    closeServer = () =>
-      new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
-
-    const session = createLocalBrowserSession({ allowTestLocal: true });
-    try {
-      const opened = await session.open({
-        url: `http://127.0.0.1:${address.port}/`,
-        viewport: "mobile",
-      });
-      expect(opened.ok).toBe(true);
-      await session.click({ selector: "#verify-flow" });
-      const page = await session.read();
-      expect(page.text).toContain("verified");
-      const shot = await session.screenshot();
-      expect(shot.ok).toBe(true);
-      expect(shot.bytes?.byteLength).toBeGreaterThan(20);
-    } finally {
-      await session.close();
-    }
+    const exec = { toolCallId: "1", messages: [], context: {} };
+    const opened = (await tools.browser_open.execute?.(
+      { url: "https://example.com/browser-fixture" },
+      exec,
+    )) as { ok?: boolean };
+    expect(opened.ok).toBe(true);
+    await tools.browser_click.execute?.({ selector: "#verify-flow" }, exec);
+    const page = (await tools.browser_read.execute?.({}, exec)) as { text?: string };
+    expect(page.text).toContain("verified");
+    const shot = (await tools.browser_screenshot.execute?.({}, exec)) as {
+      ok?: boolean;
+      data?: string;
+    };
+    expect(shot.ok).toBe(true);
+    expect(shot.data).toBeTruthy();
   });
 });
 
