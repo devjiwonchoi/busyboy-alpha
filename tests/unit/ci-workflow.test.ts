@@ -2,8 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+const repoRoot = path.resolve(__dirname, "../..");
 const workflow = fs.readFileSync(
-  path.resolve(__dirname, "../../.github/workflows/ci.yml"),
+  path.join(repoRoot, ".github/workflows/ci.yml"),
+  "utf8",
+);
+const vitestConfig = fs.readFileSync(path.join(repoRoot, "vitest.config.ts"), "utf8");
+const vitestSandboxConfig = fs.readFileSync(
+  path.join(repoRoot, "vitest.sandbox.config.ts"),
+  "utf8",
+);
+const playwrightConfig = fs.readFileSync(
+  path.join(repoRoot, "playwright.config.ts"),
   "utf8",
 );
 
@@ -14,11 +24,19 @@ describe("CI workflow credential isolation", () => {
     expect(quality).not.toMatch(/VERCEL_OIDC_TOKEN|VERCEL_TOKEN|VERCEL_TEAM_ID|VERCEL_PROJECT_ID/);
   });
 
-  it("runs live AI Gateway web search only on main behind vercel-integration", () => {
-    expect(workflow).toContain("live-gateway-web-search:");
-    expect(workflow).toContain("BUSYBOY_LIVE_GATEWAY");
-    expect(workflow).toContain("tests/integration/live-gateway-web-search.test.ts");
-    expect(workflow).toContain("live-gateway-web-search did not run");
+  it("keeps model API keys and live evals out of CI", () => {
+    expect(workflow).not.toContain("live-gateway-web-search");
+    expect(workflow).not.toContain("BUSYBOY_LIVE_GATEWAY");
+    expect(workflow).not.toContain("AI_GATEWAY_API_KEY");
+    expect(workflow).not.toContain("tests/integration/live-gateway-web-search.test.ts");
+    expect(workflow).not.toContain("evals/");
+    expect(workflow).not.toContain("eval:web-search");
+  });
+
+  it("excludes evals from unit and E2E configs", () => {
+    expect(vitestConfig).toContain("evals/**");
+    expect(vitestSandboxConfig).toContain("evals/**");
+    expect(playwrightConfig).toContain("evals/**");
   });
 
   it("runs real sandbox integration only on main behind vercel-integration", () => {
