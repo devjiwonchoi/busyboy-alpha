@@ -36,6 +36,7 @@ async function holdTasksMatching(page: Page, needle: string) {
     if (!task.intention.includes(needle)) continue;
     if (
       task.status !== "needs_you" &&
+      task.status !== "failed" &&
       task.status !== "in_progress" &&
       task.status !== "ready_for_review"
     ) {

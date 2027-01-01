@@ -23,7 +23,7 @@ type TasksPageItem = TaskListItem & {
 };
 
 function statusClass(status: string) {
-  if (isNeedsYouTask(status)) return "text-[var(--ui-destructive)]";
+  if (isNeedsYouTask(status) || status === "failed") return "text-[var(--ui-destructive)]";
   if (status === "in_progress") return "text-[var(--ui-foreground)]";
   return "text-[var(--ui-muted-foreground)]";
 }

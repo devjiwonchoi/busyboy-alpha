@@ -39,7 +39,8 @@ function taskStarted(task: ListedTask) {
     task.status === "in_progress" ||
     task.status === "done" ||
     task.status === "ready_for_review" ||
-    task.status === "todo"
+    task.status === "todo" ||
+    task.status === "failed"
   ) {
     return true;
   }

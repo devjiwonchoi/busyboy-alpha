@@ -3,6 +3,7 @@ export const TASK_STATUSES = [
   "in_progress",
   "ready_for_review",
   "todo",
+  "failed",
   "done",
   "canceled",
 ] as const;
@@ -25,6 +26,7 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   in_progress: "In Progress",
   ready_for_review: "Ready for Review",
   todo: "Todo",
+  failed: "Failed",
   done: "Done",
   canceled: "Canceled",
 };
@@ -39,11 +41,12 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 
 const STATUS_RANK: Record<TaskStatus, number> = {
   needs_you: 0,
-  in_progress: 1,
-  ready_for_review: 2,
-  todo: 3,
-  done: 4,
-  canceled: 5,
+  failed: 1,
+  in_progress: 2,
+  ready_for_review: 3,
+  todo: 4,
+  done: 5,
+  canceled: 6,
 };
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
@@ -61,7 +64,6 @@ const LEGACY_STATUS_MAP: Record<string, TaskStatus> = {
   approved: "in_progress",
   running: "in_progress",
   completed: "done",
-  failed: "canceled",
 };
 
 const LEGACY_PRIORITY_MAP: Record<number, TaskPriority> = {

@@ -72,7 +72,7 @@ async function setLoop(
   taskId: string,
   patch: {
     loopPhase?: LoopPhase;
-    status?: "in_progress" | "needs_you" | "ready_for_review";
+    status?: "in_progress" | "needs_you" | "failed" | "ready_for_review";
     prUrl?: string | null;
     prNumber?: number | null;
     headBranch?: string | null;
@@ -88,7 +88,7 @@ async function setLoop(
     return;
   }
   const db = createScopedDb(userId);
-  await db.updateTask(taskId, patch);
+  await db.updateTask(taskId, { ...patch, lastProgressAt: new Date() });
   await db.insertTaskEvent({
     taskId,
     type: "loop",
@@ -220,7 +220,7 @@ export async function monitorPullRequestLoop(input: {
     headSha: string | null;
   }) => Promise<{ ok: boolean; note: string; detail?: string }>;
 }): Promise<{
-  status: "ready_for_review" | "needs_you" | "stopped";
+  status: "ready_for_review" | "failed" | "stopped";
   chat: string;
   detail: string;
   structured: StructuredTaskResult;
@@ -312,19 +312,22 @@ export async function monitorPullRequestLoop(input: {
               prState: status.prState,
               ciState: "passing",
               next: "Retry the task or edit the end state.",
-              kind: "needs_you",
+              kind: "failed",
             };
             const chat = composeChatTaskResult(structured);
             await setLoop(input.userId, input.task.id, {
-              status: "needs_you",
+              status: "failed",
               loopPhase: "monitor",
               ciState: "passing",
               loopAttempt: attempt,
               loopError: verified.note,
               result: `${verified.note}\n\n${verified.detail || detail}`,
             });
+            await createScopedDb(input.userId).updateTask(input.task.id, {
+              recoveryActive: false,
+            });
             return {
-              status: "needs_you",
+              status: "failed",
               chat,
               detail: `${verified.note}\n\n${verified.detail || detail}`,
               structured,
@@ -434,18 +437,21 @@ export async function monitorPullRequestLoop(input: {
           prState: status.prState,
           ciState: status.ciState === "pending" ? "pending" : "failing",
           next: "Retry the task or edit the end state.",
-          kind: "needs_you",
+          kind: "failed",
         };
         const chat = composeChatTaskResult(structured);
         await setLoop(input.userId, input.task.id, {
-          status: "needs_you",
+          status: "failed",
           loopPhase: "monitor",
           ciState: status.ciState,
           loopAttempt: attempt,
           loopError: reason,
           result: `${reason}\n\n${detail}`,
         });
-        return { status: "needs_you", chat, detail: `${reason}\n\n${detail}`, structured };
+        await createScopedDb(input.userId).updateTask(input.task.id, {
+          recoveryActive: false,
+        });
+        return { status: "failed", chat, detail: `${reason}\n\n${detail}`, structured };
       }
       attempt += 1;
       if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
@@ -470,10 +476,10 @@ export async function monitorPullRequestLoop(input: {
     prState: "open",
     ciState: "failing",
     next: "Retry the task or edit the end state.",
-    kind: "needs_you",
+    kind: "failed",
   };
   return {
-    status: "needs_you",
+    status: "failed",
     chat: composeChatTaskResult(structured),
     detail,
     structured,

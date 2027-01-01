@@ -1,6 +1,8 @@
 import { hydratePublicTaskFiles } from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
+import { recoveringState } from "@/lib/needs-you-action";
 import { workingTaskCount } from "@/lib/task-model";
+import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { withAuth } from "@/lib/with-auth";
 
 export const maxDuration = 30;
@@ -10,6 +12,7 @@ export async function GET(request: Request) {
     const db = createScopedDb(user.id);
     let rows;
     try {
+      await reconcileUserTasks(user.id);
       rows = await db.listTasks();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not load tasks.";
@@ -24,6 +27,10 @@ export async function GET(request: Request) {
     } catch {
       tasks = rows.map((task) => ({ ...task, attachments: [], screenshots: [] }));
     }
+    tasks = tasks.map((task) => ({
+      ...task,
+      recovering: recoveringState(task),
+    }));
     const working = workingTaskCount(rows);
     const active = rows.filter((task) => task.status === "in_progress").length;
     const awaiting = rows.filter(

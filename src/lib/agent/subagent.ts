@@ -20,11 +20,7 @@ import { judgeTaskEndState, unmetPublishEndState } from "./task-end-state";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
-import {
-  emitPrEvent,
-  emitTaskFailed,
-  emitTaskNeedsYou,
-} from "../notifications/emit";
+import { emitPrEvent, emitTaskFailed } from "../notifications/emit";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
@@ -96,7 +92,8 @@ function isStoppedStatus(status: string) {
     status === "done" ||
     status === "canceled" ||
     status === "todo" ||
-    status === "ready_for_review"
+    status === "ready_for_review" ||
+    status === "failed"
   );
 }
 
@@ -217,6 +214,9 @@ export async function failRunningTask(
     refNumber: current.refNumber,
     detail: current.intention,
   });
+  await db.updateTask(taskId, { recoveryActive: false });
+  const { scheduleTaskRecovery } = await import("../task-recovery");
+  scheduleTaskRecovery(userId, taskId, formatted.content);
 }
 
 async function finishMockPullRequestLoop(
@@ -245,10 +245,13 @@ async function finishMockPullRequestLoop(
     const reason =
       "GitHub write access is missing, so the pull request loop could not start.";
     await db.updateTask(task.id, {
-      status: "needs_you",
+      status: "failed",
       loopError: reason,
       result: reason,
+      recoveryActive: false,
     });
+    const { scheduleTaskRecovery } = await import("../task-recovery");
+    scheduleTaskRecovery(userId, task.id, reason);
     await db.insertMessage({
       role: "assistant",
       kind: "error",
@@ -349,7 +352,7 @@ async function finishMockPullRequestLoop(
   if (monitored.status === "stopped") {
     return monitored.chat;
   }
-  if (monitored.status === "needs_you") {
+  if (monitored.status === "failed") {
     await db.insertMessage({
       role: "assistant",
       kind: "error",
@@ -366,6 +369,8 @@ async function finishMockPullRequestLoop(
         loopError: monitored.detail,
       },
     });
+    const { scheduleTaskRecovery } = await import("../task-recovery");
+    scheduleTaskRecovery(userId, task.id, monitored.detail);
     return monitored.chat;
   }
   await db.insertTaskEvent({
@@ -428,6 +433,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
     });
 
     const globalMemories = (await db.listMemories("global")).map((row) => row.content);
+    const { touchRunningTask } = await import("../task-watchdog");
+    await touchRunningTask(userId, taskId);
     const result = await provider.runStep({
       intention: current.intention,
       endState: current.endState,
@@ -435,6 +442,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
       stepIndex: index,
       totalSteps: steps.length,
       memories: [...globalMemories, ...shared],
+      taskId,
+      userId,
     });
     const afterStep = await readRunningTask(db, taskId);
     if (afterStep.stopped) {
@@ -730,33 +739,38 @@ async function runSandboxSubAgent(
     fetchFn: options.fetchFn,
     runTaskInSandbox: options.runTaskInSandbox,
   };
-  const result = await runLeasedTaskStep({
-    userId,
-    taskId,
-    createRunner: (record) =>
-      record.kind === "local"
-        ? new LocalDaemonRunner(record.id, userId)
-        : new CloudSandboxRunner(record.id, cloudRunnerOptions),
-    step: {
-      intention: task.intention,
-      endState: task.endState,
-      steps: task.steps,
-      context: {
-        typedRequest,
-        retrieval,
-        projectMemory: shared,
-        repoUrl,
-        repoFullName,
-        attachments,
-        reuseExisting: publishTarget.reuseExisting || Boolean(task.headCommit),
-        prNumber: publishTarget.prNumber,
+  const { withTaskHeartbeat } = await import("../task-watchdog");
+  const result = await withTaskHeartbeat(userId, taskId, () =>
+    runLeasedTaskStep({
+      userId,
+      taskId,
+      createRunner: (record) =>
+        record.kind === "local"
+          ? new LocalDaemonRunner(record.id, userId)
+          : new CloudSandboxRunner(record.id, cloudRunnerOptions),
+      step: {
+        intention: task.intention,
+        endState: task.endState,
+        steps: task.steps,
+        context: {
+          typedRequest,
+          retrieval,
+          projectMemory: shared,
+          repoUrl,
+          repoFullName,
+          attachments,
+          reuseExisting:
+            !task.recoveryFreshSandbox &&
+            (publishTarget.reuseExisting || Boolean(task.headCommit)),
+          prNumber: publishTarget.prNumber,
+        },
+        checkpoint: {
+          branch: publishTarget.branch,
+          commit: task.headCommit ?? null,
+        },
       },
-      checkpoint: {
-        branch: publishTarget.branch,
-        commit: task.headCommit ?? null,
-      },
-    },
-  });
+    }),
+  );
 
   if (result.memoryNote) {
     await writeProjectFinding(db, task.projectId, result.memoryNote, taskId);
@@ -817,7 +831,7 @@ async function runSandboxSubAgent(
 
   if (unmet) {
     const structured = structuredResult({
-      kind: "needs_you",
+      kind: "failed",
       prUrl: result.prUrl,
       prState: result.structured?.prState,
       ciState: result.structured?.ciState,
@@ -825,8 +839,10 @@ async function runSandboxSubAgent(
     const chatError = composeChatTaskResult(structured);
     const detailError = [unmet, detailResult].filter(Boolean).join("\n\n");
     await db.updateTask(taskId, {
-      status: "needs_you",
+      status: "failed",
       result: detailError,
+      loopError: unmet,
+      recoveryActive: false,
     });
     await db.insertTaskEvent({
       taskId,
@@ -841,7 +857,7 @@ async function runSandboxSubAgent(
         structured,
       },
     });
-    const errorMessage = await db.insertMessage({
+    await db.insertMessage({
       role: "assistant",
       kind: "error",
       content: chatError,
@@ -862,13 +878,14 @@ async function runSandboxSubAgent(
         structured,
       },
     });
-    await emitTaskNeedsYou({
+    await emitTaskFailed({
       userId,
       taskId,
       refNumber: task.refNumber,
-      messageId: errorMessage.id,
-      detail: task.intention,
+      detail: unmet,
     });
+    const { scheduleTaskRecovery } = await import("../task-recovery");
+    scheduleTaskRecovery(userId, taskId, unmet);
     return chatError;
   }
 
@@ -935,33 +952,36 @@ async function runSandboxSubAgent(
           return { published: false, detail: detailResult };
         }
         const latest = await db.getTask(taskId);
-        const retried = await runLeasedTaskStep({
-          userId,
-          taskId,
-          createRunner: (record) =>
-            record.kind === "local"
-              ? new LocalDaemonRunner(record.id, userId)
-              : new CloudSandboxRunner(record.id, cloudRunnerOptions),
-          step: {
-            intention: task.intention,
-            endState: task.endState,
-            steps: task.steps,
-            context: {
-              projectMemory: shared,
-              repoUrl,
-              repoFullName,
-              attachments,
-              reuseExisting: true,
-              prNumber:
-                publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
-              ciLogs: logs,
+        const { withTaskHeartbeat } = await import("../task-watchdog");
+        const retried = await withTaskHeartbeat(userId, taskId, () =>
+          runLeasedTaskStep({
+            userId,
+            taskId,
+            createRunner: (record) =>
+              record.kind === "local"
+                ? new LocalDaemonRunner(record.id, userId)
+                : new CloudSandboxRunner(record.id, cloudRunnerOptions),
+            step: {
+              intention: task.intention,
+              endState: task.endState,
+              steps: task.steps,
+              context: {
+                projectMemory: shared,
+                repoUrl,
+                repoFullName,
+                attachments,
+                reuseExisting: true,
+                prNumber:
+                  publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
+                ciLogs: logs,
+              },
+              checkpoint: {
+                branch: result.branch || publishTarget.branch,
+                commit: latest?.headCommit ?? result.commit ?? null,
+              },
             },
-            checkpoint: {
-              branch: result.branch || publishTarget.branch,
-              commit: latest?.headCommit ?? result.commit ?? null,
-            },
-          },
-        });
+          }),
+        );
         return {
           published: Boolean(retried.prUrl),
           detail: retried.detail || detailResult,
@@ -971,7 +991,7 @@ async function runSandboxSubAgent(
     if (monitored.status === "stopped") {
       return monitored.chat;
     }
-    if (monitored.status === "needs_you") {
+    if (monitored.status === "failed") {
       await db.insertMessage({
         role: "assistant",
         kind: "error",
@@ -989,6 +1009,8 @@ async function runSandboxSubAgent(
           loopError: monitored.detail,
         },
       });
+      const { scheduleTaskRecovery } = await import("../task-recovery");
+      scheduleTaskRecovery(userId, taskId, monitored.detail);
       return monitored.chat;
     }
     await db.insertTaskEvent({
@@ -1086,7 +1108,10 @@ async function runSandboxSubAgent(
   return chatResult;
 }
 
-async function localRunnerPreferred(userId: string) {
+async function localRunnerPreferred(
+  userId: string,
+  preferredRunner?: string | null,
+) {
   await ensureCloudRunner(userId);
   const runners = (await createScopedDb(userId).listRunners()).map((row) => ({
     id: row.id,
@@ -1096,7 +1121,7 @@ async function localRunnerPreferred(userId: string) {
     lastHeartbeatAt: row.lastHeartbeatAt,
     capabilities: row.capabilities ?? {},
   }));
-  const decision = chooseRunner(runners);
+  const decision = chooseRunner(runners, new Date(), preferredRunner);
   return decision.action === "wait" || decision.runner.kind === "local";
 }
 
@@ -1137,6 +1162,7 @@ async function runLocalMockSubAgent(userId: string, taskId: string) {
           typedRequest: task.typedRequest ?? undefined,
           repoUrl,
           repoFullName,
+          reuseExisting: !task.recoveryFreshSandbox,
         },
         checkpoint: {
           branch: task.headBranch,
@@ -1181,7 +1207,9 @@ export async function runSubAgent(
   taskId: string,
   options: RunSubAgentOptions = {},
 ) {
-  return runWithUserModels(userId, "worker", async () => {
+  const dbForModel = createScopedDb(userId);
+  const taskForModel = await dbForModel.getTask(taskId);
+  const run = async () => {
     const db = createScopedDb(userId);
     const task = await db.getTask(taskId);
     if (!task) {
@@ -1197,18 +1225,23 @@ export async function runSubAgent(
       const { assertApprovedTaskScope } = await import("./approved-task-scope");
       await assertApprovedTaskScope(userId, taskId);
       if (useSandbox) {
-        return await runWithUsageContext(
+        const sandboxResult = await runWithUsageContext(
           { userId, taskId, role: "sandbox" },
           () => runSandboxSubAgent(userId, taskId, options),
         );
+        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+        return sandboxResult;
       }
-      if (await localRunnerPreferred(userId)) {
-        return await runWithUsageContext(
+      if (await localRunnerPreferred(userId, task.preferredRunner)) {
+        const { withTaskHeartbeat } = await import("../task-watchdog");
+        const localResult = await runWithUsageContext(
           { userId, taskId, role: "worker" },
-          () => runLocalMockSubAgent(userId, taskId),
+          () => withTaskHeartbeat(userId, taskId, () => runLocalMockSubAgent(userId, taskId)),
         );
+        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+        return localResult;
       }
-      return await runWithUsageContext(
+      const result = await runWithUsageContext(
         { userId, taskId, role: "worker" },
         () =>
           withTaskLease({
@@ -1217,9 +1250,16 @@ export async function runSubAgent(
             run: () => runMockSubAgent(userId, taskId),
           }),
       );
+      await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+      return result;
     } catch (error) {
       await failRunningTask(userId, taskId, error);
       throw error;
     }
-  });
+  };
+  if (taskForModel?.recoveryWorkerModel) {
+    const { runWithWorkerModel } = await import("./model-context");
+    return runWithWorkerModel(userId, taskForModel.recoveryWorkerModel, run);
+  }
+  return runWithUserModels(userId, "worker", run);
 }

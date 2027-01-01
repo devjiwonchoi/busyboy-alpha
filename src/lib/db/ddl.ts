@@ -279,6 +279,16 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS lease_expires_at timestamptz`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS attempt integer NOT NULL DEFAULT 0`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS head_commit text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS last_progress_at timestamptz`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workflow_run_id text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_attempt integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_active boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_started_at timestamptz`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_strategy text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS preferred_runner text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_worker_model text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_fresh_sandbox boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS needs_you_action jsonb`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
   `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
 ] as const;
@@ -639,7 +649,6 @@ export const TASK_STATUS_MIGRATION_SQL = [
     WHEN 'approved' THEN 'in_progress'
     WHEN 'running' THEN 'in_progress'
     WHEN 'completed' THEN 'done'
-    WHEN 'failed' THEN 'canceled'
     ELSE status
   END
   WHERE status IN (
@@ -648,8 +657,7 @@ export const TASK_STATUS_MIGRATION_SQL = [
     'held',
     'approved',
     'running',
-    'completed',
-    'failed'
+    'completed'
   )`,
 ] as const;
 
