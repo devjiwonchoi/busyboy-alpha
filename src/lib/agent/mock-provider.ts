@@ -85,6 +85,18 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
 }
 
 export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
+export const FORCE_GATEWAY_402_MESSAGE = "__BUSYBOY_FORCE_GATEWAY_402__";
+export const FORCE_WORKER_GATEWAY_402_INTENTION = "__BUSYBOY_FORCE_WORKER_GATEWAY_402__";
+
+export function gatewayInsufficientFundsError(): Error {
+  const error = new Error(
+    "AI Gateway requires a positive credit balance for all requests (including BYOK requests). Buy AI Gateway Credit at https://vercel.com/dashboard.",
+  );
+  error.name = "GatewayInternalServerError";
+  (error as Error & { statusCode: number; type: string }).statusCode = 402;
+  (error as Error & { statusCode: number; type: string }).type = "insufficient_funds";
+  return error;
+}
 export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
 export const FORCE_STALL_TASK_INTENTION = "__BUSYBOY_STALL_TASK__";
@@ -122,6 +134,9 @@ export const mockProvider: AgentProvider = {
     await assertSharedCreditForCurrentCall();
     getActiveGatewayModelId();
     const visible = message;
+    if (visible.includes(FORCE_GATEWAY_402_MESSAGE)) {
+      throw gatewayInsufficientFundsError();
+    }
     if (visible.includes(FORCE_SLOW_PLAN_INTENTION)) {
       await new Promise((resolve) => setTimeout(resolve, 4_000));
     }
@@ -211,6 +226,9 @@ export const mockProvider: AgentProvider = {
       error.name = "GatewayInternalServerError";
       (error as Error & { statusCode: number }).statusCode = 503;
       throw error;
+    }
+    if (intention.includes(FORCE_WORKER_GATEWAY_402_INTENTION)) {
+      throw gatewayInsufficientFundsError();
     }
     if (intention.includes(FORCE_CLOSED_PR_INTENTION)) {
       throw new Error(FORCE_CLOSED_PR_ERROR);

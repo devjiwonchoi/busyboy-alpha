@@ -9,6 +9,7 @@ import {
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { SharedCreditCapNotice } from "@/components/shared-credit-cap-notice";
+import { GatewayCreditNotice } from "@/components/gateway-credit-notice";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
@@ -2255,6 +2256,32 @@ function ChatRow({
           <MessageAttachments attachments={messageAttachments(message)} tone="user" />
         </ChatBubble>
       </article>
+    );
+  }
+
+  if (message.payload?.gatewayInsufficientFunds === true) {
+    return (
+      <div data-message-id={message.id} data-task-id={message.taskId ?? undefined}>
+        <GatewayCreditNotice
+          message={message.content}
+          href={
+            typeof message.payload.recoveryHref === "string"
+              ? message.payload.recoveryHref
+              : undefined
+          }
+          label={
+            typeof message.payload.recoveryLabel === "string"
+              ? message.payload.recoveryLabel
+              : undefined
+          }
+          creditSource={
+            message.payload.creditSource === "user" ||
+            message.payload.creditSource === "shared"
+              ? message.payload.creditSource
+              : undefined
+          }
+        />
+      </div>
     );
   }
 

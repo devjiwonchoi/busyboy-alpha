@@ -180,6 +180,8 @@ async function withToolErrors<T>(
   try {
     return await work();
   } catch (error) {
+    const { isGatewayInsufficientFundsError } = await import("../format-error");
+    if (isGatewayInsufficientFundsError(error)) throw error;
     return toolFailure(ctx, error);
   }
 }
