@@ -10,6 +10,9 @@ export function friendlyClientError(error: unknown, fallback: string): string {
   ) {
     return `${fallback} The request timed out. Try again.`;
   }
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+    return `${fallback} Try again.`;
+  }
   return message || fallback;
 }
 

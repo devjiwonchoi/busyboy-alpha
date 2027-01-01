@@ -88,6 +88,9 @@ describe("production dogfood regressions", () => {
     expect(friendlyClientError(timeout, "Could not load tasks.")).not.toContain(
       "signal timed out",
     );
+    expect(friendlyClientError(new TypeError("Failed to fetch"), "Could not load tasks.")).toBe(
+      "Could not load tasks. Try again.",
+    );
   });
 
   it("strips markdown markers from plain-text labels", () => {

@@ -20,12 +20,18 @@ test.describe("core project flow", () => {
     expect(listed.ok()).toBeTruthy();
     const payload = (await listed.json()) as { projects?: unknown[]; error?: string };
     expect(payload.error).toBeUndefined();
+    const listedTasks = await page.request.get("/api/tasks", {
+      headers: { "x-test-user-id": "tester" },
+    });
+    expect(listedTasks.ok()).toBeTruthy();
+    const taskPayload = (await listedTasks.json()) as { tasks?: unknown[] };
     await page.goto("/");
     await expect(page.getByTestId("chat-stream")).toBeVisible();
     await expect(page.getByTestId("chat-history-skeleton")).toHaveCount(0);
     await openOverview(page);
     await expect(page.getByTestId("tasks-error")).toHaveCount(0);
-    if ((payload.projects ?? []).length === 0) {
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    if ((payload.projects ?? []).length === 0 && (taskPayload.tasks ?? []).length === 0) {
       await expect(
         page.getByText(/No projects yet\.|No open projects or tasks\./),
       ).toBeVisible();
@@ -75,7 +81,8 @@ test.describe("core project flow", () => {
     await openOverview(page);
     await expect(page.getByTestId("tasks-error")).toBeVisible();
     await expect(page.getByTestId("tasks-error")).not.toContainText("signal timed out");
-    await expect(page.getByTestId("tasks-error")).toContainText(/timed out|Could not load/i);
+    await expect(page.getByTestId("tasks-error")).toContainText(/timed out|Could not load|Try again/i);
+    await expect(page.getByTestId("tasks-error")).not.toContainText("Failed to fetch");
     await expect(page.getByTestId("tasks-retry")).toBeVisible();
   });
 
@@ -159,7 +166,7 @@ test.describe("core project flow", () => {
       });
     });
     await page.goto("/");
-    const card = page.getByTestId("project-plan-card");
+    const card = page.locator('[data-testid="project-plan-card"][data-plan-id="plan-md"]');
     await expect(card).toBeVisible();
     await expect(card).toContainText("Plan card — README");
     await expect(card).not.toContainText("**Plan card");
