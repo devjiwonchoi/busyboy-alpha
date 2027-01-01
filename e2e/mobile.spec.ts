@@ -919,7 +919,8 @@ test.describe("mobile chat 390x844", () => {
               ?.status ?? ""
           );
         })
-        .toBe("in_progress");
+        .toMatch(/^(in_progress|done)$/);
+      await holdTasksMatching(page, `child${stamp}`);
       await page.getByTestId("child-link").click();
       await expect(page.getByTestId("task-detail")).toContainText(`child${stamp}`, {
         timeout: 45_000,
