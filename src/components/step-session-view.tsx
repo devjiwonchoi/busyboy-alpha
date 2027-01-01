@@ -30,6 +30,8 @@ import {
   shortSha,
   type PublicSessionArtifact,
 } from "@/lib/step-session-view";
+import { ExportIcon, XIcon } from "@/ui/icons";
+import { Page, Text } from "@/ui/layout";
 
 type SessionPayload = {
   task: {
@@ -157,20 +159,17 @@ export function StepSessionScreen({
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] px-5 py-4 text-[var(--ui-foreground)] md:px-10">
-        <p className="text-sm text-[var(--ui-muted-foreground)]">Loading session…</p>
-      </div>
+      <Page>
+        <Text variant="meta">Loading session…</Text>
+      </Page>
     );
   }
 
   if (error || !data) {
     return (
-      <div
-        data-testid="session-missing"
-        className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] px-5 py-4 text-[var(--ui-foreground)] md:px-10"
-      >
+      <Page testId="session-missing">
         <FormError data-testid="session-load-error">{error || "Session not found."}</FormError>
-      </div>
+      </Page>
     );
   }
 
@@ -228,13 +227,13 @@ export function StepSessionScreen({
               text={summary}
             />
           ) : (
-            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No summary yet.</p>
+            <Text variant="meta">No summary yet.</Text>
           )}
         </SubpageSection>
 
         <SubpageSection title="Activity" testId="session-thread">
           {activity.length === 0 && !running ? (
-            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No activity yet.</p>
+            <Text variant="meta">No activity yet.</Text>
           ) : (
             activity.map((event, index) => {
               if (event.type === "command") {
@@ -253,7 +252,7 @@ export function StepSessionScreen({
                       }
                     />
                     {open ? (
-                      <pre className="mb-2 ml-8 overflow-x-auto font-[family-name:var(--ui-font-mono)] text-[12.5px] leading-[19px] whitespace-pre-wrap text-[var(--ui-muted-foreground)]">
+                      <pre className="mb-ui-2 ml-ui-8 overflow-x-auto font-[family-name:var(--ui-font-mono)] text-ui-meta whitespace-pre-wrap text-muted-foreground">
                         {event.output || "No output"}
                       </pre>
                     ) : null}
@@ -277,14 +276,14 @@ export function StepSessionScreen({
                     />
                     {open &&
                     (typeof event.additions === "number" || typeof event.deletions === "number") ? (
-                      <p className="mb-2 ml-8 text-[13px] font-semibold tabular-nums">
+                      <Text variant="meta" className="mb-ui-2 ml-ui-8 tabular-nums">
                         {typeof event.additions === "number" ? (
                           <span className="text-[var(--ui-success)]">+{event.additions}</span>
                         ) : null}{" "}
                         {typeof event.deletions === "number" ? (
                           <span className="text-[var(--ui-destructive)]">−{event.deletions}</span>
                         ) : null}
-                      </p>
+                      </Text>
                     ) : null}
                   </div>
                 );
@@ -327,7 +326,7 @@ export function StepSessionScreen({
 
         <SubpageSection title="Artifacts" testId="session-artifacts">
           {artifacts.length === 0 ? (
-            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No artifacts yet.</p>
+            <Text variant="meta">No artifacts yet.</Text>
           ) : (
             artifacts.map((artifact) =>
               isMedia(artifact) ? (
@@ -362,8 +361,8 @@ export function StepSessionScreen({
               text={copied ? "Copied" : resume}
               ariaLabel="Copy resume command"
               trailing={
-                <span className="text-[var(--ui-muted-foreground)]">
-                  <CopyIcon size={18} />
+                <span className="text-muted-foreground">
+                  <CopyIcon size={16} />
                 </span>
               }
               onClick={() => void copyResume()}
@@ -379,28 +378,28 @@ export function StepSessionScreen({
           aria-modal="true"
           aria-label={viewer.name}
           data-testid="session-fullscreen"
-          className="fixed inset-0 z-30 flex flex-col bg-[var(--ui-foreground)] text-[var(--ui-background)]"
+          className="fixed inset-0 z-30 flex flex-col bg-foreground text-background"
         >
-          <header className="flex h-12 items-center justify-between px-3">
+          <header className="flex min-h-11 items-center justify-between px-ui-3">
             <button
               type="button"
               data-testid="session-fullscreen-close"
               aria-label="Close"
-              className="flex h-11 w-11 cursor-pointer items-center justify-center border-0 bg-transparent text-[24px] text-[var(--ui-background)]"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center border-0 bg-transparent text-background"
               onClick={() => setViewer(null)}
             >
-              ×
+              <XIcon size={20} />
             </button>
-            <div className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">
+            <Text variant="body" className="min-w-0 flex-1 truncate text-center text-background">
               {viewer.name}
-            </div>
+            </Text>
             <a
               href={viewer.href}
               download={viewer.name}
               aria-label="Download"
-              className="flex h-11 w-11 items-center justify-center text-[var(--ui-background)] no-underline"
+              className="flex h-11 w-11 items-center justify-center text-background no-underline"
             >
-              ↓
+              <ExportIcon size={20} />
             </a>
           </header>
           <div className="flex min-h-0 flex-1 items-center justify-center">
