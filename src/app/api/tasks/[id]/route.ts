@@ -34,8 +34,17 @@ export async function GET(
     const children = await db.listChildTasks(task.id);
     const attachments = await listPublicTaskAttachments(user.id, task.id);
     const screenshots = await listPublicTaskScreenshots(user.id, task.id);
+    const events = await db.listTaskEvents(task.id);
     return Response.json(
-      { task: { ...task, attachments, screenshots }, parent, children },
+      {
+        task: { ...task, attachments, screenshots },
+        parent,
+        children,
+        events: events.map((event) => ({
+          type: event.type,
+          createdAt: event.createdAt,
+        })),
+      },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   });

@@ -8,5 +8,11 @@ export async function runApprovedTaskWorkflow(userId: string, taskId: string) {
 
 async function executeTaskStep(userId: string, taskId: string) {
   "use step";
-  return runWithGatewayAuth(undefined, () => executeApprovedTask(userId, taskId));
+  try {
+    return await runWithGatewayAuth(undefined, () => executeApprovedTask(userId, taskId));
+  } catch (error) {
+    const { failRunningTask } = await import("@/lib/agent/subagent");
+    await failRunningTask(userId, taskId, error);
+    throw error;
+  }
 }
