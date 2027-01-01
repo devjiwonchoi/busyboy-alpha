@@ -14,6 +14,13 @@ describe("CI workflow credential isolation", () => {
     expect(quality).not.toMatch(/VERCEL_OIDC_TOKEN|VERCEL_TOKEN|VERCEL_TEAM_ID|VERCEL_PROJECT_ID/);
   });
 
+  it("runs live AI Gateway web search only on main behind vercel-integration", () => {
+    expect(workflow).toContain("live-gateway-web-search:");
+    expect(workflow).toContain("BUSYBOY_LIVE_GATEWAY");
+    expect(workflow).toContain("tests/integration/live-gateway-web-search.test.ts");
+    expect(workflow).toContain("live-gateway-web-search did not run");
+  });
+
   it("runs real sandbox integration only on main behind vercel-integration", () => {
     expect(workflow).toContain("sandbox-integration:");
     expect(workflow).toContain("environment: vercel-integration");

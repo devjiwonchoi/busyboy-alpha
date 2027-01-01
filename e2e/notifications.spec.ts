@@ -43,10 +43,10 @@ test.describe("proactive notifications", () => {
       expect(reminder.ok()).toBe(true);
 
       await page.getByLabel("Message").fill(
-        `Create a plan that needs approval ${Date.now()}`,
+        `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main ${Date.now()}`,
       );
       await page.getByRole("button", { name: "Send" }).click();
-      await expect(page.getByTestId("confirmation-card").last()).toBeVisible({
+      await expect(page.getByTestId("connector-confirmation-card").last()).toBeVisible({
         timeout: 45_000,
       });
 
@@ -59,11 +59,13 @@ test.describe("proactive notifications", () => {
       expect(String(first.url)).toMatch(/card=|\/tasks\//);
       expect(first.userId).toBe("tester");
 
-      const listed = await page.request.get("/api/tasks", { headers: testApiHeaders });
-      const tasks = (await listed.json()) as {
-        tasks: Array<{ id: string; status: string }>;
+      const listed = await page.request.get("/api/messages", { headers: testApiHeaders });
+      const messages = (await listed.json()) as {
+        messages: Array<{ id: string; payload?: { irreversibleAction?: string; decision?: string } }>;
       };
-      const waiting = tasks.tasks.find((task) => task.status === "needs_you");
+      const waiting = messages.messages.find(
+        (row) => row.payload?.irreversibleAction === "merge_to_main" && !row.payload?.decision,
+      );
       expect(waiting).toBeTruthy();
 
       const beforeReminder = receiver.received.length;
@@ -85,7 +87,7 @@ test.describe("proactive notifications", () => {
       });
       expect(((await cronAgain.json()) as { sent: number }).sent).toBe(0);
 
-      const held = await page.request.post(`/api/tasks/${waiting!.id}/confirm`, {
+      const held = await page.request.post(`/api/irreversible/${waiting!.id}/confirm`, {
         headers: testApiHeaders,
         data: { action: "hold" },
       });

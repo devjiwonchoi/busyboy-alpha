@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../helpers";
-import {
-  isTaskStatusQuery,
-  taskStatusReply,
-  tasksForStatusReply,
-} from "@/lib/agent/task-status";
+import { taskStatusReply, tasksForStatusReply } from "@/lib/agent/task-status";
 
 const PR_URL = "https://github.com/devjiwonchoi/busyboy-alpha/pull/22";
 
@@ -19,26 +15,6 @@ describe("task status replies", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-  });
-
-  it("detects task and pull request status questions", () => {
-    expect(isTaskStatusQuery("task status")).toBe(true);
-    expect(isTaskStatusQuery("태스크 현황")).toBe(true);
-    expect(isTaskStatusQuery("#8 진행 상황")).toBe(true);
-    expect(isTaskStatusQuery("did that PR merge?")).toBe(true);
-    expect(isTaskStatusQuery("is the pull request merged?")).toBe(true);
-    expect(isTaskStatusQuery("그 PR 머지됐어?")).toBe(true);
-    expect(isTaskStatusQuery("Write a launch checklist")).toBe(false);
-    expect(isTaskStatusQuery("please merge the PR")).toBe(false);
-  });
-
-  it("rejects a long status probe without stalling the matcher", () => {
-    const probe = `${"is pr ".repeat(1200)}!`;
-    const bounded = `${"is pr ".repeat(80)}!`;
-    const started = performance.now();
-    expect(isTaskStatusQuery(probe)).toBe(false);
-    expect(isTaskStatusQuery(bounded)).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
   });
 
   it("prefers a targeted task and otherwise lists unfinished work", () => {

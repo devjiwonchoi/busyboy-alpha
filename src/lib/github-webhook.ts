@@ -6,6 +6,7 @@ import { findTasksByPullRequest } from "./db/lookup";
 import { createScopedDb } from "./db/scoped";
 import { draftRetroCopy, recordTaskRetro } from "./retros";
 import { composeChatTaskResult, parseGithubPullUrl } from "./task-result";
+import { payloadHasExternalContent } from "./agent/taint";
 import { completeTaskAndFanOut } from "./task-updates";
 
 export function githubWebhookSecret(): string {
@@ -183,6 +184,7 @@ export async function handleGithubWebhookEvent(input: {
       kind: "result",
       content: chat,
       taskId: task.id,
+      tainted: payloadHasExternalContent({ prUrl: task.prUrl ?? prUrl }),
       payload: { structured, retro: copy, prUrl: task.prUrl ?? prUrl },
     });
     taskIds.push(task.id);

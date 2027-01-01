@@ -8,9 +8,7 @@ import { recordGenerateTextUsage } from "../usage";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getActiveGatewayModelId } from "./model-context";
 import {
-  classificationSchema,
   decompositionSchema,
-  normalizeClassification,
   normalizeDecomposition,
   normalizeStepResult,
   stepResultSchema,
@@ -18,11 +16,9 @@ import {
   type ProviderAttachment,
   type RecentMessage,
   type TaskRevision,
-  type TaskSummary,
 } from "./provider";
 import {
   CHAT_INSTRUCTIONS,
-  CLASSIFY_INSTRUCTIONS,
   DECOMPOSE_INSTRUCTIONS,
   RUN_STEP_INSTRUCTIONS,
 } from "./reply-style";
@@ -80,10 +76,6 @@ function formatRecentMessages(recentMessages: RecentMessage[]): string {
     .join("\n");
 }
 
-function formatTasks(label: string, tasks: TaskSummary[]): string {
-  return `${label}: ${JSON.stringify(tasks)}`;
-}
-
 export function buildChatModelInput(
   text: string,
   attachments: ProviderAttachment[] | undefined,
@@ -135,29 +127,13 @@ function formatRevision(revision: TaskRevision | null | undefined): string {
 
 export {
   CHAT_INSTRUCTIONS,
-  CLASSIFY_INSTRUCTIONS,
   DECOMPOSE_INSTRUCTIONS,
   RUN_STEP_INSTRUCTIONS,
 };
 
 export const gatewayProvider: AgentProvider = {
-  async classify({ message, activeTasks, awaiting, editingTasks, otherTasks = [], recentMessages }) {
-    const prompt = [
-      formatTasks("Awaiting confirmation", awaiting),
-      formatTasks("Active tasks", activeTasks),
-      formatTasks("Editing tasks", editingTasks),
-      formatTasks("Other recent tasks", otherTasks),
-      `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
-      `Message: ${message}`,
-    ].join("\n");
-    const result = await generateText({
-      model: languageModel(),
-      instructions: CLASSIFY_INSTRUCTIONS,
-      output: Output.object({ schema: classificationSchema }),
-      prompt,
-    });
-    await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
-    return normalizeClassification(classificationSchema.parse(result.output));
+  async classify() {
+    return { kind: "chat" };
   },
 
   async decompose({ message, memories, recentMessages, revision, attachments }) {

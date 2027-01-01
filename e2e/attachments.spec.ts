@@ -145,8 +145,18 @@ test.describe("chat attachments 390x844", () => {
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
     await expect(
-      page.getByTestId("confirmation-card").filter({ hasText: goal }),
+      page.getByTestId("chat-bubble-user").filter({ hasText: goal }),
     ).toBeVisible();
+    await expect
+      .poll(async () => {
+        const listed = await page.request.get("/api/tasks");
+        if (!listed.ok()) return 0;
+        const payload = (await listed.json()) as {
+          tasks: Array<{ intention: string }>;
+        };
+        return payload.tasks.filter((row) => row.intention.includes(goal)).length;
+      })
+      .toBeGreaterThan(0);
 
     const listed = await page.request.get("/api/tasks");
     const payload = (await listed.json()) as {

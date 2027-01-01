@@ -70,12 +70,16 @@ export async function POST(
           });
         } catch (error) {
           const formatted = formatErrorForUser(error);
+          const thread = await db.listProjectMessages(id);
           await db.insertMessage({
             role: "assistant",
             kind: "error",
             content: formatted.content,
             projectId: id,
             thread: "project",
+            tainted:
+              Boolean(project.repoFullName) ||
+              thread.some((row) => row.tainted === true),
             payload: {
               errorName: formatted.errorName,
               statusCode: formatted.statusCode ?? null,

@@ -13,6 +13,7 @@ import {
   formatRepoCodeContext,
   gatherRepoCodeContext,
 } from "../github-read";
+import { historyHasTaint, repoContextIsUntrusted } from "./taint";
 
 export type ProjectAgentEvent =
   | { type: "user_message"; message: string; thread: "main" | "project" }
@@ -35,6 +36,21 @@ export type ProjectRoadmap = {
   completionCriterion: string;
   milestones: ProjectPlanMilestone[];
 };
+
+async function incomingHandoffIsTainted(
+  db: ReturnType<typeof createScopedDb>,
+  agentId: string,
+  handoffs: Array<{ toAgentId: string; fromProjectId: string | null }>,
+) {
+  for (const handoff of handoffs) {
+    if (handoff.toAgentId !== agentId || !handoff.fromProjectId) continue;
+    const sourceProject = await db.getProject(handoff.fromProjectId);
+    if (sourceProject?.repoFullName) return true;
+    const source = await db.listProjectMessages(handoff.fromProjectId);
+    if (historyHasTaint(source)) return true;
+  }
+  return false;
+}
 
 async function loadProjectContext(userId: string, projectId: string) {
   const db = createScopedDb(userId);
@@ -74,15 +90,16 @@ async function designRoadmap(
   message: string,
   memories: string[],
   repoFullName?: string | null,
-): Promise<ProjectRoadmap> {
+): Promise<{ roadmap: ProjectRoadmap; tainted: boolean }> {
   const code = await gatherRepoCodeContext({
     userId,
     repoFullName,
     message,
   });
   const fallback = mockProjectRoadmap(projectName, code);
+  const tainted = repoContextIsUntrusted(code);
   if (agentProviderName() === "mock" || process.env.VITEST === "true") {
-    return fallback;
+    return { roadmap: fallback, tainted };
   }
   const provider = getAgentProvider();
   const reply = await provider.chat({
@@ -99,8 +116,11 @@ async function designRoadmap(
     recentMessages: [],
   });
   return {
-    ...fallback,
-    goal: reply.split("\n")[0]?.slice(0, 240) || fallback.goal,
+    tainted,
+    roadmap: {
+      ...fallback,
+      goal: reply.split("\n")[0]?.slice(0, 240) || fallback.goal,
+    },
   };
 }
 
@@ -120,13 +140,18 @@ export async function wakeProjectAgent(
   ];
 
   if (event.type === "plan_requested") {
-    const roadmap = await designRoadmap(
+    const designed = await designRoadmap(
       userId,
       project.name,
       event.message,
       readable,
       project.repoFullName,
     );
+    const roadmap = designed.roadmap;
+    const planTainted =
+      designed.tainted ||
+      historyHasTaint(ctx.thread) ||
+      (await incomingHandoffIsTainted(db, agent.id, ctx.handoffs));
     await db.updateProject(projectId, {
       goal: roadmap.goal,
       completionCriterion: roadmap.completionCriterion,
@@ -155,7 +180,7 @@ export async function wakeProjectAgent(
       completionCriterion: roadmap.completionCriterion,
       milestones: roadmap.milestones,
     });
-    return { plan, roadmap };
+    return { plan, roadmap, tainted: planTainted };
   }
 
   if (event.type === "plan_approved") {
@@ -303,6 +328,10 @@ export async function wakeProjectAgent(
         : code?.note
           ? ` ${code.note}`
           : "";
+    const replyTainted =
+      repoContextIsUntrusted(code) ||
+      historyHasTaint(ctx.thread) ||
+      (await incomingHandoffIsTainted(db, agent.id, ctx.handoffs));
     const reply =
       agentProviderName() === "mock" || process.env.VITEST === "true"
         ? `Project agent for ${project.name}: ${event.message.trim()}. ${projectRowLine(counts)} Next: ${nextProjectStep(ctx.tasks, project.nextStep)}${codeNote}`
@@ -320,6 +349,7 @@ export async function wakeProjectAgent(
               kind: row.kind,
               content: row.content,
               taskId: row.taskId,
+              tainted: row.tainted === true,
             })),
           });
     if (event.thread === "project") {
@@ -329,6 +359,7 @@ export async function wakeProjectAgent(
         content: reply,
         projectId,
         thread: "project",
+        tainted: replyTainted,
       });
     }
     await writeLayeredMemory(db, {
@@ -339,7 +370,7 @@ export async function wakeProjectAgent(
       kind: "note",
       content: `User asked the ${project.name} agent: ${event.message.trim()}`,
     });
-    return { reply };
+    return { reply, tainted: replyTainted };
   }
 
   return { ok: true };

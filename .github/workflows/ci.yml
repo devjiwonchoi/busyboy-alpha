@@ -217,3 +217,23 @@ jobs:
             exit 1
           fi
           pnpm test:sandbox
+
+  live-gateway-web-search:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: vercel-integration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run live AI Gateway web search
+        env:
+          BUSYBOY_LIVE_GATEWAY: "1"
+          BUSYBOY_AGENT_PROVIDER: "gateway"
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
+        run: |
+          if [ -z "${AI_GATEWAY_API_KEY}" ] && [ -z "${VERCEL_OIDC_TOKEN}" ]; then
+            echo "::error title=live-gateway-web-search did not run::AI Gateway credentials are not configured on environment vercel-integration. The live web search test was skipped, so this job fails instead of reporting success."
+            exit 1
+          fi
+          pnpm exec vitest run --config vitest.sandbox.config.ts tests/integration/live-gateway-web-search.test.ts

@@ -35,6 +35,13 @@ import {
   TASK_RETROS_TABLE_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
+  MESSAGE_TAINTED_ADD_SQL,
+  MESSAGE_TAINTED_BACKFILL_SQL,
+  MESSAGE_TAINTED_CONSTRAINT_SQL,
+  MESSAGE_TAINTED_MARKER_INSERT_SQL,
+  MESSAGE_TAINTED_MARKER_SELECT_SQL,
+  MESSAGE_TAINTED_MARKER_TABLE_SQL,
+  MESSAGE_TAINTED_NULL_SQL,
 } from "./ddl";
 import * as schema from "./schema";
 
@@ -193,6 +200,23 @@ async function runMigrations(
   }
   await query(OWNER_EMAIL_VERIFIED_SQL);
   for (const statement of PROJECT_MODEL_SQL) {
+    await query(statement);
+  }
+  await migrateMessageTainted(query);
+}
+
+async function migrateMessageTainted(
+  query: (sqlText: string) => Promise<unknown>,
+): Promise<void> {
+  await query(MESSAGE_TAINTED_MARKER_TABLE_SQL);
+  await query(MESSAGE_TAINTED_ADD_SQL);
+  const marker = await query(MESSAGE_TAINTED_MARKER_SELECT_SQL);
+  if (!Array.isArray(marker) || marker.length === 0) {
+    await query(MESSAGE_TAINTED_BACKFILL_SQL);
+    await query(MESSAGE_TAINTED_NULL_SQL);
+    await query(MESSAGE_TAINTED_MARKER_INSERT_SQL);
+  }
+  for (const statement of MESSAGE_TAINTED_CONSTRAINT_SQL) {
     await query(statement);
   }
 }

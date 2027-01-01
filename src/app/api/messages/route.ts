@@ -56,6 +56,7 @@ export async function POST(request: Request) {
       kind: "user",
       content: parsed.data.content,
       payload: publicAttachments.length > 0 ? { attachments: publicAttachments } : null,
+      tainted: publicAttachments.length > 0,
     });
     if (attachmentIds.length > 0) {
       const bound = await db.bindAttachmentsToMessage(attachmentIds, message.id);

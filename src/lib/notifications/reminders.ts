@@ -13,6 +13,7 @@ async function stillNeedsAnswer(event: {
   taskId: string | null;
   connectorActionId: string | null;
   projectPlanId: string | null;
+  messageId: string | null;
 }): Promise<boolean> {
   const db = createScopedDb(event.userId);
   if (event.connectorActionId) {
@@ -26,6 +27,14 @@ async function stillNeedsAnswer(event: {
   if (event.taskId) {
     const task = await db.getTask(event.taskId);
     return task?.status === "needs_you";
+  }
+  if (event.messageId) {
+    const message = await db.getMessage(event.messageId);
+    return Boolean(
+      message?.kind === "confirmation" &&
+        message.payload?.irreversibleAction &&
+        !message.payload?.decision,
+    );
   }
   return false;
 }
@@ -55,6 +64,7 @@ export async function processDueReminders(now = new Date()): Promise<{
         taskId: event.taskId,
         connectorActionId: event.connectorActionId,
         projectPlanId: event.projectPlanId,
+        messageId: event.messageId,
       });
       cancelled += 1;
       continue;
@@ -65,6 +75,7 @@ export async function processDueReminders(now = new Date()): Promise<{
         taskId: event.taskId,
         connectorActionId: event.connectorActionId,
         projectPlanId: event.projectPlanId,
+        messageId: event.messageId,
       });
       cancelled += 1;
       continue;

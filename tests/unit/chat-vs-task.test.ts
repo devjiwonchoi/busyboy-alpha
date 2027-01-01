@@ -4,11 +4,6 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { runMainRouter } from "@/lib/agent/main";
 import { containsHangul } from "@/lib/agent/language";
-import { mockProvider } from "@/lib/agent/mock-provider";
-import {
-  isBareAcknowledgement,
-  isGreetingOrPhatic,
-} from "@/lib/agent/phatic";
 
 async function route(content: string) {
   const db = createScopedDb("tester");
@@ -51,20 +46,6 @@ describe("chat versus task routing", () => {
     },
   );
 
-  it.each(["안녕?", "하이", "hello", "고마워", "안녕하세요", "ㅎㅇ", "ㅋㅋ", "감사"])(
-    "keeps %s as chat even if the model classifies it as a new task",
-    async (content) => {
-      vi.spyOn(mockProvider, "classify").mockResolvedValue({ kind: "new_task" });
-      const { tasks, messages } = await route(content);
-      expect(tasks).toHaveLength(0);
-      expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
-      const reply = messages.find(
-        (row) => row.role === "assistant" && row.kind === "assistant",
-      );
-      expect(reply?.kind).toBe("assistant");
-    },
-  );
-
   it("returns markdown chat content for the markdown mock prompt", async () => {
     const { tasks, messages } = await route("__BUSYBOY_MARKDOWN_CHAT__");
     expect(tasks).toHaveLength(0);
@@ -79,18 +60,9 @@ describe("chat versus task routing", () => {
   });
 
   it("never turns a bare acknowledgement into a new task", async () => {
-    vi.spyOn(mockProvider, "classify").mockResolvedValue({ kind: "new_task" });
     const { tasks, messages } = await route("응");
     expect(tasks).toHaveLength(0);
     expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
-  });
-
-  it("matches only whole-message greetings and acknowledgements", () => {
-    expect(isGreetingOrPhatic("안녕?")).toBe(true);
-    expect(isGreetingOrPhatic("hello")).toBe(true);
-    expect(isGreetingOrPhatic("hello reconnect 123")).toBe(false);
-    expect(isBareAcknowledgement("네")).toBe(true);
-    expect(isBareAcknowledgement("네 그 리스트 만들어줘")).toBe(false);
   });
 
   it.each(["주말 여행 짐 리스트 만들어줘", "Draft a weekend packing list"])(
@@ -98,8 +70,8 @@ describe("chat versus task routing", () => {
     async (content) => {
       const { tasks, messages } = await route(content);
       expect(tasks).toHaveLength(1);
-      expect(tasks[0]?.status).toBe("needs_you");
-      expect(messages.some((row) => row.kind === "confirmation")).toBe(true);
+      expect(tasks[0]?.status).toBe("done");
+      expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
       if (containsHangul(content)) {
         expect(tasks[0]?.endState.startsWith("It should")).toBe(false);
         expect(containsHangul(tasks[0]?.endState ?? "")).toBe(true);

@@ -333,6 +333,15 @@ export function createScopedDb(userId: string) {
       return rows[0] ?? null;
     },
 
+    async listProjectPlans(projectId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(projectPlans)
+        .where(and(eq(projectPlans.userId, uid), eq(projectPlans.projectId, projectId)))
+        .orderBy(asc(projectPlans.createdAt));
+    },
+
     async listAwaitingProjectPlans() {
       const db = await getDb();
       return db
@@ -561,7 +570,10 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
-    async claimTaskApproval(taskId: string) {
+    async claimTaskApproval(
+      taskId: string,
+      allowedStatuses: Array<"needs_you" | "todo"> = ["needs_you", "todo"],
+    ) {
       const db = await getDb();
       const rows = await db
         .update(tasks)
@@ -574,7 +586,7 @@ export function createScopedDb(userId: string) {
           and(
             eq(tasks.userId, uid),
             eq(tasks.id, taskId),
-            inArray(tasks.status, ["needs_you", "todo"]),
+            inArray(tasks.status, allowedStatuses),
           ),
         )
         .returning();
@@ -656,6 +668,7 @@ export function createScopedDb(userId: string) {
       projectId?: string | null;
       thread?: MessageThread;
       payload?: Record<string, unknown> | null;
+      tainted?: boolean;
     }) {
       const db = await getDb();
       const thread = input.thread ?? (input.projectId ? "project" : "main");
@@ -670,6 +683,7 @@ export function createScopedDb(userId: string) {
         projectId: input.projectId ?? null,
         thread,
         payload: input.payload ?? null,
+        tainted: input.tainted === true,
         createdAt: new Date(),
       };
       await db.insert(messages).values(row);
@@ -835,6 +849,29 @@ export function createScopedDb(userId: string) {
         .orderBy(desc(messages.seq))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async markMessageTainted(messageId: string) {
+      const db = await getDb();
+      const updated = await db
+        .update(messages)
+        .set({ tainted: true })
+        .where(and(eq(messages.userId, uid), eq(messages.id, messageId)))
+        .returning();
+      return updated[0] ?? null;
+    },
+
+    async updateMessagePayload(
+      messageId: string,
+      payload: Record<string, unknown> | null,
+    ) {
+      const db = await getDb();
+      const updated = await db
+        .update(messages)
+        .set({ payload })
+        .where(and(eq(messages.userId, uid), eq(messages.id, messageId)))
+        .returning();
+      return updated[0] ?? null;
     },
 
     async setLatestConfirmationDecisionById(
@@ -1491,6 +1528,7 @@ export function createScopedDb(userId: string) {
       taskId?: string | null;
       connectorActionId?: string | null;
       projectPlanId?: string | null;
+      messageId?: string | null;
     }) {
       const db = await getDb();
       const filters = [
@@ -1504,7 +1542,17 @@ export function createScopedDb(userId: string) {
       if (input.projectPlanId) {
         filters.push(eq(notifyEvents.projectPlanId, input.projectPlanId));
       }
-      if (!input.taskId && !input.connectorActionId && !input.projectPlanId) return 0;
+      if (input.messageId) {
+        filters.push(eq(notifyEvents.messageId, input.messageId));
+      }
+      if (
+        !input.taskId &&
+        !input.connectorActionId &&
+        !input.projectPlanId &&
+        !input.messageId
+      ) {
+        return 0;
+      }
       const rows = await db
         .update(notifyEvents)
         .set({ answeredAt: new Date() })

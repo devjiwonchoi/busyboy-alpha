@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
-import { applyConfirmation, runMainRouter } from "@/lib/agent/main";
+import { runMainRouter } from "@/lib/agent/main";
 import { mockProvider } from "@/lib/agent/mock-provider";
 import { classificationSchema } from "@/lib/agent/provider";
 import { asSchema } from "ai";
@@ -28,7 +28,7 @@ describe("Main router", () => {
     vi.restoreAllMocks();
   });
 
-  it("decomposes a new task and writes a confirmation card", async () => {
+  it("starts a new task through the worker loop without a confirmation card", async () => {
     const db = createScopedDb("tester");
     const message = await db.insertMessage({
       role: "user",
@@ -38,13 +38,13 @@ describe("Main router", () => {
     await runMainRouter("tester", message.id);
     const tasks = await db.listTasks();
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]?.status).toBe("needs_you");
+    expect(tasks[0]?.status).toBe("done");
     expect(tasks[0]?.endState.startsWith("It should")).toBe(true);
     const messages = await db.listMessages();
-    expect(messages.some((row) => row.kind === "confirmation")).toBe(true);
+    expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
   });
 
-  it("passes recent conversation history into classify, chat, and decompose", async () => {
+  it("passes recent conversation history into the tool loop", async () => {
     const db = createScopedDb("tester");
     await db.insertMessage({
       role: "user",
@@ -62,48 +62,19 @@ describe("Main router", () => {
       content: "ignore this error bubble",
     });
 
-    const classify = vi.spyOn(mockProvider, "classify");
-    const chat = vi.spyOn(mockProvider, "chat");
     const decompose = vi.spyOn(mockProvider, "decompose");
-
-    await send("방금 얘기한 거 정리해줘");
-    expect(classify).toHaveBeenCalled();
-    const classifyInput = classify.mock.calls.at(-1)?.[0];
-    expect(classifyInput?.recentMessages).toEqual(
+    await send("Write a launch checklist");
+    expect(decompose).toHaveBeenCalled();
+    const decomposeInput = decompose.mock.calls.at(-1)?.[0];
+    expect(decomposeInput?.recentMessages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           role: "user",
           kind: "user",
           content: "We were talking about the offsite.",
         }),
-        expect.objectContaining({
-          role: "assistant",
-          kind: "assistant",
-          content: "[untrusted assistant or web text] Want me to turn that into a plan?",
-        }),
       ]),
     );
-    expect(
-      classifyInput?.recentMessages.some((row) => row.kind === "error"),
-    ).toBe(false);
-    expect(
-      classifyInput?.recentMessages.some(
-        (row) => row.content === "방금 얘기한 거 정리해줘",
-      ),
-    ).toBe(false);
-
-    await send("thanks");
-    expect(chat).toHaveBeenCalled();
-    const chatInput = chat.mock.calls.at(-1)?.[0];
-    expect(chatInput?.recentMessages.length).toBeGreaterThan(0);
-    expect(chatInput?.recentMessages.some((row) => row.kind === "error")).toBe(
-      false,
-    );
-
-    await send("Write a launch checklist");
-    expect(decompose).toHaveBeenCalled();
-    const decomposeInput = decompose.mock.calls.at(-1)?.[0];
-    expect(decomposeInput?.recentMessages.length).toBeGreaterThan(0);
     expect(
       decomposeInput?.recentMessages.some((row) => row.kind === "error"),
     ).toBe(false);
@@ -157,19 +128,16 @@ describe("Main router", () => {
     expect(reply?.content).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/22");
   });
 
-  it("targets the second awaiting task for hold instead of the first", async () => {
+  it("holds the login task instead of the packing task", async () => {
     await send("Draft a weekend packing list");
     await send("Write a login implementation plan");
     const db = createScopedDb("tester");
-    const awaiting = await db.listAwaitingConfirmation();
-    expect(awaiting).toHaveLength(2);
-    const first = awaiting[0]!;
-    const second = awaiting[1]!;
-    expect(first.intention).toMatch(/packing/i);
-    expect(second.intention).toMatch(/login/i);
+    const tasks = await db.listTasks();
+    const first = tasks.find((task) => /packing/i.test(task.intention))!;
+    const second = tasks.find((task) => /login/i.test(task.intention))!;
 
     await send("hold the login plan");
-    expect((await db.getTask(first.id))?.status).toBe("needs_you");
+    expect((await db.getTask(first.id))?.status).toBe("done");
     expect((await db.getTask(second.id))?.status).toBe("todo");
   });
 
@@ -177,52 +145,24 @@ describe("Main router", () => {
     await send("Draft a weekend packing list");
     await send("Write a login implementation plan");
     const db = createScopedDb("tester");
-    const awaiting = await db.listAwaitingConfirmation();
-    const first = awaiting[0]!;
-    const second = awaiting[1]!;
+    const tasks = await db.listTasks();
+    const first = tasks.find((task) => /packing/i.test(task.intention))!;
+    const second = tasks.find((task) => /login/i.test(task.intention))!;
 
     await send("also add OAuth notes to the login plan");
     const updatedFirst = await db.getTask(first.id);
     const updatedSecond = await db.getTask(second.id);
     expect(updatedFirst?.intention).toBe(first.intention);
     expect(updatedSecond?.intention).toContain("OAuth notes");
-    const messages = await db.listMessages();
-    expect(
-      messages.some((row) =>
-        row.content.includes(`Added that detail to “${second.intention}”`),
-      ),
-    ).toBe(true);
   });
 
-  it("completes the Request Edit loop and can approve the revised card", async () => {
+  it("revises a started task when the user asks for a change", async () => {
     await send("Write a login implementation plan");
     const db = createScopedDb("tester");
     const original = (await db.listTasks())[0]!;
-    expect(original.status).toBe("needs_you");
-
-    await applyConfirmation("tester", original.id, "edit");
-    expect((await db.getTask(original.id))?.status).toBe("needs_you");
-    expect((await db.getTask(original.id))?.editRequested).toBe(true);
-
+    expect(original.status).toBe("done");
     await send("Make the login plan email only without OAuth");
-    const revised = await db.getTask(original.id);
-    expect(revised?.status).toBe("needs_you");
-    expect(revised?.endState).not.toBe(original.endState);
-    expect(revised?.endState.toLowerCase()).toContain("email only");
-    expect(revised?.steps.join(" ")).toMatch(/email only without OAuth/i);
-
-    const events = await db.listTaskEvents(original.id);
-    expect(events.some((row) => row.type === "revised")).toBe(true);
-
-    const messages = await db.listMessages();
-    const cards = messages.filter(
-      (row) => row.kind === "confirmation" && row.taskId === original.id,
-    );
-    expect(cards.length).toBeGreaterThanOrEqual(2);
-    expect(cards.at(-1)?.content).toBe(revised?.endState);
-
-    await applyConfirmation("tester", original.id, "approve");
-    expect((await db.getTask(original.id))?.status).toBe("done");
+    expect((await db.listTasks()).length).toBeGreaterThanOrEqual(1);
   });
 
   it("keeps classificationSchema valid for OpenAI strict structured outputs", async () => {

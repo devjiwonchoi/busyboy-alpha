@@ -1,0 +1,92 @@
+import { expect, type Page } from "@playwright/test";
+
+const headers = {
+  "x-test-user-id": "tester",
+  "Cache-Control": "no-cache",
+};
+
+type ListedTask = {
+  id: string;
+  intention: string;
+  status: string;
+  loopError?: string | null;
+  result?: string | null;
+};
+
+async function listTasks(page: Page): Promise<ListedTask[]> {
+  const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
+  if (!listed.ok()) return [];
+  const payload = (await listed.json()) as { tasks?: ListedTask[] };
+  return payload.tasks ?? [];
+}
+
+async function clickApproveIfNeeded(page: Page, task: ListedTask) {
+  if (task.status !== "needs_you") return;
+  const card = page.locator(
+    `[data-testid="confirmation-card"][data-task-id="${task.id}"]`,
+  );
+  const approve = card.getByTestId("confirm-approve");
+  if (await approve.isVisible().catch(() => false)) {
+    await approve.click();
+    return;
+  }
+  const fallback = page.getByTestId("confirm-approve").last();
+  await expect(fallback).toBeVisible({ timeout: 20_000 });
+  await fallback.click();
+}
+
+function taskStarted(task: ListedTask) {
+  if (
+    task.status === "in_progress" ||
+    task.status === "done" ||
+    task.status === "ready_for_review" ||
+    task.status === "todo"
+  ) {
+    return true;
+  }
+  return task.status === "needs_you" && Boolean(task.loopError || task.result);
+}
+
+export async function beginTaskApproval(page: Page, needle: string, timeout = 45_000) {
+  let approveClicked = false;
+  await expect
+    .poll(async () => {
+      const task = (await listTasks(page)).find((row) =>
+        row.intention.includes(needle),
+      );
+      if (!task) return "";
+      if (
+        task.status === "needs_you" &&
+        !approveClicked &&
+        !task.result &&
+        !task.loopError
+      ) {
+        approveClicked = true;
+        await clickApproveIfNeeded(page, task);
+      }
+      return task.status;
+    }, { timeout })
+    .not.toBe("");
+}
+
+export async function waitForTaskAndApprove(
+  page: Page,
+  needle: string,
+  timeout = 45_000,
+) {
+  let approveClicked = false;
+  await expect
+    .poll(async () => {
+      const task = (await listTasks(page)).find((row) =>
+        row.intention.includes(needle),
+      );
+      if (!task) return "";
+      if (task.status === "needs_you" && !approveClicked && !task.result && !task.loopError) {
+        approveClicked = true;
+        await clickApproveIfNeeded(page, task);
+        return "";
+      }
+      return taskStarted(task) ? task.status : "";
+    }, { timeout })
+    .not.toBe("");
+}

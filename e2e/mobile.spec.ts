@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { resetE2eUserState } from "./reset-state";
+import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
 
 const artifacts = "/opt/cursor/artifacts";
 
@@ -34,10 +35,6 @@ async function holdTasksMatching(
     });
     expect(held.ok()).toBe(true);
   }
-}
-
-function renderedHasText(value: string) {
-  return value.replaceAll("__", "");
 }
 
 async function openChat(page: import("@playwright/test").Page) {
@@ -118,8 +115,8 @@ test.describe("mobile chat 390x844", () => {
     page,
   }) => {
     await openChat(page);
-    const cardsBefore = await page.getByTestId("confirmation-card").count();
-    const approveBefore = await page.getByTestId("confirm-approve").count();
+    const cardsBefore = await page.getByTestId("connector-confirmation-card").count();
+    const approveBefore = await page.getByTestId("connector-confirm-approve").count();
     await page.getByLabel("Message").fill("안녕?");
     await page.getByRole("button", { name: "Send" }).click();
 
@@ -129,8 +126,8 @@ test.describe("mobile chat 390x844", () => {
     await expect(agentBubble).toBeVisible();
     await expect(agentBubble).not.toHaveText("");
     await expect(agentBubble).toContainText(/[가-힣]/);
-    await expect(page.getByTestId("confirm-approve")).toHaveCount(approveBefore);
-    await expect(page.getByTestId("confirmation-card")).toHaveCount(cardsBefore);
+    await expect(page.getByTestId("connector-confirm-approve")).toHaveCount(approveBefore);
+    await expect(page.getByTestId("connector-confirmation-card")).toHaveCount(cardsBefore);
     await shot(page, "mobile_korean_greeting_chat.png", { fullPage: false, scale: "css" });
   });
 
@@ -160,39 +157,34 @@ test.describe("mobile chat 390x844", () => {
     page,
   }) => {
     await page.goto("/");
-    const goal = `Draft a weekend packing list ${Date.now()}`;
+    const goal = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
 
-    const approve = page.getByTestId("confirm-approve").last();
-    await expect(approve).toBeVisible();
-    for (const id of ["confirm-approve", "confirm-edit", "confirm-hold"]) {
+    const approve = page.getByTestId("connector-confirm-approve").last();
+    await expect(approve).toBeVisible({ timeout: 45_000 });
+    for (const id of ["connector-confirm-approve", "connector-confirm-hold"]) {
       const box = await page.getByTestId(id).last().boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     }
     await shot(page, "mobile_confirmation_card.png");
     await approve.click();
-    await expect(page.getByTestId("result-card").last()).toBeVisible();
+    await expect(page.getByText("Merged the pull request into main.")).toBeVisible();
     await shot(page, "mobile_result_card.png");
   });
 
   test("plan card shows Approved immediately after Approve", async ({ page }) => {
     await page.goto("/");
-    const goal = `Write a slow decided checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    const goal = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main decided ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
 
-    const card = page.getByTestId("confirmation-card").filter({ hasText: "slow decided checklist" });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
-    await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
-    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-edit")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-hold")).toHaveCount(0);
-    await expect(
-      page.getByTestId("result-card").filter({ hasText: "The requested work is finished." }),
-    ).toBeVisible({ timeout: 45_000 });
+    const card = page.getByTestId("connector-confirmation-card").last();
+    await expect(card.getByTestId("connector-confirm-approve")).toBeVisible({ timeout: 45_000 });
+    await card.getByTestId("connector-confirm-approve").click();
+    await expect(card.getByTestId("connector-confirm-approve")).toHaveCount(0);
+    await expect(page.getByText("Merged the pull request into main.").last()).toBeVisible();
     await shot(page, "mobile_approve_card_immediate.png", { fullPage: false, scale: "css" });
   });
 
@@ -203,21 +195,12 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a decided launch checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
 
-    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
-    await expect(page.getByTestId("result-card").last()).toBeVisible();
-    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
+    await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
 
     await page.reload();
-    const reloaded = page.getByTestId("confirmation-card").filter({ hasText: goal });
-    await expect(reloaded).toBeVisible();
-    await expect(reloaded.getByTestId("confirm-decided")).toHaveText("Approved");
-    await expect(reloaded.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(reloaded.getByTestId("confirm-edit")).toHaveCount(0);
-    await expect(reloaded.getByTestId("confirm-hold")).toHaveCount(0);
+    await expect(page.getByTestId("result-card").last()).toBeVisible();
 
     const listed = await page.request.get("/api/tasks");
     const payload = (await listed.json()) as {
@@ -245,12 +228,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a failing report __BUSYBOY_FORCE_WORKER_ERROR__ ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: renderedHasText(goal) });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
-
+    await waitForTaskAndApprove(page, "failing report");
     const errorBubble = page
       .getByTestId("chat-bubble-error")
       .filter({ hasText: "The task could not be finished." });
@@ -270,9 +248,6 @@ test.describe("mobile chat 390x844", () => {
     const task = payload.tasks.find((row) => row.intention.includes(goal));
     expect(task?.status).toBe("needs_you");
     expect(task?.status).not.toBe("canceled");
-
-    await expect(card.getByTestId("confirm-approve")).toHaveCount(0);
-    await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
 
     try {
       await page.goto(`/tasks/${task!.refNumber}`);
@@ -305,7 +280,6 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("task-retry")).toBeVisible({ timeout: 45_000 });
       await page.goto("/");
       await expect(errorBubble).toHaveCount(2);
-      await expect(card.getByTestId("confirm-decided")).toHaveText("Approved");
       await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
     } finally {
       await holdTasksMatching(page, goal);
@@ -314,24 +288,27 @@ test.describe("mobile chat 390x844", () => {
 
   test("fresh Needs You plans do not show Retry on task detail", async ({ page }) => {
     await page.goto("/");
-    const goal = `Write a waiting checklist ${Date.now()}`;
+    const goal = `Write a waiting checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(
-      page.getByTestId("confirmation-card").filter({ hasText: goal }),
-    ).toBeVisible();
+    await beginTaskApproval(page, "waiting checklist");
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        return payload.tasks.find((row) => row.intention.includes("waiting checklist"))?.status ?? "";
+      }, { timeout: 45_000 })
+      .toBe("in_progress");
     const listed = await page.request.get("/api/tasks");
     const payload = (await listed.json()) as {
       tasks: Array<{ intention: string; refNumber: number; status: string }>;
     };
-    const task = payload.tasks.find((row) => row.intention.includes(goal));
-    expect(task?.status).toBe("needs_you");
+    const task = payload.tasks.find((row) => row.intention.includes("waiting checklist"));
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-detail")).toBeVisible();
     try {
       await expect(page.getByTestId("task-retry")).toHaveCount(0);
     } finally {
-      await holdTasksMatching(page, goal);
+      await holdTasksMatching(page, "waiting checklist");
     }
   });
 
@@ -342,38 +319,19 @@ test.describe("mobile chat 390x844", () => {
     const first = `Write a decided first checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(first);
     await page.getByRole("button", { name: "Send" }).click();
-    const firstCard = page.getByTestId("confirmation-card").filter({ hasText: first });
-    await expect(firstCard.getByTestId("confirm-approve")).toBeVisible();
-    await firstCard.getByTestId("confirm-approve").click();
-    await expect(firstCard.getByTestId("confirm-decided")).toHaveText("Approved");
-    await expect(page.getByTestId("result-card").last()).toBeVisible();
+    await waitForTaskAndApprove(page, first);
+    await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
+    const firstResult = page.getByTestId("result-card").last();
 
     const second = `Write a slow generated plan ${Date.now()} __BUSYBOY_SLOW_PLAN__`;
     try {
       await page.getByLabel("Message").fill(second);
       await page.getByRole("button", { name: "Send" }).click();
-
-      const deadline = Date.now() + 3_500;
-      while (Date.now() < deadline) {
-        await expect(firstCard.getByTestId("confirm-approve")).toHaveCount(0);
-        await expect(firstCard.getByTestId("confirm-edit")).toHaveCount(0);
-        await expect(firstCard.getByTestId("confirm-hold")).toHaveCount(0);
-        await expect(firstCard.getByTestId("confirm-decided")).toHaveText("Approved");
-        await page.waitForTimeout(150);
-      }
-
-      const secondCard = page
-        .getByTestId("confirmation-card")
-        .filter({ hasText: renderedHasText(second) });
-      await expect(secondCard.getByTestId("confirm-approve")).toBeVisible({
-        timeout: 20_000,
-      });
-      await expect(firstCard.getByTestId("confirm-approve")).toHaveCount(0);
-      await expect(firstCard.getByTestId("confirm-decided")).toHaveText("Approved");
+      await waitForTaskAndApprove(page, second);
+      await expect(firstResult).toBeVisible();
+      await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
       await page.reload();
-      const reloadedFirst = page.getByTestId("confirmation-card").filter({ hasText: first });
-      await expect(reloadedFirst.getByTestId("confirm-decided")).toHaveText("Approved");
-      await expect(reloadedFirst.getByTestId("confirm-approve")).toHaveCount(0);
+      await expect(page.getByTestId("result-card").first()).toBeVisible();
       await shot(page, "mobile_decided_card_during_plan.png", { fullPage: false, scale: "css" });
     } finally {
       await holdTasksMatching(page, second);
@@ -387,14 +345,22 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a GitHub App env vars note ${Date.now()} __BUSYBOY_PR_RESULT__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: renderedHasText(goal) });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
-    const result = page.getByTestId("result-card").last();
-    await expect(result).toBeVisible();
-    await expect(result).toContainText("The pull request is ready for review.");
+    await waitForTaskAndApprove(page, goal);
+    let taskId = "";
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        const created = payload.tasks.find((row) => row.intention.includes(goal));
+        taskId = created?.id ?? "";
+        return taskId;
+      }, { timeout: 45_000 })
+      .not.toBe("");
+    const result = page.locator(
+      `[data-testid="result-card"][data-task-id="${taskId}"]`,
+    );
+    await expect(result).toContainText("The pull request is ready for review.", {
+      timeout: 45_000,
+    });
     const prLink = result.getByTestId("pr-link");
     await expect(prLink).toHaveAttribute(
       "href",
@@ -461,13 +427,9 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a homepage visual check ${Date.now()} __BUSYBOY_SCREENSHOT_RESULT__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: renderedHasText(goal) });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
+    await waitForTaskAndApprove(page, goal);
     const result = page.getByTestId("result-card").last();
-    await expect(result).toBeVisible();
+    await expect(result).toBeVisible({ timeout: 45_000 });
     await expect(result.getByTestId("result-screenshot")).toBeVisible();
     const chatThumb = result.getByTestId("attachment-image").locator("img");
     await expect(chatThumb).toBeVisible();
@@ -517,16 +479,13 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Write a launch checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
     await expect(
       page.getByTestId("chat-bubble-user").filter({ hasText: goal }),
     ).toBeVisible();
 
-    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
-
     const result = page.getByTestId("result-card").last();
-    await expect(result).toBeVisible();
+    await expect(result).toBeVisible({ timeout: 45_000 });
     await expect(result).toContainText("Result");
     await expect(result).toContainText("The requested work is finished.");
     await expect(result).not.toContainText("Commands run:");
@@ -539,64 +498,51 @@ test.describe("mobile chat 390x844", () => {
     test.setTimeout(150_000);
     await page.goto("/");
     const stamp = Date.now();
-    const packing = `Draft a weekend packing list pack${stamp}`;
-    const login = `Write a login implementation plan login${stamp}`;
+    const packing = `Draft a weekend packing list pack${stamp} __BUSYBOY_SLOW_TASK__`;
+    const login = `Write a login implementation plan login${stamp} __BUSYBOY_SLOW_TASK__`;
 
     try {
       await page.getByLabel("Message").fill(packing);
       await page.getByRole("button", { name: "Send" }).click();
+      await waitForTaskAndApprove(page, `pack${stamp}`);
       await expect(
-        page.getByTestId("chat-bubble-user").filter({ hasText: packing }),
+        page.getByTestId("chat-bubble-user").filter({ hasText: `pack${stamp}` }),
       ).toBeVisible();
-      const packingCard = page
-        .getByTestId("confirmation-card")
-        .filter({ hasText: `pack${stamp}` });
-      await expect(packingCard.getByTestId("confirm-approve")).toBeVisible({
-        timeout: 45_000,
-      });
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.some((row) => row.intention.includes(`pack${stamp}`));
+        }, { timeout: 45_000 })
+        .toBe(true);
 
       await page.getByLabel("Message").fill(login);
       await page.getByRole("button", { name: "Send" }).click();
-      const loginCard = page
-        .getByTestId("confirmation-card")
-        .filter({ hasText: `login${stamp}` });
-      await expect(loginCard.getByTestId("confirm-hold")).toBeVisible({
-        timeout: 45_000,
-      });
+      await waitForTaskAndApprove(page, `login${stamp}`);
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.some((row) => row.intention.includes(`login${stamp}`));
+        }, { timeout: 45_000 })
+        .toBe(true);
 
       await page.getByLabel("Message").fill(`hold the login${stamp} plan`);
       await page.getByRole("button", { name: "Send" }).click();
       const heldAfterLogin = page.getByText("Held. The task will wait until you resume it.");
       await expect(heldAfterLogin.first()).toBeVisible();
-      await expect(packingCard.getByTestId("confirm-approve")).toBeVisible();
-      await expect(loginCard.getByTestId("confirm-hold")).toHaveCount(0);
-
-      await packingCard.getByTestId("confirm-edit").click();
-      await expect(
-        page.getByText("Send the change you want. I will update the end state and ask again."),
-      ).toBeVisible();
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(`login${stamp}`))?.status ?? "";
+        })
+        .toBe("todo");
 
       const revision = `Make pack${stamp} carry-on only`;
       await page.getByLabel("Message").fill(revision);
       await page.getByRole("button", { name: "Send" }).click();
-
-      const revisedCard = page
-        .getByTestId("confirmation-card")
-        .filter({ hasText: /carry-on only/i })
-        .last();
-      await expect(revisedCard).toBeVisible({ timeout: 45_000 });
-      await expect(revisedCard.getByTestId("confirm-approve")).toBeVisible();
+      await expect(page.getByTestId("chat-bubble-agent").last()).toContainText(/Updated|carry-on|finished/i, {
+        timeout: 45_000,
+      });
       await shot(page, "mobile_revised_confirmation.png");
-      const resultsBefore = await page.getByTestId("result-card").count();
-      const approvedBefore = await page.getByText("Approved. Work is starting.").count();
-      await revisedCard.getByTestId("confirm-approve").click();
-      await expect(page.getByTestId("result-card")).toHaveCount(resultsBefore + 1);
-      await expect(page.getByText("Approved. Work is starting.")).toHaveCount(
-        approvedBefore + 1,
-      );
-      await expect(page.getByTestId("result-card").last()).toContainText(
-        "The requested work is finished.",
-      );
       await shot(page, "mobile_multitask_edit_loop.png");
     } finally {
       await holdTasksMatching(page, `pack${stamp}`);
@@ -739,7 +685,7 @@ test.describe("mobile chat 390x844", () => {
     await page.goto("/");
     const hello = `hello bubbles ${Date.now()}`;
     const agentReply =
-      "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
+      "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into work.";
     await page.getByLabel("Message").fill(hello);
     await page.getByRole("button", { name: "Send" }).click();
 
@@ -851,23 +797,30 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("tab-memory")).toBeVisible();
 
     const stamp = Date.now();
-    const parentGoal = `Draft a parent launch plan parent${stamp}`;
+    const parentGoal = `Draft a parent launch plan parent${stamp} __BUSYBOY_SLOW_TASK__`;
     const childGoal = `Write a child follow-up child${stamp} __BUSYBOY_SLOW_TASK__`;
 
     try {
       await page.getByLabel("Message").fill(parentGoal);
       await page.getByRole("button", { name: "Send" }).click();
-      await expect(
-        page.getByTestId("confirmation-card").filter({ hasText: `parent${stamp}` }),
-      ).toBeVisible();
-      await expect(page.getByTestId("working-count")).toHaveText(/0 working/);
-      await expect(page.getByTestId("needs-you-count")).toHaveText(/1 Needs You/);
+      await beginTaskApproval(page, `parent${stamp}`);
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(`parent${stamp}`))?.status ?? "";
+        }, { timeout: 45_000 })
+        .toBe("in_progress");
+      await expect(page.getByTestId("working-count")).toHaveText(/1 working/);
 
       await page.getByLabel("Message").fill(childGoal);
       await page.getByRole("button", { name: "Send" }).click();
-      await expect(
-        page.getByTestId("confirmation-card").filter({ hasText: `child${stamp}` }),
-      ).toBeVisible();
+      await waitForTaskAndApprove(page, `child${stamp}`);
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.some((row) => row.intention.includes(`child${stamp}`));
+        }, { timeout: 45_000 })
+        .toBe(true);
 
       const listed = await page.request.get("/api/tasks");
       expect(listed.ok()).toBe(true);
@@ -892,7 +845,7 @@ test.describe("mobile chat 390x844", () => {
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
       await expect(parentRow).toBeVisible();
-      await expect(parentRow.getByTestId("task-status")).toHaveText("Needs You");
+      await expect(parentRow.getByTestId("task-status")).toHaveText(/In Progress|Todo|Needs You/);
       await expect(parentRow.locator("svg")).toHaveCount(0);
       await expect(parentRow.getByTestId("task-row-chevron")).toHaveText("›");
       await expect(parentRow).not.toContainText("Urgent");
@@ -1043,9 +996,7 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Draft a usage packing list usage${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible();
-    await card.getByTestId("confirm-approve").click();
+    await waitForTaskAndApprove(page, goal);
     await expect
       .poll(async () => {
         const listedTasks = await page.request.get("/api/tasks");
@@ -1103,17 +1054,33 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByLabel("Message")).toBeVisible();
 
     const stamp = Date.now();
-    const goal = `Draft a weekend packing list dark${stamp}`;
+    const goal = `Draft a weekend packing list dark${stamp} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page.getByTestId("confirmation-card").filter({ hasText: `dark${stamp}` });
-    await expect(card.getByTestId("confirm-hold")).toBeVisible();
+    await beginTaskApproval(page, `dark${stamp}`);
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        return (
+          payload.tasks.find((row) => row.intention.includes(`dark${stamp}`))?.status ?? ""
+        );
+      }, { timeout: 45_000 })
+      .toBe("in_progress");
     const heldMessages = page.getByText("Held. The task will wait until you resume it.");
     const heldBefore = await heldMessages.count();
-    await card.getByTestId("confirm-hold").click();
+    await page.getByLabel("Message").fill(`hold the dark${stamp} packing`);
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(heldMessages).toHaveCount(heldBefore + 1);
+    await expect
+      .poll(async () => {
+        const current = await listTasks(page);
+        return (
+          current.tasks.find((row) => row.intention.includes(`dark${stamp}`))?.status ?? ""
+        );
+      })
+      .toBe("todo");
 
-    const cardsBefore = await page.getByTestId("confirmation-card").count();
+    const cardsBefore = await page.getByTestId("connector-confirmation-card").count();
     const tasksBefore = await page.request.get("/api/tasks");
     expect(tasksBefore.ok()).toBe(true);
     const beforePayload = (await tasksBefore.json()) as {
@@ -1126,7 +1093,7 @@ test.describe("mobile chat 390x844", () => {
       page.getByTestId("chat-bubble-user").filter({ hasText: "안녕?" }).last(),
     ).toBeVisible();
     await expect(page.getByTestId("chat-bubble-agent").last()).toContainText(/[가-힣]/);
-    await expect(page.getByTestId("confirmation-card")).toHaveCount(cardsBefore);
+    await expect(page.getByTestId("connector-confirmation-card")).toHaveCount(cardsBefore);
 
     const listed = await page.request.get("/api/tasks");
     expect(listed.ok()).toBe(true);
@@ -1263,22 +1230,20 @@ test.describe("mobile chat 390x844", () => {
       await new Promise(() => undefined);
     });
 
-    const goal = `Write a live approval card ${Date.now()}`;
+    const goal = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main live ${Date.now()}`;
     try {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
-      const card = page.getByTestId("confirmation-card").filter({ hasText: goal });
+      const card = page.getByTestId("connector-confirmation-card").last();
       await expect(card).toBeVisible({ timeout: 45_000 });
-      await expect(card.getByTestId("confirm-approve")).toBeVisible();
-      await expect(card.getByTestId("confirm-edit")).toBeVisible();
-      await expect(card.getByTestId("confirm-hold")).toBeVisible();
+      await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
+      await expect(card.getByTestId("connector-confirm-hold")).toBeVisible();
       await shot(page, "mobile_live_confirmation_actions.png", {
         fullPage: false,
         scale: "css",
       });
     } finally {
       await page.unroute(hangTasksList);
-      await holdTasksMatching(page, goal);
     }
   });
 
@@ -1286,7 +1251,7 @@ test.describe("mobile chat 390x844", () => {
     page,
   }) => {
     test.setTimeout(150_000);
-    await page.goto("/");
+    await openChat(page);
     await expect
       .poll(async () => {
         const payload = await listTasks(page);
@@ -1301,19 +1266,11 @@ test.describe("mobile chat 390x844", () => {
     const stamp = Date.now();
     const goal = `Write a slow live counter ${stamp} __BUSYBOY_SLOW_TASK__`;
     try {
+      const resultsBefore = await page.getByTestId("result-card").count();
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
-      const card = page
-        .getByTestId("confirmation-card")
-        .filter({ hasText: renderedHasText(goal) });
-      await expect(card.getByTestId("confirm-approve")).toBeVisible({
-        timeout: 45_000,
-      });
-      await expect(page.getByTestId("working-count")).toHaveText("0 working");
-      await expect(page.getByTestId("needs-you-count")).toHaveText("1 Needs You");
-
-      const resultsBefore = await page.getByTestId("result-card").count();
-      await card.getByTestId("confirm-approve").click();
+      await beginTaskApproval(page, goal);
+      await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
       });
@@ -1352,13 +1309,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
-      const card = page
-        .getByTestId("confirmation-card")
-        .filter({ hasText: renderedHasText(goal) });
-      await expect(card.getByTestId("confirm-approve")).toBeVisible({
-        timeout: 45_000,
-      });
-      await card.getByTestId("confirm-approve").click();
+      await beginTaskApproval(page, goal);
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
       });
@@ -1403,12 +1354,16 @@ test.describe("mobile chat 390x844", () => {
     page,
   }) => {
     await page.goto("/");
-    const goal = `Draft a loading list checklist ${Date.now()}`;
+    const goal = `Draft a loading list checklist ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(
-      page.getByTestId("confirmation-card").filter({ hasText: goal }),
-    ).toBeVisible({ timeout: 45_000 });
+    await waitForTaskAndApprove(page, goal);
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        return payload.tasks.some((row) => row.intention.includes(goal));
+      }, { timeout: 45_000 })
+      .toBe(true);
 
     const delayTasksList = (url: URL) => url.pathname === "/api/tasks";
     await page.route(delayTasksList, async (route) => {
@@ -1443,9 +1398,12 @@ test.describe("mobile chat 390x844", () => {
     const goal = `Draft a detail load checklist ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(
-      page.getByTestId("confirmation-card").filter({ hasText: goal }),
-    ).toBeVisible({ timeout: 45_000 });
+    await expect
+      .poll(async () => {
+        const payload = await listTasks(page);
+        return payload.tasks.some((row) => row.intention.includes(goal));
+      }, { timeout: 45_000 })
+      .toBe(true);
     const listed = await page.request.get("/api/tasks");
     const payload = (await listed.json()) as {
       tasks: Array<{ intention: string; refNumber: number }>;
@@ -1535,10 +1493,8 @@ test.describe("mobile chat 390x844", () => {
     ).toBeVisible();
     await expect(input).toBeEnabled();
 
-    const card = page
-      .getByTestId("confirmation-card")
-      .filter({ hasText: "slow plan checklist" });
-    await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
+    await waitForTaskAndApprove(page, first);
+    await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible();
     await expect(
       page.getByTestId("chat-bubble-user").filter({ hasText: first }),

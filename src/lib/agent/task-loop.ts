@@ -449,6 +449,8 @@ export async function publishMockPullRequest(input: {
     reusePullRequest: input.reuseExisting,
     draft: !input.reuseExisting,
     expectedPrNumber: input.task.prNumber ?? parseGithubPullUrl(input.task.prUrl)?.number ?? null,
+    userId: input.userId,
+    taskId: input.task.id,
   });
   if (!published.prUrl) {
     throw new Error(published.note || "The pull request could not be opened.");
