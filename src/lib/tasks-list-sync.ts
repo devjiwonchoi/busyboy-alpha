@@ -133,8 +133,33 @@ export async function syncTasksForList(userId: string): Promise<{
   const classified = synced.map((task) =>
     classifyListTask(task, messages),
   );
+  const { isOpenConfirmationDecision } = await import("@/lib/confirmation-card");
+  const taskById = new Map(classified.map((task) => [task.id, task]));
+  const openTaskIds = new Set<string>();
+  const taskedCardIds = new Set<string>();
+  for (const message of messages) {
+    if (message.kind !== "confirmation" || !message.taskId) continue;
+    taskedCardIds.add(message.taskId);
+    const task = taskById.get(message.taskId);
+    if (
+      isOpenConfirmationDecision({
+        kind: message.kind,
+        payload: message.payload,
+        taskId: message.taskId,
+        task: task
+          ? { status: task.status, editRequested: task.editRequested }
+          : { status: "canceled" },
+      })
+    ) {
+      openTaskIds.add(message.taskId);
+    }
+  }
   const needsYou = sortNeedsYouRows([
-    ...needsYouRowsFromTasks(classified),
+    ...needsYouRowsFromTasks(classified).filter((row) => {
+      if (!row.taskId) return true;
+      if (!taskedCardIds.has(row.taskId)) return true;
+      return openTaskIds.has(row.taskId);
+    }),
     ...extraNeedsYouRows({
       plans,
       projects: projects.map((project) => ({ id: project.id, name: project.name })),

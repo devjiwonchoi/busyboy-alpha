@@ -83,6 +83,12 @@ describe("task cancel, delete, skip, and card reconcile", () => {
     expect(skipped.task?.status).toBe("canceled");
     expect((await db.getTask(task.id))?.status).toBe("canceled");
 
+    await db.updateTask(task.id, { status: "needs_you" });
+    const { syncTasksForList } = await import("@/lib/tasks-list-sync");
+    const queued = await syncTasksForList("tester");
+    expect(queued.needsYou.some((row) => row.taskId === task.id)).toBe(false);
+    await db.updateTask(task.id, { status: "canceled" });
+
     const restored = await undoSkipActionCard("tester", skipped.undoId);
     expect(restored.task?.status).toBe("needs_you");
     const confirmation = await db.getLatestConfirmation(task.id);

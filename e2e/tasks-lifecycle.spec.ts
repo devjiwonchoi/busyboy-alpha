@@ -48,6 +48,31 @@ test.describe("tasks lifecycle isolated flows", () => {
     ).toBeVisible();
   });
 
+  test("skip removes the card from the composer queue and it stays gone after reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await seedRecovery(page);
+    await page.reload();
+    await expect(page.getByTestId("pinned-needs-you-strip")).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.getByTestId("needs-you-skip").click();
+    await expect(page.getByTestId("skip-undo-toast")).toBeVisible();
+    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("recovery-decision-card")).toHaveCount(0);
+    await expect(page.getByTestId("pinned-needs-you-single")).toHaveCount(0);
+    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
+    const listed = await page.request.get("/api/tasks");
+    const body = (await listed.json()) as { needsYou: unknown[]; awaiting: number };
+    expect(body.awaiting).toBe(0);
+    expect(body.needsYou).toHaveLength(0);
+  });
+
   test("cancel keeps history and delete removes the task from lists", async ({
     page,
   }) => {
