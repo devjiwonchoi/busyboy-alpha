@@ -17,6 +17,7 @@ const KO_STATUS = {
   in_progress: "진행 중",
   ready_for_review: "리뷰 준비됨",
   todo: "할 일",
+  failed: "실패",
   done: "작업 완료",
   canceled: "취소됨",
 } as const;

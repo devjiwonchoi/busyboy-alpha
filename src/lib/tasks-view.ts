@@ -13,6 +13,7 @@ export function parseTasksView(value: string | null | undefined): TasksView {
 const ALL_VIEW_RANK: Record<TaskStatus, number> = {
   needs_you: 0,
   ready_for_review: 0,
+  failed: 0,
   in_progress: 1,
   todo: 2,
   done: 3,
@@ -54,6 +55,7 @@ export const TASK_STATE_LABELS: Record<TaskStatus, string> = {
   needs_you: "Needs you",
   in_progress: "In progress",
   ready_for_review: "Needs you",
+  failed: "Failed",
   todo: "Next",
   done: "Done",
   canceled: "Canceled",

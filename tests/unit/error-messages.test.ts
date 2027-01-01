@@ -54,6 +54,8 @@ describe("error messages", () => {
       /Forced worker failure/,
     );
 
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
     const failed = await db.getTask(task.id);
     expect(failed?.status).toBe("needs_you");
     expect(failed?.status).not.toBe("canceled");

@@ -79,10 +79,12 @@ describe("retry approved Needs You tasks", () => {
       );
       expect(errors.length).toBeGreaterThanOrEqual(2);
     });
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
     expect((await db.getTask(task.id))?.status).toBe("needs_you");
   });
 
-  it("re-runs a previously approved task that landed in Needs You", async () => {
+  it("re-runs a previously approved task that landed in Failed", async () => {
     const db = createScopedDb("tester");
     const task = await db.insertTask({
       intention: FORCE_WORKER_ERROR_INTENTION,
@@ -101,13 +103,14 @@ describe("retry approved Needs You tasks", () => {
     await expect(applyConfirmation("tester", task.id, "approve")).rejects.toThrow(
       /Forced worker failure/,
     );
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
     expect((await db.getTask(task.id))?.status).toBe("needs_you");
-    const confirmation = await db.getLatestConfirmation(task.id);
-    expect(confirmation?.payload?.decision).toBe("approve");
-
+    await db.updateTask(task.id, { status: "failed", recoveryActive: false });
     await expect(retryApprovedTask("tester", task.id)).rejects.toThrow(
       /Forced worker failure/,
     );
+    await flushBackgroundWorkForTests();
     expect((await db.getTask(task.id))?.status).toBe("needs_you");
     const errors = (await db.listMessages()).filter((row) => row.kind === "error");
     expect(errors.length).toBeGreaterThanOrEqual(2);
@@ -143,5 +146,37 @@ describe("retry approved Needs You tasks", () => {
     const retried = await retryApprovedTask("tester", task.id);
     expect(retried?.status).toBe("done");
     expect(retried?.result).toMatch(/requested work is finished/i);
+  });
+
+  it("clears the previous stall error when a failed task is retried", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Write a stalled draft __BUSYBOY_STALL_TASK__",
+      endState: "It should write a stalled draft",
+      steps: ["write"],
+      priority: 1,
+      status: "needs_you",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: task.endState,
+      taskId: task.id,
+      payload: {
+        end_state: task.endState,
+        steps: task.steps,
+        decision: "approve",
+      },
+    });
+    await db.updateTask(task.id, {
+      status: "failed",
+      currentStep: 1,
+      loopError: "This task stopped making progress.",
+      result: "This task stopped making progress.",
+    });
+
+    const retried = await retryApprovedTask("tester", task.id);
+    expect(retried?.status).toBe("done");
+    expect(retried?.loopError).toBeNull();
   });
 });

@@ -71,6 +71,8 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
 export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
 export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
+export const FORCE_STALL_TASK_INTENTION = "__BUSYBOY_STALL_TASK__";
+export const FORCE_STALL_EXHAUST_INTENTION = "__BUSYBOY_STALL_EXHAUST__";
 export const FORCE_SLOW_PLAN_INTENTION = "__BUSYBOY_SLOW_PLAN__";
 export const FORCE_PR_RESULT_INTENTION = "__BUSYBOY_PR_RESULT__";
 export const FORCE_SCREENSHOT_RESULT_INTENTION = "__BUSYBOY_SCREENSHOT_RESULT__";
@@ -132,9 +134,50 @@ export const mockProvider: AgentProvider = {
     return chatReply(message);
   },
 
-  async runStep({ intention, endState, step, stepIndex, totalSteps, memories }) {
+  async runStep({ intention, endState, step, stepIndex, totalSteps, memories, taskId, userId }) {
     if (intention.includes(FORCE_SLOW_TASK_INTENTION) && stepIndex === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 8_000));
+      const started = Date.now();
+      while (Date.now() - started < 8_000) {
+        if (taskId && userId) {
+          const { touchRunningTask } = await import("../task-watchdog");
+          await touchRunningTask(userId, taskId);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    if (
+      (intention.includes(FORCE_STALL_TASK_INTENTION) ||
+        intention.includes(FORCE_STALL_EXHAUST_INTENTION)) &&
+      taskId &&
+      userId
+    ) {
+      const { createScopedDb } = await import("../db/scoped");
+      const db = createScopedDb(userId);
+      const events = await db.listTaskEvents(taskId);
+      const recovered = events.some((event) => event.type === "recovery_attempt");
+      const exhaust = intention.includes(FORCE_STALL_EXHAUST_INTENTION);
+      if (exhaust || !recovered) {
+        await db.updateTask(taskId, { loopPhase: "implement" });
+        const started = Date.now();
+        const initial = await db.getTask(taskId);
+        const startAttempt = initial?.recoveryAttempt ?? 0;
+        while (Date.now() - started < 50_000) {
+          const current = await db.getTask(taskId);
+          if (
+            !current ||
+            current.status !== "in_progress" ||
+            (current.recoveryAttempt ?? 0) > startAttempt
+          ) {
+            return {
+              summary: "Stopped after the run stalled.",
+              finding: undefined,
+              done: false,
+              tokens: 0,
+            };
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+      }
     }
     if (intention.includes(FORCE_WORKER_ERROR_INTENTION)) {
       const error = new Error("Forced worker failure: postgres://user:s3cret@localhost:5432/busyboy");

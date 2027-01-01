@@ -54,9 +54,23 @@ function pickFreshestLocal(
 export function chooseRunner(
   runners: RunnerRecord[],
   now: Date = new Date(),
+  preferredRunner?: string | null,
 ): RunnerRouteDecision {
   const local = pickFreshestLocal(runners, now);
-  if (local) {
+  if (preferredRunner === "cloud") {
+    const cloudOnly =
+      runners.find((runner) => runner.kind === "cloud") ??
+      ({
+        id: "",
+        userId: "",
+        kind: "cloud",
+        name: "Vercel Sandbox",
+        lastHeartbeatAt: now,
+        capabilities: {},
+      } satisfies RunnerRecord);
+    return { action: "run", runner: cloudOnly };
+  }
+  if (local && preferredRunner !== "cloud") {
     const resetAt = localLimitResetAt(local.capabilities, now);
     if (resetAt !== undefined) {
       return { action: "wait", runner: local, resetAt: resetAt ?? null };

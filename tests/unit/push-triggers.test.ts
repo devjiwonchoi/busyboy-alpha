@@ -158,6 +158,50 @@ describe("push trigger rules", () => {
     }
   });
 
+  it("uses the needs-you action label on the lock screen after recovery", async () => {
+    const receiver = await startPushReceiver();
+    try {
+      await subscribe(
+        authedRequest("http://localhost/api/notifications/subscribe", {
+          method: "POST",
+          body: JSON.stringify({
+            endpoint: receiver.endpoint,
+            keys: receiver.subscription.keys,
+          }),
+        }),
+      );
+      const db = createScopedDb("tester");
+      const task = await db.insertTask({
+        intention: "Daily task summary",
+        endState: "The summary is sent",
+        steps: ["summarize"],
+        status: "needs_you",
+      });
+      await db.updateTask(task.id, {
+        needsYouAction: {
+          label: "Reconnect GitHub",
+          kind: "reconnect_github",
+          payload: { href: "/settings" },
+          reason: "GitHub rejected the current credentials.",
+          attempts: [],
+        },
+      });
+      const sent = await emitTaskNeedsYou({
+        userId: "tester",
+        taskId: task.id,
+        refNumber: task.refNumber,
+        detail: "GitHub rejected the current credentials.",
+      });
+      expect(sent?.delivered).toBe(true);
+      expect(receiver.received[0]?.payload.title).toBe("Reconnect GitHub");
+      expect(receiver.received[0]?.payload.body).toBe(
+        "Daily task summary is blocked. Tap to fix.",
+      );
+    } finally {
+      await receiver.close();
+    }
+  });
+
   it("sends one PR-ready push per task state", async () => {
     const receiver = await startPushReceiver();
     try {

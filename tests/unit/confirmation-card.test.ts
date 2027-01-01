@@ -101,4 +101,34 @@ describe("task retry visibility", () => {
       }),
     ).toBe(false);
   });
+
+  it("hides retry for a failed task", () => {
+    expect(
+      canRetryTask({
+        status: "failed",
+        editRequested: false,
+        result: "This task stopped making progress.",
+        currentStep: 1,
+      }),
+    ).toBe(false);
+  });
+
+  it("shows retry only when the needs-you action is a concrete retry", () => {
+    expect(
+      canRetryTask({
+        status: "needs_you",
+        result: "temporary outage",
+        currentStep: 1,
+        needsYouAction: { kind: "reconnect_github" },
+      }),
+    ).toBe(false);
+    expect(
+      canRetryTask({
+        status: "needs_you",
+        result: "temporary outage",
+        currentStep: 1,
+        needsYouAction: { kind: "custom", payload: { retry: true } },
+      }),
+    ).toBe(true);
+  });
 });

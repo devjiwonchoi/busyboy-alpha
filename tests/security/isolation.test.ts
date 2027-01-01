@@ -3,6 +3,7 @@ import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { GET as getTasks } from "@/app/api/tasks/route";
+import { POST as postNeedsYouAction } from "@/app/api/tasks/[id]/needs-you-action/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getConnectors } from "@/app/api/connectors/route";
 import { GET as getProjects } from "@/app/api/projects/route";
@@ -57,6 +58,25 @@ describe("cross-user isolation", () => {
     );
     const body = (await response.json()) as { tasks: { intention: string }[] };
     expect(body.tasks.map((task) => task.intention)).toEqual(["alice goal"]);
+
+    await alice.updateTask(aliceTasks[0]!.id, {
+      needsYouAction: {
+        label: "Approve a smaller scope",
+        kind: "approve_scope",
+        payload: {},
+        reason: "Automatic recovery ran out of attempts.",
+        attempts: [],
+      },
+    });
+    const stolen = await postNeedsYouAction(
+      authedRequest(`http://localhost/api/tasks/${aliceTasks[0]!.id}/needs-you-action`, {
+        method: "POST",
+        userId: "bob",
+      }),
+      { params: Promise.resolve({ id: aliceTasks[0]!.id }) },
+    );
+    expect(stolen.status).toBe(404);
+    expect((await alice.getTask(aliceTasks[0]!.id))?.status).toBe("needs_you");
   });
 
   it("never returns another user's usage", async () => {

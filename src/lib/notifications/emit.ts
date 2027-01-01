@@ -156,22 +156,25 @@ export async function emitTaskNeedsYou(input: {
   if (task && (task.status === "in_progress" || task.status === "todo")) {
     return null;
   }
+  const action = task?.needsYouAction ?? null;
   const rawTitle = input.title?.trim() ?? "";
   const genericTitle = !rawTitle || /^needs you$/i.test(rawTitle);
   const githubBlocked =
+    action?.kind === "reconnect_github" ||
     /github/i.test(task?.loopError ?? "") ||
     /github write access is missing|reconnect github/i.test(input.detail ?? "");
   const title = !genericTitle
     ? rawTitle
     : githubBlocked
       ? "Reconnect GitHub"
-      : task?.intention?.trim() ||
+      : action?.label?.trim() ||
+        task?.intention?.trim() ||
         (input.planChange ? "Plan changed" : "Needs you");
   const detail = githubBlocked
     ? `${task?.intention?.trim() || "This task"} is blocked. Tap to fix.`
     : input.detail?.trim() && input.detail.trim() !== title
       ? input.detail.trim()
-      : task?.loopError?.trim() || "Tap to review.";
+      : action?.reason?.trim() || task?.loopError?.trim() || "Tap to review.";
   return emitUserEvent(input.userId, {
     type: input.planChange ? "plan_change" : "needs_you",
     taskId: input.taskId,
