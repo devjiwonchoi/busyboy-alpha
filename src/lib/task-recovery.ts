@@ -187,7 +187,11 @@ async function chooseNeedsYouAction(input: {
     attempts: input.attempts,
     githubConnected,
   });
-  if (process.env.VITEST === "true" || process.env.BUSYBOY_AGENT_PROVIDER === "mock") {
+  if (
+    process.env.VITEST === "true" ||
+    process.env.BUSYBOY_AGENT_PROVIDER === "mock" ||
+    /same unmet end state repeated/i.test(input.error)
+  ) {
     return fallback;
   }
   try {
@@ -434,6 +438,33 @@ async function applyStrategy(
   });
 }
 
+function normalizeFailure(reason: string): string {
+  return reason.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+async function repeatedUnmetEndState(
+  userId: string,
+  taskId: string,
+  reason: string,
+): Promise<boolean> {
+  const db = createScopedDb(userId);
+  const events = await db.listTaskEvents(taskId);
+  const failures = events.flatMap((event) => {
+    if (event.type !== "incomplete") return [];
+    const payload = event.payload as { error?: unknown } | null;
+    return typeof payload?.error === "string" && payload.error.trim()
+      ? [normalizeFailure(payload.error)]
+      : [];
+  });
+  if (failures.length < 2) return false;
+  const previous = failures.at(-2) ?? "";
+  const latest = failures.at(-1) ?? "";
+  const current = normalizeFailure(reason);
+  const same = previous === latest && (!current || latest === current);
+  if (!same) return false;
+  return /end state|not met|unmet|only a plan/.test(latest);
+}
+
 export async function runTaskRecovery(userId: string, taskId: string, reason: string) {
   const db = createScopedDb(userId);
   const current = await db.getTask(taskId);
@@ -442,6 +473,15 @@ export async function runTaskRecovery(userId: string, taskId: string, reason: st
   if (current.status === "needs_you") return;
   if (current.status !== "in_progress" && current.status !== "failed") return;
   if (current.recoveryActive) return;
+
+  if (await repeatedUnmetEndState(userId, taskId, reason)) {
+    await exhaustTaskRecovery({
+      userId,
+      taskId,
+      error: "The same unmet end state repeated.",
+    });
+    return;
+  }
 
   const { getSharedCreditStatus, isSharedCreditCapError, parkTaskForSharedCredit } =
     await import("./shared-credit");

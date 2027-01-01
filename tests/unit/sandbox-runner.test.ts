@@ -170,6 +170,51 @@ describe("runTaskInSandbox", () => {
     expect(workerPrompt).not.toContain("https://nextjs.org/docs");
   });
 
+  it("tells the worker execution is approved and keeps the worker deliverable", async () => {
+    const session = createFakeSandboxSession();
+    const prompts: string[] = [];
+    let calls = 0;
+    const result = await runTaskInSandbox({
+      taskId: "approved-deliverable",
+      intention: "Share a brief research plan for approval and wait",
+      endState: "Share a brief research plan for approval and wait",
+      steps: [
+        "Share a brief research plan for approval and wait",
+        "Write the launch checklist",
+      ],
+      projectMemory: [],
+      session,
+      githubToken: null,
+      generateTextFn: (async ({
+        prompt: nextPrompt,
+        messages,
+        instructions,
+      }: {
+        prompt?: string;
+        messages?: unknown;
+        instructions?: string;
+      }) => {
+        calls += 1;
+        prompts.push(
+          `${String(instructions ?? "")}\n${String(nextPrompt ?? "")}\n${JSON.stringify(messages ?? "")}`,
+        );
+        if (calls === 1) {
+          return {
+            text: "Launch checklist: confirm the venue, owners, and dates.\nMEMORY_NOTE: checklist written",
+          };
+        }
+        return { text: "Self-review says the plan is still waiting for approval." };
+      }) as never,
+    });
+    expect(prompts[0]).toContain("Execution has been approved");
+    expect(prompts[0]).toContain("Write the launch checklist");
+    expect(prompts[0]).not.toContain("Share a brief research plan for approval and wait");
+    expect(prompts[1]).toContain("Worker output:");
+    expect(prompts[1]).toContain("Launch checklist: confirm the venue, owners, and dates.");
+    expect(result.detail).toContain("Launch checklist: confirm the venue, owners, and dates.");
+    expect(result.detail).not.toContain("Self-review says the plan is still waiting for approval.");
+  });
+
   it("injects public results retrieved from the typed request only", async () => {
     const session = createFakeSandboxSession();
     const prompts: string[] = [];

@@ -16,6 +16,7 @@ import {
   parseGithubRepoFullName,
 } from "./sandbox-security";
 import { judgeTaskEndState, unmetPublishEndState } from "./task-end-state";
+import { executionContract } from "../task-contract";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
@@ -473,7 +474,12 @@ async function runMockSubAgent(userId: string, taskId: string) {
   const provider = getAgentProvider();
   const startedAt = Date.now();
   let tokens = task.tokensUsed;
-  const steps = task.steps.slice(0, WORKER_CAPS.maxSteps);
+  const execution = executionContract({
+    intention: task.intention,
+    endState: task.endState,
+    steps: task.steps,
+  });
+  const steps = execution.steps.slice(0, WORKER_CAPS.maxSteps);
   const startedAttempt = task.recoveryAttempt ?? 0;
 
   if (!(await workerMayContinue(db, taskId, startedAttempt))) {
@@ -508,8 +514,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
     const { touchRunningTask } = await import("../task-watchdog");
     await touchRunningTask(userId, taskId);
     const result = await provider.runStep({
-      intention: current.intention,
-      endState: current.endState,
+      intention: execution.intention,
+      endState: execution.endState,
       step: steps[index] ?? "",
       stepIndex: index,
       totalSteps: steps.length,
@@ -674,6 +680,11 @@ async function runSandboxSubAgent(
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task) throw new Error("Task not found");
+  const execution = executionContract({
+    intention: task.intention,
+    endState: task.endState,
+    steps: task.steps,
+  });
 
   const startedAttempt = task.recoveryAttempt ?? 0;
   if (!(await workerMayContinue(db, taskId, startedAttempt))) {
@@ -682,7 +693,7 @@ async function runSandboxSubAgent(
   await db.insertTaskEvent({
     taskId,
     type: "started",
-    payload: { mode: "sandbox", steps: task.steps.length },
+    payload: { mode: "sandbox", steps: execution.steps.length },
   });
 
   const eventsForRetrieval = await db.listTaskEvents(taskId);
@@ -806,9 +817,9 @@ async function runSandboxSubAgent(
       taskId,
       createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
       step: {
-        intention: task.intention,
-        endState: task.endState,
-        steps: task.steps,
+        intention: execution.intention,
+        endState: execution.endState,
+        steps: execution.steps,
         context: {
           typedRequest,
           retrieval,
@@ -853,18 +864,23 @@ async function runSandboxSubAgent(
     },
   });
 
-  const publishUnmet = unmetPublishEndState({
+  const judged = executionContract({
     intention: task.intention,
     endState: task.endState,
     steps: task.steps,
+  });
+  const publishUnmet = unmetPublishEndState({
+    intention: judged.intention,
+    endState: judged.endState,
+    steps: judged.steps,
     changedFiles: result.changedFiles,
     prUrl: result.prUrl,
     prNote: result.prNote,
   });
   const judgment = await judgeTaskEndState({
-    intention: task.intention,
-    endState: task.endState,
-    steps: task.steps,
+    intention: judged.intention,
+    endState: judged.endState,
+    steps: judged.steps,
     changedFiles: result.changedFiles,
     prUrl: result.prUrl,
     prNote: result.prNote,
@@ -1021,9 +1037,9 @@ async function runSandboxSubAgent(
             taskId,
             createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
             step: {
-              intention: task.intention,
-              endState: task.endState,
-              steps: task.steps,
+              intention: execution.intention,
+              endState: execution.endState,
+              steps: execution.steps,
               context: {
                 projectMemory: shared,
                 repoUrl,

@@ -211,6 +211,16 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
+  if (/same unmet end state repeated/.test(lower)) {
+    return {
+      label: "Edit the end state",
+      kind: "approve_scope",
+      payload: {},
+      reason: "The worker repeated the same unmet end state, so automatic recovery stopped.",
+      attempts,
+    };
+  }
+
   if (/scope|too large|end state/.test(lower)) {
     return {
       label: "Approve a smaller scope",

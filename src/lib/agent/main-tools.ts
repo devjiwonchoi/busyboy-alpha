@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createScopedDb } from "../db/scoped";
 import { writeLayeredMemory } from "../memory";
 import { compactPlanCopy } from "./reply-style";
+import { executionContract } from "../task-contract";
 import { getAgentProvider } from "./get-provider";
 import { extractGithubRepoFullName } from "./sandbox-security";
 import { startApprovedTask } from "./start-task";
@@ -477,13 +478,18 @@ export function createMainTools(ctx: MainToolContext) {
             ? await db.getProject(projectId)
             : await db.getOrCreateProject("default");
           if (!project) throw new Error("Project not found");
-          const plan = compactPlanCopy({
+          const contract = executionContract({
+            intention: researched.intention,
             endState: researched.endState,
             steps: researched.steps,
           });
+          const plan = compactPlanCopy({
+            endState: contract.endState,
+            steps: contract.steps,
+          });
           const task = await db.insertTask({
             projectId: project.id,
-            intention: researched.intention,
+            intention: contract.intention,
             shortTitle: researched.shortTitle,
             endState: plan.endState,
             steps: plan.steps,
@@ -622,12 +628,17 @@ export function createMainTools(ctx: MainToolContext) {
               priority: target.priority,
             },
           });
-          const plan = compactPlanCopy({
+          const contract = executionContract({
+            intention: decomposition.intention,
             endState: decomposition.end_state,
             steps: decomposition.steps,
           });
+          const plan = compactPlanCopy({
+            endState: contract.endState,
+            steps: contract.steps,
+          });
           await db.updateTask(target.id, {
-            intention: decomposition.intention,
+            intention: contract.intention,
             shortTitle: decomposition.short_title,
             endState: plan.endState,
             steps: plan.steps,
@@ -639,7 +650,7 @@ export function createMainTools(ctx: MainToolContext) {
             await clearTaskApproval(ctx.userId, target.id);
             await queueTaskNeedsYou(ctx, {
               id: target.id,
-              intention: decomposition.intention,
+              intention: contract.intention,
               endState: plan.endState,
               steps: plan.steps,
               priority: decomposition.priority,

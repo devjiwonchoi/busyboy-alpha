@@ -3,6 +3,7 @@ import "server-only";
 import { generateText, Output, stepCountIs, tool } from "ai";
 import { z } from "zod";
 import { createScopedDb } from "../db/scoped";
+import { executionContract } from "../task-contract";
 import { agentProviderName } from "../env";
 import {
   isTaskResearchBrief,
@@ -475,14 +476,19 @@ export async function runTaskResearchAndPlan(input: {
       priority: task.priority,
     },
   });
+  const contract = executionContract({
+    intention: researched.intention,
+    endState: researched.endState,
+    steps: researched.steps,
+  });
   await db.updateTask(task.id, {
     ...(input.rewritePlan === false
       ? {}
       : {
-          intention: researched.intention,
+          intention: contract.intention,
           shortTitle: researched.shortTitle,
-          endState: researched.endState,
-          steps: researched.steps,
+          endState: contract.endState,
+          steps: contract.steps,
           priority: researched.priority,
         }),
     researchBrief: researched.brief,
