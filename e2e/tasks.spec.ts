@@ -453,8 +453,9 @@ test.describe("Tasks list screenshots", () => {
         .or(page.getByTestId("task-retry"));
       await expect(action).toBeVisible();
       await expect(action).toHaveText("Approve a smaller scope");
-      await expect(page.getByTestId("task-detail")).toBeVisible();
-      await expect(page.getByText("Automatic recovery ran out of attempts")).toBeVisible();
+      await expect(
+        page.getByTestId("task-detail").getByText("Automatic recovery ran out of attempts"),
+      ).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-exhausted.png`);
     }
   });

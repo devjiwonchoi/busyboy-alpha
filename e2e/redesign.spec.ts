@@ -188,15 +188,16 @@ test.describe("chat redesign isolated flows", () => {
 
     await card.getByTestId("plan-card-open").click();
     await expect(page).toHaveURL(/\/tasks\//);
-    await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(page.getByTestId("task-contract-intention")).toHaveText(intention);
+    const detail = page.getByTestId("task-detail");
+    await expect(detail).toBeVisible();
+    await expect(detail.getByTestId("task-contract-intention")).toHaveText(intention);
     expect(
-      (await page.getByTestId("task-contract-end-state").locator("li").allInnerTexts()).map(
+      (await detail.getByTestId("task-contract-end-state").locator("li").allInnerTexts()).map(
         (line) => line.trim(),
       ),
     ).toEqual(endState);
     expect(
-      (await page.getByTestId("task-steps").locator("li").allInnerTexts()).map((line) =>
+      (await detail.getByTestId("task-steps").locator("li").allInnerTexts()).map((line) =>
         line.trim(),
       ),
     ).toEqual(steps);
