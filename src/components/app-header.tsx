@@ -36,14 +36,14 @@ export function AppHeader({
       ) : (
         <span />
       )}
-      <h1
+      <p
         data-testid="app-header-title"
         className={`truncate text-center text-[17px] font-semibold tracking-tight ${
           title ? "" : "sr-only"
         }`}
       >
         {title || "BusyBoy"}
-      </h1>
+      </p>
       <Link
         href="/settings"
         data-testid="settings-link"

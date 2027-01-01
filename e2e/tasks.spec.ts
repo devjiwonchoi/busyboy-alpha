@@ -352,7 +352,8 @@ test.describe("Tasks page settings and desktop structure", () => {
     const screen = page.getByTestId("tasks-screen");
     await expect(screen).toBeVisible();
     await expect(page.getByLabel("Message")).toHaveCount(0);
-    await expect(page.getByTestId("app-header")).toHaveCount(0);
+    await expect(page.getByTestId("app-header")).toBeVisible();
+    await expect(page.getByTestId("bottom-nav")).toBeVisible();
     const list = screen.getByTestId("tasks-list");
     const doneToggle = screen.getByTestId("closed-toggle");
     const row = screen.getByTestId("task-row").filter({ hasText: title });
