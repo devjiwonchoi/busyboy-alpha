@@ -92,14 +92,25 @@ function isStoppedStatus(status: string) {
 async function workerMayContinue(
   db: ReturnType<typeof createScopedDb>,
   taskId: string,
+  startedAttempt?: number,
 ) {
   const current = await db.getTask(taskId);
-  return Boolean(current && current.status === "in_progress" && !current.editRequested);
+  if (!current || current.status !== "in_progress" || current.editRequested) {
+    return false;
+  }
+  if (
+    startedAttempt !== undefined &&
+    (current.recoveryAttempt ?? 0) !== startedAttempt
+  ) {
+    return false;
+  }
+  return true;
 }
 
 async function readRunningTask(
   db: ReturnType<typeof createScopedDb>,
   taskId: string,
+  startedAttempt?: number,
 ) {
   const current = await db.getTask(taskId);
   if (!current) {
@@ -110,6 +121,12 @@ async function readRunningTask(
   }
   if (current.status !== "in_progress") {
     throw new UnapprovedTaskError(taskId, current.status);
+  }
+  if (
+    startedAttempt !== undefined &&
+    (current.recoveryAttempt ?? 0) !== startedAttempt
+  ) {
+    return { stopped: true as const, task: current };
   }
   return { stopped: false as const, task: current };
 }
@@ -420,8 +437,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
   const startedAt = Date.now();
   let tokens = task.tokensUsed;
   const steps = task.steps.slice(0, WORKER_CAPS.maxSteps);
+  const startedAttempt = task.recoveryAttempt ?? 0;
 
-  if (!(await workerMayContinue(db, taskId))) {
+  if (!(await workerMayContinue(db, taskId, startedAttempt))) {
     return task.result ?? "";
   }
   await db.insertTaskEvent({
@@ -431,7 +449,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
   });
 
   for (let index = task.currentStep; index < steps.length; index += 1) {
-    const running = await readRunningTask(db, taskId);
+    const running = await readRunningTask(db, taskId, startedAttempt);
     if (running.stopped) {
       return running.task.result ?? "";
     }
@@ -440,7 +458,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
 
     const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
-    if (!(await workerMayContinue(db, taskId))) {
+    if (!(await workerMayContinue(db, taskId, startedAttempt))) {
       return current.result ?? "";
     }
     await db.insertTaskEvent({
@@ -462,7 +480,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
       taskId,
       userId,
     });
-    const afterStep = await readRunningTask(db, taskId);
+    const afterStep = await readRunningTask(db, taskId, startedAttempt);
     if (afterStep.stopped) {
       return afterStep.task.result ?? "";
     }
@@ -499,7 +517,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
     });
   }
 
-  const finishedState = await readRunningTask(db, taskId);
+  const finishedState = await readRunningTask(db, taskId, startedAttempt);
   if (finishedState.stopped) {
     return finishedState.task.result ?? "";
   }
@@ -607,7 +625,8 @@ async function runSandboxSubAgent(
   const task = await db.getTask(taskId);
   if (!task) throw new Error("Task not found");
 
-  if (!(await workerMayContinue(db, taskId))) {
+  const startedAttempt = task.recoveryAttempt ?? 0;
+  if (!(await workerMayContinue(db, taskId, startedAttempt))) {
     return task.result ?? "";
   }
   await db.insertTaskEvent({
@@ -632,7 +651,7 @@ async function runSandboxSubAgent(
   const retrieval = await retrievePublicWeb(typedRequestForRetrieval);
 
   const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
-  if (!(await workerMayContinue(db, taskId))) {
+  if (!(await workerMayContinue(db, taskId, startedAttempt))) {
     return task.result ?? "";
   }
   await db.insertTaskEvent({
@@ -768,7 +787,7 @@ async function runSandboxSubAgent(
     await writeProjectFinding(db, task.projectId, result.memoryNote, taskId);
   }
 
-  const afterSandbox = await readRunningTask(db, taskId);
+  const afterSandbox = await readRunningTask(db, taskId, startedAttempt);
   if (afterSandbox.stopped) {
     return afterSandbox.task.result ?? "";
   }
