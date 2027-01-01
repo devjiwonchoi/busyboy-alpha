@@ -18,6 +18,8 @@ import { withAuth } from "@/lib/with-auth";
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     await reconcileUserTasks(user.id);
+    const { reconcileActionCards } = await import("@/lib/task-lifecycle");
+    await reconcileActionCards(user.id);
     const rows = await resolveStalePendingReplies(user.id);
     const messages = await hydrateMessageAttachments(user.id, rows);
     return Response.json(

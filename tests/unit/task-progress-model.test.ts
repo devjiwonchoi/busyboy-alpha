@@ -42,6 +42,44 @@ describe("task progress model", () => {
         },
       })?.label,
     ).toBe("Reconnect GitHub");
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result: "GitHub access expired",
+        currentStep: 1,
+        githubConnected: false,
+        repoFullName: "acme/web-app",
+        needsYouAction: {
+          label: "Reconnect GitHub",
+          kind: "reconnect_github",
+          payload: { href: "/settings" },
+          reason: "GitHub rejected the current credentials.",
+          attempts: [],
+        },
+      })?.label,
+    ).toBe("Connect GitHub");
+  });
+
+  it("asks to connect GitHub when a repo task has no connection", () => {
+    const result = "GitHub write access for acme/web-app is not available: missing token";
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result,
+        currentStep: 1,
+        repoFullName: "acme/web-app",
+        githubConnected: false,
+      })?.label,
+    ).toBe("Connect GitHub");
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result,
+        currentStep: 1,
+        repoFullName: "acme/web-app",
+        githubConnected: true,
+      })?.label,
+    ).toBe("Reconnect GitHub");
   });
 
   it("does not treat a research note about GitHub tokens as a reconnect", () => {
@@ -62,6 +100,7 @@ describe("task progress model", () => {
         result: "GitHub write access for acme/web-app is not available: missing token",
         currentStep: 1,
         repoFullName: "acme/web-app",
+        githubConnected: true,
       })?.label,
     ).toBe("Reconnect GitHub");
   });

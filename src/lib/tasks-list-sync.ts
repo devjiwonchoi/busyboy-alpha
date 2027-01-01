@@ -58,6 +58,8 @@ export async function syncTasksForList(userId: string): Promise<{
   needsYou: NeedsYouRow[];
 }> {
   const db = createScopedDb(userId);
+  const { reconcileActionCards } = await import("@/lib/task-lifecycle");
+  await reconcileActionCards(userId);
   const [listed, messages, plans, projects] = await Promise.all([
     db.listTasks(),
     db.listMainMessages(),

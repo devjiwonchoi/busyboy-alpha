@@ -233,6 +233,11 @@ export async function updateTaskFields(
     throw new TaskUpdateError("Invalid priority");
   }
 
+  if (nextStatus === "canceled" && task.status !== "canceled") {
+    const { cancelTask } = await import("./task-lifecycle");
+    return cancelTask(userId, taskId);
+  }
+
   if (nextStatus === "done" && task.status !== "done") {
     if (patch.priority || patch.parentTaskId !== undefined) {
       await db.updateTask(taskId, {

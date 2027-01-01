@@ -244,7 +244,7 @@ test.describe("chat redesign isolated flows", () => {
     await page.reload();
     const card = page.getByTestId("recovery-decision-card").last();
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(card).toContainText("Reconnect GitHub?");
+    await expect(card).toContainText("Connect GitHub?");
     await expect(card).toContainText("Tried 3 recovery options");
     await expect(card.getByTestId("recovery-task-link")).toHaveAttribute(
       "href",
@@ -270,7 +270,7 @@ test.describe("chat redesign isolated flows", () => {
     await page.reload();
     const strip = page.getByTestId("pinned-needs-you-single");
     await expect(strip).toBeVisible({ timeout: 20_000 });
-    await expect(strip).toContainText("Reconnect GitHub");
+    await expect(strip).toContainText("Connect GitHub");
     await strip.click();
     const card = page.getByTestId("recovery-decision-card");
     await expect(card).toBeVisible();

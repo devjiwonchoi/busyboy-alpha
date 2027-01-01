@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   githubRepoFullName,
+  githubWriteAccessUnavailable,
   isAllowedGithubPullUrl,
   parseGithubRepoFullName,
   sanitizeGitText,
@@ -310,7 +311,10 @@ export async function publishSandboxChanges(input: {
   if (!token) {
     return {
       prUrl: null,
-      note: "GitHub write access is missing, so the pull request was not opened.",
+      note: githubWriteAccessUnavailable(
+        `${input.owner}/${input.repo}`,
+        "missing token",
+      ),
       commitSha: null,
       branch: input.branch,
     };

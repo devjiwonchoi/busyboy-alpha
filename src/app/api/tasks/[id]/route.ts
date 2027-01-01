@@ -31,9 +31,15 @@ export async function GET(
     const { id } = await context.params;
     const db = createScopedDb(user.id);
     await reconcileUserTasks(user.id);
+    const { reconcileActionCards } = await import("@/lib/task-lifecycle");
+    await reconcileActionCards(user.id);
     const task = await resolveOwnedTask(db, id);
-    if (!task) {
+    if (!task || task.deletedAt) {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
+    if (!task.shortTitle?.trim()) {
+      const { fallbackShortTitle } = await import("@/lib/short-title");
+      await db.updateTask(task.id, { shortTitle: fallbackShortTitle(task) });
     }
     const parent = task.parentTaskId ? await db.getTask(task.parentTaskId) : null;
     const children = await db.listChildTasks(task.id);
@@ -89,6 +95,31 @@ export async function PATCH(
         return Response.json({ error: error.message }, { status: error.status });
       }
       const message = error instanceof Error ? error.message : "Update failed";
+      return Response.json({ error: message }, { status: 409 });
+    }
+  });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withAuth(request, async (user) => {
+    const { isTrustedMutationOrigin } = await import("@/lib/request-origin");
+    if (!isTrustedMutationOrigin(request)) {
+      return Response.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const { id } = await context.params;
+    try {
+      const { deleteTask } = await import("@/lib/task-lifecycle");
+      const task = await deleteTask(user.id, id);
+      return Response.json({ task });
+    } catch (error) {
+      const { TaskLifecycleError } = await import("@/lib/task-lifecycle");
+      if (error instanceof TaskLifecycleError) {
+        return Response.json({ error: error.message }, { status: error.status });
+      }
+      const message = error instanceof Error ? error.message : "Delete failed";
       return Response.json({ error: message }, { status: 409 });
     }
   });

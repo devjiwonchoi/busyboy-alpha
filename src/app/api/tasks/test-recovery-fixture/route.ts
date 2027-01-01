@@ -73,11 +73,18 @@ export async function POST(request: Request) {
       });
     }
 
+    const { userHasGithubConnection, githubActionCopy } = await import(
+      "@/lib/github-connection"
+    );
+    const copy = githubActionCopy(await userHasGithubConnection(user.id));
     const action = {
-      label: "Reconnect GitHub",
+      label: copy.label,
       kind: "reconnect_github" as const,
       payload: { href: "/settings" },
-      reason: "GitHub access expired, so BusyBoy can't read your open tasks.",
+      reason:
+        copy.label === "Connect GitHub"
+          ? "GitHub is not connected, so BusyBoy can't read your open tasks."
+          : "GitHub access expired, so BusyBoy can't read your open tasks.",
       attempts: RECONNECT_ATTEMPTS,
     };
     await db.updateTask(task.id, {
@@ -91,7 +98,7 @@ export async function POST(request: Request) {
       taskId: task.id,
       payload: {
         recoveryExhausted: true,
-        title: "Reconnect GitHub?",
+        title: `${action.label}?`,
         reason: action.reason,
         taskTitle: task.intention,
         taskId: task.id,

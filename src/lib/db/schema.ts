@@ -242,6 +242,7 @@ export const tasks = pgTable(
     needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
     shortTitle: text("short_title"),
     prState: text("pr_state"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
