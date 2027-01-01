@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import Link from "next/link";
@@ -172,6 +171,8 @@ export function SettingsView({
   const [workerQuery, setWorkerQuery] = useState("");
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
   const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
+  const [modelRowOpen, setModelRowOpen] = useState(false);
+  const [gatewayRowOpen, setGatewayRowOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -362,6 +363,11 @@ export function SettingsView({
       models.filter((model) => matchesQuery(model, workerQuery.trim().toLowerCase())),
     [models, workerQuery],
   );
+  const currentModelId = settings?.effectiveMainModel ?? defaultModel;
+  const currentModelLabel =
+    models.find((model) => model.id === currentModelId)?.name ??
+    currentModelId ??
+    "Default";
 
   async function save(patch: { mainModel?: string | null; workerModel?: string | null }) {
     setSaveState("saving");
@@ -472,9 +478,12 @@ export function SettingsView({
   return (
     <div
       data-testid="settings-screen"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-12">
+        <h1 className="mb-6 text-[34px] leading-[1.15] font-semibold tracking-[-0.035em] md:text-[40px]">
+          Settings
+        </h1>
         {loading ? (
           <p
             data-testid="settings-loading"
@@ -503,40 +512,74 @@ export function SettingsView({
           <FormError data-testid="settings-error">{saveError}</FormError>
         ) : null}
 
-        <nav
-          data-testid="settings-nav-links"
-          className="mb-4 flex flex-col rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)]"
-        >
+        <div className="mb-2 flex flex-col">
+          <button
+            type="button"
+            data-testid="settings-model-row"
+            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[#efefec] text-left text-[17px] hover:opacity-80"
+            style={{ minHeight: 56 }}
+            onClick={() => setModelRowOpen((current) => !current)}
+          >
+            <span>Model</span>
+            <span className="text-[#777772]">
+              {currentModelLabel} <span aria-hidden>⌄</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            data-testid="settings-gateway-row"
+            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[#efefec] text-left text-[17px] hover:opacity-80"
+            style={{ minHeight: 56 }}
+            onClick={() => setGatewayRowOpen((current) => !current)}
+          >
+            <span>AI Gateway key</span>
+            <span className="tracking-[0.2em] text-[#777772]">
+              {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
+            </span>
+          </button>
+        </div>
+
+        <nav data-testid="settings-nav-links" className="mb-8 flex flex-col">
           <Link
             href="/memory"
             data-testid="settings-memory-link"
-            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
-            style={{ minHeight: 44 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[#efefec] text-[17px] no-underline hover:opacity-80"
+            style={{ minHeight: 56 }}
           >
             Memory
-            <span aria-hidden>›</span>
+            <span aria-hidden className="text-[#b0b0aa]">
+              ›
+            </span>
           </Link>
           <Link
             href="/usage"
             data-testid="settings-usage-link"
-            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
-            style={{ minHeight: 44 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[#efefec] text-[17px] no-underline hover:opacity-80"
+            style={{ minHeight: 56 }}
           >
             Usage
-            <span aria-hidden>›</span>
+            <span aria-hidden className="text-[#b0b0aa]">
+              ›
+            </span>
           </Link>
           <Link
             href="/settings/capabilities"
             data-testid="settings-capabilities-link"
-            className="flex min-h-11 items-center justify-between px-3.5 text-sm"
-            style={{ minHeight: 44 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[#efefec] text-[17px] no-underline hover:opacity-80"
+            style={{ minHeight: 56 }}
           >
             Capabilities
-            <span aria-hidden>›</span>
+            <span aria-hidden className="text-[#b0b0aa]">
+              ›
+            </span>
           </Link>
         </nav>
 
-        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
+        <section
+          className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
+            modelRowOpen ? "" : "hidden"
+          }`}
+        >
           <Field name="main-model">
             <FieldLabel>Main router model</FieldLabel>
             <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
@@ -597,7 +640,11 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
+        <section
+          className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
+            modelRowOpen ? "" : "hidden"
+          }`}
+        >
           <Field name="worker-model">
             <FieldLabel>Worker model</FieldLabel>
             <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
@@ -660,7 +707,9 @@ export function SettingsView({
 
         <section
           data-testid="settings-gateway-key"
-          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
+            gatewayRowOpen ? "" : "hidden"
+          }`}
         >
           <Field name="ai-gateway-api-key">
             <FieldLabel>AI Gateway API key</FieldLabel>
@@ -722,9 +771,30 @@ export function SettingsView({
           </div>
         </section>
 
+        <section className="mb-8 mt-8">
+          <h2 className="sr-only">Account</h2>
+          <button
+            type="button"
+            data-testid="settings-sign-out"
+            className="min-h-11 cursor-pointer px-0 text-left text-[17px] hover:opacity-80"
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              void (async () => {
+                await releaseBrowserPushSubscription(headers);
+                document.cookie = "busyboy_test_user=; path=/; max-age=0";
+                await authClient.signOut().catch(() => undefined);
+                router.push("/sign-in");
+                router.refresh();
+              })();
+            }}
+          >
+            Sign out
+          </button>
+        </section>
+
         <section
           data-testid="settings-connections"
-          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="mb-4 hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
         >
           <h2 className="text-sm font-medium">Connections</h2>
           {loading && !connectors && !connectorError ? (
@@ -788,35 +858,13 @@ export function SettingsView({
           </div>
         </section>
 
-        <NotificationsSettings headers={headers} />
-
-        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
-          <h2 className="text-sm font-medium">Account</h2>
-          <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
-            Sign out to remove this browser from your notification devices.
-          </p>
-          <button
-            type="button"
-            data-testid="settings-sign-out"
-            className="mt-2 min-h-11 rounded-xl px-3 text-sm"
-            style={{ minHeight: 44 }}
-            onClick={() => {
-              void (async () => {
-                await releaseBrowserPushSubscription(headers);
-                document.cookie = "busyboy_test_user=; path=/; max-age=0";
-                await authClient.signOut().catch(() => undefined);
-                router.push("/sign-in");
-                router.refresh();
-              })();
-            }}
-          >
-            Sign out
-          </button>
-        </section>
+        <div className="hidden">
+          <NotificationsSettings headers={headers} />
+        </div>
 
         <section
           data-testid="settings-github"
-          className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
         >
           <h2 className="text-sm font-medium">GitHub</h2>
           {loading && !github && !githubError ? (
@@ -904,15 +952,9 @@ export function SettingsView({
           ) : null}
         </section>
 
-        <div className="mt-4">
-          <Button
-            className="min-h-11"
-            style={{ minHeight: 44 }}
-            onClick={onBack}
-          >
-            Back to chat
-          </Button>
-        </div>
+        <button type="button" className="sr-only" onClick={onBack}>
+          Back to chat
+        </button>
       </div>
     </div>
   );

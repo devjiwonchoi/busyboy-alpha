@@ -38,7 +38,7 @@ function TaskRow({
   const pr = parseGithubPullUrl(task.prUrl);
   const needsYou = isNeedsYouTask(task.status);
   return (
-    <li className="flex min-h-[52px] items-start gap-3 border-b border-[#efefec] py-3 last:border-b-0 md:items-center">
+    <li className="flex min-h-[52px] items-start gap-3 border-b border-[#efefec] py-3.5 last:border-b-0 md:items-center">
       <NavLink
         href={taskHref(task)}
         data-testid="task-row"
@@ -46,7 +46,7 @@ function TaskRow({
         data-status={task.status}
         className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-4"
       >
-        <span className="min-w-0 flex-1 break-words text-[15px] leading-[1.35]">
+        <span className="min-w-0 flex-1 break-words text-[16px] leading-[1.35]">
           {taskTitle(task)}
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm md:shrink-0 md:justify-end">
@@ -141,7 +141,7 @@ function ProjectHeading({
         href={`/projects/${project.id}`}
         data-testid="project-row"
         data-project-id={project.id}
-        className="flex min-w-0 flex-1 items-center gap-2 text-[17px] font-semibold leading-[1.35] hover:underline hover:underline-offset-[3px]"
+        className="flex min-w-0 flex-1 items-center gap-2 text-[18px] font-semibold leading-[1.35] hover:underline hover:underline-offset-[3px]"
       >
         <span className="min-w-0 break-words">{project.name}</span>
         {needsYou ? (
@@ -206,9 +206,9 @@ export function TasksPageList({
       data-testid="tasks-screen"
       className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-[960px] flex-1 flex-col overflow-y-auto px-5 pt-3 pb-8 md:px-10 md:pt-10">
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center">
-          <h1 className="text-[28px] leading-[1.2] font-semibold tracking-[-0.035em] md:text-[34px]">
+      <div className="mx-auto flex min-h-0 w-full max-w-[860px] flex-1 flex-col overflow-y-auto px-5 pt-2 pb-8 md:px-10 md:pt-12">
+        <div className="mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-center">
+          <h1 className="text-[34px] leading-[1.15] font-semibold tracking-[-0.035em] md:text-[40px]">
             Tasks
           </h1>
           <nav

@@ -13,7 +13,7 @@ export async function openMenu(page: Page) {
       await page.getByTestId("open-menu").click();
     }
     await expect(drawer).toBeVisible();
-    await expect(page.getByTestId("drawer-busyboy")).toBeVisible();
+    await expect(page.getByTestId("drawer-chat")).toBeVisible();
     await expect.poll(async () => drawerWidth(page)).toBeGreaterThan(200);
     await expect
       .poll(async () => (await drawer.boundingBox())?.x ?? -999)
@@ -54,18 +54,18 @@ export async function openSettings(page: Page) {
 
 export async function openOverview(page: Page) {
   await openMenu(page);
-  await page.getByTestId("drawer-overview").click();
+  await page.getByTestId("drawer-tasks").click();
   await expect(page.getByTestId("tasks-screen")).toBeVisible();
 }
 
 export async function openMemory(page: Page) {
-  await openMenu(page);
-  await page.getByTestId("memory-link").click();
+  await openSettings(page);
+  await page.getByTestId("settings-memory-link").click();
   await expect(page.getByTestId("memory-screen")).toBeVisible();
 }
 
 export async function openUsage(page: Page) {
-  await openMenu(page);
-  await page.getByTestId("usage-link").click();
+  await openSettings(page);
+  await page.getByTestId("settings-usage-link").click();
   await expect(page.getByTestId("usage-panel")).toBeVisible();
 }
