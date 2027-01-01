@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CaretLeftIcon, GearIcon } from "@/ui/icons";
+import { cn } from "@/ui/cn";
 
 export function Column({
   children,
@@ -13,7 +14,7 @@ export function Column({
   wide?: boolean;
   className?: string;
 }) {
-  return <div className={["column", wide ? "column-wide" : "", className].filter(Boolean).join(" ")}>{children}</div>;
+  return <div className={cn("column", wide ? "column-wide" : null, className)}>{children}</div>;
 }
 
 export function AppShell({
