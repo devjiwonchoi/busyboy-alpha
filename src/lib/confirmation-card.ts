@@ -61,6 +61,14 @@ export function isOpenConfirmationDecision(input: {
   if (input.payload?.superseded === true || input.payload?.skipped === true) {
     return false;
   }
+  if (
+    input.task &&
+    (input.task.status === "canceled" ||
+      input.task.status === "done" ||
+      input.task.status === "deleted")
+  ) {
+    return false;
+  }
   if (isConfirmationDecision(input.payload?.decision)) return false;
   const planId =
     typeof input.payload?.projectPlanId === "string"

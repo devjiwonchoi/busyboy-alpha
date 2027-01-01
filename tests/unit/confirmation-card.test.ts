@@ -67,6 +67,17 @@ describe("open decision counting", () => {
     ).toBe(false);
   });
 
+  it("excludes a skipped confirmation even when the task still needs you", () => {
+    expect(
+      isOpenConfirmationDecision({
+        kind: "confirmation",
+        payload: { status: "needs_you", skipped: true, decision: "hold" },
+        taskId: "task-1",
+        task: { status: "needs_you" },
+      }),
+    ).toBe(false);
+  });
+
   it("counts a live needs_you confirmation", () => {
     expect(
       isOpenConfirmationDecision({

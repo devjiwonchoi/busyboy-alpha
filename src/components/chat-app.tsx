@@ -1056,11 +1056,41 @@ export function ChatApp({
 
   async function skipActionCard(input: { messageId?: string; taskId?: string | null }) {
     setDecisionError(null);
+    tasksEpoch.current += 1;
+    if (input.messageId) {
+      setDecidedMessages((current) => ({ ...current, [input.messageId!]: "hold" }));
+      setMessages((current) =>
+        current.map((row) =>
+          row.kind === "confirmation" &&
+          (row.id === input.messageId || (input.taskId && row.taskId === input.taskId))
+            ? {
+                ...row,
+                payload: { ...(row.payload ?? {}), decision: "hold", skipped: true },
+              }
+            : row,
+        ),
+      );
+    }
+    if (input.taskId) {
+      setTaskNeedsYou((current) => current.filter((row) => row.taskId !== input.taskId));
+      setTasks((current) =>
+        current.map((task) =>
+          task.id === input.taskId ? { ...task, status: "canceled" } : task,
+        ),
+      );
+    } else if (input.messageId) {
+      setTaskNeedsYou((current) =>
+        current.filter(
+          (row) => row.id !== input.messageId && !row.actionHref.includes(input.messageId!),
+        ),
+      );
+    }
     try {
       const response = await clientFetch("/api/action-cards/skip", {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify(input),
+        keepalive: true,
       });
       const body = (await response.json().catch(() => null)) as {
         error?: string;
@@ -1068,6 +1098,7 @@ export function ChatApp({
       } | null;
       if (!response.ok || !body?.undoId) {
         setDecisionError(body?.error ?? "Could not skip that card.");
+        await Promise.all([refreshTasks(), refreshMessages()]);
         return;
       }
       setSkipUndoId(body.undoId);
@@ -1514,25 +1545,28 @@ export function ChatApp({
       : 0;
   const pendingItems = (
     tasksReady
-      ? taskNeedsYou.map((row) => {
+      ? taskNeedsYou.flatMap((row) => {
           const card = pendingCards.find((message) =>
             row.taskId
               ? message.taskId === row.taskId
               : message.id === row.id || row.actionHref.includes(message.id),
           );
+          if (row.taskId && !card) return [];
           if (card) {
             const item = pendingDecisionItem(card, tasks);
-            return { ...item, taskTitle: row.shortTitle || item.taskTitle };
+            return [{ ...item, taskTitle: row.shortTitle || item.taskTitle }];
           }
           const cardId = row.actionHref.includes("card=")
             ? decodeURIComponent(row.actionHref.split("card=")[1]?.split("&")[0] ?? row.id)
             : row.id;
-          return {
-            messageId: cardId,
-            label: row.shortTitle,
-            taskTitle: row.shortTitle,
-            tone: row.needsYouKind === "retry" ? ("failed" as const) : ("needs" as const),
-          };
+          return [
+            {
+              messageId: cardId,
+              label: row.shortTitle,
+              taskTitle: row.shortTitle,
+              tone: row.needsYouKind === "retry" ? ("failed" as const) : ("needs" as const),
+            },
+          ];
         })
       : pendingCards.map((card) => pendingDecisionItem(card, tasks))
   );
@@ -1877,9 +1911,15 @@ export function ChatApp({
               const first = pendingItems[0];
               if (!first) return;
               const card = pendingCards.find((row) => row.id === first.messageId);
+              const needs = taskNeedsYou.find(
+                (row) =>
+                  row.id === first.messageId ||
+                  row.taskId === first.messageId ||
+                  row.actionHref.includes(first.messageId),
+              );
               void skipActionCard({
-                messageId: first.messageId,
-                taskId: card?.taskId ?? null,
+                messageId: card?.id ?? first.messageId,
+                taskId: card?.taskId ?? needs?.taskId ?? null,
               });
             }}
           />
@@ -2004,9 +2044,15 @@ export function ChatApp({
             onJump={jumpToCard}
             onSkip={(item) => {
               const card = pendingCards.find((row) => row.id === item.messageId);
+              const needs = taskNeedsYou.find(
+                (row) =>
+                  row.id === item.messageId ||
+                  row.taskId === item.messageId ||
+                  row.actionHref.includes(item.messageId),
+              );
               void skipActionCard({
-                messageId: item.messageId,
-                taskId: card?.taskId ?? null,
+                messageId: card?.id ?? item.messageId,
+                taskId: card?.taskId ?? needs?.taskId ?? null,
               });
             }}
           />
