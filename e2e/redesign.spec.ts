@@ -65,7 +65,7 @@ test.describe("chat redesign isolated flows", () => {
     await expect(page.getByTestId("settings-usage-link")).toBeVisible();
   });
 
-  test("decision card has exactly Approve and Edit", async ({ page, e2eUser }) => {
+  test("decision card shows numbered options, Reply, and Skip", async ({ page, e2eUser }) => {
     await page.goto("/");
     const goal = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
@@ -75,6 +75,10 @@ test.describe("chat redesign isolated flows", () => {
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Edit" })).toHaveCount(1);
+    await expect(card.getByTestId("connector-confirm-approve")).toHaveText("1. Approve");
+    await expect(card.getByTestId("connector-confirm-edit")).toHaveText("2. Edit");
+    await expect(card.getByTestId("decision-reply")).toBeVisible();
+    await expect(card.getByTestId("decision-skip")).toBeVisible();
     await expect(card.getByTestId("connector-confirm-approve")).toHaveCount(1);
     await expect(card.getByTestId("connector-confirm-edit")).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Hold" })).toHaveCount(0);
@@ -251,11 +255,12 @@ test.describe("chat redesign isolated flows", () => {
       /\/tasks\//,
     );
     await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(card.getByTestId("recovery-confirm-approve")).toBeVisible();
     await card.getByTestId("recovery-confirm-approve").click();
     await expect(card.getByTestId("recovery-confirm-decided")).toHaveText("Approved", {
       timeout: 20_000,
     });
+    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
   });
 
   test("pinned needs-you strip jumps to one card and lists several", async ({

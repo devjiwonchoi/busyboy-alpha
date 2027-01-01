@@ -230,6 +230,14 @@ export const MAIN_TOOL_DISPLAY = {
     approval: "always",
     irreversible: true,
   },
+  ask_user: {
+    displayName: "Ask a question",
+    description: "Ask a multiple-choice question and wait for the answer.",
+    category: "tools",
+    loop: "main",
+    approval: "never",
+    irreversible: false,
+  },
 } as const satisfies Record<string, ToolDisplayMeta>;
 
 export const WORKER_TOOL_DISPLAY = {

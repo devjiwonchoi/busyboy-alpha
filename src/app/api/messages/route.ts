@@ -21,7 +21,13 @@ export async function GET(request: Request) {
     const { reconcileActionCards } = await import("@/lib/task-lifecycle");
     await reconcileActionCards(user.id);
     const rows = await resolveStalePendingReplies(user.id);
-    const messages = await hydrateMessageAttachments(user.id, rows);
+    const hydrated = await hydrateMessageAttachments(user.id, rows);
+    const { withCardOptions } = await import("@/lib/card-options");
+    const messages = hydrated.map((row) =>
+      row.kind === "confirmation"
+        ? { ...row, payload: withCardOptions(row.payload) }
+        : row,
+    );
     return Response.json(
       { messages },
       { headers: { "Cache-Control": "private, no-store" } },

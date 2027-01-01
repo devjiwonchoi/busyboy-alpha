@@ -35,7 +35,7 @@ test.describe("tasks lifecycle isolated flows", () => {
     const card = page.getByTestId("recovery-decision-card").last();
     await expect(card).toBeVisible({ timeout: 20_000 });
     await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(card.getByTestId("recovery-confirm-approve")).toBeVisible();
     await card.getByTestId("decision-skip").click();
     await expect(page.getByTestId("skip-undo-toast")).toBeVisible();
     await expect(card.getByTestId("decision-skip")).toHaveCount(0);
@@ -44,7 +44,7 @@ test.describe("tasks lifecycle isolated flows", () => {
       timeout: 20_000,
     });
     await expect(
-      page.getByTestId("recovery-decision-card").last().getByRole("button", { name: "Approve" }),
+      page.getByTestId("recovery-decision-card").last().getByTestId("recovery-confirm-approve"),
     ).toBeVisible();
   });
 

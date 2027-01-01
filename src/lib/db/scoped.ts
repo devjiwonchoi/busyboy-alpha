@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { storedStatusToProgress } from "../task-check-rows";
+import { withCardOptions } from "@/lib/card-options";
 import {
   agentHandoffs,
   agents,
@@ -947,7 +948,10 @@ export function createScopedDb(userId: string) {
         taskId: input.taskId ?? null,
         projectId: input.projectId ?? null,
         thread,
-        payload: input.payload ?? null,
+        payload:
+          input.kind === "confirmation"
+            ? withCardOptions(input.payload)
+            : (input.payload ?? null),
         tainted: input.tainted === true,
         createdAt: input.createdAt ?? new Date(),
       };
