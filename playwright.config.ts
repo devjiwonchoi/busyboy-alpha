@@ -103,7 +103,7 @@ export default defineConfig({
           BUSYBOY_ATTACHMENT_DIR: attachmentDir,
           BUSYBOY_PGLITE_MEMORY: "",
           DATABASE_URL: "",
-          ALLOWED_EMAILS: "tester@example.com,other@example.com",
+          ALLOWED_EMAILS: "tester@example.com,other@example.com,password@example.com",
           CRON_SECRET: "test-cron-secret",
           BUSYBOY_TASK_STALL_MS: "8000",
           BUSYBOY_RECOVERY_BACKOFF_MS: "0",

@@ -6,6 +6,7 @@ export type AppView =
   | "session"
   | "usage"
   | "settings"
+  | "password"
   | "capabilities"
   | "memories"
   | "project"
@@ -37,6 +38,9 @@ function route(
 export function parseAppPath(pathname: string): AppRoute {
   if (pathname === "/settings/capabilities") {
     return route("capabilities");
+  }
+  if (pathname === "/settings/password") {
+    return route("password");
   }
   if (pathname === "/settings") {
     return route("settings");

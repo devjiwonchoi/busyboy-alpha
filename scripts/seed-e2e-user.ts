@@ -4,6 +4,7 @@ import { SCHEMA_SQL } from "../src/lib/db/ddl";
 
 const email = (process.env.BUSYBOY_E2E_EMAIL ?? "tester@example.com").trim().toLowerCase();
 const password = process.env.BUSYBOY_E2E_PASSWORD ?? "correct-horse-battery";
+const passwordChangeEmail = "password@example.com";
 const blockedEmail = (
   process.env.BUSYBOY_E2E_BLOCKED_EMAIL ?? "not-invited@example.com"
 )
@@ -42,6 +43,13 @@ async function main() {
     accountId: "e2e-tester-account",
     name: "Tester",
     email,
+    password,
+  });
+  await provisionUser(db, {
+    id: "e2e-password-user",
+    accountId: "e2e-password-account",
+    name: "Password",
+    email: passwordChangeEmail,
     password,
   });
   await provisionUser(db, {
