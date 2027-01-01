@@ -174,7 +174,7 @@ export function DrawerBody({
             />
             <DrawerRow
               testId="settings-link"
-              selected={view === "settings"}
+              selected={view === "settings" || view === "capabilities"}
               label="Settings"
               icon={<SettingsIcon />}
               onClick={onSettings}

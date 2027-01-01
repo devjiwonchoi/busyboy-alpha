@@ -16,6 +16,7 @@ import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
+import { CapabilitiesView } from "@/components/capabilities-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppDrawer, DrawerBody, type RecentThread } from "@/components/app-drawer";
@@ -1229,6 +1230,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               ? "Memory"
               : view === "settings"
                 ? "Settings"
+                : view === "capabilities"
+                  ? "Capabilities"
                 : view === "usage"
                   ? "Usage"
                   : "BusyBoy";
@@ -1241,6 +1244,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           ? "detail-back"
           : view === "settings"
             ? "settings-back"
+            : view === "capabilities"
+              ? "capabilities-back"
             : view === "usage"
               ? "usage-back"
               : view === "memories"
@@ -1277,6 +1282,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     }
     if (view === "project" || view === "detail") {
       router.push("/projects");
+      return;
+    }
+    if (view === "capabilities") {
+      router.push("/settings");
       return;
     }
     router.push("/");
@@ -1469,6 +1478,13 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
         {view === "settings" ? (
           <SettingsView headers={headers} onBack={() => router.push("/")} />
+        ) : null}
+
+        {view === "capabilities" ? (
+          <CapabilitiesView
+            headers={headers}
+            onBack={() => router.push("/settings")}
+          />
         ) : null}
 
         {view === "memory" ? (
