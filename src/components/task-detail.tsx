@@ -70,8 +70,7 @@ export type TaskDetailModel = {
   stalled?: boolean;
   updatedAt?: string | Date | null;
   shortTitle?: string | null;
-  recoveryState?: string | null;
-  recoveryNote?: string | null;
+  recovering?: { attempt: number; description: string } | null;
   needsYouAction?: NeedsYouAction | null;
   stepProgress?: TaskStepProgress[];
   checks?: TaskCheckProgress[];
@@ -110,6 +109,7 @@ export function TaskDetail({
   onStatus,
   onPriority,
   onRetry,
+  onNeedsYouAction,
   onApprove,
   onEdit,
   retrying = false,
@@ -123,6 +123,7 @@ export function TaskDetail({
   onStatus: (status: TaskStatus) => void;
   onPriority: (priority: TaskPriority) => void;
   onRetry?: () => void;
+  onNeedsYouAction?: () => void;
   onApprove?: () => void;
   onEdit?: () => void;
   retrying?: boolean;
@@ -130,10 +131,11 @@ export function TaskDetail({
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
-  const recovering = task.recoveryState === "recovering";
+  const recovering = Boolean(task.recovering);
   const failed =
-    String(task.status) === "failed" ||
+    status === "failed" ||
     (status === "needs_you" && canRetryTask(task)) ||
+    Boolean(task.needsYouAction?.stored) ||
     task.needsYouAction?.type === "retry" ||
     task.needsYouAction?.type === "reconnect_github";
   const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
@@ -170,9 +172,17 @@ export function TaskDetail({
           },
         ];
   const action = task.needsYouAction ?? null;
-  const showAlign = status === "needs_you" && !task.editRequested && !canRetryTask(task);
+  const storedAction = Boolean(
+    action?.stored || (action as { kind?: string } | null)?.kind,
+  );
+  const showAlign =
+    status === "needs_you" &&
+    !task.editRequested &&
+    !canRetryTask(task) &&
+    !storedAction;
   const title = task.shortTitle?.trim() || taskTitle(task);
-  const failureText = (task.loopError || task.result || "").trim();
+  const failureText = (action?.reason || task.loopError || task.result || "").trim();
+  const attemptCount = action?.attempts?.length ?? 0;
 
   return (
     <div
@@ -208,6 +218,22 @@ export function TaskDetail({
               <p className="text-[15px] leading-[22px] text-[var(--ui-foreground)]">
                 {failureText}
               </p>
+            ) : null}
+            {failed && attemptCount > 0 ? (
+              <details data-testid="task-recovery-attempts">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]">
+                  Tried {attemptCount} {attemptCount === 1 ? "thing" : "things"}
+                  <RowChevron />
+                </summary>
+                <ul className="flex flex-col gap-1 pb-2 text-[14px] text-[var(--ui-muted-foreground)]">
+                  {action?.attempts?.map((attempt) => (
+                    <li key={`${attempt.at}-${attempt.what}`}>
+                      {attempt.what}
+                      {attempt.outcome ? ` · ${attempt.outcome}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             ) : null}
             <div data-testid="task-loop">
             <ol
@@ -390,11 +416,13 @@ export function TaskDetail({
               data-testid="task-recovering"
               className="text-[14px] text-[var(--ui-muted-foreground)]"
             >
-              {task.recoveryNote?.trim() || "Recovering"}
+              {task.recovering?.description || "Recovering"}
             </p>
           ) : recovering ? (
             <div data-testid="task-recovering" className="sr-only">
-              {task.recoveryNote?.trim() || "Recovering"}
+              {steps.find((step) => step.recoveryNote)?.recoveryNote ||
+                task.recovering?.description ||
+                "Recovering"}
             </div>
           ) : null}
 
@@ -572,14 +600,26 @@ export function TaskDetail({
               >
                 {action.label}
               </Link>
-            ) : action.type === "reconnect_github" ? (
+            ) : action.type === "reconnect_github" || action.type === "add_env_var" ? (
               <Link
                 data-testid="task-primary-action"
-                href="/settings"
+                href={
+                  typeof action.payload.href === "string" ? action.payload.href : "/settings"
+                }
                 className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)] no-underline"
               >
                 {action.label}
               </Link>
+            ) : storedAction ? (
+              <button
+                type="button"
+                data-testid="task-primary-action"
+                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)]"
+                disabled={retrying}
+                onClick={onNeedsYouAction}
+              >
+                {retrying ? "Starting…" : action.label}
+              </button>
             ) : action.type === "answer" ? (
               <Link
                 data-testid="task-primary-action"

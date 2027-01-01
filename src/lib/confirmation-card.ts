@@ -93,7 +93,6 @@ export function canRetryTask(task: {
   } | null;
 }): boolean {
   if (task.editRequested) return false;
-  if (task.status === "failed") return true;
   if (task.status !== "needs_you") return false;
   if (task.needsYouAction?.kind) {
     return (

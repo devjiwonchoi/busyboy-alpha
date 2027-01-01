@@ -21,6 +21,7 @@ export type ListTaskInput = {
   result?: string | null;
   currentStep?: number;
   loopError?: string | null;
+  needsYouAction?: { kind?: string | null } | null;
   prUrl?: string | null;
   prState?: string | null;
   projectId?: string | null;
@@ -116,8 +117,9 @@ export function deriveNeedsYouKind(
   const status = normalizeStatus(task.status);
   if (isClosedPrState(task.prState)) return null;
   if (status === "ready_for_review") return "review";
+  if (status === "failed") return "retry";
   if (status !== "needs_you") return null;
-  if (canRetryTask(task)) return "retry";
+  if (task.needsYouAction?.kind || canRetryTask(task)) return "retry";
   if (task.editRequested) return "answer";
   return "approve";
 }

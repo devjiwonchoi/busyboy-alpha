@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { createScopedDb } from "@/lib/db/scoped";
 import { getDb } from "@/lib/db/client";
-import { taskChecks, taskSteps, tasks } from "@/lib/db/schema";
+import { taskChecks, taskSteps } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { isTaskStalled } from "@/lib/tasks-list-data";
@@ -13,6 +13,7 @@ import {
   deriveNeedsYouAction,
   splitEndStateChecks,
 } from "@/lib/task-progress-model";
+import { parseNeedsYouAction, recoveringState } from "@/lib/needs-you-action";
 import type {
   TaskCheckChecker,
   TaskCheckStatus,
@@ -84,10 +85,11 @@ export async function syncTaskProgress(userId: string, taskId: string) {
   const sql = await getDb();
   const stalled = isTaskStalled(task);
   const status = normalizeStatus(task.status);
+  const recovering = recoveringState(task);
   const failed =
     String(task.status) === "failed" ||
+    Boolean(parseNeedsYouAction(task.needsYouAction)) ||
     (status === "needs_you" && canRetryTask({ ...task, stalled }));
-  const recovering = task.recoveryState === "recovering";
   const now = new Date();
 
   const existingSteps = await db.listTaskSteps(taskId);
@@ -98,12 +100,12 @@ export async function syncTaskProgress(userId: string, taskId: string) {
       taskStatus: status,
       stalled,
       failed,
-      recovering,
+      recovering: Boolean(recovering),
     });
     const current = existingSteps.find((row) => row.sortOrder === index);
     const recoveryNote =
       recovering && index === task.currentStep
-        ? task.recoveryNote?.trim() || "Recovering"
+        ? `Recovering · ${recovering.description.replace(/\.$/, "").replace(/^./, (ch) => ch.toLowerCase())} (attempt ${recovering.attempt})`
         : null;
     if (!current) {
       await sql.insert(taskSteps).values({
@@ -201,14 +203,9 @@ export async function syncTaskProgress(userId: string, taskId: string) {
   const action = deriveNeedsYouAction({
     ...task,
     stalled,
+    recovering,
     checks,
   });
-  if (JSON.stringify(task.needsYouAction ?? null) !== JSON.stringify(action)) {
-    await sql
-      .update(tasks)
-      .set({ needsYouAction: action })
-      .where(and(eq(tasks.userId, userId), eq(tasks.id, taskId)));
-  }
 
   return {
     steps: await db.listTaskSteps(taskId),

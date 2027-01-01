@@ -317,8 +317,7 @@ export function ChatApp({
               stepProgress: task.stepProgress ?? prev.stepProgress,
               checks: task.checks ?? prev.checks,
               needsYouAction: task.needsYouAction ?? prev.needsYouAction,
-              recoveryState: task.recoveryState ?? prev.recoveryState,
-              recoveryNote: task.recoveryNote ?? prev.recoveryNote,
+              recovering: task.recovering ?? prev.recovering,
             };
           });
         });
@@ -870,7 +869,7 @@ export function ChatApp({
     }
   }
 
-  async function retryTask(taskId: string) {
+  async function retryTask(taskId: string, storedAction = false) {
     setRetryingTaskId(taskId);
     tasksEpoch.current += 1;
     setTasks((current) =>
@@ -881,10 +880,15 @@ export function ChatApp({
       ),
     );
     try {
-      const response = await clientFetch(`/api/tasks/${taskId}/retry`, {
-        method: "POST",
-        headers,
-      });
+      const response = await clientFetch(
+        storedAction
+          ? `/api/tasks/${taskId}/needs-you-action`
+          : `/api/tasks/${taskId}/retry`,
+        {
+          method: "POST",
+          headers,
+        },
+      );
       if (response.ok) {
         const data = (await response.json().catch(() => null)) as {
           task?: TaskRow | null;
@@ -1583,6 +1587,7 @@ export function ChatApp({
             onStatus={(status) => void patchTask(selectedTask.id, { status })}
             onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
             onRetry={() => void retryTask(selectedTask.id)}
+            onNeedsYouAction={() => void retryTask(selectedTask.id, true)}
             onApprove={() => void confirm(selectedTask.id, "approve")}
             onEdit={() => void confirm(selectedTask.id, "edit")}
             retrying={retryingTaskId === selectedTask.id}

@@ -558,9 +558,6 @@ export function createScopedDb(userId: string) {
         needsYouAction: null,
         shortTitle: normalizeShortTitle(input.shortTitle, input),
         prState: null,
-        recoveryState: null,
-        recoveryNote: null,
-        needsYouAction: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -617,9 +614,6 @@ export function createScopedDb(userId: string) {
         } | null;
         shortTitle: string | null;
         prState: string | null;
-        recoveryState: string | null;
-        recoveryNote: string | null;
-        needsYouAction: import("./schema").NeedsYouAction | null;
       }>,
     ) {
       const db = await getDb();

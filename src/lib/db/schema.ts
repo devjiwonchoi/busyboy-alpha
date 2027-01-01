@@ -241,9 +241,6 @@ export const tasks = pgTable(
     needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
     shortTitle: text("short_title"),
     prState: text("pr_state"),
-    recoveryState: text("recovery_state"),
-    recoveryNote: text("recovery_note"),
-    needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -257,12 +254,6 @@ export const tasks = pgTable(
     uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
   ],
 );
-
-export type NeedsYouAction = {
-  label: string;
-  type: string;
-  payload: Record<string, unknown>;
-};
 
 export type TaskStepStatus = "pending" | "running" | "done" | "stalled" | "failed";
 export type TaskCheckStatus = "pending" | "pass" | "fail";

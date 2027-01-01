@@ -52,7 +52,7 @@ export async function GET(
           stalled: isTaskStalled(fresh),
           stepProgress: progress?.steps ?? [],
           checks: progress?.checks ?? [],
-          needsYouAction: fresh.needsYouAction ?? progress?.action ?? null,
+          needsYouAction: progress?.action ?? fresh.needsYouAction ?? null,
         },
         parent,
         children,

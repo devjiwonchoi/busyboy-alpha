@@ -34,8 +34,10 @@ describe("task progress model", () => {
         currentStep: 1,
         needsYouAction: {
           label: "Reconnect GitHub",
-          type: "reconnect_github",
-          payload: {},
+          kind: "reconnect_github",
+          payload: { href: "/settings" },
+          reason: "GitHub rejected the current credentials.",
+          attempts: [],
         },
       })?.label,
     ).toBe("Reconnect GitHub");

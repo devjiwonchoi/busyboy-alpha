@@ -146,15 +146,18 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("task-loop-pr")).toBeVisible();
   });
 
-  test("failed tasks show a red row that opens Retry on detail", async ({ page }) => {
+  test("failed tasks show a red row that opens the needs-you action on detail", async ({
+    page,
+  }) => {
     test.setTimeout(120_000);
     const goal = `Draft a checklist fail ${Date.now()} __BUSYBOY_FORCE_WORKER_ERROR__`;
     await page.goto("/");
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, "checklist fail");
     await expect
       .poll(async () => (await taskByIntention(page, "checklist fail"))?.status ?? "", {
-        timeout: 45_000,
+        timeout: 60_000,
       })
       .toBe("needs_you");
     const task = await taskByIntention(page, "checklist fail");
@@ -168,7 +171,9 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
     await row.click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(page.getByTestId("task-retry")).toBeVisible();
+    await expect(
+      page.getByTestId("task-primary-action").or(page.getByTestId("task-retry")),
+    ).toBeVisible();
   });
 
   test("detail renders persisted steps and check links", async ({ page }) => {
@@ -391,8 +396,13 @@ test.describe("Tasks list screenshots", () => {
     await page.getByRole("button", { name: "Send" }).click();
     await waitForTaskAndApprove(page, `failshot ${stamp}`);
     await expect
+      .poll(async () => (await taskByIntention(page, `failshot ${stamp}`))?.status ?? "", {
+        timeout: 60_000,
+      })
+      .toBe("needs_you");
+    await expect
       .poll(async () => (await taskByIntention(page, `failshot ${stamp}`))?.needsYouKind ?? "", {
-        timeout: 45_000,
+        timeout: 20_000,
       })
       .toBe("retry");
     const failed = await taskByIntention(page, `failshot ${stamp}`);
@@ -436,7 +446,9 @@ test.describe("Tasks list screenshots", () => {
 
       await page.goto(`/tasks/${failed!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
-      await expect(page.getByTestId("task-retry")).toBeVisible();
+      await expect(
+        page.getByTestId("task-primary-action").or(page.getByTestId("task-retry")),
+      ).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-exhausted.png`);
     }
   });
