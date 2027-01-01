@@ -23,13 +23,32 @@ export async function POST(request: Request) {
     const json = (await request.json().catch(() => null)) as {
       recovering?: boolean;
       extraPlan?: boolean;
+      researchNote?: boolean;
     } | null;
     const db = createScopedDb(user.id);
+    if (json?.researchNote) {
+      const task = await db.insertTask({
+        intention: "Summarize design research",
+        endState: "The research note lists the findings.",
+        steps: ["Read the notes", "Write the summary"],
+        status: "done",
+      });
+      await db.updateTask(task.id, {
+        result:
+          "GitHub stars rose after the design tokens shipped. The note mentions GitHub tokens only as a research finding.",
+        currentStep: 2,
+      });
+      return Response.json({
+        taskId: task.id,
+        refNumber: task.refNumber,
+      });
+    }
     const task = await db.insertTask({
       intention: "Daily task summary",
       endState: "Today's tasks are summarized",
       steps: ["Collect open tasks", "Write the summary"],
       status: json?.recovering ? "in_progress" : "needs_you",
+      repoFullName: "acme/web-app",
     });
     await db.updateTask(task.id, {
       result: "GitHub access expired",

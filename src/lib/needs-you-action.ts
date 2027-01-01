@@ -51,6 +51,7 @@ export function heuristicNeedsYouAction(input: {
   error: string;
   intention?: string;
   endState?: string;
+  repoFullName?: string | null;
   attempts?: NeedsYouAttempt[];
 }): NeedsYouAction {
   const error = input.error.trim() || "The task could not be finished.";
@@ -85,10 +86,9 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
-  if (
-    /github/.test(lower) &&
-    /(read access|could not resolve github\.com|github read)/.test(lower)
-  ) {
+  const repoTask = Boolean(input.repoFullName?.trim());
+
+  if (repoTask && /could not resolve github\.com/.test(lower)) {
     return {
       label: "Restore GitHub read access",
       kind: "reconnect_github",
@@ -98,7 +98,7 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
-  if (/connect github to run this repository task/.test(lower)) {
+  if (repoTask && /connect github to run this repository task/.test(lower)) {
     return {
       label: "Connect GitHub",
       kind: "reconnect_github",
@@ -108,10 +108,7 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
-  if (
-    /github/.test(lower) &&
-    /(auth|credential|401|403|permission|token|reconnect|write access)/.test(lower)
-  ) {
+  if (repoTask && /github write access for \S+ is not available/.test(lower)) {
     return {
       label: "Reconnect GitHub",
       kind: "reconnect_github",

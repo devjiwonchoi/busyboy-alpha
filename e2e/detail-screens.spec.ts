@@ -88,6 +88,26 @@ test.describe("end state evidence and step session", () => {
     await page.getByTestId("session-fullscreen-close").click();
   });
 
+  test("opens evidence from the check id listed on the task", async ({ page }) => {
+    const seeded = await page.request.post("/api/tasks/test-recovery-fixture", {
+      headers: { "content-type": "application/json" },
+      data: { researchNote: true },
+    });
+    expect(seeded.ok()).toBe(true);
+    const created = (await seeded.json()) as { taskId: string; refNumber: number };
+    const detail = await page.request.get(`/api/tasks/${created.taskId}`);
+    expect(detail.ok()).toBe(true);
+    const body = (await detail.json()) as {
+      task: { checks?: Array<{ id: string; criterion: string }> };
+    };
+    const check = body.task.checks?.[0];
+    expect(check?.id).toBeTruthy();
+    await page.goto(`/tasks/${created.refNumber}/checks/${check!.id}`);
+    await expect(page.getByTestId("check-evidence")).toBeVisible();
+    await expect(page.getByRole("heading", { name: check!.criterion })).toBeVisible();
+    await expect(page.getByTestId("check-load-error")).toHaveCount(0);
+  });
+
   test("hides another user's check and session", async ({ page, playwright, baseURL }) => {
     const fixture = await seed(page);
     const other = await playwright.request.newContext({

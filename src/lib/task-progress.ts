@@ -12,9 +12,10 @@ import { normalizeStatus } from "@/lib/task-model";
 import {
   checkerForCriterion,
   deriveNeedsYouAction,
+  isGithubConnectWait,
   splitEndStateChecks,
 } from "@/lib/task-progress-model";
-import { parseNeedsYouAction, recoveringState } from "@/lib/needs-you-action";
+import { recoveringState } from "@/lib/needs-you-action";
 import type {
   TaskProgressCheckChecker as TaskCheckChecker,
   TaskProgressCheckStatus as TaskCheckStatus,
@@ -104,10 +105,12 @@ export async function syncTaskProgress(userId: string, taskId: string) {
   const stalled = isTaskStalled(task);
   const status = normalizeStatus(task.status);
   const recovering = recoveringState(task);
+  const waitingOnGithub = isGithubConnectWait(task);
   const failed =
-    String(task.status) === "failed" ||
-    Boolean(parseNeedsYouAction(task.needsYouAction)) ||
-    (status === "needs_you" && canRetryTask({ ...task, stalled }));
+    !waitingOnGithub &&
+    (String(task.status) === "failed" ||
+      Boolean(task.needsYouAction) ||
+      (status === "needs_you" && canRetryTask({ ...task, stalled })));
   const now = new Date();
 
   const existingSteps = await db.listTaskSteps(taskId);

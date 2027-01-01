@@ -47,10 +47,6 @@ export function loopStepperIndex(phase: string | null | undefined, status: strin
   return 4;
 }
 
-function githubAccessFailure(text: string): boolean {
-  return /github/i.test(text) && /(expired|reconnect|access|token|401|403)/i.test(text);
-}
-
 export function uiActionFromStored(value: unknown): NeedsYouAction | null {
   const stored = parseNeedsYouAction(value);
   if (!stored) return null;
@@ -74,11 +70,15 @@ export function deriveNeedsYouAction(task: {
   stalled?: boolean;
   recovering?: { attempt: number; description: string } | null;
   needsYouAction?: StoredNeedsYouAction | NeedsYouAction | null;
+  repoFullName?: string | null;
   checks?: Array<{ id: string; criterion: string; status: string; checker: string }>;
 }): NeedsYouAction | null {
   const stored = uiActionFromStored(task.needsYouAction);
-  if (stored) return stored;
+  const ignoredReconnect =
+    stored?.type === "reconnect_github" && !task.repoFullName?.trim();
+  if (stored && !ignoredReconnect) return stored;
   const status = normalizeStatus(task.status);
+  const retryTask = ignoredReconnect ? { ...task, needsYouAction: null } : task;
   if (task.recovering) return null;
   if (task.stalled && status === "in_progress") return null;
   if (status === "ready_for_review") {
@@ -102,23 +102,32 @@ export function deriveNeedsYouAction(task: {
   if (status === "needs_you" && task.editRequested) {
     return { label: "Answer", type: "answer", payload: {} };
   }
-  if (status === "needs_you" && !canRetryTask(task)) {
+  if (status === "needs_you" && !canRetryTask(retryTask)) {
     return { label: "Approve", type: "approve", payload: {} };
   }
-  const failureText = `${task.loopError ?? ""} ${task.result ?? ""}`;
   if (
-    (status === "needs_you" && canRetryTask(task)) ||
+    (status === "needs_you" && canRetryTask(retryTask)) ||
     status === "failed" ||
     task.stalled
   ) {
-    if (githubAccessFailure(failureText)) {
-      return {
-        label: "Reconnect GitHub",
-        type: "reconnect_github",
-        payload: { href: "/settings" },
-      };
-    }
     return { label: "Retry", type: "retry", payload: {} };
   }
   return null;
+}
+
+export function isGithubConnectWait(task: {
+  status: string;
+  needsYouAction?: unknown;
+}): boolean {
+  if (normalizeStatus(task.status) !== "needs_you") return false;
+  const stored = parseNeedsYouAction(task.needsYouAction);
+  const ui = task.needsYouAction && typeof task.needsYouAction === "object"
+    ? (task.needsYouAction as { type?: string; label?: string; reason?: string; attempts?: unknown[] })
+    : null;
+  const kind = stored?.kind ?? ui?.type;
+  if (kind !== "reconnect_github") return false;
+  const attempts = stored?.attempts ?? ui?.attempts ?? [];
+  if (attempts.length > 0) return false;
+  const text = `${stored?.label ?? ui?.label ?? ""} ${stored?.reason ?? ui?.reason ?? ""}`;
+  return /connect github/i.test(text);
 }
