@@ -1,8 +1,39 @@
-/* BusyBoy spacing, type, and radius tokens. Colors stay on --ui-* from the UI SDK.
-   Spacing: 4, 8, 12, 16, 24, 32. Type: Title, Section, Body, Meta. Weights: 400 and 700.
-   Radii: 8 and 16. */
+/* BusyBoy design tokens — the single source the app imports verbatim.
+   Every value used by primitives.css and the screens comes from here. */
 
 :root {
+  color-scheme: light dark;
+
+  /* Color: existing app --ui-* palette (light-dark) */
+  --ui-background: light-dark(oklch(1 0 0), oklch(0.145 0 0));
+  --ui-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+  --ui-muted: light-dark(oklch(0.967 0 0), oklch(0.226 0 0));
+  --ui-muted-foreground: light-dark(oklch(0.528 0 0), oklch(0.706 0 0));
+  --ui-border: light-dark(oklch(0.919 0 0), oklch(0.285 0 0)); /* inputs + focus only */
+  --ui-input: light-dark(oklch(0.64 0 0), oklch(0.52 0 0));
+  --ui-ring: light-dark(oklch(0.55 0 0), oklch(0.62 0 0));
+  --ui-primary: var(--ui-foreground);
+  --ui-primary-foreground: var(--ui-background);
+  --ui-accent: light-dark(oklch(0.49 0.22 264), oklch(0.64 0.18 264));
+  --ui-accent-foreground: light-dark(oklch(0.99 0 0), oklch(0.99 0 0));
+  --ui-success: light-dark(oklch(0.62 0.17 145), oklch(0.74 0.15 145));
+  --ui-warning: light-dark(oklch(0.75 0.16 75), oklch(0.82 0.14 80));
+  --ui-needs: light-dark(oklch(0.52 0.12 70), oklch(0.82 0.12 80));
+  --ui-running: light-dark(oklch(0.55 0.16 255), oklch(0.72 0.14 255));
+  --ui-destructive: light-dark(oklch(0.552 0.224 25.5), oklch(0.712 0.181 22.8));
+  --ui-pressed: var(--ui-muted);
+
+  /* Type */
+  --ui-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ui-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-weight-regular: 400;
+  --ui-weight-strong: 600;
+  --ui-title-size: 28px;   --ui-title-line: 32px;   --ui-title-weight: 600;
+  --ui-section-size: 20px; --ui-section-line: 24px; --ui-section-weight: 600;
+  --ui-body-size: 16px;    --ui-body-line: 24px;    --ui-body-weight: 400;
+  --ui-meta-size: 13px;    --ui-meta-line: 16px;    --ui-meta-weight: 400;
+
+  /* Spacing: 0 / 4 / 8 / 12 / 16 / 24 / 32 */
   --ui-space-0: 0px;
   --ui-space-1: 4px;
   --ui-space-2: 8px;
@@ -11,67 +42,38 @@
   --ui-space-6: 24px;
   --ui-space-8: 32px;
 
-  --ui-text-title: 28px;
-  --ui-leading-title: 1.15;
-  --ui-weight-title: 700;
-  --ui-tracking-title: -0.03em;
+  /* Radii: 2 values */
+  --ui-radius-sm: 4px;   /* assistant bubble tail, small chips */
+  --ui-radius-lg: 16px;  /* bubbles, cards, buttons, rows, inputs */
 
-  --ui-text-section: 17px;
-  --ui-leading-section: 24px;
-  --ui-weight-section: 700;
-  --ui-tracking-section: 0em;
+  /* Icons */
+  --ui-icon-sm: 16px;
+  --ui-icon-md: 20px;
+  --ui-icon-lg: 24px;
 
-  --ui-text-body: 16px;
-  --ui-leading-body: 22px;
-  --ui-weight-body: 400;
-  --ui-tracking-body: 0em;
-
-  --ui-text-meta: 13px;
-  --ui-leading-meta: 18px;
-  --ui-weight-meta: 400;
-  --ui-tracking-meta: 0em;
-
-  --ui-weight-regular: 400;
-  --ui-weight-bold: 700;
-
-  --ui-radius: 8px;
-  --ui-radius-lg: 16px;
-
-  --ui-page-max: 720px;
+  /* Controls */
   --ui-tap: 44px;
+  --ui-control-h: 48px;
+  --ui-header-h: 56px;
+
+  /* Layout */
+  --ui-bp-tablet: 768px;
+  --ui-bp-desktop: 1024px;
+  --ui-gutter: var(--ui-space-4);
+  --ui-column: 720px;       /* single content column max width */
+  --ui-column-wide: 1120px; /* tasks list + detail two-pane */
+  --ui-rail-w: 72px;
+  --ui-safe-top: env(safe-area-inset-top, 0px);
+  --ui-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@theme inline {
-  --spacing-ui-0: var(--ui-space-0);
-  --spacing-ui-1: var(--ui-space-1);
-  --spacing-ui-2: var(--ui-space-2);
-  --spacing-ui-3: var(--ui-space-3);
-  --spacing-ui-4: var(--ui-space-4);
-  --spacing-ui-6: var(--ui-space-6);
-  --spacing-ui-8: var(--ui-space-8);
-
-  --text-ui-title: var(--ui-text-title);
-  --text-ui-title--line-height: var(--ui-leading-title);
-  --text-ui-title--font-weight: var(--ui-weight-title);
-  --text-ui-title--letter-spacing: var(--ui-tracking-title);
-
-  --text-ui-section: var(--ui-text-section);
-  --text-ui-section--line-height: var(--ui-leading-section);
-  --text-ui-section--font-weight: var(--ui-weight-section);
-  --text-ui-section--letter-spacing: var(--ui-tracking-section);
-
-  --text-ui-body: var(--ui-text-body);
-  --text-ui-body--line-height: var(--ui-leading-body);
-  --text-ui-body--font-weight: var(--ui-weight-body);
-  --text-ui-body--letter-spacing: var(--ui-tracking-body);
-
-  --text-ui-meta: var(--ui-text-meta);
-  --text-ui-meta--line-height: var(--ui-leading-meta);
-  --text-ui-meta--font-weight: var(--ui-weight-meta);
-  --text-ui-meta--letter-spacing: var(--ui-tracking-meta);
-
-  --radius-ui: var(--ui-radius);
-  --radius-ui-lg: var(--ui-radius-lg);
-
-  --container-ui-page: var(--ui-page-max);
+@media (min-width: 768px) {
+  :root { --ui-gutter: var(--ui-space-6); }
 }
+@media (min-width: 1024px) {
+  :root { --ui-gutter: var(--ui-space-8); }
+}
+
+/* Theme override for previews: ?theme=dark|light sets data-theme on <html>. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

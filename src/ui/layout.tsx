@@ -182,7 +182,7 @@ export function Button({
     <UiButton
       type={type}
       className={cx(
-        "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-ui-lg px-ui-4 text-ui-body font-bold disabled:opacity-60",
+        "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-ui-lg px-ui-4 text-ui-body font-ui-strong disabled:opacity-60",
         BUTTON_CLASS[variant],
         className,
       )}

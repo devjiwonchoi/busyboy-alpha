@@ -16,29 +16,36 @@ describe("design tokens", () => {
       "--ui-space-4: 16px",
       "--ui-space-6: 24px",
       "--ui-space-8: 32px",
-      "--ui-text-title",
-      "--ui-text-section",
-      "--ui-text-body",
-      "--ui-text-meta",
+      "--ui-title-size: 28px",
+      "--ui-section-size: 20px",
+      "--ui-body-size: 16px",
+      "--ui-meta-size: 13px",
       "--ui-weight-regular: 400",
-      "--ui-weight-bold: 700",
-      "--ui-radius: 8px",
+      "--ui-weight-strong: 600",
+      "--ui-radius-sm: 4px",
       "--ui-radius-lg: 16px",
       "--ui-tap: 44px",
+      "--ui-header-h: 56px",
+      "--ui-bp-tablet: 768px",
+      "--ui-bp-desktop: 1024px",
+      "--ui-column: 720px",
+      "--ui-column-wide: 1120px",
     ]) {
       expect(tokens).toContain(token);
     }
   });
 
   it("maps tokens into the Tailwind theme", () => {
-    expect(tokens).toContain("@theme inline");
-    expect(tokens).toContain("--spacing-ui-4: var(--ui-space-4)");
-    expect(tokens).toContain("--text-ui-title: var(--ui-text-title)");
-    expect(tokens).toContain("--radius-ui-lg: var(--ui-radius-lg)");
+    expect(globals).toContain("--spacing-ui-4: var(--ui-space-4)");
+    expect(globals).toContain("--text-ui-title: var(--ui-title-size)");
+    expect(globals).toContain("--radius-ui-lg: var(--ui-radius-lg)");
     expect(tokens).not.toContain("--ui-space-5");
     expect(tokens).not.toContain("--ui-radius-md");
     expect(tokens).not.toContain("--ui-radius-full");
     expect(globals).toContain('@import "../ui/tokens.css"');
+    expect(globals.indexOf('@import "../ui/tokens.css"')).toBeGreaterThan(
+      globals.indexOf('@import "@ui-sdk/core/web.css"'),
+    );
   });
 });
 
