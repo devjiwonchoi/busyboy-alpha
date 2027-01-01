@@ -1,5 +1,24 @@
 import { expect, test, type Page } from "./fixtures";
 
+const PLAN_PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d4948445200000190000000c80802000000497720b5000002054944415478daedd4310d00000804b1778244b4e208150c244daae0864bf500bc100900c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c803b0b54bb90955ffcbe6d0000000049454e44ae426082",
+  "hex",
+);
+
+async function sendPlanRequest(page: Page, goal: string) {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: `plan-${Date.now()}.png`,
+    mimeType: "image/png",
+    buffer: PLAN_PNG,
+  });
+  await expect(page.getByTestId("composer-attachment")).toHaveAttribute(
+    "data-status",
+    "ready",
+  );
+  await page.getByLabel("Message").fill(goal);
+  await page.getByRole("button", { name: "Send" }).click();
+}
+
 async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
   const box = await locator.boundingBox();
   expect(box).toBeTruthy();
@@ -129,8 +148,7 @@ test.describe("chat redesign isolated flows", () => {
   }) => {
     await page.goto("/");
     const goal = `Write a plan card contract ${Date.now()}`;
-    await page.getByLabel("Message").fill(goal);
-    await page.getByRole("button", { name: "Send" }).click();
+    await sendPlanRequest(page, goal);
     const card = page.getByTestId("confirmation-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByTestId("plan-card-open")).toBeVisible();
@@ -145,16 +163,22 @@ test.describe("chat redesign isolated flows", () => {
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
     await expect(card.getByText("View plan")).toHaveCount(0);
 
-    const cardIntention = await card.getByTestId("task-contract-intention").innerText();
-    const cardEnd = await card.getByTestId("task-contract-end-state").innerText();
-    const cardSteps = await card.getByTestId("task-steps").innerText();
+    const contractText = async (root: ReturnType<Page["getByTestId"]>) => ({
+      intention: (await root.getByTestId("task-contract-intention").innerText()).trim(),
+      endState: (await root.getByTestId("task-contract-end-state").locator("li > span").allInnerTexts())
+        .map((line) => line.trim())
+        .filter((line) => line && line !== "Pending" && line !== "Complete" && line !== "In progress"),
+      steps: (await root.getByTestId("task-steps").locator("li > span").allInnerTexts())
+        .map((line) => line.trim())
+        .filter((line) => line && line !== "Pending" && line !== "Complete" && line !== "In progress"),
+    });
+    const cardContract = await contractText(card);
 
     await card.getByTestId("plan-card-open").click();
     await expect(page).toHaveURL(/\/tasks\//);
-    await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(page.getByTestId("task-contract-intention")).toHaveText(cardIntention);
-    await expect(page.getByTestId("task-contract-end-state")).toHaveText(cardEnd);
-    await expect(page.getByTestId("task-steps")).toHaveText(cardSteps);
+    const detail = page.getByTestId("task-detail");
+    await expect(detail).toBeVisible();
+    expect(await contractText(detail)).toEqual(cardContract);
   });
 
   test("approved plan card updates step progress live without reload", async ({
@@ -162,8 +186,7 @@ test.describe("chat redesign isolated flows", () => {
   }) => {
     await page.goto("/");
     const goal = `Write a live plan card ${Date.now()} __BUSYBOY_SLOW_TASK__`;
-    await page.getByLabel("Message").fill(goal);
-    await page.getByRole("button", { name: "Send" }).click();
+    await sendPlanRequest(page, goal);
     const card = page.getByTestId("confirmation-card").last();
     await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
     await expect(card.locator('[data-step-state="pending"]')).toHaveCount(3);
