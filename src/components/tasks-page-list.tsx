@@ -1,8 +1,15 @@
 "use client";
 
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
 import { FormError } from "@/components/form-error";
 import { NavLink } from "@/components/nav-link";
 import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { TaskRowActions } from "@/components/task-row-actions";
 import type { ProjectListItem, TaskListItem } from "@/components/tasks-list";
 import { taskHref } from "@/lib/app-routes";
 import {
@@ -71,21 +78,26 @@ function StatusDot({
 function TaskRow({
   task,
   section,
+  onCancel,
+  onDelete,
 }: {
   task: EnrichedListTask;
   section: "needs_you" | "stalled" | "running" | "queued" | "done";
+  onCancel: (taskId: string) => void;
+  onDelete: (taskId: string) => void;
 }) {
   const href = task.actionHref || taskHref(task);
   return (
     <li>
-      <NavLink
+      <TaskRowActions
         href={href}
-        data-testid="task-row"
-        data-task-id={task.id}
-        data-status={task.status}
-        data-section={section}
-        data-needs-you-kind={task.needsYouKind ?? undefined}
-        className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+        testId="task-row"
+        taskId={task.id}
+        status={task.status}
+        section={section}
+        needsYouKind={task.needsYouKind ?? undefined}
+        onCancel={() => onCancel(task.id)}
+        onDelete={() => onDelete(task.id)}
       >
         {section === "needs_you" || section === "stalled" || section === "running" ? (
           <StatusDot section={section} needsYouKind={task.needsYouKind} />
@@ -96,7 +108,7 @@ function TaskRow({
           {task.shortTitle}
         </span>
         <RowChevron />
-      </NavLink>
+      </TaskRowActions>
     </li>
   );
 }
@@ -108,6 +120,8 @@ function CollapseGroup({
   listTestId,
   tasks,
   section,
+  onCancel,
+  onDelete,
 }: {
   label: string;
   count: number;
@@ -115,6 +129,8 @@ function CollapseGroup({
   listTestId: string;
   tasks: EnrichedListTask[];
   section: "queued" | "done";
+  onCancel: (taskId: string) => void;
+  onDelete: (taskId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   if (count === 0) return null;
@@ -132,7 +148,13 @@ function CollapseGroup({
       {open ? (
         <ul data-testid={listTestId} className="flex flex-col">
           {tasks.map((task) => (
-            <TaskRow key={task.id} task={task} section={section} />
+            <TaskRow
+              key={task.id}
+              task={task}
+              section={section}
+              onCancel={onCancel}
+              onDelete={onDelete}
+            />
           ))}
         </ul>
       ) : null}
@@ -166,6 +188,7 @@ export function TasksPageList({
   loading = false,
   error = null,
   onRetry,
+  onChanged,
 }: {
   tasks: TasksPageItem[];
   projects?: ProjectListItem[];
@@ -174,8 +197,21 @@ export function TasksPageList({
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  onChanged?: () => void;
 }) {
   const tasksView = parseTasksView(typeof view === "string" ? view : null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  async function cancelTask(taskId: string) {
+    await fetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
+    onChanged?.();
+  }
+
+  async function deleteTask(taskId: string) {
+    await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" });
+    setPendingDeleteId(null);
+    onChanged?.();
+  }
   const classified = useMemo(() => tasks.map(asEnriched), [tasks]);
   const listedProjectIds = useMemo(
     () => new Set(projects.map((project) => project.id)),
@@ -324,20 +360,38 @@ export function TasksPageList({
                 <ul className="flex flex-col">
                   {needsYouRows.map((row) => (
                     <li key={`${row.kind}-${row.id}`}>
-                      <NavLink
-                        href={row.actionHref}
-                        data-testid="task-row"
-                        data-task-id={row.taskId ?? row.id}
-                        data-section="needs_you"
-                        data-needs-you-kind={row.needsYouKind}
-                        className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
-                      >
-                        <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
-                        <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
-                          {row.shortTitle}
-                        </span>
-                        <RowChevron />
-                      </NavLink>
+                      {row.taskId ? (
+                        <TaskRowActions
+                          href={row.actionHref}
+                          testId="task-row"
+                          taskId={row.taskId}
+                          section="needs_you"
+                          needsYouKind={row.needsYouKind}
+                          onCancel={() => void cancelTask(row.taskId!)}
+                          onDelete={() => setPendingDeleteId(row.taskId!)}
+                        >
+                          <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
+                          <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
+                            {row.shortTitle}
+                          </span>
+                          <RowChevron />
+                        </TaskRowActions>
+                      ) : (
+                        <NavLink
+                          href={row.actionHref}
+                          data-testid="task-row"
+                          data-task-id={row.id}
+                          data-section="needs_you"
+                          data-needs-you-kind={row.needsYouKind}
+                          className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+                        >
+                          <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
+                          <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
+                            {row.shortTitle}
+                          </span>
+                          <RowChevron />
+                        </NavLink>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -349,14 +403,26 @@ export function TasksPageList({
                 {stalled.length > 0 ? (
                   <ul data-testid="stalled-list" className="mb-3 flex flex-col">
                     {stalled.map((task) => (
-                      <TaskRow key={task.id} task={task} section="stalled" />
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        section="stalled"
+                        onCancel={(taskId) => void cancelTask(taskId)}
+                        onDelete={setPendingDeleteId}
+                      />
                     ))}
                   </ul>
                 ) : null}
                 {running.length > 0 ? (
                   <ul data-testid="running-list" className="flex flex-col">
                     {running.map((task) => (
-                      <TaskRow key={task.id} task={task} section="running" />
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        section="running"
+                        onCancel={(taskId) => void cancelTask(taskId)}
+                        onDelete={setPendingDeleteId}
+                      />
                     ))}
                   </ul>
                 ) : null}
@@ -386,6 +452,8 @@ export function TasksPageList({
                           key={task.id}
                           task={task}
                           section={task.listSection === "stalled" ? "stalled" : "running"}
+                          onCancel={(taskId) => void cancelTask(taskId)}
+                          onDelete={setPendingDeleteId}
                         />
                       ))}
                     </ul>
@@ -400,6 +468,8 @@ export function TasksPageList({
                           key={task.id}
                           task={task}
                           section={task.listSection === "stalled" ? "stalled" : "running"}
+                          onCancel={(taskId) => void cancelTask(taskId)}
+                          onDelete={setPendingDeleteId}
                         />
                       ))}
                     </ul>
@@ -415,6 +485,8 @@ export function TasksPageList({
               listTestId="queued-tasks-list"
               tasks={queued}
               section="queued"
+              onCancel={(taskId) => void cancelTask(taskId)}
+              onDelete={setPendingDeleteId}
             />
             <CollapseGroup
               label="Done"
@@ -423,10 +495,51 @@ export function TasksPageList({
               listTestId="done-tasks-list"
               tasks={done}
               section="done"
+              onCancel={(taskId) => void cancelTask(taskId)}
+              onDelete={setPendingDeleteId}
             />
           </div>
         )}
       </div>
+      <Dialog
+        open={Boolean(pendingDeleteId)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteId(null);
+        }}
+      >
+        <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
+        <DialogContent
+          data-testid="task-delete-confirm"
+          className="fixed inset-x-4 top-1/3 z-50 mx-auto flex w-full max-w-[360px] flex-col gap-4 rounded-2xl bg-[var(--ui-background)] p-4 text-[var(--ui-foreground)] shadow-lg"
+        >
+          <DialogTitle className="text-lg font-semibold">Delete this task?</DialogTitle>
+          <p className="text-sm text-[var(--ui-muted-foreground)]">
+            It will disappear from your lists.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="task-delete-cancel"
+              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-muted)] text-sm font-medium"
+              style={{ minHeight: 44 }}
+              onClick={() => setPendingDeleteId(null)}
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              data-testid="task-delete-confirm-button"
+              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-destructive)] text-sm font-medium text-[var(--ui-background)]"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                if (pendingDeleteId) void deleteTask(pendingDeleteId);
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

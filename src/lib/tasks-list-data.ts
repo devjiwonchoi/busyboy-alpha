@@ -257,14 +257,19 @@ export function extraNeedsYouRows(input: {
     if (typeof message.payload?.projectPlanId === "string") continue;
     const irreversible = typeof message.payload?.irreversibleAction === "string";
     const connector = typeof message.payload?.connectorActionId === "string";
-    if (!irreversible && !connector) continue;
+    const question = message.payload?.question === true;
+    if (!irreversible && !connector && !question) continue;
     rows.push({
       id: message.id,
       kind: "decision",
       taskId: null,
       projectId: null,
-      shortTitle: irreversible ? "Approve pending action" : "Approve connector write",
-      needsYouKind: "approve",
+      shortTitle: question
+        ? normalizeShortTitle(message.content, { intention: message.content ?? "Question" })
+        : irreversible
+          ? "Approve pending action"
+          : "Approve connector write",
+      needsYouKind: question ? "answer" : "approve",
       actionHref: confirmationHref(message.id),
       createdAt: message.createdAt,
     });

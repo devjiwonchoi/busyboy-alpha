@@ -79,11 +79,26 @@ export function deriveNeedsYouAction(task: {
   needsYouAction?: StoredNeedsYouAction | NeedsYouAction | null;
   repoFullName?: string | null;
   checks?: Array<{ id: string; criterion: string; status: string; checker: string }>;
+  githubConnected?: boolean;
 }): NeedsYouAction | null {
   const stored = uiActionFromStored(task.needsYouAction);
   const ignoredReconnect =
     stored?.type === "reconnect_github" && !task.repoFullName?.trim();
-  if (stored && !ignoredReconnect) return stored;
+  if (stored && !ignoredReconnect) {
+    if (
+      stored.type === "reconnect_github" &&
+      typeof task.githubConnected === "boolean"
+    ) {
+      if (stored.label === "Restore GitHub read access" && task.githubConnected) {
+        return stored;
+      }
+      return {
+        ...stored,
+        label: task.githubConnected ? "Reconnect GitHub" : "Connect GitHub",
+      };
+    }
+    return stored;
+  }
   const status = normalizeStatus(task.status);
   const retryTask = ignoredReconnect ? { ...task, needsYouAction: null } : task;
   if (task.recovering) return null;
@@ -120,6 +135,7 @@ export function deriveNeedsYouAction(task: {
     const githubAction = structuredGithubNeedsYouAction({
       error: `${task.loopError ?? ""} ${task.result ?? ""}`,
       repoFullName: task.repoFullName,
+      githubConnected: task.githubConnected,
     });
     if (githubAction) {
       return {

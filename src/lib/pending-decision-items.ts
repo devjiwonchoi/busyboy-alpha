@@ -24,6 +24,7 @@ type PendingMessage = {
 type PendingTask = {
   id: string;
   intention: string;
+  shortTitle?: string | null;
 };
 
 export function pendingDecisionItem(
@@ -36,6 +37,7 @@ export function pendingDecisionItem(
     : undefined;
   const taskTitle =
     (typeof payload.taskTitle === "string" && payload.taskTitle.trim()) ||
+    task?.shortTitle?.trim() ||
     task?.intention ||
     (typeof payload.intention === "string" && payload.intention.trim()) ||
     (typeof payload.name === "string" && payload.name.trim()) ||
