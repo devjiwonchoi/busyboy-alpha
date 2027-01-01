@@ -890,6 +890,9 @@ test.describe("mobile chat 390x844", () => {
       );
 
       await openOverview(page);
+      if ((await parentRow.count()) === 0) {
+        await page.getByTestId("closed-toggle").click();
+      }
       await parentRow.click();
       await page.getByTestId("status-picker").click();
       await page.getByRole("option", { name: "Done" }).click();
