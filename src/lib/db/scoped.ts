@@ -589,6 +589,26 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
+    async claimTaskFailure(taskId: string, result: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(tasks)
+        .set({
+          status: "needs_you",
+          result,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, taskId),
+            eq(tasks.status, "in_progress"),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
     async claimTaskApproval(
       taskId: string,
       allowedStatuses: Array<"needs_you" | "todo"> = ["needs_you", "todo"],

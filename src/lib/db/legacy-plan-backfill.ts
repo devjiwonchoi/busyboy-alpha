@@ -74,9 +74,9 @@ export async function backfillLegacyApprovedPlans(query: QueryFn): Promise<numbe
 
   const rows = asRows(
     await query(
-      `SELECT p.id, p.goal, p.completion_criterion, p.milestones, p.approved_hash, p.approved_snapshot, pr.repo_full_name
+      `SELECT p.id, p.user_id, p.goal, p.completion_criterion, p.milestones, p.approved_hash, p.approved_snapshot, pr.repo_full_name
        FROM project_plans p
-       LEFT JOIN projects pr ON pr.id = p.project_id
+       LEFT JOIN projects pr ON pr.id = p.project_id AND pr.user_id = p.user_id
        WHERE p.status = 'approved'
          AND (p.approved_hash IS NULL OR p.approved_snapshot IS NULL)`,
     ),
@@ -85,7 +85,8 @@ export async function backfillLegacyApprovedPlans(query: QueryFn): Promise<numbe
   let updated = 0;
   for (const row of rows) {
     const id = readString(row, "id");
-    if (!id) continue;
+    const userId = readString(row, "user_id", "userId");
+    if (!id || !userId) continue;
     const milestones = parseMilestones(row.milestones);
     if (!milestones) continue;
     try {
@@ -105,6 +106,7 @@ export async function backfillLegacyApprovedPlans(query: QueryFn): Promise<numbe
          SET approved_hash = ${sqlLiteral(hash)},
              approved_snapshot = ${snapshot}::jsonb
          WHERE id = ${sqlLiteral(id)}
+           AND user_id = ${sqlLiteral(userId)}
            AND status = 'approved'
            AND (approved_hash IS NULL OR approved_snapshot IS NULL)`,
       );

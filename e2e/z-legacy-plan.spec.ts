@@ -8,11 +8,12 @@ const headers = {
 
 async function startApprovedProject(page: Page, name: string) {
   await page.goto("/");
+  await expect(page.getByTestId("chat-history-skeleton")).toHaveCount(0);
   await page.getByLabel("Message").fill(`Start a project: ${name}`);
   await page.getByRole("button", { name: "Send" }).click();
 
-  const planCard = page.getByTestId("project-plan-card").last();
-  await expect(planCard).toBeVisible({ timeout: 45_000 });
+  const planCard = page.getByTestId("project-plan-card").filter({ hasText: name });
+  await expect(planCard).toHaveCount(1, { timeout: 45_000 });
   const approvePlan = planCard.getByTestId("project-plan-approve");
   if (await approvePlan.isVisible()) {
     await approvePlan.click();
@@ -21,29 +22,40 @@ async function startApprovedProject(page: Page, name: string) {
     timeout: 45_000,
   });
 
-  const projects = await page.request.get(`/api/projects?ts=${Date.now()}`, { headers });
-  expect(projects.ok()).toBeTruthy();
-  const projectPayload = (await projects.json()) as {
-    projects: Array<{ id: string; name: string }>;
-  };
-  const project = projectPayload.projects.find((row) => row.name === name);
-  expect(project?.id).toBeTruthy();
-
+  let projectId = "";
   await expect
     .poll(
       async () => {
-        const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
-        const payload = (await listed.json()) as {
-          tasks: Array<{ id: string; status: string; projectId?: string | null }>;
+        const projects = await page.request.get(`/api/projects?ts=${Date.now()}`, { headers });
+        if (!projects.ok()) return "";
+        const projectPayload = (await projects.json()) as {
+          projects: Array<{ id: string; name: string }>;
         };
-        const task = payload.tasks.find((row) => row.projectId === project!.id);
-        return task && task.status !== "in_progress" ? task.id : "";
+        projectId = projectPayload.projects.find((row) => row.name === name)?.id ?? "";
+        return projectId;
       },
       { timeout: 45_000 },
     )
     .not.toBe("");
 
-  return project!;
+  await expect
+    .poll(
+      async () => {
+        const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
+        if (!listed.ok()) return "";
+        const payload = (await listed.json()) as {
+          tasks: Array<{ id: string; status: string; projectId?: string | null }>;
+        };
+        const settled = payload.tasks.find(
+          (row) => row.projectId === projectId && row.status !== "in_progress",
+        );
+        return settled?.id ?? "";
+      },
+      { timeout: 45_000 },
+    )
+    .not.toBe("");
+
+  return { id: projectId, name };
 }
 
 test.describe("legacy plan approval stall", () => {
@@ -74,13 +86,28 @@ test.describe("legacy plan approval stall", () => {
     const before = await page.request.get(`/api/tasks/${seeded.taskId}?ts=${Date.now()}`, {
       headers,
     });
-    const beforeBody = (await before.json()) as { events: Array<{ type: string }> };
+    const beforeBody = (await before.json()) as {
+      task: { endState: string };
+      events: Array<{ type: string }>;
+    };
     const startedBefore = beforeBody.events.filter((event) => event.type === "started").length;
 
     const revise = `Make ${seeded.intention} include a rollback note`;
     await page.getByLabel("Message").fill(revise);
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByText(/Updated the work/i)).toBeVisible({ timeout: 45_000 });
+    await expect
+      .poll(
+        async () => {
+          const detail = await page.request.get(`/api/tasks/${seeded.taskId}?ts=${Date.now()}`, {
+            headers,
+          });
+          if (!detail.ok()) return "";
+          const payload = (await detail.json()) as { task: { endState: string; status: string } };
+          return /rollback note/i.test(payload.task.endState) ? payload.task.endState : "";
+        },
+        { timeout: 45_000 },
+      )
+      .not.toBe("");
 
     await expect(confirmation.getByTestId("confirm-approve")).toBeVisible({ timeout: 20_000 });
     await confirmation.getByTestId("confirm-approve").click();
@@ -88,11 +115,12 @@ test.describe("legacy plan approval stall", () => {
     await expect
       .poll(
         async () => {
-          const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
-          const payload = (await listed.json()) as {
-            tasks: Array<{ id: string; status: string }>;
-          };
-          return payload.tasks.find((task) => task.id === seeded.taskId)?.status ?? "";
+          const listed = await page.request.get(`/api/tasks/${seeded.taskId}?ts=${Date.now()}`, {
+            headers,
+          });
+          if (!listed.ok()) return "";
+          const payload = (await listed.json()) as { task: { status: string } };
+          return payload.task.status;
         },
         { timeout: 45_000 },
       )
@@ -134,12 +162,16 @@ test.describe("legacy plan approval stall", () => {
     await expect
       .poll(
         async () => {
-          const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
+          const listed = await page.request.get(`/api/tasks/${seeded.taskId}?ts=${Date.now()}`, {
+            headers,
+          });
+          if (!listed.ok()) return "";
           const payload = (await listed.json()) as {
-            tasks: Array<{ id: string; status: string; result?: string | null }>;
+            task: { status: string; result?: string | null };
           };
-          const task = payload.tasks.find((row) => row.id === seeded.taskId);
-          return task?.status === "needs_you" && task.result ? task.status : "";
+          return payload.task.status === "needs_you" && payload.task.result
+            ? payload.task.status
+            : "";
         },
         { timeout: 45_000 },
       )
@@ -154,8 +186,21 @@ test.describe("legacy plan approval stall", () => {
     };
     expect(body.task.status).toBe("needs_you");
     expect(body.task.result).toMatch(/changed after approval/i);
-    expect(body.events.some((event) => event.type === "failed")).toBe(true);
+    expect(body.events.filter((event) => event.type === "failed")).toHaveLength(1);
+    const messages = await page.request.get(`/api/messages?ts=${Date.now()}`, { headers });
+    const messagePayload = (await messages.json()) as {
+      messages: Array<{ kind: string; taskId?: string | null }>;
+    };
+    expect(
+      messagePayload.messages.filter(
+        (row) => row.kind === "error" && row.taskId === seeded.taskId,
+      ),
+    ).toHaveLength(1);
     await page.reload();
-    await expect(page.getByText(/could not be finished/i)).toBeVisible({ timeout: 20_000 });
+    const errorBubble = page
+      .locator(`[data-task-id="${seeded.taskId}"]`)
+      .getByTestId("chat-bubble-error");
+    await expect(errorBubble).toHaveCount(1);
+    await expect(errorBubble).toContainText(/could not be finished/i);
   });
 });

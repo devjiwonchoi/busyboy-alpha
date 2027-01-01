@@ -234,6 +234,6 @@ describe("legacy plan approval and silent stalls", () => {
     const events = await db.listTaskEvents(task.id);
     expect(events.some((event) => event.type === "failed")).toBe(true);
     const messages = (await db.listMessages()).filter((row) => row.taskId === task.id);
-    expect(messages.some((row) => row.kind === "error")).toBe(true);
+    expect(messages.filter((row) => row.kind === "error")).toHaveLength(1);
   });
 });

@@ -1799,7 +1799,7 @@ function ChatRow({
 
   if (message.kind === "error") {
     return (
-      <div data-message-id={message.id}>
+      <div data-message-id={message.id} data-task-id={message.taskId ?? undefined}>
         <ReplyStatusRow label="" error={message.content} />
       </div>
     );
