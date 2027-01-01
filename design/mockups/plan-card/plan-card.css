@@ -1,0 +1,43 @@
+/* Only the chat wrapper and its own controls are styled here. */
+.frame.chat.plan-chat>.main.chat-main{padding:10px 10px 12px;overflow:hidden;justify-content:flex-end}
+.frame.chat.plan-chat>.main.chat-main>*{flex-shrink:0}
+.plan-chat .user-message{align-self:flex-end;margin-bottom:12px}
+.plan-chat .chat-card.plan-card{padding:0;background:var(--bg);border:1px solid #e3e3dc;border-radius:16px;overflow:hidden}
+.plan-body{display:block;padding:14px 13px 16px;border-radius:15px 15px 0 0;cursor:pointer;color:var(--text);-webkit-tap-highlight-color:transparent}
+.plan-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.plan-card .plan-title h2{font-size:17px;font-weight:650;line-height:23px;letter-spacing:-.02em;margin:0;white-space:normal;color:var(--text)}
+.plan-chevron{display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.plan-card .card-actions{margin:0;padding:0 13px 14px;background:transparent}
+
+/* Neutralize wrapper layout only; descendants use the original detail CSS. */
+.plan-card .contract-context{color:var(--text);font-size:17px;line-height:1.4}
+.plan-card.plan-card .contract-context.contract-context.contract-context>.task-main.redesigned.contract-shared{
+ display:flex;flex-direction:column;padding:0;margin:0;width:100%;background:transparent;
+ overflow:visible;flex:none;min-height:0;
+}
+
+.plan-card.plan-card.is-pressed,
+.plan-card.plan-card:has(.plan-body:active){background:color-mix(in srgb,var(--text) 7%,var(--bg));border-color:color-mix(in srgb,var(--text) 18%,var(--bg))}
+.plan-body:active .plan-chevron,.is-pressed .plan-chevron{color:var(--text)}
+.plan-body:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+.plan-chat.dark .chat-card.plan-card.plan-card{background:var(--surface);border-color:var(--border)}
+.plan-chat.plan-chat.dark .plan-card.plan-card:has(.plan-body:active),
+.plan-chat.plan-chat.dark .plan-card.plan-card.is-pressed{background:color-mix(in srgb,var(--text) 9%,var(--surface))}
+.plan-chat.dark .secondary{background:transparent;border-color:#454541;color:var(--text)}
+.plan-chat.dark .card-approve{background:var(--blue);color:#101626}
+.plan-chat.dark .composer{border-color:var(--border)}
+.plan-chat.dark .composer button{background:var(--text);color:var(--bg)}
+
+.plan-chat.frame.desktop>.main.chat-main{width:810px;margin:0 auto;padding:28px 0 20px}
+.desktop.plan-chat .plan-body{padding:22px 24px 22px}
+.desktop.plan-chat .plan-title{margin-bottom:24px}
+.desktop.plan-chat .plan-card .plan-title h2{font-size:20px;line-height:28px}
+.desktop.plan-chat .plan-card .card-actions{padding:0 24px 22px}
+.desktop.plan-chat .card-actions>button{height:44px;font-size:16px}
+.desktop.plan-chat .composer-wrap{width:810px;margin:0 auto;padding:8px 0 16px}
+
+body:not(.capture){display:flex;flex-wrap:wrap;gap:32px;padding:32px;align-items:flex-start}
+
+/* Restore the detail page's heading wrapping, overridden by the old chat-card rule. */
+.plan-chat .chat-card.plan-card .contract-context .task-main .contract h2{white-space:normal}
