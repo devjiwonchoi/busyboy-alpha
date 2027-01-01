@@ -14,7 +14,11 @@ import { ProjectDetail, type ProjectDetailModel } from "@/components/project-det
 import { CapabilitiesView } from "@/components/capabilities-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import { TaskContract } from "@/components/task-contract";
+import {
+  PlanCardContract,
+  planCardContractFromTask,
+  planCardSteps,
+} from "@/components/chat/plan-card-contract";
 import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
 import { ChatBubble } from "@/components/chat-bubble";
@@ -44,7 +48,6 @@ import {
 import { safeChatHref } from "@/lib/public-http-url";
 import { pendingDecisionItem } from "@/lib/pending-decision-items";
 import { planCardTitle } from "@/lib/plan-card-summary";
-import { contractFromTask, contractSteps } from "@/lib/task-contract";
 import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
@@ -2383,7 +2386,7 @@ function TaskDecisionCard({
 }) {
   const taskId = message.taskId ?? "";
   const task = tasks.find((row) => row.id === taskId);
-  const contract = contractFromTask(task, {
+  const contract = planCardContractFromTask(task, {
     intention:
       typeof message.payload?.intention === "string" && message.payload.intention.trim()
         ? message.payload.intention
@@ -2392,7 +2395,7 @@ function TaskDecisionCard({
       typeof message.payload?.end_state === "string"
         ? message.payload.end_state
         : message.content,
-    steps: contractSteps(message.payload?.steps),
+    steps: planCardSteps(message.payload?.steps),
     currentStep: 0,
     status: "needs_you",
   });
@@ -2452,7 +2455,7 @@ function TaskDecisionCard({
             ›
           </span>
         </span>
-        <TaskContract task={contract} />
+        <PlanCardContract task={contract} />
       </Link>
     </DecisionCard>
   );

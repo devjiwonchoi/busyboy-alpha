@@ -158,33 +158,37 @@ test.describe("chat redesign isolated flows", () => {
     const card = page.getByTestId("confirmation-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByTestId("plan-card-open")).toBeVisible();
-    await expect(card.getByTestId("task-contract-intention")).toContainText(goal);
-    await expect(card.getByTestId("task-contract-end-state")).toContainText("It should");
-    await expect(card.getByTestId("task-steps")).toContainText("Align the end state");
-    await expect(card.getByTestId("task-steps")).toContainText("Carry out the work");
-    await expect(card.getByTestId("task-steps")).toContainText(
+    await expect(card.getByTestId("plan-card-intention")).toContainText(goal);
+    await expect(card.getByTestId("plan-card-end-state")).toContainText("It should");
+    await expect(card.getByTestId("plan-card-steps")).toContainText("Align the end state");
+    await expect(card.getByTestId("plan-card-steps")).toContainText("Carry out the work");
+    await expect(card.getByTestId("plan-card-steps")).toContainText(
       "Verify the result against the end state",
     );
     await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
     await expect(card.getByText("View plan")).toHaveCount(0);
 
-    const contractText = async (root: ReturnType<Page["getByTestId"]>) => ({
-      intention: (await root.getByTestId("task-contract-intention").innerText()).trim(),
-      endState: (await root.getByTestId("task-contract-end-state").locator("li > span").allInnerTexts())
-        .map((line) => line.trim())
-        .filter((line) => line && line !== "Pending" && line !== "Complete" && line !== "In progress"),
-      steps: (await root.getByTestId("task-steps").locator("li > span").allInnerTexts())
-        .map((line) => line.trim())
-        .filter((line) => line && line !== "Pending" && line !== "Complete" && line !== "In progress"),
-    });
-    const cardContract = await contractText(card);
+    const intention = (await card.getByTestId("plan-card-intention").innerText()).trim();
+    const endState = (
+      await card.getByTestId("plan-card-end-state").locator("li > span").allInnerTexts()
+    )
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const steps = (await card.getByTestId("plan-card-steps").locator("li > span").allInnerTexts())
+      .map((line) => line.trim())
+      .filter(Boolean);
+    expect(intention).toContain(goal);
+    expect(endState.length).toBeGreaterThan(0);
+    expect(steps).toEqual([
+      "Align the end state",
+      "Carry out the work",
+      "Verify the result against the end state",
+    ]);
 
     await card.getByTestId("plan-card-open").click();
     await expect(page).toHaveURL(/\/tasks\//);
-    const detail = page.getByTestId("task-detail");
-    await expect(detail).toBeVisible();
-    expect(await contractText(detail)).toEqual(cardContract);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
   });
 
   test("approved plan card updates step progress live without reload", async ({

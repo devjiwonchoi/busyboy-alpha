@@ -14,12 +14,7 @@ import {
   statusLineText,
   statusLineTitle,
 } from "@/lib/notifications/copy";
-import { planCardTitle } from "@/lib/plan-card-summary";
-import {
-  contractEndStateLines,
-  endStateMark,
-  stepMark,
-} from "@/lib/task-contract";
+import { planCardSummary, planCardTitle } from "@/lib/plan-card-summary";
 import { parseNeedsYouAction } from "@/lib/needs-you-action";
 import { recoveryAttempts, recoveryTitle } from "@/lib/recovery-chat";
 import { pendingDecisionItem } from "@/lib/pending-decision-items";
@@ -71,9 +66,7 @@ describe("status copy", () => {
   it("does not repeat the event title in the chat status line", () => {
     const text = chatCardText({ type: "needs_you", refNumber: 4 });
     expect(text.startsWith(notificationTitle("needs_you"))).toBe(false);
-    expect(statusLineText(`${notificationTitle("needs_you")}. ${text}`, "needs_you")).toBe(
-      text,
-    );
+    expect(statusLineText(`Needs You. ${text}`, "needs_you")).toBe(text);
     expect(statusLineTitle("Approve or edit #12.", "pr_ready")).toBe(
       "PR ready for review",
     );
@@ -87,16 +80,16 @@ describe("status copy", () => {
 });
 
 describe("plan and recovery cards", () => {
-  it("titles the plan card and marks live contract progress", () => {
+  it("summarizes steps and end-state lines", () => {
     expect(planCardTitle("Write local setup guide")).toBe(
       "Start: Write local setup guide",
     );
-    expect(contractEndStateLines("One.\nTwo.")).toEqual(["One.", "Two."]);
-    expect(endStateMark("needs_you")).toBe("pending");
-    expect(endStateMark("done")).toBe("complete");
-    expect(stepMark(0, 0, "in_progress", 3)).toBe("running");
-    expect(stepMark(0, 1, "in_progress", 3)).toBe("complete");
-    expect(stepMark(1, 1, "in_progress", 3)).toBe("running");
+    expect(
+      planCardSummary({
+        steps: ["a", "b", "c", "d", "e"],
+        endState: "One.\nTwo.",
+      }),
+    ).toBe("Steps 5 · End state 2");
   });
 
   it("reads the structured needs-you action", () => {
