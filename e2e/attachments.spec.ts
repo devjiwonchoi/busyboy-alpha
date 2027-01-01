@@ -34,6 +34,10 @@ test.describe("chat attachments 390x844", () => {
     await page.reload();
     await expect(page.getByLabel("Message")).toBeEnabled();
     await expect(page.getByTestId("attach-button")).toBeVisible();
+    await expect(page.getByTestId("composer-ready")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
     const send = page.getByRole("button", { name: "Send" });
     const sendBox = await send.boundingBox();
     expect(sendBox?.width ?? 0).toBeGreaterThanOrEqual(44);
@@ -91,6 +95,11 @@ test.describe("chat attachments 390x844", () => {
     await expect
       .poll(async () => thumb.evaluate((node: HTMLImageElement) => node.naturalWidth))
       .toBe(400);
+    await expect
+      .poll(async () =>
+        thumb.evaluate((node: HTMLImageElement) => node.getBoundingClientRect().height),
+      )
+      .toBeGreaterThan(0);
     const thumbBox = await thumb.evaluate((node: HTMLImageElement) => {
       const rect = node.getBoundingClientRect();
       return {
@@ -120,6 +129,10 @@ test.describe("chat attachments 390x844", () => {
     await page.goto("/");
     await expect(page.getByLabel("Message")).toBeEnabled();
     await expect(page.getByTestId("attach-button")).toBeVisible();
+    await expect(page.getByTestId("composer-ready")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
     const huge = Buffer.alloc(10 * 1024 * 1024 + 32, 1);
     await page.locator('input[type="file"]').setInputFiles({
       name: "huge.txt",
@@ -142,6 +155,10 @@ test.describe("chat attachments 390x844", () => {
     await page.goto("/");
     await expect(page.getByLabel("Message")).toBeEnabled();
     await expect(page.getByTestId("attach-button")).toBeVisible();
+    await expect(page.getByTestId("composer-ready")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
     const filename = `brief-${Date.now()}.png`;
     await page.locator('input[type="file"]').setInputFiles({
       name: filename,
