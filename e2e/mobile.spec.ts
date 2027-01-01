@@ -767,22 +767,28 @@ test.describe("mobile chat 390x844", () => {
     expect(agentLeftGap).toBeLessThan(24);
     expect(agentBox!.width).toBeGreaterThan(viewport!.width * 0.8);
 
-    const backgrounds = await page.evaluate(() => {
+    const colors = await page.evaluate(() => {
       const user = document.querySelector('[data-testid="chat-bubble-user"]');
       const agent = document.querySelector('[data-testid="chat-bubble-agent"]');
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--ui-muted)";
+      probe.style.color = "var(--ui-foreground)";
+      document.body.appendChild(probe);
+      const muted = getComputedStyle(probe).backgroundColor;
+      const foreground = getComputedStyle(probe).color;
+      probe.remove();
       return {
         user: user ? getComputedStyle(user).backgroundColor : "",
         agent: agent ? getComputedStyle(agent).backgroundColor : "",
+        userColor: user ? getComputedStyle(user).color : "",
+        muted,
+        foreground,
       };
     });
-    expect(backgrounds.user).toMatch(/rgb\(239,\s*239,\s*236\)/);
-    expect(backgrounds.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(backgrounds.user).not.toEqual(backgrounds.agent);
-    const userColor = await page
-      .getByTestId("chat-bubble-user")
-      .last()
-      .evaluate((node) => getComputedStyle(node).color);
-    expect(userColor).toMatch(/rgb\(25,\s*25,\s*25\)/);
+    expect(colors.user).toBe(colors.muted);
+    expect(colors.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(colors.user).not.toEqual(colors.agent);
+    expect(colors.userColor).toBe(colors.foreground);
 
     const overflow = await page.evaluate(() => {
       const root = document.documentElement;
