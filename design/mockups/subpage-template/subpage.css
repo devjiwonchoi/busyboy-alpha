@@ -1,0 +1,70 @@
+/* Extensions only. Base styles are linked directly from ../tasks-v12/. */
+.detail.detail.detail.detail.subpage .redesigned .task-header h1{
+ display:block;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;
+}
+.detail.detail.detail.detail.subpage .redesigned .subpage-status{
+ display:flex;align-items:center;gap:12px;min-height:20px;
+ font-size:16px;line-height:22px;color:var(--text);
+}
+.subpage-status-text{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px}
+.subpage-status .status-word{font-weight:650;color:var(--text)}
+.subpage-status .status-meta{color:var(--muted)}
+.subpage-status[data-status="passed"] .status-word,
+.subpage-status[data-status="done"] .status-word{color:var(--green)}
+.subpage-status[data-status="failed"] .status-word{color:var(--red)}
+.subpage-status[data-status="running"] .status-word{color:var(--blue)}
+.subpage-status[data-status="needs"] .status-word{color:#8a5200}
+.dark .subpage-status[data-status="needs"] .status-word{color:#f2c16d}
+
+.detail.detail.detail.detail.subpage .redesigned .plan ol{list-style:none;margin:0;padding:0}
+.detail.detail.detail.detail.subpage .redesigned .plan li{
+ display:flex;height:auto;min-height:30px;color:var(--text);white-space:normal;
+}
+.detail.detail.detail.detail.subpage .redesigned .plan li.current{font-weight:600}
+.detail.detail.detail.detail.subpage .redesigned .plan li::after{content:none;display:none}
+.detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row{
+ display:flex;align-items:center;gap:12px;
+ width:calc(100% + 16px);height:auto;min-height:30px;
+ margin:0 -8px;padding:4px 8px;border:0;border-radius:8px;
+ color:inherit;background:transparent;text-align:left;text-decoration:none;
+ font-family:inherit;font-size:inherit;font-weight:inherit;line-height:20px;
+ position:relative;z-index:1;
+ -webkit-tap-highlight-color:transparent;user-select:none;touch-action:manipulation;
+}
+.detail.detail.detail.detail.subpage .redesigned .subpage-text{
+ flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;
+}
+.detail.detail.detail.detail.subpage .redesigned .plan-mark{color:var(--muted)}
+.detail.detail.detail.detail.subpage .redesigned .plan-mark.tone-done{color:var(--status-done)}
+.detail.detail.detail.detail.subpage .redesigned .plan-mark.tone-failed{color:var(--red)}
+.detail.detail.detail.detail.subpage .redesigned .plan-mark.tone-needs{color:var(--amber)}
+.detail.detail.detail.detail.subpage .redesigned .subpage-text.error{color:var(--red)}
+.subpage-copy{
+ display:flex;align-items:center;gap:6px;flex:none;margin-left:auto;
+ color:var(--muted);font-size:14px;font-weight:600;
+}
+.subpage-copy svg{display:block;width:18px;height:18px}
+.detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row.interactive{cursor:pointer}
+.detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row.interactive:active,
+.detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row.interactive.is-pressed{
+ background:color-mix(in srgb,var(--text) 8%,var(--bg));
+}
+.detail.detail.detail.detail.subpage .redesigned .subpage-row.interactive:focus-visible{
+ outline:2px solid var(--blue);outline-offset:0;
+}
+@media(hover:hover){
+ .detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row.interactive:hover{
+  background:color-mix(in srgb,var(--text) 4.5%,var(--bg));
+ }
+ .detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row.interactive:active,
+ .detail.detail.detail.detail.subpage .redesigned .plan li > .subpage-row.interactive.is-pressed{
+  background:color-mix(in srgb,var(--text) 8%,var(--bg));
+ }
+}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Layout of the standalone mockup pages; capture mode uses the detail styles. */
+body.gallery{padding:32px;display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+
+.live-status:empty{display:none}
+.frame>.live-status{position:absolute;z-index:10;left:24px;right:24px;bottom:150px;padding:10px 12px;border-radius:8px;background:var(--text);color:var(--bg);font-size:14px}

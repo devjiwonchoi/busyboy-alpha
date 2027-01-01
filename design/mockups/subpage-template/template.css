@@ -1,0 +1,28 @@
+
+body.template-body{display:block;margin:0;padding:0;background:#f1f1ee}
+.template-board{position:relative;width:1622px;height:1080px;padding:32px 36px;background:#f1f1ee;color:#191919;overflow:hidden}
+.template-board .board-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px;height:56px}
+.template-board .board-title{font-size:30px;line-height:36px;font-weight:750;letter-spacing:-.03em}
+.template-board .board-sub{font-size:15px;color:#686861;margin-top:4px}
+.template-board .board-example{font-size:14px;color:#686861}
+.template-board .board-columns{display:flex;gap:20px;align-items:flex-start}
+.template-board .board-column{width:416px;flex:none}
+.template-board .column-title{font-size:18px;line-height:24px;font-weight:700;margin:0 0 12px 26px}
+.template-board .phone-wrap{position:relative;margin-left:26px;width:390px;height:844px;box-shadow:0 0 0 1px #d6d6d0}
+.template-board .phone-wrap>.frame{display:flex;margin:0}
+.template-board .slot-outline{position:absolute;pointer-events:none;z-index:8;border:1.5px dashed var(--annotation);border-radius:5px}
+.template-board .slot-marker{position:absolute;left:-25px;z-index:9;width:21px;height:21px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--annotation);color:#fff;font-size:12px;font-weight:700;line-height:1}
+.template-board .slot-lead{position:absolute;left:-5px;z-index:9;height:1.5px;background:var(--annotation);pointer-events:none}
+.template-board .legend{width:242px;flex:none;padding-top:36px}
+.template-board .legend-title{font-size:18px;line-height:24px;font-weight:700;margin-bottom:25px}
+.template-board .legend-item{display:flex;gap:12px;margin-bottom:29px}
+.template-board .legend-number{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--annotation);color:#fff;font-size:13px;font-weight:700}
+.template-board .legend-name{font-size:16px;line-height:23px;font-weight:700}
+.template-board .legend-desc{font-size:14px;line-height:20px;color:#62625c;margin-top:4px}
+.template-board .board-foot{margin-top:22px;font-size:15px;line-height:22px;color:#55554f;display:flex;justify-content:space-between}
+
+.template-board .pressed-demo{margin-top:42px}
+.template-board .pressed-demo-title{font-size:16px;font-weight:700;margin-bottom:10px}
+.template-board .pressed-preview{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;background:color-mix(in srgb,#191919 8%,#f1f1ee);font-size:14px;line-height:20px}
+.template-board .pressed-preview svg{flex:none;color:#686861}
+.template-board .pressed-preview span{flex:1}
