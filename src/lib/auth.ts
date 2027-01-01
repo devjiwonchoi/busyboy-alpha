@@ -2,9 +2,15 @@ import "server-only";
 
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
+import { eq } from "drizzle-orm";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
 import { isEmailAllowed } from "./env";
+import {
+  EMAIL_NOT_INVITED_CODE,
+  EMAIL_NOT_INVITED_ERROR,
+} from "./sign-in-flow";
 
 let authPromise: Promise<Awaited<ReturnType<typeof createAuth>>> | null = null;
 
@@ -44,6 +50,24 @@ async function createAuth() {
               throw new Error("Email is not on the allowlist");
             }
             return { data: created };
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (created) => {
+            const db = await getDb();
+            const [owner] = await db
+              .select({ email: schema.user.email })
+              .from(schema.user)
+              .where(eq(schema.user.id, created.userId))
+              .limit(1);
+            if (!isEmailAllowed(owner?.email)) {
+              throw new APIError("FORBIDDEN", {
+                code: EMAIL_NOT_INVITED_CODE,
+                message: EMAIL_NOT_INVITED_ERROR,
+              });
+            }
           },
         },
       },

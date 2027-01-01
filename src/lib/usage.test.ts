@@ -58,6 +58,17 @@ describe("extractGatewayCostUsd", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("reads gateway generation cost when cost is absent", async () => {
+    await expect(
+      extractGatewayCostUsd(
+        { providerMetadata: { gateway: { generationCost: 0.0025 } } },
+        "openai/gpt-4.1-mini",
+        10,
+        10,
+      ),
+    ).resolves.toBe(0.0025);
+  });
+
   it("reads string gateway metadata cost", async () => {
     await expect(
       extractGatewayCostUsd(

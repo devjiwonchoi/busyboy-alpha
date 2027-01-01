@@ -1,4 +1,7 @@
 export const WRONG_PASSWORD_ERROR = "Wrong password for this email.";
+export const EMAIL_NOT_INVITED_ERROR =
+  "This email isn't invited yet. Ask for an invite.";
+export const EMAIL_NOT_INVITED_CODE = "EMAIL_NOT_INVITED";
 
 export function serverSignInError(status: number): string {
   return `Server error while signing in (${status}). Try again or check the deploy.`;
@@ -35,9 +38,24 @@ export function isInvalidCredentialsError(
   );
 }
 
+export function isEmailNotInvitedError(
+  error: AuthClientError | null | undefined,
+): boolean {
+  if (!error) return false;
+  const code = readCode(error);
+  const message = readMessage(error);
+  return (
+    code === EMAIL_NOT_INVITED_CODE ||
+    message === EMAIL_NOT_INVITED_ERROR
+  );
+}
+
 export function messageForFailedSignIn(
   signInError: AuthClientError | null | undefined,
 ): string {
+  if (isEmailNotInvitedError(signInError)) {
+    return EMAIL_NOT_INVITED_ERROR;
+  }
   if (isInvalidCredentialsError(signInError)) {
     return WRONG_PASSWORD_ERROR;
   }

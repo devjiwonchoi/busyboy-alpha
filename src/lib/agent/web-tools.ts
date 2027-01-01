@@ -198,6 +198,8 @@ export async function searchPublicWeb(
       ],
     });
   }
+  const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+  await assertSharedCreditForCurrentCall();
   const result = await generateText({
     model: getGatewayModel(oidcToken),
     tools: {

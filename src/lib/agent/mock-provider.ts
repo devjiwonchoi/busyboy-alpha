@@ -117,6 +117,8 @@ export const mockProvider: AgentProvider = {
 
   async decompose({ message, revision, attachments }) {
     void attachments;
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     const visible = message;
     if (visible.includes(FORCE_SLOW_PLAN_INTENTION)) {
       await new Promise((resolve) => setTimeout(resolve, 4_000));
@@ -140,6 +142,8 @@ export const mockProvider: AgentProvider = {
     attachments?: Array<{ filename: string }>;
   }) {
     void recentMessages;
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     await recordMockUsage({
       role: "main",
       inputTokens: 80,
@@ -153,6 +157,8 @@ export const mockProvider: AgentProvider = {
   },
 
   async runStep({ intention, endState, step, stepIndex, totalSteps, memories, taskId, userId }) {
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     if (intention.includes(FORCE_SLOW_TASK_INTENTION) && stepIndex === 0) {
       const started = Date.now();
       while (Date.now() - started < 8_000) {
@@ -222,6 +228,8 @@ export const mockProvider: AgentProvider = {
   },
 
   async compact({ transcript }) {
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     await recordMockUsage({
       role: "main",
       inputTokens: 64,

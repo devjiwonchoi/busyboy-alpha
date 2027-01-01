@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  EMAIL_NOT_INVITED_CODE,
+  EMAIL_NOT_INVITED_ERROR,
+  isEmailNotInvitedError,
   isInvalidCredentialsError,
   messageForFailedSignIn,
   serverSignInError,
@@ -54,5 +57,28 @@ describe("sign-in errors", () => {
     expect(messageForFailedSignIn({})).toBe(
       "Could not sign in. Try again or check the deploy.",
     );
+  });
+
+  it("maps a non-allowlisted sign-in to the invite message", () => {
+    expect(
+      isEmailNotInvitedError({
+        status: 403,
+        code: EMAIL_NOT_INVITED_CODE,
+        message: EMAIL_NOT_INVITED_ERROR,
+      }),
+    ).toBe(true);
+    expect(
+      messageForFailedSignIn({
+        status: 403,
+        code: EMAIL_NOT_INVITED_CODE,
+        message: EMAIL_NOT_INVITED_ERROR,
+      }),
+    ).toBe(EMAIL_NOT_INVITED_ERROR);
+    expect(
+      messageForFailedSignIn({
+        status: 403,
+        message: EMAIL_NOT_INVITED_ERROR,
+      }),
+    ).toBe(EMAIL_NOT_INVITED_ERROR);
   });
 });

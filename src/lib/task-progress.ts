@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { createScopedDb } from "@/lib/db/scoped";
 import { getDb } from "@/lib/db/client";
-import { taskChecks, taskSteps } from "@/lib/db/schema";
+import { taskProgressChecks, taskSteps } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { isTaskStalled } from "@/lib/tasks-list-data";
@@ -15,8 +15,8 @@ import {
 } from "@/lib/task-progress-model";
 import { parseNeedsYouAction, recoveringState } from "@/lib/needs-you-action";
 import type {
-  TaskCheckChecker,
-  TaskCheckStatus,
+  TaskProgressCheckChecker as TaskCheckChecker,
+  TaskProgressCheckStatus as TaskCheckStatus,
   TaskStepStatus,
 } from "@/lib/db/schema";
 
@@ -150,13 +150,13 @@ export async function syncTaskProgress(userId: string, taskId: string) {
   }
 
   const criteria = splitEndStateChecks(task.endState);
-  const existingChecks = await db.listTaskChecks(taskId);
+  const existingChecks = await db.listTaskProgressChecks(taskId);
   for (const [index, criterion] of criteria.entries()) {
     const checker = checkerForCriterion(criterion);
     const derived = checkStatusFor({ checker, taskStatus: status, failed });
     const current = existingChecks.find((row) => row.sortOrder === index);
     if (!current) {
-      await sql.insert(taskChecks).values({
+      await sql.insert(taskProgressChecks).values({
         id: newId(),
         userId,
         taskId,
@@ -173,33 +173,33 @@ export async function syncTaskProgress(userId: string, taskId: string) {
     }
     if (current.criterion !== criterion || current.checker !== checker) {
       await sql
-        .update(taskChecks)
+        .update(taskProgressChecks)
         .set({
           criterion,
           checker,
           updatedAt: now,
         })
-        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
+        .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, current.id)));
     }
     if (current.status === "pending" && derived.status !== "pending") {
       await sql
-        .update(taskChecks)
+        .update(taskProgressChecks)
         .set({
           status: derived.status,
           howChecked: derived.howChecked,
           checkedAt: derived.checkedAt,
           updatedAt: now,
         })
-        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
+        .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, current.id)));
     }
   }
   for (const extra of existingChecks.filter((row) => row.sortOrder >= criteria.length)) {
     await sql
-      .delete(taskChecks)
-      .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, extra.id)));
+      .delete(taskProgressChecks)
+      .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, extra.id)));
   }
 
-  const checks = await db.listTaskChecks(taskId);
+  const checks = await db.listTaskProgressChecks(taskId);
   const action = deriveNeedsYouAction({
     ...task,
     stalled,

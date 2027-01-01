@@ -57,9 +57,26 @@ export function getGatewayProvider(oidcToken?: string) {
   return gateway;
 }
 
+function wrapModelWithSharedCreditCap<T>(model: T): T {
+  if (!model || typeof model !== "object") return model;
+  return new Proxy(model as object, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if ((prop === "doGenerate" || prop === "doStream") && typeof value === "function") {
+        return async (...args: unknown[]) => {
+          const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+          await assertSharedCreditForCurrentCall();
+          return value.apply(target, args);
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as T;
+}
+
 export function getGatewayModel(oidcToken?: string, modelId?: string) {
   const resolvedModel = modelId?.trim() || getActiveGatewayModelId() || gatewayModel();
-  return getGatewayProvider(oidcToken)(resolvedModel);
+  return wrapModelWithSharedCreditCap(getGatewayProvider(oidcToken)(resolvedModel));
 }
 
 function languageModel() {
@@ -137,6 +154,8 @@ export const gatewayProvider: AgentProvider = {
   },
 
   async decompose({ message, memories, recentMessages, revision, attachments }) {
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     const prompt = [
       `Memories: ${memories.join("\n") || "(none)"}`,
       `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
@@ -155,6 +174,8 @@ export const gatewayProvider: AgentProvider = {
   },
 
   async chat({ message, memories, recentMessages, attachments }) {
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     const prompt = [
       `Memories: ${memories.join("\n") || "(none)"}`,
       `Recent conversation:\n${formatRecentMessages(recentMessages)}`,
@@ -171,6 +192,8 @@ export const gatewayProvider: AgentProvider = {
   },
 
   async runStep({ intention, endState, step, stepIndex, totalSteps, memories }) {
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     const result = await generateText({
       model: languageModel(),
       instructions: RUN_STEP_INSTRUCTIONS,
@@ -191,6 +214,8 @@ export const gatewayProvider: AgentProvider = {
   },
 
   async compact({ transcript }) {
+    const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+    await assertSharedCreditForCurrentCall();
     const result = await generateText({
       model: languageModel(),
       instructions:

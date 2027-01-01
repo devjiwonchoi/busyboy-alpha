@@ -54,7 +54,7 @@ export default defineConfig({
         ? /upgrade\.spec\.ts/
         : isUpgradeBaseSuite
           ? /upgrade-base\.spec\.ts/
-          : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|tasks|redesign|detail-screens)\.spec\.ts/,
+          : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|tasks|redesign|detail-screens|shared-credit)\.spec\.ts/,
   fullyParallel: !(isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite),
   workers: isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite ? 1 : 2,
   timeout: 90_000,
@@ -103,7 +103,7 @@ export default defineConfig({
           BUSYBOY_ATTACHMENT_DIR: attachmentDir,
           BUSYBOY_PGLITE_MEMORY: "",
           DATABASE_URL: "",
-          ALLOWED_EMAILS: "tester@example.com,other@example.com",
+          ALLOWED_EMAILS: "tester@example.com,other@example.com,password@example.com",
           CRON_SECRET: "test-cron-secret",
           BUSYBOY_TASK_STALL_MS: "8000",
           BUSYBOY_RECOVERY_BACKOFF_MS: "0",

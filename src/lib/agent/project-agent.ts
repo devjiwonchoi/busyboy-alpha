@@ -136,6 +136,8 @@ async function designRoadmap(
   if (agentProviderName() === "mock" || process.env.VITEST === "true") {
     return { roadmap: mockProjectRoadmap(projectName, code, message), tainted };
   }
+  const { assertSharedCreditAvailable } = await import("../shared-credit");
+  await assertSharedCreditAvailable(userId);
   const result = await generateText({
     model: getGatewayModel(getCapturedGatewayOidcToken(), getActiveGatewayModelId()),
     instructions: ROADMAP_DESIGN_INSTRUCTIONS,
@@ -159,6 +161,18 @@ async function designRoadmap(
 }
 
 export async function wakeProjectAgent(
+  userId: string,
+  projectId: string,
+  event: ProjectAgentEvent,
+) {
+  const { runWithUsageContext } = await import("../usage-context");
+  const { runWithUserModels } = await import("./model-context");
+  return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
+    runWithUserModels(userId, "main", () => wakeProjectAgentInContext(userId, projectId, event)),
+  );
+}
+
+async function wakeProjectAgentInContext(
   userId: string,
   projectId: string,
   event: ProjectAgentEvent,

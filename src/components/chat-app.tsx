@@ -8,10 +8,12 @@ import {
 } from "@/components/composer-attachments";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { SharedCreditCapNotice } from "@/components/shared-credit-cap-notice";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
 import { CapabilitiesView } from "@/components/capabilities-view";
+import { ChangePasswordView } from "@/components/change-password-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { CheckEvidence } from "@/components/check-evidence";
@@ -1441,7 +1443,9 @@ export function ChatApp({
             ? "Usage"
             : view === "capabilities"
               ? "Capabilities"
-              : "";
+              : view === "password"
+                ? "Password"
+                : "";
   const headerBackHref =
     view === "check" || view === "session"
       ? route.taskRouteId
@@ -1450,6 +1454,7 @@ export function ChatApp({
       : view === "project" || view === "detail"
         ? "/tasks"
         : view === "capabilities" ||
+            view === "password" ||
             view === "memory" ||
             view === "memories" ||
             view === "usage"
@@ -1461,6 +1466,7 @@ export function ChatApp({
       : view === "project" || view === "detail"
         ? "Tasks"
         : view === "capabilities" ||
+            view === "password" ||
             view === "memory" ||
             view === "memories" ||
             view === "usage"
@@ -1481,6 +1487,8 @@ export function ChatApp({
             ? "settings-back"
             : view === "capabilities"
               ? "capabilities-back"
+            : view === "password"
+              ? "password-back"
             : view === "usage"
               ? "usage-back"
               : view === "memories"
@@ -1702,6 +1710,8 @@ export function ChatApp({
         {view === "capabilities" ? (
           <CapabilitiesView headers={headers} />
         ) : null}
+
+        {view === "password" ? <ChangePasswordView /> : null}
 
         {view === "memory" ? (
           <MemoryView
@@ -1991,6 +2001,14 @@ function ChatRow({
     return (
       <div data-message-id={message.id} data-task-id={message.taskId ?? undefined}>
         <StatusLine text={message.content} error />
+      </div>
+    );
+  }
+
+  if (message.payload?.sharedCreditCap === true && !message.taskId) {
+    return (
+      <div data-message-id={message.id}>
+        <SharedCreditCapNotice message={message.content} />
       </div>
     );
   }
@@ -2560,6 +2578,28 @@ function RecoveryDecisionCard({
   onEditReply: () => void;
 }) {
   const payload = message.payload ?? {};
+  const needsYouKind =
+    payload.needsYouAction &&
+    typeof payload.needsYouAction === "object" &&
+    "kind" in payload.needsYouAction
+      ? String((payload.needsYouAction as { kind?: unknown }).kind ?? "")
+      : "";
+  if (needsYouKind === "add_gateway_key" || payload.sharedCreditCap === true) {
+    return (
+      <div data-message-id={message.id} data-task-id={message.taskId ?? undefined}>
+        <SharedCreditCapNotice
+          message={
+            typeof payload.needsYouAction === "object" &&
+            payload.needsYouAction &&
+            "reason" in payload.needsYouAction &&
+            typeof (payload.needsYouAction as { reason?: unknown }).reason === "string"
+              ? (payload.needsYouAction as { reason: string }).reason
+              : message.content
+          }
+        />
+      </div>
+    );
+  }
   const task = message.taskId
     ? tasks.find((row) => row.id === message.taskId)
     : undefined;

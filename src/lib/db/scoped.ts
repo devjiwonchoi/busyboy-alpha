@@ -21,7 +21,7 @@ import {
   streamMeta,
   taskChecks,
   taskEvents,
-  taskChecks,
+  taskProgressChecks,
   taskRetros,
   taskSteps,
   tasks,
@@ -611,7 +611,7 @@ export function createScopedDb(userId: string) {
         recoveryFreshSandbox: boolean;
         needsYouAction: {
           label: string;
-          kind: "reconnect_github" | "add_env_var" | "switch_runner" | "approve_scope" | "custom";
+          kind: "reconnect_github" | "add_env_var" | "switch_runner" | "approve_scope" | "add_gateway_key" | "custom";
           payload: Record<string, unknown>;
           reason: string;
           attempts: Array<{ what: string; outcome: string; at: string }>;
@@ -651,13 +651,13 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(taskSteps.sortOrder));
     },
 
-    async listTaskChecks(taskId: string) {
+    async listTaskProgressChecks(taskId: string) {
       const db = await getDb();
       return db
         .select()
-        .from(taskChecks)
-        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.taskId, taskId)))
-        .orderBy(asc(taskChecks.sortOrder));
+        .from(taskProgressChecks)
+        .where(and(eq(taskProgressChecks.userId, uid), eq(taskProgressChecks.taskId, taskId)))
+        .orderBy(asc(taskProgressChecks.sortOrder));
     },
 
     async claimTaskFailure(taskId: string, result: string) {

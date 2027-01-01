@@ -354,7 +354,7 @@ export const TASK_PROGRESS_TABLE_SQL = [
   finished_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now()
 )`,
-  `CREATE TABLE IF NOT EXISTS task_checks (
+  `CREATE TABLE IF NOT EXISTS task_progress_checks (
   id text PRIMARY KEY,
   user_id text NOT NULL,
   task_id text NOT NULL,
@@ -372,8 +372,8 @@ export const TASK_PROGRESS_TABLE_SQL = [
 export const TASK_PROGRESS_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS task_steps_user_task_idx ON task_steps(user_id, task_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS task_steps_task_order_idx ON task_steps(task_id, sort_order)`,
-  `CREATE INDEX IF NOT EXISTS task_checks_user_task_idx ON task_checks(user_id, task_id)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS task_checks_task_order_idx ON task_checks(task_id, sort_order)`,
+  `CREATE INDEX IF NOT EXISTS task_progress_checks_user_task_idx ON task_progress_checks(user_id, task_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS task_progress_checks_task_order_idx ON task_progress_checks(task_id, sort_order)`,
 ] as const;
 
 export const RUNNER_TABLE_SQL = `
@@ -527,6 +527,12 @@ export const USER_SETTINGS_REMINDER_MINUTES_SQL =
 
 export const USER_SETTINGS_TIMEZONE_SQL =
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS timezone text`;
+
+export const USER_SETTINGS_SHARED_CREDIT_CAP_SQL =
+  `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS shared_credit_cap_usd double precision`;
+
+export const USAGE_LOGS_CREDIT_SOURCE_SQL =
+  `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS credit_source text NOT NULL DEFAULT 'shared'`;
 
 export const ATTACHMENTS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS attachments (

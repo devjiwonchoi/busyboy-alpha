@@ -104,6 +104,8 @@ export async function runMockMainModel(input: {
 }): Promise<string> {
   const message = input.message.trim();
   const clockDate = clockDateFromSystem(input.system);
+  const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+  await assertSharedCreditForCurrentCall();
   if (input.phase !== "web") {
     await recordMockUsage({
       role: "main",
