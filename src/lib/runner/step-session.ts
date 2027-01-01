@@ -8,6 +8,7 @@ import type {
 } from "../db/schema";
 import { newId } from "../ids";
 import { attachmentStorageKey, putAttachmentBytes } from "../attachments/storage";
+import { sanitizeAttachmentFilename } from "../attachments/validate";
 import { resumeCommandFor } from "./cli-session";
 import {
   collectRunnerSecrets,
@@ -96,7 +97,7 @@ export async function persistStepSession(input: {
       sessionId: session.id,
       taskId: input.taskId,
       jobId: input.jobId ?? null,
-      name: artifact.name.slice(0, 180),
+      name: sanitizeAttachmentFilename(artifact.name),
       contentType: artifact.contentType,
       sizeBytes: bytes.byteLength,
       kind: artifact.kind,

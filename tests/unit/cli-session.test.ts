@@ -3,6 +3,7 @@ import {
   parseClaudeSession,
   parseCodexSession,
   resumeCommandFor,
+  safeWorkspaceRelativePath,
 } from "@/lib/runner/cli-session";
 
 describe("CLI session capture", () => {
@@ -43,5 +44,15 @@ describe("CLI session capture", () => {
     expect(resumeCommandFor("codex", parsed.cliSessionId)).toBe(
       "codex resume 22222222-2222-4222-8222-222222222222",
     );
+  });
+
+  it("rejects artifact paths that escape the workspace", () => {
+    expect(safeWorkspaceRelativePath("screenshot-local.png")).toBe(
+      "screenshot-local.png",
+    );
+    expect(safeWorkspaceRelativePath("out/shot.png")).toBe("out/shot.png");
+    expect(safeWorkspaceRelativePath("../.busyboy/runner.json")).toBeNull();
+    expect(safeWorkspaceRelativePath("/etc/passwd")).toBeNull();
+    expect(safeWorkspaceRelativePath("foo/../../secret.txt")).toBeNull();
   });
 });

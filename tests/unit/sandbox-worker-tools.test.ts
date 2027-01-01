@@ -227,4 +227,65 @@ describe("sandbox worker patch, vision, and screenshots", () => {
     });
     expect(session.commands.join("\n")).not.toContain("storage.googleapis.com");
   });
+
+  it("redacts sandbox env values and .env contents before the session leaves the runner", async () => {
+    const previous = process.env.CUSTOM_WORKER_TOKEN;
+    process.env.CUSTOM_WORKER_TOKEN = "sandbox-env-secret-value";
+    const session = createFakeSandboxSession({
+      files: {
+        "README.md": "hello",
+        ".env": "OPENAI_API_KEY=plain-sandbox-dotenv-secret\n",
+      },
+    });
+    try {
+      const result = await runTaskInSandbox({
+        taskId: "sandbox-redact",
+        intention: "write notes",
+        endState: "It should write notes",
+        steps: ["write"],
+        projectMemory: [],
+        session,
+        githubToken: "ghs_installation_token",
+        generateTextFn: (async ({
+          tools,
+        }: {
+          tools: {
+            write_file: {
+              execute: (input: { path: string; content: string }) => Promise<unknown>;
+            };
+            run_shell: {
+              execute: (input: { command: string }) => Promise<unknown>;
+            };
+          };
+        }) => {
+          await tools.write_file.execute({
+            path: "notes.txt",
+            content:
+              "sandbox-env-secret-value plain-sandbox-dotenv-secret ghs_installation_token\n",
+          });
+          await tools.run_shell.execute({
+            command: "echo sandbox-env-secret-value plain-sandbox-dotenv-secret",
+          });
+          return {
+            text: "used sandbox-env-secret-value and plain-sandbox-dotenv-secret\nMEMORY_NOTE: notes written",
+          };
+        }) as never,
+      });
+      const stored = JSON.stringify({
+        thread: result.sessionThread,
+        artifacts: result.sessionArtifacts.map((artifact) => ({
+          name: artifact.name,
+          text: artifact.bytes.toString("utf8"),
+        })),
+        commands: result.commandsRun,
+      });
+      expect(stored).not.toContain("sandbox-env-secret-value");
+      expect(stored).not.toContain("plain-sandbox-dotenv-secret");
+      expect(stored).not.toContain("ghs_installation_token");
+      expect(stored).toContain("[redacted]");
+    } finally {
+      if (previous === undefined) delete process.env.CUSTOM_WORKER_TOKEN;
+      else process.env.CUSTOM_WORKER_TOKEN = previous;
+    }
+  });
 });

@@ -12,6 +12,8 @@ import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/r
 import { GET as getCapabilities } from "@/app/api/capabilities/route";
 import { GET as getRunners } from "@/app/api/runners/route";
 import { GET as getTaskSessions } from "@/app/api/tasks/[id]/sessions/route";
+import { GET as getTaskSession } from "@/app/api/tasks/[id]/sessions/[sessionId]/route";
+import { GET as getTaskSessionArtifact } from "@/app/api/tasks/[id]/sessions/[sessionId]/artifacts/[artifactId]/route";
 import { POST as startRunnerPair } from "@/app/api/runners/pair/start/route";
 import { POST as runnerHeartbeat } from "@/app/api/runners/heartbeat/route";
 import { GET as getRunnerJobs } from "@/app/api/runners/jobs/route";
@@ -96,6 +98,28 @@ describe("unauthenticated API and SSE routes", () => {
     const response = await getTaskSessions(
       new Request("http://localhost/api/tasks/abc/sessions"),
       { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for GET /api/tasks/:id/sessions/:sessionId", async () => {
+    const response = await getTaskSession(
+      new Request("http://localhost/api/tasks/abc/sessions/def"),
+      { params: Promise.resolve({ id: "abc", sessionId: "def" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for GET /api/tasks/:id/sessions/:sessionId/artifacts/:artifactId", async () => {
+    const response = await getTaskSessionArtifact(
+      new Request("http://localhost/api/tasks/abc/sessions/def/artifacts/ghi"),
+      {
+        params: Promise.resolve({
+          id: "abc",
+          sessionId: "def",
+          artifactId: "ghi",
+        }),
+      },
     );
     expect(response.status).toBe(401);
   });

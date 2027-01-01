@@ -69,6 +69,7 @@ import type { PublicAttachment } from "../attachments/limits";
 import { applyFilePatch } from "./sandbox-patch";
 import {
   collectRunnerSecrets,
+  parseDotEnvSecrets,
   redactArtifactBytes,
   redactSessionText,
   redactSessionThread,
@@ -222,6 +223,23 @@ async function readSandboxBytes(
   }
   const text = await session.readFile(resolved);
   return text == null ? null : Buffer.from(text, "utf8");
+}
+
+async function collectSandboxDotEnvSecrets(
+  session: SandboxSession,
+  workspaceRoot: string,
+): Promise<string[]> {
+  const values: string[] = [];
+  for (const name of [".env", ".env.local", ".env.production"]) {
+    try {
+      const resolved = resolveReadableSandboxPath(name, workspaceRoot);
+      const contents = await session.readFile(resolved);
+      if (contents) values.push(...parseDotEnvSecrets(contents));
+    } catch {
+      // A workspace without that env file is normal.
+    }
+  }
+  return values;
 }
 
 function workerUserContent(input: {
@@ -953,6 +971,7 @@ export async function runTaskInSandbox(
     const secrets = collectRunnerSecrets(process.env, [
       githubToken ?? "",
       githubReadToken ?? "",
+      ...(await collectSandboxDotEnvSecrets(session, workspaceRoot)),
     ]);
     if (result.text?.trim()) {
       sessionThread.messages.push({
@@ -975,7 +994,10 @@ export async function runTaskInSandbox(
       artifact.bytes = redactArtifactBytes(artifact.bytes, artifact.contentType, secrets);
     }
     const modelText = truncateSandboxText(
-      review.text?.trim() || result.text?.trim() || "Sandbox run finished.",
+      redactSessionText(
+        review.text?.trim() || result.text?.trim() || "Sandbox run finished.",
+        secrets,
+      ),
     );
 
     const screenshotAttachments =
@@ -1022,7 +1044,9 @@ export async function runTaskInSandbox(
     );
 
     const narrative = stripMemoryNote(modelText);
-    const redactedCommands = commandsRun.map((command) => redactSandboxText(command));
+    const redactedCommands = commandsRun.map((command) =>
+      redactSessionText(command, secrets),
+    );
     const diffStat = diff.stdout.trim();
     const prStatus = pr.prUrl
       ? await readPullRequestStatus({

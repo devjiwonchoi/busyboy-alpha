@@ -1,7 +1,14 @@
+import {
+  contentDispositionFor,
+  sanitizeAttachmentFilename,
+} from "@/lib/attachments/validate";
 import { getAttachmentBytes, assertOwnedStorageKey } from "@/lib/attachments/storage";
 import { runWithGatewayAuth } from "@/lib/agent/gateway-auth";
 import { createScopedDb } from "@/lib/db/scoped";
 import { withAuth } from "@/lib/with-auth";
+
+const ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function GET(
   request: Request,
@@ -9,6 +16,9 @@ export async function GET(
 ) {
   return withAuth(request, async (user) => {
     const { id, sessionId, artifactId } = await context.params;
+    if (!ID.test(sessionId) || !ID.test(artifactId)) {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
     const db = createScopedDb(user.id);
     const task = (await db.getTask(id)) ??
       (/^\d+$/.test(id.trim()) ? await db.getTaskByRef(Number(id.trim())) : null);
@@ -35,14 +45,18 @@ export async function GET(
     if (!bytes) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
+    const filename = sanitizeAttachmentFilename(artifact.name);
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {
         "Content-Type": artifact.contentType,
         "Content-Length": String(bytes.byteLength),
-        "Content-Disposition": `attachment; filename="${artifact.name.replaceAll('"', "")}"`,
+        "Content-Disposition": contentDispositionFor(filename, "text"),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
       },
     });
   });

@@ -220,3 +220,13 @@ export function isStepArtifactName(filename: string): boolean {
   if (artifactKindFor(filename) !== "file") return true;
   return /\.(pdf|csv|json|txt|md|html|zip)$/.test(lower);
 }
+
+export function safeWorkspaceRelativePath(filename: string): string | null {
+  const normalized = filename.replace(/\\/g, "/").trim();
+  if (!normalized || normalized.startsWith("/") || normalized.includes("\0")) {
+    return null;
+  }
+  const parts = normalized.split("/").filter((part) => part && part !== ".");
+  if (parts.length === 0 || parts.some((part) => part === "..")) return null;
+  return parts.join("/");
+}

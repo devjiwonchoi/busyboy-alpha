@@ -1,8 +1,10 @@
 import { createScopedDb } from "@/lib/db/scoped";
 import type { StepSessionArtifactKind, StepSessionThreadRef } from "@/lib/db/schema";
 import { attachmentStorageKey, putAttachmentBytes } from "@/lib/attachments/storage";
+import { sanitizeAttachmentFilename } from "@/lib/attachments/validate";
 import { newId } from "@/lib/ids";
 import { bearerToken, runnerFromToken } from "@/lib/runner/pairing";
+import { contentTypeFor } from "@/lib/runner/cli-session";
 import { MAX_STEP_ARTIFACT_BYTES } from "@/lib/runner/step-session";
 import { collectRunnerSecrets, redactArtifactBytes } from "@/lib/runner/redact-session";
 
@@ -31,9 +33,10 @@ export async function POST(
         bytesBase64?: unknown;
       }
     | null;
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
-  const contentType =
-    typeof body?.contentType === "string" ? body.contentType.trim() : "application/octet-stream";
+  const name = sanitizeAttachmentFilename(
+    typeof body?.name === "string" ? body.name : "",
+  );
+  const contentType = contentTypeFor(name);
   const kind = typeof body?.kind === "string" ? body.kind : "";
   const bytesBase64 = typeof body?.bytesBase64 === "string" ? body.bytesBase64 : "";
   if (!name || !KINDS.has(kind) || !bytesBase64) {

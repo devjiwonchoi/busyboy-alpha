@@ -7,6 +7,7 @@ import {
   contentTypeFor,
   isStepArtifactName,
   parseCliSession,
+  safeWorkspaceRelativePath,
 } from "../src/lib/runner/cli-session";
 import { parseCliLimitSignal } from "../src/lib/runner/limit";
 import {
@@ -76,7 +77,7 @@ function writeConfig(config: RunnerConfig) {
 }
 
 function which(command: string): boolean {
-  const result = spawnSync("bash", ["-c", `command -v ${command}`], {
+  const result = spawnSync("bash", ["-c", 'command -v "$1"', "bash", command], {
     encoding: "utf8",
     env: process.env,
   });
@@ -111,7 +112,16 @@ async function api(
   return body;
 }
 
-function runGit(cwd: string, args: string[], env?: NodeJS.ProcessEnv) {
+function gitAuthEnv(token: string | null | undefined): Record<string, string> | undefined {
+  if (!token || token === "ghs_mock_token") return undefined;
+  return {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.extraHeader",
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: bearer ${token}`,
+  };
+}
+
+function runGit(cwd: string, args: string[], env?: Record<string, string>) {
   const result = spawnSync("git", args, {
     cwd,
     encoding: "utf8",
@@ -125,19 +135,8 @@ function runGit(cwd: string, args: string[], env?: NodeJS.ProcessEnv) {
 }
 
 function workspaceRoot(taskId: string) {
-  return path.join(os.homedir(), ".busyboy", "workspaces", taskId);
-}
-
-function authenticatedRepoUrl(repoUrl: string, token: string | null | undefined) {
-  if (!token) return repoUrl;
-  try {
-    const url = new URL(repoUrl);
-    url.username = "x-access-token";
-    url.password = token;
-    return url.toString();
-  } catch {
-    return repoUrl;
-  }
+  const safe = taskId.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 80) || "task";
+  return path.join(os.homedir(), ".busyboy", "workspaces", safe);
 }
 
 function prepareWorkspace(job: Job): { cwd: string; branch: string; commands: string[] } {
@@ -168,11 +167,10 @@ function prepareWorkspace(job: Job): { cwd: string; branch: string; commands: st
     commands.push("git init");
   } else if (repoUrl && !fs.existsSync(path.join(cwd, ".git"))) {
     fs.rmSync(cwd, { recursive: true, force: true });
-    const clone = spawnSync(
-      "git",
-      ["clone", authenticatedRepoUrl(repoUrl, token), cwd],
-      { encoding: "utf8" },
-    );
+    const clone = spawnSync("git", ["clone", repoUrl, cwd], {
+      encoding: "utf8",
+      env: { ...process.env, ...gitAuthEnv(token) },
+    });
     commands.push(`git clone ${repoUrl}`);
     if (clone.status !== 0) {
       throw new Error(clone.stderr || clone.stdout || "Could not clone the repository.");
@@ -187,7 +185,7 @@ function prepareWorkspace(job: Job): { cwd: string; branch: string; commands: st
     const reset = runGit(cwd, ["reset", "--hard", job.input.checkpoint.commit]);
     commands.push(`git reset --hard ${job.input.checkpoint.commit}`);
     if (reset.status !== 0 && token && token !== "ghs_mock_token") {
-      runGit(cwd, ["fetch", "origin", job.input.checkpoint.commit]);
+      runGit(cwd, ["fetch", "origin", job.input.checkpoint.commit], gitAuthEnv(token));
       const retried = runGit(cwd, ["reset", "--hard", job.input.checkpoint.commit]);
       if (retried.status !== 0) {
         throw new Error(retried.stderr || "Could not resume from the checkpoint commit.");
@@ -270,9 +268,12 @@ function collectArtifacts(
     bytesBase64: string;
   }> = [];
   let index = 0;
-  for (const name of names) {
-    if (!isStepArtifactName(name)) continue;
-    const file = path.join(cwd, name);
+  for (const rawName of names) {
+    const name = safeWorkspaceRelativePath(rawName);
+    if (!name || !isStepArtifactName(name)) continue;
+    const file = path.resolve(cwd, name);
+    const root = path.resolve(cwd);
+    if (file !== root && !file.startsWith(`${root}${path.sep}`)) continue;
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
     const raw = fs.readFileSync(file);
     if (raw.byteLength === 0 || raw.byteLength > 10 * 1024 * 1024) continue;
@@ -322,11 +323,11 @@ function commitAndPush(input: {
   const sha = runGit(input.cwd, ["rev-parse", "HEAD"]).stdout.trim() || null;
   const diffStat = runGit(input.cwd, ["diff", "--stat", "HEAD~1"]).stdout.trim();
   if (changedFiles.length > 0 && input.token && input.token !== "ghs_mock_token" && input.repoUrl) {
-    const push = runGit(input.cwd, [
-      "push",
-      authenticatedRepoUrl(input.repoUrl, input.token),
-      `HEAD:refs/heads/${input.branch}`,
-    ]);
+    const push = runGit(
+      input.cwd,
+      ["push", input.repoUrl, `HEAD:refs/heads/${input.branch}`],
+      gitAuthEnv(input.token),
+    );
     commands.push(`git push origin ${input.branch}`);
     if (push.status !== 0) {
       throw new Error(push.stderr || "Could not push the local runner branch.");

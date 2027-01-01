@@ -28,6 +28,12 @@ describe("session secret redaction", () => {
     expect(redactSessionText("Authorization: Token super-secret-header")).not.toContain(
       "super-secret-header",
     );
+    expect(redactSessionText("VERCEL_TOKEN=vercel_live_token_value")).not.toContain(
+      "vercel_live_token_value",
+    );
+    expect(redactSessionText("AI_GATEWAY_API_KEY=gateway-secret-value")).not.toContain(
+      "gateway-secret-value",
+    );
   });
 
   it("redacts the runner env values and .env contents from the thread and artifacts", () => {
@@ -37,7 +43,9 @@ describe("session secret redaction", () => {
       AI_GATEWAY_API_KEY: "vck_runnerGatewayKey99",
       CUSTOM_WORKER_TOKEN: "worker-env-secret-value",
     };
-    const dotenv = parseDotEnvSecrets("OPENAI_API_KEY=sk-dotenvSecretValue\nSAFE=ok\n");
+    const dotenv = parseDotEnvSecrets(
+      "OPENAI_API_KEY=sk-dotenvSecretValue\nCUSTOM_NOTE=plain-dotenv-secret\nSAFE=ok\n",
+    );
     const secrets = collectRunnerSecrets(env, dotenv);
     expect(secrets).toEqual(
       expect.arrayContaining([
@@ -45,6 +53,7 @@ describe("session secret redaction", () => {
         "vck_runnerGatewayKey99",
         "worker-env-secret-value",
         "sk-dotenvSecretValue",
+        "plain-dotenv-secret",
       ]),
     );
     expect(secrets).not.toContain("/usr/bin");
@@ -54,7 +63,8 @@ describe("session secret redaction", () => {
         messages: [
           {
             role: "assistant",
-            content: "used ghp_runnerEnvSecret99 and sk-dotenvSecretValue",
+            content:
+              "used ghp_runnerEnvSecret99 and sk-dotenvSecretValue and plain-dotenv-secret",
           },
         ],
         toolCalls: [
@@ -81,6 +91,7 @@ describe("session secret redaction", () => {
     expect(stored).not.toContain("vck_runnerGatewayKey99");
     expect(stored).not.toContain("worker-env-secret-value");
     expect(stored).not.toContain("sk-dotenvSecretValue");
+    expect(stored).not.toContain("plain-dotenv-secret");
     expect(stored).toContain("[redacted]");
 
     const artifact = redactArtifactBytes(
