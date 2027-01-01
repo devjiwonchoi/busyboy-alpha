@@ -175,7 +175,9 @@ describe("sandbox chat vs task detail results", () => {
     });
 
     const finished = await db.getTask(task.id);
-    const chat = (await db.listMessages()).find((row) => row.kind === "result");
+    const chats = (await db.listMessages()).filter((row) => row.kind === "result");
+    expect(chats.some((row) => row.content.includes("The pull request is open."))).toBe(true);
+    const chat = chats.at(-1);
     expect(output).toBe(chat?.content);
     expect(chat?.content).toContain("The pull request is ready for review.");
     expect(chat?.content).toContain(`[PR #42](${PR_URL})`);

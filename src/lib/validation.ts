@@ -16,6 +16,7 @@ export const confirmSchema = z.object({
   endState: z.string().trim().min(1).max(4000).optional(),
   steps: z.array(z.string().trim().min(1)).max(12).optional(),
   intention: z.string().trim().min(1).max(4000).optional(),
+  reviewHash: z.string().trim().min(1).max(128).optional(),
 });
 
 export const MODEL_ID_PATTERN = /^[a-z0-9._-]+\/[a-z0-9._:-]+$/;

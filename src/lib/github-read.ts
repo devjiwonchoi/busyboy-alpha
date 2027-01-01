@@ -369,7 +369,7 @@ async function githubGet<T>(
   token: string,
   fetchFn: FetchFn,
 ): Promise<{ status: number; body: T | null; text: string }> {
-  const response = await fetchFn(url, {
+  const response = await githubApiFetch(fetchFn, url, {
     headers: {
       ...GITHUB_HEADERS,
       Authorization: `Bearer ${token}`,
@@ -545,7 +545,8 @@ export async function searchRepoCode(input: {
   const q = encodeURIComponent(
     buildRepoScopedSearchQuery(safeQuery, parsed.owner, parsed.repo),
   );
-  const response = await fetchFn(
+  const response = await githubApiFetch(
+    fetchFn,
     `${GITHUB_API}/search/code?q=${q}&per_page=${MAX_SEARCH_RESULTS}`,
     {
       headers: {

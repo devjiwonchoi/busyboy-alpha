@@ -16,7 +16,7 @@ import {
   githubHttpsRepoUrl,
   parseGithubRepoFullName,
 } from "./sandbox-security";
-import { unmetSandboxEndState } from "./task-end-state";
+import { judgeTaskEndState, unmetPublishEndState } from "./task-end-state";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
@@ -275,6 +275,24 @@ async function finishMockPullRequestLoop(
     commandsRun: ["write_file README.md", "pnpm test"],
     diffStat: " README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
     phase: "publish",
+  });
+  await db.insertMessage({
+    role: "assistant",
+    kind: "result",
+    content: composeChatTaskResult(
+      structuredResult({
+        kind: "done",
+        outcome: "The pull request is open.",
+        prUrl: published.prUrl,
+        prState: "open",
+        ciState: "pending",
+      }),
+    ),
+    taskId: task.id,
+    tainted: await taskOutputTainted(db, task.id, { prUrl: published.prUrl }),
+    payload: {
+      prUrl: published.prUrl,
+    },
   });
   const monitored = await monitorPullRequestLoop({
     userId,
@@ -710,7 +728,7 @@ async function runSandboxSubAgent(
     },
   });
 
-  const unmet = unmetSandboxEndState({
+  const publishUnmet = unmetPublishEndState({
     intention: task.intention,
     endState: task.endState,
     steps: task.steps,
@@ -718,6 +736,22 @@ async function runSandboxSubAgent(
     prUrl: result.prUrl,
     prNote: result.prNote,
   });
+  const judgment = await judgeTaskEndState({
+    intention: task.intention,
+    endState: task.endState,
+    steps: task.steps,
+    changedFiles: result.changedFiles,
+    prUrl: result.prUrl,
+    prNote: result.prNote,
+    commandsRun: result.commandsRun,
+    diffStat: result.diffStat,
+    workerSummary: result.detail || result.output,
+    ciState: result.structured?.ciState,
+    allowModel: !options.generateTextFn && process.env.VITEST !== "true",
+    model: options.model,
+    taskId,
+  });
+  const unmet = publishUnmet || (judgment.met ? null : judgment.evidence);
   const detailResult =
     result.detail ||
     composeTaskDetailResult({
@@ -785,6 +819,29 @@ async function runSandboxSubAgent(
   }
 
   if (result.prUrl) {
+    await db.insertMessage({
+      role: "assistant",
+      kind: "result",
+      content: composeChatTaskResult(
+        structuredResult({
+          kind: "done",
+          outcome: "The pull request is open.",
+          prUrl: result.prUrl,
+          prState: result.structured?.prState ?? "open",
+          ciState: result.structured?.ciState ?? "pending",
+        }),
+      ),
+      taskId,
+      tainted: await taskOutputTainted(db, taskId, {
+        prUrl: result.prUrl,
+        structured: result.structured,
+      }),
+      payload: {
+        end_state: task.endState,
+        prUrl: result.prUrl,
+        structured: result.structured,
+      },
+    });
     const monitored = await monitorPullRequestLoop({
       userId,
       task: { ...task, repoFullName },
@@ -962,6 +1019,8 @@ export async function runSubAgent(
     if (task.status !== "in_progress") {
       throw new UnapprovedTaskError(taskId, task.status);
     }
+    const { assertApprovedTaskScope } = await import("./approved-task-scope");
+    await assertApprovedTaskScope(userId, taskId);
 
     const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
 

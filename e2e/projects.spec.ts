@@ -33,8 +33,9 @@ test.describe("projects and memory", () => {
     const card = page.getByTestId("project-plan-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card).toContainText(name);
-    await expect(card).toContainText("Connect services");
-    await expect(card).toContainText("Ship the first slice");
+    await expect(card).toContainText(`Deliver ${name}`);
+    await expect(card).not.toContainText("Ship the first slice");
+    await expect(card).not.toContainText("Read README");
     await approveRoadmap(page, card, name);
 
     await openOverview(page);
@@ -42,17 +43,19 @@ test.describe("projects and memory", () => {
     await expect(page.getByTestId("app-header-title")).toHaveText("Overview");
     const row = page.getByTestId("project-row").filter({ hasText: name });
     await expect(row).toBeVisible();
-    await expect(row.getByTestId("project-row-summary")).toContainText(/done|Connect|Ship/i);
+    await expect(row.getByTestId("project-row-milestones")).toBeVisible();
+    await expect(row.getByTestId("project-row-milestone")).toContainText(`Deliver ${name}`);
+    await expect(row.getByTestId("project-row-summary")).toContainText(/done|Deliver|Waiting/i);
     await row.click();
 
     await expect(page.getByTestId("project-screen")).toBeVisible();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.getByTestId("project-goal")).toBeVisible();
-    await expect(page.getByTestId("project-milestone")).toHaveCount(2);
-    await expect(page.getByTestId("project-task-row")).toHaveCount(3);
+    await expect(page.getByTestId("project-milestone")).toHaveCount(1);
+    await expect(page.getByTestId("project-task-row")).toHaveCount(1);
     await page.getByTestId("project-more-toggle").click();
     await expect(page.getByTestId("project-criterion")).toBeVisible();
-    await expect(page.getByTestId("project-summary")).toContainText("3/3 done");
+    await expect(page.getByTestId("project-summary")).toContainText("1/1 done");
     await expect(page.getByTestId("project-decisions")).toContainText(/decision|retro|roadmap|Approved|Created/i);
 
     await page.getByTestId("message-agent").click();
@@ -66,8 +69,8 @@ test.describe("projects and memory", () => {
     await page.goto(projectUrl);
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByText("Project not found.")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name })).toBeVisible();
-    await expect(page.getByTestId("project-milestone")).toHaveCount(2);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.getByTestId("project-milestone")).toHaveCount(1);
   });
 
   test("runs two projects concurrently, shows memory layers, and hands off context", async ({

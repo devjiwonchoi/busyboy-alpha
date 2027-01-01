@@ -284,11 +284,25 @@ export async function publishSandboxChanges(input: {
   userId?: string;
   taskId?: string;
 }): Promise<PublishResult> {
+  let approvedIntention = input.intention;
+  let approvedEndState = input.endState;
+  let untrustedProvenance = false;
   if (input.userId && input.taskId) {
     const { taskApprovalStillActive } = await import("./agent/task-loop");
     if (!(await taskApprovalStillActive(input.userId, input.taskId))) {
       throw new Error("Task approval was revoked, so the pull request was not published.");
     }
+    const { assertApprovedPublishScope } = await import("./agent/approved-task-scope");
+    const scope = await assertApprovedPublishScope({
+      userId: input.userId,
+      taskId: input.taskId,
+      intention: input.intention,
+      endState: input.endState,
+      repoFullName: `${input.owner}/${input.repo}`,
+    });
+    approvedIntention = scope.intention;
+    approvedEndState = scope.endState;
+    untrustedProvenance = scope.untrustedProvenance;
   }
   const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const token = input.token.trim();
@@ -434,18 +448,18 @@ export async function publishSandboxChanges(input: {
     force: !input.updateExisting,
   });
 
-  const title = sanitizeGitText(`BusyBoy: ${input.intention}`);
+  const title = sanitizeGitText(`BusyBoy: ${approvedIntention}`);
   const screenshotLinks = (input.screenshotLinks ?? []).filter(Boolean);
+  const { buildApprovedPrBody } = await import("./agent/project-plan-scope");
   const body = sanitizePrBody(
-    [
-      input.endState,
-      "",
-      "Changed files:",
-      ...validated.map((change) => `- ${change.path}`),
-      ...(screenshotLinks.length > 0
-        ? ["", "Screenshots (sign in to BusyBoy to view):", ...screenshotLinks.map((link) => `- ${link}`)]
-        : []),
-    ].join("\n"),
+    buildApprovedPrBody({
+      intention: approvedIntention,
+      endState: approvedEndState,
+      repoFullName: `${repo.owner}/${repo.repo}`,
+      changedFiles: validated.map((change) => change.path),
+      screenshotLinks,
+      untrustedProvenance,
+    }),
   );
   const prUrl = await openOrReusePullRequest({
     fetchFn,
@@ -454,9 +468,7 @@ export async function publishSandboxChanges(input: {
     branch: input.branch,
     baseBranch: base.baseBranch,
     title,
-    body: sanitizePrBody(
-      [body, "", input.intention].filter(Boolean).join("\n"),
-    ),
+    body,
     draft: input.draft ?? true,
     reuseOnly: Boolean(input.reusePullRequest),
   });

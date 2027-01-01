@@ -274,6 +274,7 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS loop_error text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS milestone_id text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS typed_request text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS approved_hash text`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
   `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
 ] as const;
@@ -366,6 +367,9 @@ export const PROJECT_MODEL_SQL = [
   `ALTER TABLE memories ADD COLUMN IF NOT EXISTS writer text NOT NULL DEFAULT 'main'`,
   `CREATE INDEX IF NOT EXISTS memories_task_id_idx ON memories(task_id)`,
   `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
+  `ALTER TABLE project_plans ADD COLUMN IF NOT EXISTS review_hash text`,
+  `ALTER TABLE project_plans ADD COLUMN IF NOT EXISTS approved_hash text`,
+  `ALTER TABLE project_plans ADD COLUMN IF NOT EXISTS approved_snapshot jsonb`,
 ] as const;
 
 export const GITHUB_INSTALLATION_ALLOWED_REPOS_SQL =

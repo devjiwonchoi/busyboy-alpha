@@ -1,43 +1,57 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { runSubAgent } from "@/lib/agent/subagent";
 import { runTaskInSandbox } from "@/lib/agent/sandbox-runner";
-import { unmetSandboxEndState } from "@/lib/agent/task-end-state";
+import {
+  judgeTaskEndState,
+  setEndStateJudgeForTests,
+  unmetPublishEndState,
+} from "@/lib/agent/task-end-state";
 import { createFakeSandboxSession, mockGithubPublishFetch } from "../fake-sandbox";
 
 describe("sandbox worker end-state gate", () => {
-  it("treats a PR end state with no diff as unmet", () => {
+  it("does not treat a missing diff as an automatic unmet end state", () => {
     expect(
-      unmetSandboxEndState({
-        intention: "Document GitHub App env vars",
-        endState: "PR is open",
-        steps: ["edit README.md", "open a PR"],
+      unmetPublishEndState({
         changedFiles: [],
         prUrl: null,
+        endState: "README.md is read and summarized.",
       }),
-    ).toMatch(/changed no files|no pull request/i);
+    ).toBeNull();
+  });
+
+  it("lets the model judge a read-only end state from evidence", async () => {
+    const judgment = await judgeTaskEndState({
+      intention: "Inspect README.md",
+      endState: "README.md is read and summarized.",
+      steps: ["Read README.md"],
+      changedFiles: [],
+      prUrl: null,
+      workerSummary: "README.md is read and summarized.",
+      allowModel: false,
+    });
+    expect(judgment.met).toBe(true);
   });
 });
 
 describe("sandbox worker PR flow", () => {
   beforeEach(async () => {
     await resetDbForTests();
+    setEndStateJudgeForTests(null);
   });
 
-  it("does not mark a code-change task Done when the worker produces no diff or PR", async () => {
+  afterEach(() => {
+    setEndStateJudgeForTests(null);
+  });
+
+  it("completes a read-only task without a diff when the model says the end state is met", async () => {
     const db = createScopedDb("tester");
     const task = await db.insertTask({
-      intention:
-        "devjiwonchoi/busyboy-alpha 레포의 README.md에 GitHub App 연동 환경변수를 문서화하는 PR을 올려줘",
-      endState: "PR is open",
-      steps: [
-        "README.md를 확인한다",
-        "환경변수와 콜백 URL을 문서화한다",
-        "변경을 커밋한다",
-        "PR을 연다",
-      ],
+      intention: "Inspect README.md",
+      endState: "README.md is read and summarized.",
+      steps: ["Read README.md", "Summarize the current README"],
       priority: 1,
       status: "in_progress",
       repoFullName: "devjiwonchoi/busyboy-alpha",
@@ -45,6 +59,10 @@ describe("sandbox worker PR flow", () => {
     const session = createFakeSandboxSession({
       files: { "README.md": "# busyboy-alpha\n" },
     });
+    setEndStateJudgeForTests(async (input) => ({
+      met: input.changedFiles.length === 0 && /summarized/i.test(input.workerSummary ?? ""),
+      evidence: input.workerSummary ?? "The worker reported the end state.",
+    }));
 
     const output = await runSubAgent("tester", task.id, {
       sandboxFactory: async () => session,
@@ -56,12 +74,10 @@ describe("sandbox worker PR flow", () => {
           run_shell: { execute: (input: { command: string }) => Promise<unknown> };
         };
       }) => {
-        await tools.run_shell.execute({ command: "git status --short --branch" });
-        await tools.run_shell.execute({ command: "gh auth status" });
         await tools.run_shell.execute({
           command: "sed -n '1,220p' README.md",
         });
-        return { text: "Sandbox run finished.\nMEMORY_NOTE: inspected only" };
+        return { text: "README.md is read and summarized.\nMEMORY_NOTE: inspected only" };
       }) as never,
       fetchFn: (async () => {
         throw new Error("GitHub PR API must not be called when no files changed");
@@ -69,19 +85,12 @@ describe("sandbox worker PR flow", () => {
     });
 
     const finished = await db.getTask(task.id);
-    expect(finished?.status).toBe("needs_you");
-    expect(finished?.status).not.toBe("done");
-    expect(output).toContain("The requested end state is not in place yet.");
-    expect(output).not.toMatch(/README\.md/);
+    expect(finished?.status).toBe("done");
+    expect(output).not.toMatch(/changed no files/i);
     expect(session.commands.join("\n")).not.toMatch(/git push/);
-    const error = (await db.listMessages()).find((row) => row.kind === "error");
-    expect(error?.role).toBe("assistant");
-    expect(error?.content).toContain("The requested end state is not in place yet.");
-    expect(finished?.result).toMatch(/changed no files|no pull request was opened/i);
-    expect(finished?.result).toContain("PR is open");
     const events = await db.listTaskEvents(task.id);
-    expect(events.some((event) => event.type === "completed")).toBe(false);
-    expect(events.some((event) => event.type === "incomplete")).toBe(true);
+    expect(events.some((event) => event.type === "completed")).toBe(true);
+    expect(events.some((event) => event.type === "incomplete")).toBe(false);
   });
 
   it("exports worker edits and opens a pull request through the Git Data API", async () => {
@@ -161,9 +170,16 @@ describe("sandbox worker PR flow", () => {
       "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
     );
     expect(finished?.result).toContain("Commands run:");
-    const result = (await db.listMessages()).find((row) => row.kind === "result");
-    expect(result?.content).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
-    expect(result?.payload).toMatchObject({
+    const results = (await db.listMessages()).filter((row) => row.kind === "result");
+    expect(
+      results.some(
+        (row) =>
+          row.payload?.prUrl === "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
+      ),
+    ).toBe(true);
+    const ready = results.find((row) => Array.isArray(row.payload?.changedFiles));
+    expect(ready?.content).toContain("https://github.com/devjiwonchoi/busyboy-alpha/pull/42");
+    expect(ready?.payload).toMatchObject({
       prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/42",
       changedFiles: ["README.md"],
     });

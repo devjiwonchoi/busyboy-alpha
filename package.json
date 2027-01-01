@@ -15,6 +15,7 @@
     "test:unit-shard": "node scripts/run-unit-shard.mjs",
     "test:e2e-shard": "node scripts/run-e2e-shard.mjs",
     "eval:web-search": "node --conditions=react-server --import tsx evals/web-search/run.ts",
+    "eval:readme-project": "node --conditions=react-server --import tsx evals/readme-project/run.ts",
     "prepare": "git config core.hooksPath .githooks",
     "db:push": "drizzle-kit push"
   },

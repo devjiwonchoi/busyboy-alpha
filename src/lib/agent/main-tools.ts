@@ -15,6 +15,7 @@ import {
   insertProjectPlanCard,
 } from "../projects";
 import { wakeProjectAgent } from "./project-agent";
+import { parseProjectRoadmap, projectRoadmapSchema } from "./project-roadmap";
 import {
   listRepoTree,
   readRepoFile,
@@ -113,6 +114,8 @@ async function queueTaskNeedsYou(
   },
 ) {
   const db = createScopedDb(ctx.userId);
+  const { clearTaskApproval } = await import("./task-approval");
+  await clearTaskApproval(ctx.userId, task.id);
   await db.updateTask(task.id, { status: "needs_you", editRequested: false });
   const card = await db.insertMessage({
     role: "assistant",
@@ -310,23 +313,32 @@ export function createMainTools(ctx: MainToolContext) {
     }),
     start_project: tool({
       description:
-        "Create a project, design a roadmap, and start independent milestone tasks.",
+        "Create a project from the roadmap you designed. Pass milestones of reviewable outcomes. The plan card renders exactly those milestones.",
       inputSchema: z.object({
         name: z.string().trim().min(1).max(80),
         goal: z.string().trim().min(1).max(2000),
+        completionCriterion: z.string().trim().min(1).max(2000).optional(),
+        milestones: projectRoadmapSchema.shape.milestones.optional(),
       }),
-      execute: async ({ name, goal }) =>
+      execute: async ({ name, goal, completionCriterion, milestones }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
-          const created = await createProjectFromChat(
-            ctx.userId,
-            `Start a project: ${name}`,
-          );
-          if (goal.trim() && goal.trim() !== name.trim()) {
-            await createScopedDb(ctx.userId).updateProject(created.project.id, {
-              goal: goal.trim(),
-            });
+          const roadmap = milestones
+            ? parseProjectRoadmap({
+                goal,
+                completionCriterion: completionCriterion?.trim() || goal,
+                milestones,
+              })
+            : null;
+          if (milestones && !roadmap) {
+            throw new Error("start_project milestones were incomplete.");
           }
+          const created = await createProjectFromChat(ctx.userId, ctx.typedRequest, {
+            name,
+            goal,
+            typedRequest: ctx.typedRequest,
+            roadmap,
+          });
           if (created.tainted) markUntrustedContent(ctx);
           const selfApprove = turnHasOnlyTypedUserMessage(ctx);
           await insertProjectPlanCard(ctx.userId, {
@@ -336,6 +348,8 @@ export function createMainTools(ctx: MainToolContext) {
             goal: created.plan.goal,
             completionCriterion: created.plan.completionCriterion,
             milestones: created.plan.milestones,
+            repoFullName: created.project.repoFullName,
+            reviewHash: created.plan.reviewHash,
             inReplyTo: ctx.messageId,
             started: selfApprove,
             tainted: !selfApprove,
@@ -352,6 +366,9 @@ export function createMainTools(ctx: MainToolContext) {
             projectId: created.project.id,
             name: created.project.name,
             planId: created.plan.id,
+            goal: created.plan.goal,
+            completionCriterion: created.plan.completionCriterion,
+            milestones: created.plan.milestones,
             started: selfApprove,
             pendingApproval: !selfApprove,
           };
@@ -421,6 +438,8 @@ export function createMainTools(ctx: MainToolContext) {
           }
           const claimed = await db.claimTaskApproval(task.id, ["needs_you"]);
           if (!claimed) throw new Error("Could not start the task");
+          const { recordTaskApproval } = await import("./task-approval");
+          await recordTaskApproval(ctx.userId, task.id);
           await db.insertTaskEvent({ taskId: task.id, type: "approved" });
           await startApprovedTask(ctx.userId, task.id);
           const current = await db.getTask(task.id);
@@ -457,6 +476,8 @@ export function createMainTools(ctx: MainToolContext) {
             payload: { message: detail },
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
+            const { clearTaskApproval } = await import("./task-approval");
+            await clearTaskApproval(ctx.userId, target.id);
             await queueTaskNeedsYou(ctx, {
               id: target.id,
               intention: updated?.intention ?? `${target.intention}\n${detail}`,
@@ -471,6 +492,8 @@ export function createMainTools(ctx: MainToolContext) {
               pendingApproval: true,
             };
           }
+          const { recordTaskApproval } = await import("./task-approval");
+          await recordTaskApproval(ctx.userId, target.id);
           return { taskId: target.id, intention: updated?.intention ?? target.intention };
         }),
     }),
@@ -513,6 +536,8 @@ export function createMainTools(ctx: MainToolContext) {
             typedRequest: [target.typedRequest, change].filter(Boolean).join("\n"),
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
+            const { clearTaskApproval } = await import("./task-approval");
+            await clearTaskApproval(ctx.userId, target.id);
             await queueTaskNeedsYou(ctx, {
               id: target.id,
               intention: decomposition.intention,
@@ -527,6 +552,8 @@ export function createMainTools(ctx: MainToolContext) {
               pendingApproval: true,
             };
           }
+          const { recordTaskApproval } = await import("./task-approval");
+          await recordTaskApproval(ctx.userId, target.id);
           return { taskId: target.id, endState: plan.endState };
         }),
     }),
@@ -543,6 +570,11 @@ export function createMainTools(ctx: MainToolContext) {
             (taskId ? tasks.find((task) => task.id === taskId) : null) ??
             (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null);
           if (!target) throw new Error("Task not found");
+          if (target.status === "needs_you") {
+            return { taskId: target.id, status: "needs_you" };
+          }
+          const { clearTaskApproval } = await import("./task-approval");
+          await clearTaskApproval(ctx.userId, target.id);
           await db.updateTask(target.id, { status: "todo", editRequested: false });
           await db.insertTaskEvent({ taskId: target.id, type: "held" });
           await cancelNeedsYouReminders(ctx.userId, { taskId: target.id });

@@ -22,11 +22,27 @@ import {
 } from "./project-model";
 import { extractGithubRepoFullName } from "./agent/sandbox-security";
 import { resolveProjectRepoFullName } from "./github-read";
+import type { ProjectRoadmapPlan } from "./agent/project-roadmap";
+import {
+  hashProjectPlanScope,
+  projectPlanScopesEqual,
+  type ProjectPlanScope,
+} from "./agent/project-plan-scope";
 
-export async function createProjectFromChat(userId: string, message: string) {
+export async function createProjectFromChat(
+  userId: string,
+  message: string,
+  input?: {
+    name?: string;
+    goal?: string;
+    typedRequest?: string;
+    roadmap?: ProjectRoadmapPlan | null;
+  },
+) {
   const db = createScopedDb(userId);
   await db.getOrCreateMainAgent();
-  const baseName = extractProjectName(message);
+  const typedRequest = (input?.typedRequest ?? message).trim();
+  const baseName = (input?.name?.trim() || extractProjectName(message)).slice(0, 80);
   let name = baseName;
   let suffix = 2;
   while (await db.getProjectByName(name)) {
@@ -35,14 +51,14 @@ export async function createProjectFromChat(userId: string, message: string) {
   }
   const repoFullName = await resolveProjectRepoFullName(
     userId,
-    extractGithubRepoFullName(message),
+    extractGithubRepoFullName([typedRequest, message, input?.goal ?? ""].join("\n")),
   );
   const project = await db.insertProject({
     name,
     kind: "project",
     status: "planning",
-    goal: message.trim(),
-    typedRequest: message.trim(),
+    goal: (input?.goal ?? typedRequest).trim() || message.trim(),
+    typedRequest,
     repoFullName,
   });
   const agent = await db.insertAgent({ kind: "project", projectId: project.id });
@@ -61,7 +77,8 @@ export async function createProjectFromChat(userId: string, message: string) {
   );
   const planned = await wakeProjectAgent(userId, project.id, {
     type: "plan_requested",
-    message,
+    message: typedRequest,
+    roadmap: input?.roadmap ?? undefined,
   });
   return {
     project: (await db.getProject(project.id))!,
@@ -79,7 +96,9 @@ export async function insertProjectPlanCard(
     name: string;
     goal: string;
     completionCriterion: string;
-    milestones: Array<{ title: string; tasks: Array<{ intention: string }> }>;
+    milestones: ProjectRoadmapPlan["milestones"];
+    repoFullName?: string | null;
+    reviewHash?: string | null;
     inReplyTo?: string;
     started?: boolean;
     tainted?: boolean;
@@ -109,6 +128,8 @@ export async function insertProjectPlanCard(
           goal: input.goal,
           completionCriterion: input.completionCriterion,
           milestones: input.milestones,
+          repoFullName: input.repoFullName ?? null,
+          reviewHash: input.reviewHash ?? null,
           status: "needs_you",
         })
       : {
@@ -118,6 +139,8 @@ export async function insertProjectPlanCard(
           goal: input.goal,
           completionCriterion: input.completionCriterion,
           milestones: input.milestones,
+          repoFullName: input.repoFullName ?? null,
+          reviewHash: input.reviewHash ?? null,
           status: "needs_you",
         },
   });
@@ -130,11 +153,28 @@ export async function insertProjectPlanCard(
   });
 }
 
+function planScopeFromStored(
+  plan: {
+    goal: string;
+    completionCriterion: string;
+    milestones: ProjectPlanScope["milestones"];
+  },
+  repoFullName: string | null,
+): ProjectPlanScope {
+  return {
+    goal: plan.goal,
+    completionCriterion: plan.completionCriterion,
+    repoFullName,
+    milestones: plan.milestones,
+  };
+}
+
 export async function applyProjectPlanConfirmation(
   userId: string,
   planId: string,
   action: "approve" | "edit" | "hold",
   inReplyTo?: string,
+  reviewHash?: string,
 ) {
   const db = createScopedDb(userId);
   const plan = await db.getProjectPlan(planId);
@@ -169,12 +209,48 @@ export async function applyProjectPlanConfirmation(
   }
 
   if (plan.status === "approved") return plan;
+  const currentScope = planScopeFromStored(plan, project.repoFullName ?? null);
+  const currentHash = hashProjectPlanScope(currentScope);
+  if (plan.reviewHash && plan.reviewHash !== currentHash) {
+    throw new Error("The project plan changed after it was shown for review.");
+  }
+  if (reviewHash && reviewHash !== currentHash) {
+    throw new Error("The approved roadmap does not match the reviewed plan.");
+  }
+  const card = (await db.listMainMessages()).find(
+    (row) => row.kind === "confirmation" && row.payload?.projectPlanId === planId,
+  );
+  const cardMilestones = Array.isArray(card?.payload?.milestones)
+    ? (card?.payload?.milestones as ProjectPlanScope["milestones"])
+    : null;
+  if (
+    cardMilestones &&
+    !projectPlanScopesEqual(currentScope, {
+      goal: typeof card?.payload?.goal === "string" ? card.payload.goal : plan.goal,
+      completionCriterion:
+        typeof card?.payload?.completionCriterion === "string"
+          ? card.payload.completionCriterion
+          : plan.completionCriterion,
+      repoFullName:
+        typeof card?.payload?.repoFullName === "string" || card?.payload?.repoFullName === null
+          ? (card.payload.repoFullName as string | null)
+          : project.repoFullName ?? null,
+      milestones: cardMilestones,
+    })
+  ) {
+    throw new Error("The approved roadmap does not match the reviewed plan card.");
+  }
   const claimed = await db.claimProjectPlanApproval(planId);
   if (!claimed) {
     const current = await db.getProjectPlan(planId);
     if (current?.status === "approved") return current;
     throw new Error(`Cannot approve a project plan in status ${current?.status ?? "missing"}`);
   }
+  await db.updateProjectPlan(planId, {
+    reviewHash: currentHash,
+    approvedHash: currentHash,
+    approvedSnapshot: plan.milestones,
+  });
   await db.setProjectPlanDecision(planId, "approve");
   await cancelNeedsYouReminders(userId, { projectPlanId: planId });
   await wakeProjectAgent(userId, project.id, {
@@ -282,6 +358,30 @@ export async function listProjectOverviews(userId: string) {
         milestoneCompleted: progress.completed,
         milestoneTotal: progress.total,
         currentMilestone: progress.currentTitle,
+        milestones: milestones.map((milestone) => {
+          const milestoneTasks = projectTasks.filter(
+            (task) => task.milestoneId === milestone.id,
+          );
+          const milestoneCounts = projectCounts(milestoneTasks);
+          const done =
+            milestoneCounts.total > 0 && milestoneCounts.done === milestoneCounts.total;
+          const status = done
+            ? "done"
+            : milestoneCounts.needsYou > 0
+              ? "needs_you"
+              : milestoneCounts.inProgress > 0
+                ? "in_progress"
+                : milestoneCounts.total === 0
+                  ? "todo"
+                  : "todo";
+          return {
+            id: milestone.id,
+            title: milestone.title,
+            status,
+            completed: milestoneCounts.done,
+            total: milestoneCounts.total,
+          };
+        }),
         agentName: "Project agent",
         memoryCount: memories.length,
         workingCount: counts.inProgress,

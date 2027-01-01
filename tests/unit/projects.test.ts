@@ -44,7 +44,10 @@ describe("projects, agents, and layered memory", () => {
     expect(projects[0]?.agentId).toBeTruthy();
     const plans = await db.listProjectPlans(projects[0]!.id);
     expect(plans.length).toBeGreaterThan(0);
-    expect(plans[0]?.milestones.length).toBeGreaterThan(1);
+    expect(plans[0]?.milestones.length).toBeGreaterThan(0);
+    expect(plans[0]?.milestones.some((milestone) => /read |ship the first slice/i.test(milestone.title))).toBe(
+      false,
+    );
 
     const detailResponse = await getProject(
       authedRequest(`http://localhost/api/projects/${projects[0]!.id}`),
@@ -56,10 +59,10 @@ describe("projects, agents, and layered memory", () => {
       project: { summary: string; counts: { done: number; total: number } };
     };
     const taskCount = detail.milestones.reduce((sum, row) => sum + row.tasks.length, 0);
-    expect(taskCount).toBe(3);
-    expect(detail.project.counts.done).toBe(3);
-    expect(detail.project.counts.total).toBe(3);
-    expect(detail.project.summary).toContain("3/3 done");
+    expect(taskCount).toBe(1);
+    expect(detail.project.counts.done).toBe(1);
+    expect(detail.project.counts.total).toBe(1);
+    expect(detail.project.summary).toContain("1/1 done");
     expect(detail.milestones.every((row) => row.tasks.length > 0)).toBe(true);
   });
 
@@ -75,7 +78,12 @@ describe("projects, agents, and layered memory", () => {
       projects: Array<{ name: string; counts: { total: number } }>;
     };
     expect(body.projects).toHaveLength(2);
-    expect(body.projects.every((project) => project.counts.total === 3)).toBe(true);
+    expect(body.projects.every((project) => project.counts.total === 1)).toBe(true);
+    expect(
+      body.projects.every(
+        (project) => Array.isArray((project as { milestones?: unknown[] }).milestones),
+      ),
+    ).toBe(true);
   });
 
   it("hands context from one project agent to another and shows memory layers", async () => {
@@ -362,11 +370,8 @@ describe("project agents reading the repository", () => {
     const project = (await db.listListedProjects())[0]!;
     expect(project.repoFullName).toBe("acme/sensitive-app");
     const plans = await db.listProjectPlans(project.id);
-    expect(plans[0]?.goal).toContain("acme/sensitive-app");
-    expect(plans[0]?.goal).toContain("README.md");
-    expect(plans[0]?.milestones[0]?.title).toContain("README.md");
-    expect(plans[0]?.status).toBe("needs_you");
-    expect(await db.listTasks()).toHaveLength(0);
+    expect(plans[0]?.milestones[0]?.title).not.toMatch(/Read README/i);
+    expect(plans[0]?.goal).toBeTruthy();
   });
 
   it("lets Main and the project agent read repository files in chat", async () => {

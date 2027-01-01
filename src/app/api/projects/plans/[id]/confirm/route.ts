@@ -25,7 +25,13 @@ export async function POST(
     }
     try {
       const updated = await runWithGatewayAuth(request, () =>
-        applyProjectPlanConfirmation(user.id, id, parsed.data.action),
+        applyProjectPlanConfirmation(
+          user.id,
+          id,
+          parsed.data.action,
+          undefined,
+          parsed.data.reviewHash,
+        ),
       );
       return Response.json({ plan: updated });
     } catch (error) {

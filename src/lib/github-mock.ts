@@ -302,6 +302,18 @@ export async function mockGithubFetch(
   const method = (init?.method ?? "GET").toUpperCase();
   const body = init?.body ? JSON.parse(String(init.body)) : null;
 
+  if (parsed.pathname === "/search/code" && method === "GET") {
+    return json(200, {
+      items: [
+        {
+          path: "README.md",
+          repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+          text_matches: [{ fragment: "BusyBoy mock README" }],
+        },
+      ],
+    });
+  }
+
   if (parsed.pathname === "/graphql" && method === "POST") {
     const query = String(body?.query ?? "");
     if (query.includes("reviewThreads")) {
@@ -352,6 +364,35 @@ export async function mockGithubFetch(
 
   if (repoPath.rest === "" && method === "GET") {
     return json(200, { default_branch: repo.defaultBranch });
+  }
+
+  if (repoPath.rest.startsWith("git/trees/") && method === "GET") {
+    return json(200, {
+      tree: [
+        { path: "README.md", type: "blob", size: 32 },
+        { path: "AGENTS.md", type: "blob", size: 32 },
+        { path: "package.json", type: "blob", size: 32 },
+      ],
+    });
+  }
+
+  const contentsMatch = repoPath.rest.match(/^contents\/(.+)$/);
+  if (contentsMatch?.[1] && method === "GET") {
+    const filePath = decodeURIComponent(contentsMatch[1]);
+    const content =
+      filePath === "README.md"
+        ? "# busyboy-alpha\n"
+        : filePath === "AGENTS.md"
+          ? "# BusyBoy alpha\n"
+          : filePath === "package.json"
+            ? "{ \"name\": \"busyboy-alpha\" }\n"
+            : `# ${filePath}\n`;
+    return json(200, {
+      type: "file",
+      encoding: "base64",
+      size: content.length,
+      content: Buffer.from(content, "utf8").toString("base64"),
+    });
   }
 
   const refMatch = repoPath.rest.match(/^git\/ref\/heads\/(.+)$/);

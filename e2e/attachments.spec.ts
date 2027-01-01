@@ -122,6 +122,8 @@ test.describe("chat attachments 390x844", () => {
     page,
   }) => {
     await page.goto("/");
+    await expect(page.getByLabel("Message")).toBeEnabled();
+    await expect(page.getByTestId("attach-button")).toBeVisible();
     const huge = Buffer.alloc(10 * 1024 * 1024 + 32, 1);
     await page.locator('input[type="file"]').setInputFiles({
       name: "huge.txt",
@@ -142,6 +144,8 @@ test.describe("chat attachments 390x844", () => {
 
   test("links a sent attachment to the created task", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByLabel("Message")).toBeEnabled();
+    await expect(page.getByTestId("attach-button")).toBeVisible();
     const filename = `brief-${Date.now()}.png`;
     await page.locator('input[type="file"]').setInputFiles({
       name: filename,

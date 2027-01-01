@@ -359,12 +359,18 @@ test.describe("mobile chat 390x844", () => {
         return taskId;
       }, { timeout: 45_000 })
       .not.toBe("");
-    const result = page.locator(
-      `[data-testid="result-card"][data-task-id="${taskId}"]`,
-    );
+    const result = page
+      .locator(`[data-testid="result-card"][data-task-id="${taskId}"]`)
+      .filter({ hasText: "The pull request is ready for review." });
     await expect(result).toContainText("The pull request is ready for review.", {
       timeout: 45_000,
     });
+    await expect(
+      page
+        .locator(`[data-testid="result-card"][data-task-id="${taskId}"]`)
+        .filter({ hasText: "The pull request is open." })
+        .getByTestId("pr-link"),
+    ).toBeVisible();
     const prLink = result.getByTestId("pr-link");
     await expect(prLink).toHaveAttribute(
       "href",
@@ -912,12 +918,18 @@ test.describe("mobile chat 390x844", () => {
           const childListed = await page.request.get("/api/tasks");
           if (!childListed.ok()) return "";
           const childPayload = (await childListed.json()) as {
-            tasks: Array<{ intention: string; status: string }>;
+            tasks: Array<{ id: string; intention: string; status: string }>;
           };
-          return (
-            childPayload.tasks.find((task) => task.intention.includes(`child${stamp}`))
-              ?.status ?? ""
+          const childTask = childPayload.tasks.find((task) =>
+            task.intention.includes(`child${stamp}`),
           );
+          if (childTask?.status === "needs_you") {
+            await page.request.post(`/api/tasks/${childTask.id}/confirm`, {
+              data: { action: "approve" },
+            });
+            return "needs_you";
+          }
+          return childTask?.status ?? "";
         })
         .toMatch(/^(in_progress|done)$/);
       await holdTasksMatching(page, `child${stamp}`);

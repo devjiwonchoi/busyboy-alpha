@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canRetryTask,
   confirmationDecision,
+  isOpenConfirmationDecision,
   shouldShowConfirmationActions,
 } from "@/lib/confirmation-card";
 
@@ -49,6 +50,30 @@ describe("confirmation card decisions", () => {
         pendingDecision: null,
         decision: null,
         task: { status: "needs_you", editRequested: false },
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("open decision counting", () => {
+  it("excludes canceled leftover confirmation cards", () => {
+    expect(
+      isOpenConfirmationDecision({
+        kind: "confirmation",
+        payload: { status: "needs_you" },
+        taskId: "task-1",
+        task: { status: "canceled" },
+      }),
+    ).toBe(false);
+  });
+
+  it("counts a live needs_you confirmation", () => {
+    expect(
+      isOpenConfirmationDecision({
+        kind: "confirmation",
+        payload: { status: "needs_you" },
+        taskId: "task-1",
+        task: { status: "needs_you" },
       }),
     ).toBe(true);
   });

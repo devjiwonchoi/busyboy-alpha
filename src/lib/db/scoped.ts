@@ -304,6 +304,7 @@ export function createScopedDb(userId: string) {
       goal: string;
       completionCriterion: string;
       milestones: ProjectPlanMilestone[];
+      reviewHash?: string | null;
       status?: string;
     }) {
       const db = await getDb();
@@ -316,6 +317,9 @@ export function createScopedDb(userId: string) {
         goal: input.goal,
         completionCriterion: input.completionCriterion,
         milestones: input.milestones,
+        reviewHash: input.reviewHash ?? null,
+        approvedHash: null,
+        approvedSnapshot: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -358,6 +362,9 @@ export function createScopedDb(userId: string) {
         goal: string;
         completionCriterion: string;
         milestones: ProjectPlanMilestone[];
+        reviewHash: string | null;
+        approvedHash: string | null;
+        approvedSnapshot: ProjectPlanMilestone[] | null;
       }>,
     ) {
       const db = await getDb();
@@ -487,6 +494,7 @@ export function createScopedDb(userId: string) {
       editRequested?: boolean;
       repoFullName?: string | null;
       typedRequest?: string | null;
+      approvedHash?: string | null;
     }) {
       const db = await getDb();
       const row = {
@@ -517,6 +525,7 @@ export function createScopedDb(userId: string) {
         loopAttempt: 0,
         loopError: null,
         typedRequest: input.typedRequest ?? null,
+        approvedHash: input.approvedHash ?? null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -551,6 +560,7 @@ export function createScopedDb(userId: string) {
         loopAttempt: number;
         loopError: string | null;
         typedRequest: string | null;
+        approvedHash: string | null;
       }>,
     ) {
       const db = await getDb();

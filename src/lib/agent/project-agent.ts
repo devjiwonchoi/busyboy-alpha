@@ -5,8 +5,20 @@ import type { ProjectPlanMilestone } from "../db/schema";
 import { writeLayeredMemory } from "../memory";
 import { nextProjectStep, projectCounts } from "../project-model";
 import { getAgentProvider } from "./get-provider";
-import { mockProjectRoadmap } from "./project-intent";
+import {
+  getRoadmapDesignerForTests,
+  mockProjectRoadmap,
+  parseProjectRoadmap,
+  projectRoadmapSchema,
+  ROADMAP_DESIGN_INSTRUCTIONS,
+  type ProjectRoadmapPlan,
+} from "./project-roadmap";
 import { agentProviderName } from "../env";
+import { generateText, Output } from "ai";
+import { getGatewayModel } from "./gateway-provider";
+import { getCapturedGatewayOidcToken } from "./gateway-auth";
+import { getActiveGatewayModelId } from "./model-context";
+import { recordGenerateTextUsage } from "../usage";
 import { startApprovedTask } from "./start-task";
 import { scheduleBackground } from "../schedule";
 import {
@@ -14,10 +26,12 @@ import {
   gatherRepoCodeContext,
 } from "../github-read";
 import { historyHasTaint, repoContextIsUntrusted } from "./taint";
+import { hashProjectPlanScope } from "./project-plan-scope";
+import { hashTaskFields } from "./task-approval";
 
 export type ProjectAgentEvent =
   | { type: "user_message"; message: string; thread: "main" | "project" }
-  | { type: "plan_requested"; message: string }
+  | { type: "plan_requested"; message: string; roadmap?: ProjectRoadmapPlan }
   | { type: "plan_approved"; planId: string }
   | { type: "task_completed"; taskId: string }
   | { type: "task_retro"; taskId: string; retro: TaskRetro }
@@ -90,38 +104,58 @@ async function designRoadmap(
   message: string,
   memories: string[],
   repoFullName?: string | null,
+  provided?: ProjectRoadmapPlan | null,
 ): Promise<{ roadmap: ProjectRoadmap; tainted: boolean }> {
+  if (provided) {
+    return { roadmap: provided, tainted: false };
+  }
   const code = await gatherRepoCodeContext({
     userId,
     repoFullName,
     message,
   });
-  const fallback = mockProjectRoadmap(projectName, code);
   const tainted = repoContextIsUntrusted(code);
-  if (agentProviderName() === "mock" || process.env.VITEST === "true") {
-    return { roadmap: fallback, tainted };
+  const repoContext = formatRepoCodeContext(code);
+  // Repo files are attacker-controlled. When this planner reads them, private
+  // memories stay out of the prompt so injected README/AGENTS text cannot steer
+  // the model into copying those memories into task end states that later land
+  // in a pull request. The user reviews the full task bodies on the plan card.
+  const planningMemories = tainted ? [] : memories;
+  const testDesigner = getRoadmapDesignerForTests();
+  if (testDesigner) {
+    return {
+      tainted,
+      roadmap: await testDesigner({
+        projectName,
+        message,
+        memories: planningMemories,
+        repoContext,
+      }),
+    };
   }
-  const provider = getAgentProvider();
-  const reply = await provider.chat({
-    message: [
-      `Design a project roadmap for "${projectName}".`,
+  if (agentProviderName() === "mock" || process.env.VITEST === "true") {
+    return { roadmap: mockProjectRoadmap(projectName, code, message), tainted };
+  }
+  const result = await generateText({
+    model: getGatewayModel(getCapturedGatewayOidcToken(), getActiveGatewayModelId()),
+    instructions: ROADMAP_DESIGN_INSTRUCTIONS,
+    output: Output.object({ schema: projectRoadmapSchema }),
+    prompt: [
+      `Project name: ${projectName}`,
       `User request: ${message}`,
-      `Memories:\n${memories.join("\n") || "(none)"}`,
-      formatRepoCodeContext(code),
-      "Ground milestones in the repository files above.",
-      "Return a short goal, a completion criterion, and 2-4 milestones.",
-      "Each milestone needs 1-3 independent tasks with intention, end state, and steps.",
+      `Memories:\n${planningMemories.join("\n") || "(none)"}`,
+      repoContext,
     ].join("\n"),
-    memories,
-    recentMessages: [],
   });
-  return {
-    tainted,
-    roadmap: {
-      ...fallback,
-      goal: reply.split("\n")[0]?.slice(0, 240) || fallback.goal,
-    },
-  };
+  await recordGenerateTextUsage(result, {
+    role: "main",
+    model: getActiveGatewayModelId(),
+  });
+  const roadmap = parseProjectRoadmap(result.output);
+  if (!roadmap) {
+    throw new Error("The model did not return a usable project roadmap.");
+  }
+  return { tainted, roadmap };
 }
 
 export async function wakeProjectAgent(
@@ -146,6 +180,7 @@ export async function wakeProjectAgent(
       event.message,
       readable,
       project.repoFullName,
+      event.roadmap,
     );
     const roadmap = designed.roadmap;
     const planTainted =
@@ -179,6 +214,12 @@ export async function wakeProjectAgent(
       goal: roadmap.goal,
       completionCriterion: roadmap.completionCriterion,
       milestones: roadmap.milestones,
+      reviewHash: hashProjectPlanScope({
+        goal: roadmap.goal,
+        completionCriterion: roadmap.completionCriterion,
+        repoFullName: project.repoFullName ?? null,
+        milestones: roadmap.milestones,
+      }),
     });
     return { plan, roadmap, tainted: planTainted };
   }
@@ -186,10 +227,26 @@ export async function wakeProjectAgent(
   if (event.type === "plan_approved") {
     const plan = await db.getProjectPlan(event.planId);
     if (!plan) throw new Error("Project plan not found");
+    const snapshot = plan.approvedSnapshot ?? plan.milestones;
+    const currentHash = hashProjectPlanScope({
+      goal: plan.goal,
+      completionCriterion: plan.completionCriterion,
+      repoFullName: project.repoFullName ?? null,
+      milestones: plan.milestones,
+    });
+    const snapshotHash = hashProjectPlanScope({
+      goal: plan.goal,
+      completionCriterion: plan.completionCriterion,
+      repoFullName: project.repoFullName ?? null,
+      milestones: snapshot,
+    });
+    if (!plan.approvedHash || plan.approvedHash !== currentHash || plan.approvedHash !== snapshotHash) {
+      throw new Error("The project plan changed after approval, so tasks were not started.");
+    }
     const createdTaskIds: string[] = [];
     const keyToTaskId = new Map<string, string>();
 
-    for (const [index, milestone] of plan.milestones.entries()) {
+    for (const [index, milestone] of snapshot.entries()) {
       const row = await db.insertMilestone({
         projectId,
         title: milestone.title,
@@ -209,6 +266,11 @@ export async function wakeProjectAgent(
           steps: taskPlan.steps,
           status: parentTaskId ? "todo" : "in_progress",
           typedRequest: project.typedRequest ?? "",
+          approvedHash: hashTaskFields({
+            intention: taskPlan.intention,
+            endState: taskPlan.endState,
+            steps: taskPlan.steps,
+          }),
         });
         keyToTaskId.set(taskPlan.key, task.id);
         createdTaskIds.push(task.id);

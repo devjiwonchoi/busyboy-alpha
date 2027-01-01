@@ -839,6 +839,10 @@ export async function resolveAgentGithubReadToken(input: {
   const parsed = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
   const fullName = githubRepoFullName(parsed);
   const fetchFn = input.fetchFn ?? githubAppFetch();
+  const { isGithubMockEnabled } = await import("./github-mock");
+  if (isGithubMockEnabled()) {
+    return "ghs_mock_token";
+  }
   const db = createScopedDb(input.userId);
   const installations = await db.listGithubInstallations();
   if (installations.length > 0 && isGitHubAppConfigured()) {
