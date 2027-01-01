@@ -109,6 +109,47 @@ describe("task auto-recovery", () => {
     });
   });
 
+  it("stops automatic recovery when the same unmet end state repeats", async () => {
+    const task = await approvedTask("Write a launch checklist");
+    const db = createScopedDb("tester");
+    const unmet = "The end state is not met: the worker returned only a plan.";
+    await db.updateTask(task.id, {
+      status: "failed",
+      loopError: unmet,
+      result: unmet,
+    });
+    await db.insertTaskEvent({
+      taskId: task.id,
+      type: "incomplete",
+      payload: { error: unmet },
+    });
+    await db.insertTaskEvent({
+      taskId: task.id,
+      type: "incomplete",
+      payload: { error: unmet },
+    });
+
+    const { runTaskRecovery } = await import("@/lib/task-recovery");
+    await runTaskRecovery("tester", task.id, unmet);
+
+    const stopped = await db.getTask(task.id);
+    expect(stopped?.status).toBe("needs_you");
+    expect(stopped?.needsYouAction?.label).toBe("Edit the end state");
+    expect(stopped?.recoveryAttempt ?? 0).toBe(0);
+    expect(
+      (await db.listTaskEvents(task.id)).some((event) => event.type === "recovery_attempt"),
+    ).toBe(false);
+    const card = (await db.listMessages()).find(
+      (row) =>
+        row.kind === "confirmation" &&
+        row.taskId === task.id &&
+        row.payload?.recoveryExhausted === true,
+    );
+    expect(card?.payload?.needsYouAction).toMatchObject({
+      label: "Edit the end state",
+    });
+  });
+
   it("stops retrying once the attempt cap is reached", async () => {
     const task = await approvedTask(`Hang ${FORCE_STALL_EXHAUST_INTENTION}`);
     const db = createScopedDb("tester");
@@ -134,11 +175,28 @@ describe("task auto-recovery", () => {
 
   it("picks a concrete GitHub action from the failure", () => {
     const action = heuristicNeedsYouAction({
-      error: "GitHub write access is missing",
+      error: "GitHub write access for acme/web-app is not available: missing token",
+      repoFullName: "acme/web-app",
     });
     expect(action.kind).toBe("reconnect_github");
-    expect(action.label).toBe("Reconnect GitHub");
+    expect(action.label).toBe("Connect GitHub");
+    expect(action.reason).toBe("GitHub is not connected.");
+    const connected = heuristicNeedsYouAction({
+      error: "GitHub write access for acme/web-app is not available: missing token",
+      repoFullName: "acme/web-app",
+      githubConnected: true,
+    });
+    expect(connected.label).toBe("Reconnect GitHub");
+    expect(connected.reason).toBe("GitHub rejected the current credentials.");
     expect(action.attempts).toEqual([]);
+  });
+
+  it("does not reconnect a non-repo task whose result mentions GitHub tokens", () => {
+    const action = heuristicNeedsYouAction({
+      error:
+        "GitHub stars rose after the design tokens shipped. The note mentions GitHub tokens only as a research finding.",
+    });
+    expect(action.kind).not.toBe("reconnect_github");
   });
 
   it("says recovery ran out and still names one action when the failure is undiagnosable", () => {

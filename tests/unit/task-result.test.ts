@@ -95,6 +95,25 @@ describe("chat Result composer", () => {
     expectChatSafe(chat);
   });
 
+  it("posts the full written deliverable for a non-repo task", () => {
+    const chat = composeChatTaskResult({
+      outcome: "The requested work is finished.",
+      prUrl: null,
+      prState: "none",
+      ciState: "none",
+      next: null,
+      kind: "done",
+      deliverable:
+        "Packing list:\n- passport\n- charger\nSee [Example](https://example.com/pack).",
+      sources: [{ title: "Example", url: "https://example.com/pack" }],
+    });
+    expect(chat).toContain("The requested work is finished.");
+    expect(chat).toContain("passport");
+    expect(chat).toContain("charger");
+    expect(chat).toContain("[Example](https://example.com/pack)");
+    expect(chatLineCount(chat)).toBeGreaterThan(3);
+  });
+
   it("keeps commands, files, and diff stat on the task detail result", () => {
     const chat = composeChatTaskResult({
       outcome: "Opened a pull request with the requested change.",
@@ -125,6 +144,23 @@ describe("chat Result composer", () => {
 describe("sandbox chat vs task detail results", () => {
   beforeEach(async () => {
     await resetDbForTests();
+  });
+
+  it("posts the written note in chat for a mock non-repo task", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Write a weekend packing list",
+      endState: "The packing list is delivered in chat",
+      steps: ["Write the list"],
+      priority: 1,
+      status: "in_progress",
+    });
+    await runSubAgent("tester", task.id);
+    const chat = (await db.listMessages()).find((row) => row.kind === "result");
+    expect(chat?.content).toContain("The requested work is finished.");
+    expect(chat?.content).toContain("Written result for Write a weekend packing list");
+    expect(chat?.content).toContain("The packing list is delivered in chat");
+    expect(chat?.content).toContain("The full note is in this chat message.");
   });
 
   it("posts a compact chat Result while task detail keeps the command log", async () => {

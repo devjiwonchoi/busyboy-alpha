@@ -253,7 +253,7 @@ export async function monitorPullRequestLoop(input: {
     return stopped();
   }
   await setLoop(input.userId, input.task.id, {
-    loopPhase: "monitor",
+    loopPhase: "moniterate",
     status: "in_progress",
     prUrl: input.prUrl,
     prNumber: parsed.number,
@@ -275,7 +275,7 @@ export async function monitorPullRequestLoop(input: {
     }
     await setLoop(input.userId, input.task.id, {
       ciState: status.ciState,
-      loopPhase: status.ciState === "failing" ? "fix_ci" : "monitor",
+      loopPhase: "moniterate",
     });
 
     if (status.prState === "merged") {
@@ -317,7 +317,7 @@ export async function monitorPullRequestLoop(input: {
             const chat = composeChatTaskResult(structured);
             await setLoop(input.userId, input.task.id, {
               status: "failed",
-              loopPhase: "monitor",
+              loopPhase: "moniterate",
               ciState: "passing",
               loopAttempt: attempt,
               loopError: verified.note,
@@ -335,7 +335,7 @@ export async function monitorPullRequestLoop(input: {
           }
           attempt += 1;
           await setLoop(input.userId, input.task.id, {
-            loopPhase: "fix_ci",
+            loopPhase: "moniterate",
             loopAttempt: attempt,
             loopError: verified.note,
           });
@@ -442,7 +442,7 @@ export async function monitorPullRequestLoop(input: {
         const chat = composeChatTaskResult(structured);
         await setLoop(input.userId, input.task.id, {
           status: "failed",
-          loopPhase: "monitor",
+          loopPhase: "moniterate",
           ciState: status.ciState,
           loopAttempt: attempt,
           loopError: reason,
@@ -458,7 +458,7 @@ export async function monitorPullRequestLoop(input: {
         return stopped();
       }
       await setLoop(input.userId, input.task.id, {
-        loopPhase: "fix_ci",
+        loopPhase: "moniterate",
         loopAttempt: attempt,
         loopError: combinedLogs,
       });

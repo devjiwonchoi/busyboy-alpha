@@ -3,7 +3,8 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { createScopedDb } from "@/lib/db/scoped";
 import { getDb } from "@/lib/db/client";
-import { taskProgressChecks, taskSteps } from "@/lib/db/schema";
+import { taskChecks, taskSteps } from "@/lib/db/schema";
+import { progressStatusToStored } from "@/lib/task-check-rows";
 import { newId } from "@/lib/ids";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { isTaskStalled } from "@/lib/tasks-list-data";
@@ -11,9 +12,10 @@ import { normalizeStatus } from "@/lib/task-model";
 import {
   checkerForCriterion,
   deriveNeedsYouAction,
+  isGithubConnectWait,
   splitEndStateChecks,
 } from "@/lib/task-progress-model";
-import { parseNeedsYouAction, recoveringState } from "@/lib/needs-you-action";
+import { recoveringState } from "@/lib/needs-you-action";
 import type {
   TaskProgressCheckChecker as TaskCheckChecker,
   TaskProgressCheckStatus as TaskCheckStatus,
@@ -27,6 +29,23 @@ export {
   splitEndStateChecks,
 } from "@/lib/task-progress-model";
 export type { NeedsYouAction } from "@/lib/task-progress-model";
+
+function isUniqueViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    const code =
+      current && typeof current === "object" && "code" in current
+        ? String((current as { code?: unknown }).code ?? "")
+        : "";
+    const message = current instanceof Error ? current.message : String(current ?? "");
+    if (code === "23505" || /duplicate key|unique constraint/i.test(message)) return true;
+    current =
+      current && typeof current === "object" && "cause" in current
+        ? (current as { cause?: unknown }).cause
+        : null;
+  }
+  return false;
+}
 
 function stepStatusFor(input: {
   index: number;
@@ -51,13 +70,7 @@ function checkStatusFor(input: {
   taskStatus: string;
   failed: boolean;
 }): { status: TaskCheckStatus; howChecked: string | null; checkedAt: Date | null } {
-  if (input.failed && input.checker === "auto") {
-    return {
-      status: "fail",
-      howChecked: "Automatic check failed with the task.",
-      checkedAt: new Date(),
-    };
-  }
+  void input.failed;
   if (input.taskStatus === "done" || input.taskStatus === "ready_for_review") {
     if (input.checker === "human" && input.taskStatus === "ready_for_review") {
       return {
@@ -86,10 +99,12 @@ export async function syncTaskProgress(userId: string, taskId: string) {
   const stalled = isTaskStalled(task);
   const status = normalizeStatus(task.status);
   const recovering = recoveringState(task);
+  const waitingOnGithub = isGithubConnectWait(task);
   const failed =
-    String(task.status) === "failed" ||
-    Boolean(parseNeedsYouAction(task.needsYouAction)) ||
-    (status === "needs_you" && canRetryTask({ ...task, stalled }));
+    !waitingOnGithub &&
+    (String(task.status) === "failed" ||
+      Boolean(task.needsYouAction) ||
+      (status === "needs_you" && canRetryTask({ ...task, stalled })));
   const now = new Date();
 
   const existingSteps = await db.listTaskSteps(taskId);
@@ -108,9 +123,8 @@ export async function syncTaskProgress(userId: string, taskId: string) {
         ? `Recovering · ${recovering.description.replace(/\.$/, "").replace(/^./, (ch) => ch.toLowerCase())} (attempt ${recovering.attempt})`
         : null;
     if (!current) {
-      await sql
-        .insert(taskSteps)
-        .values({
+      try {
+        await sql.insert(taskSteps).values({
           id: newId(),
           userId,
           taskId,
@@ -121,10 +135,10 @@ export async function syncTaskProgress(userId: string, taskId: string) {
           startedAt: nextStatus === "pending" ? null : now,
           finishedAt: nextStatus === "done" || nextStatus === "failed" ? now : null,
           updatedAt: now,
-        })
-        .onConflictDoNothing({
-          target: [taskSteps.taskId, taskSteps.sortOrder],
         });
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
       continue;
     }
     if (
@@ -161,60 +175,78 @@ export async function syncTaskProgress(userId: string, taskId: string) {
     const derived = checkStatusFor({ checker, taskStatus: status, failed });
     const current = existingChecks.find((row) => row.sortOrder === index);
     if (!current) {
-      await sql
-        .insert(taskProgressChecks)
-        .values({
+      try {
+        await sql.insert(taskChecks).values({
           id: newId(),
           userId,
           taskId,
           sortOrder: index,
-          criterion,
-          status: derived.status,
-          checker,
+          text: criterion,
+          status: progressStatusToStored(derived.status),
+          kind: checker,
           checkedAt: derived.checkedAt,
           howChecked: derived.howChecked,
-          evidenceRefs: [],
+          evidence: [],
           updatedAt: now,
-        })
-        .onConflictDoNothing({
-          target: [taskProgressChecks.taskId, taskProgressChecks.sortOrder],
         });
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
       continue;
     }
     if (current.criterion !== criterion || current.checker !== checker) {
       await sql
-        .update(taskProgressChecks)
+        .update(taskChecks)
         .set({
-          criterion,
-          checker,
+          text: criterion,
+          kind: checker,
           updatedAt: now,
         })
-        .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, current.id)));
+        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
+    }
+    if (
+      current.status === "fail" &&
+      current.howChecked === "Automatic check failed with the task."
+    ) {
+      await sql
+        .update(taskChecks)
+        .set({
+          status: "pending",
+          howChecked: null,
+          checkedAt: null,
+          updatedAt: now,
+        })
+        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
+      continue;
     }
     if (current.status === "pending" && derived.status !== "pending") {
       await sql
-        .update(taskProgressChecks)
+        .update(taskChecks)
         .set({
-          status: derived.status,
+          status: progressStatusToStored(derived.status),
           howChecked: derived.howChecked,
           checkedAt: derived.checkedAt,
           updatedAt: now,
         })
-        .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, current.id)));
+        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
     }
   }
   for (const extra of existingChecks.filter((row) => row.sortOrder >= criteria.length)) {
     await sql
-      .delete(taskProgressChecks)
-      .where(and(eq(taskProgressChecks.userId, userId), eq(taskProgressChecks.id, extra.id)));
+      .delete(taskChecks)
+      .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, extra.id)));
   }
 
   const checks = await db.listTaskProgressChecks(taskId);
+  const githubConnected = await import("@/lib/github-connection").then((mod) =>
+    mod.userHasGithubConnection(userId),
+  );
   const action = deriveNeedsYouAction({
     ...task,
     stalled,
     recovering,
     checks,
+    githubConnected,
   });
 
   return {

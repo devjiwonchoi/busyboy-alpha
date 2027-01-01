@@ -321,7 +321,21 @@ async function wakeProjectAgentInContext(
     });
 
     const starters = tasks.filter((task) => task.status === "in_progress");
-    const run = () => Promise.all(starters.map((task) => startApprovedTask(userId, task.id)));
+    const { runTaskResearchAndPlan } = await import("./task-research");
+    const memories = (await db.listMemories("project", projectId)).map((row) => row.content);
+    const run = async () => {
+      for (const task of starters) {
+        await runTaskResearchAndPlan({
+          userId,
+          taskId: task.id,
+          goal: task.intention,
+          memories,
+          recentMessages: [],
+          rewritePlan: false,
+        });
+      }
+      await Promise.all(starters.map((task) => startApprovedTask(userId, task.id)));
+    };
     if (agentProviderName() === "mock" || process.env.VITEST === "true") {
       await run();
     } else {

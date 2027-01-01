@@ -18,6 +18,20 @@ describe("task contract view", () => {
       "It should run the app locally.",
       "It should be easy to follow.",
     ]);
+    expect(checks.every((check) => check.status === "pending")).toBe(true);
+  });
+
+  it("keeps unchecked end-state checks pending when the task failed", () => {
+    const checks = taskContractChecks({
+      id: "task-1",
+      intention: "Write a plan",
+      endState: "It should run the app locally.",
+      status: "failed",
+      steps: ["Carry out the work"],
+      currentStep: 0,
+      result: "The worker stopped.",
+    });
+    expect(checks.every((check) => check.status === "pending")).toBe(true);
   });
 
   it("prefers live step progress when the task list includes it", () => {

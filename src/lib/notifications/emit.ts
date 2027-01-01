@@ -162,11 +162,18 @@ export async function emitTaskNeedsYou(input: {
   const githubBlocked =
     action?.kind === "reconnect_github" ||
     /github/i.test(task?.loopError ?? "") ||
-    /github write access is missing|reconnect github/i.test(input.detail ?? "");
-  const title = !genericTitle
-    ? rawTitle
-    : githubBlocked
-      ? "Reconnect GitHub"
+    /github write access is missing|reconnect github|connect github/i.test(input.detail ?? "");
+  const githubConnected = githubBlocked
+    ? await import("@/lib/github-connection").then((mod) =>
+        mod.userHasGithubConnection(input.userId),
+      )
+    : false;
+  const githubTitle = githubConnected ? "Reconnect GitHub" : "Connect GitHub";
+  const githubTitlePassed = /^(reconnect|connect) github$/i.test(rawTitle);
+  const title = githubBlocked && (genericTitle || githubTitlePassed)
+    ? githubTitle
+    : !genericTitle
+      ? rawTitle
       : action?.label?.trim() ||
         task?.intention?.trim() ||
         (input.planChange ? "Plan changed" : "Needs you");

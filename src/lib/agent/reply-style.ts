@@ -1,3 +1,5 @@
+import { executionContract } from "../task-contract";
+
 export const REPLY_STYLE_GUIDE = [
   "Reply in the user's language.",
   "If the user writes Korean, reply in warm, plain Korean 존댓말.",
@@ -69,6 +71,7 @@ export const DECOMPOSE_INSTRUCTIONS = [
   "Keep steps concrete and in the user's language.",
   "Write end_state as one sentence.",
   "Write each step as one short line.",
+  "Steps are execution work only. Do not store waiting for approval, sharing a plan for approval, or any other Align instruction in the intention, end state, or steps. Approval happens before execution.",
   "Set priority to one of urgent, high, medium, low, or none. Default to medium unless the user clearly signals a different urgency.",
   "Use recent conversation for continuity when the current message refers to earlier turns.",
   "If revision context is provided, update the existing intention, end state, and steps to incorporate the user's edit request. Preserve the original language of the task unless the user switched languages.",
@@ -77,6 +80,7 @@ export const DECOMPOSE_INSTRUCTIONS = [
 
 export const RUN_STEP_INSTRUCTIONS = [
   "Execute one worker step and stay within the given end state.",
+  "Execution has been approved. Do not wait for another approval. Produce the deliverable.",
   "Write the summary and finding in the same language as the intention and end state.",
   "Keep the summary to one short outcome sentence.",
   REPLY_STYLE_GUIDE,
@@ -104,9 +108,14 @@ export function compactPlanCopy(input: {
   endState: string;
   steps: string[];
 }): { endState: string; steps: string[] } {
-  const steps = input.steps.map(oneLine).filter(Boolean);
+  const executable = executionContract({
+    intention: input.endState,
+    endState: input.endState,
+    steps: input.steps,
+  });
+  const steps = executable.steps.map(oneLine).filter(Boolean);
   return {
-    endState: oneSentence(input.endState),
-    steps: steps.length > 0 ? steps : input.steps,
+    endState: oneSentence(executable.endState),
+    steps: steps.length > 0 ? steps : executable.steps,
   };
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createScopedDb } from "../db/scoped";
 import { writeLayeredMemory } from "../memory";
 import { compactPlanCopy } from "./reply-style";
+import { executionContract } from "../task-contract";
 import { getAgentProvider } from "./get-provider";
 import { extractGithubRepoFullName } from "./sandbox-security";
 import { startApprovedTask } from "./start-task";
@@ -74,6 +75,7 @@ export const MAIN_TOOL_NAMES = [
   "slack_send_message",
   "merge_to_main",
   "delete_memory",
+  "ask_user",
 ] as const;
 
 export type MainToolName = (typeof MAIN_TOOL_NAMES)[number];
@@ -101,6 +103,23 @@ export function turnHasOnlyTypedUserMessage(ctx: MainToolContext) {
   );
 }
 
+async function findTaskForOriginatingMessage(
+  db: ReturnType<typeof createScopedDb>,
+  messageId: string,
+) {
+  const tasks = await db.listTasks();
+  for (const task of tasks) {
+    const events = await db.listTaskEvents(task.id);
+    const created = events.find((event) => event.type === "created");
+    const payload =
+      created?.payload && typeof created.payload === "object"
+        ? (created.payload as Record<string, unknown>)
+        : null;
+    if (payload?.originatingMessageId === messageId) return task;
+  }
+  return null;
+}
+
 async function queueTaskNeedsYou(
   ctx: MainToolContext,
   task: {
@@ -111,6 +130,7 @@ async function queueTaskNeedsYou(
     priority: string;
     refNumber: number | null;
   },
+  options?: Array<{ label: string; value?: string; recommended?: boolean }>,
 ) {
   const db = createScopedDb(ctx.userId);
   const { clearTaskApproval } = await import("./task-approval");
@@ -130,6 +150,7 @@ async function queueTaskNeedsYou(
       priority: task.priority,
       refNumber: task.refNumber ?? null,
       status: "needs_you",
+      ...(options ? { options } : {}),
     }),
   });
   await emitTaskNeedsYou({
@@ -160,6 +181,8 @@ async function withToolErrors<T>(
   try {
     return await work();
   } catch (error) {
+    const { isGatewayInsufficientFundsError } = await import("../format-error");
+    if (isGatewayInsufficientFundsError(error)) throw error;
     return toolFailure(ctx, error);
   }
 }
@@ -373,66 +396,147 @@ export function createMainTools(ctx: MainToolContext) {
           };
         }),
     }),
+    ask_user: tool({
+      description:
+        "Ask the user a multiple-choice question. Supply the question and 1-8 options. Each option has a label, an optional value, and optional recommended.",
+      inputSchema: z.object({
+        question: z.string().trim().min(1).max(2000),
+        options: z
+          .array(
+            z.object({
+              label: z.string().trim().min(1).max(200),
+              value: z.string().trim().min(1).max(200).optional(),
+              recommended: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(8),
+      }),
+      execute: async ({ question, options }) =>
+        withToolErrors(ctx, async () => {
+          const card = await db.insertMessage({
+            role: "assistant",
+            kind: "confirmation",
+            content: question,
+            tainted: ctx.untrustedContent === true,
+            payload: withInReplyTo(ctx.messageId, {
+              question: true,
+              status: "needs_you",
+              options,
+            }),
+          });
+          return { messageId: card.id, pendingAnswer: true };
+        }),
+    }),
     start_task: tool({
       description:
-        "Start a task through the align, iterate, CI, ready-for-review, and retro worker loop.",
+        "Start a task through intention, research, plan, align, execute, review, iterate, push, moniterate, ready for review, and retro. One task per originating user message unless the user explicitly asked for several.",
       inputSchema: z.object({
         goal: z.string().trim().min(1).max(4000),
         projectId: z.string().trim().max(80).optional(),
+        allowAdditional: z.boolean().optional(),
+        options: z
+          .array(
+            z.object({
+              label: z.string().trim().min(1).max(200),
+              value: z.string().trim().min(1).max(200).optional(),
+              recommended: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(8)
+          .optional(),
       }),
-      execute: async ({ goal, projectId }) =>
+      execute: async ({ goal, projectId, allowAdditional, options }) =>
         withToolErrors(ctx, async () => {
-          await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
+          await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
+          if (!allowAdditional) {
+            const existing = await findTaskForOriginatingMessage(db, ctx.messageId);
+            if (existing) {
+              return {
+                taskId: existing.id,
+                refNumber: existing.refNumber,
+                status: existing.status,
+                endState: existing.endState,
+                alreadyStarted: true,
+                pendingApproval: existing.status === "needs_you",
+              };
+            }
+          }
           const memories = (await db.listMemories("global")).map((row) => row.content);
-          const decomposition = await getAgentProvider().decompose({
-            message: goal,
+          const { prepareTaskResearchAndPlan } = await import("./task-research");
+          const researched = await prepareTaskResearchAndPlan({
+            userId: ctx.userId,
+            goal,
             memories,
-            recentMessages: ctx.recentMessages,
+            recentMessages: [],
             attachments: ctx.attachments,
+            projectId: projectId ?? null,
+            repoFullName: extractGithubRepoFullName(goal),
           });
           const project = projectId
             ? await db.getProject(projectId)
-            : await db.getOrCreateProject(decomposition.projectName ?? "default");
+            : await db.getOrCreateProject("default");
           if (!project) throw new Error("Project not found");
+          const contract = executionContract({
+            intention: researched.intention,
+            endState: researched.endState,
+            steps: researched.steps,
+          });
           const plan = compactPlanCopy({
-            endState: decomposition.end_state,
-            steps: decomposition.steps,
+            endState: contract.endState,
+            steps: contract.steps,
           });
           const task = await db.insertTask({
             projectId: project.id,
-            intention: decomposition.intention,
-            shortTitle: decomposition.short_title,
+            intention: contract.intention,
+            shortTitle: researched.shortTitle,
             endState: plan.endState,
             steps: plan.steps,
-            priority: decomposition.priority,
+            priority: researched.priority,
             status: "needs_you",
             repoFullName: extractGithubRepoFullName(
-              [goal, decomposition.intention, decomposition.end_state, ...decomposition.steps].join(
-                "\n",
-              ),
+              [goal, researched.intention, plan.endState, ...plan.steps].join("\n"),
             ),
             typedRequest: ctx.typedRequest,
+          });
+          await db.updateTask(task.id, {
+            researchBrief: researched.brief,
+            loopPhase: "align",
           });
           await db.bindAttachmentsToTask(
             ctx.attachments.map((item) => item.id),
             task.id,
           );
+          const planned = (await db.getTask(task.id)) ?? task;
+          for (const phase of ["intention", "research", "plan", "align"] as const) {
+            await db.insertTaskEvent({
+              taskId: task.id,
+              type: "loop_phase",
+              payload:
+                phase === "plan"
+                  ? { phase, researchBrief: researched.brief }
+                  : { phase },
+            });
+          }
           await db.insertTaskEvent({
             taskId: task.id,
             type: "created",
             payload: {
               typedRequest: ctx.typedRequest,
-              end_state: task.endState,
-              steps: task.steps,
+              originatingMessageId: ctx.messageId,
+              end_state: planned.endState,
+              steps: planned.steps,
+              researchBrief: planned.researchBrief,
             },
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
-            await queueTaskNeedsYou(ctx, task);
+            await queueTaskNeedsYou(ctx, planned, options);
             return {
-              taskId: task.id,
-              refNumber: task.refNumber,
+              taskId: planned.id,
+              refNumber: planned.refNumber,
               status: "needs_you",
-              endState: task.endState,
+              endState: planned.endState,
               pendingApproval: true,
             };
           }
@@ -444,10 +548,10 @@ export function createMainTools(ctx: MainToolContext) {
           await startApprovedTask(ctx.userId, task.id);
           const current = await db.getTask(task.id);
           return {
-            taskId: task.id,
-            refNumber: task.refNumber,
+            taskId: planned.id,
+            refNumber: planned.refNumber,
             status: current?.status ?? "in_progress",
-            endState: task.endState,
+            endState: planned.endState,
           };
         }),
     }),
@@ -524,12 +628,17 @@ export function createMainTools(ctx: MainToolContext) {
               priority: target.priority,
             },
           });
-          const plan = compactPlanCopy({
+          const contract = executionContract({
+            intention: decomposition.intention,
             endState: decomposition.end_state,
             steps: decomposition.steps,
           });
+          const plan = compactPlanCopy({
+            endState: contract.endState,
+            steps: contract.steps,
+          });
           await db.updateTask(target.id, {
-            intention: decomposition.intention,
+            intention: contract.intention,
             shortTitle: decomposition.short_title,
             endState: plan.endState,
             steps: plan.steps,
@@ -541,7 +650,7 @@ export function createMainTools(ctx: MainToolContext) {
             await clearTaskApproval(ctx.userId, target.id);
             await queueTaskNeedsYou(ctx, {
               id: target.id,
-              intention: decomposition.intention,
+              intention: contract.intention,
               endState: plan.endState,
               steps: plan.steps,
               priority: decomposition.priority,

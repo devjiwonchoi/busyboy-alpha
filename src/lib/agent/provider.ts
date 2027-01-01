@@ -37,6 +37,7 @@ export const stepResultSchema = z.object({
 });
 
 export type RecentMessage = {
+  id?: string;
   role: string;
   kind: string;
   content: string;

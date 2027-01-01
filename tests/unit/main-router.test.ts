@@ -28,6 +28,25 @@ describe("Main router", () => {
     vi.restoreAllMocks();
   });
 
+  it("does not store a wait-for-approval instruction in the task contract", async () => {
+    const wait = "Share a brief research plan for approval and wait";
+    vi.spyOn(mockProvider, "decompose").mockResolvedValue({
+      intention: wait,
+      short_title: "Research plan",
+      end_state: wait,
+      steps: [wait, "Write the launch checklist"],
+      priority: "medium",
+      projectName: "default",
+    });
+    const { db } = await send("Write a launch checklist");
+    const task = (await db.listTasks())[0];
+    expect(task?.intention).toBe("Write the launch checklist");
+    expect(task?.endState).toBe("Write the launch checklist");
+    expect(task?.steps).toEqual(["Write the launch checklist"]);
+    expect(task?.intention).not.toMatch(/wait/i);
+    expect(task?.endState).not.toMatch(/wait/i);
+  });
+
   it("starts a new task through the worker loop without a confirmation card", async () => {
     const db = createScopedDb("tester");
     const message = await db.insertMessage({
@@ -66,18 +85,8 @@ describe("Main router", () => {
     await send("Write a launch checklist");
     expect(decompose).toHaveBeenCalled();
     const decomposeInput = decompose.mock.calls.at(-1)?.[0];
-    expect(decomposeInput?.recentMessages).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          role: "user",
-          kind: "user",
-          content: "We were talking about the offsite.",
-        }),
-      ]),
-    );
-    expect(
-      decomposeInput?.recentMessages.some((row) => row.kind === "error"),
-    ).toBe(false);
+    expect(decomposeInput?.message).toBe("Write a launch checklist");
+    expect(decomposeInput?.recentMessages).toEqual([]);
   });
 
   it("answers task status with the live pull request state and does not create a task", async () => {

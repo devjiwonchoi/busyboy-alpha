@@ -1,5 +1,6 @@
 import { isClientDisconnectError } from "@/lib/client-disconnect";
 import { createScopedDb } from "@/lib/db/scoped";
+import { resolveStalePendingReplies } from "@/lib/stale-replies";
 import { withAuth } from "@/lib/with-auth";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
     let closed = false;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
+    let lastStaleCheck = 0;
     let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
 
     const stop = () => {
@@ -62,6 +64,10 @@ export async function GET(request: Request) {
             return;
           }
           try {
+            if (Date.now() - lastStaleCheck >= 5_000) {
+              lastStaleCheck = Date.now();
+              await resolveStalePendingReplies(user.id);
+            }
             const events = await db.listEventsAfter(lastSeq);
             if (closed || request.signal.aborted) {
               stop();

@@ -1,6 +1,9 @@
 import { canRetryTask } from "@/lib/confirmation-card";
-import { normalizeLoopPhase } from "@/lib/loop-model";
-import { parseNeedsYouAction } from "@/lib/needs-you-action";
+import { LOOP_PHASES, normalizeLoopPhase } from "@/lib/loop-model";
+import {
+  parseNeedsYouAction,
+  structuredGithubNeedsYouAction,
+} from "@/lib/needs-you-action";
 import { normalizeStatus } from "@/lib/task-model";
 import type { NeedsYouAction as StoredNeedsYouAction } from "@/lib/db/schema";
 
@@ -37,18 +40,11 @@ export function checkerForCriterion(criterion: string): TaskCheckChecker {
 
 export function loopStepperIndex(phase: string | null | undefined, status: string): number {
   const normalized = normalizeStatus(status);
-  if (normalized === "done") return 4;
-  if (normalized === "ready_for_review") return 3;
+  if (normalized === "done") return LOOP_PHASES.indexOf("retro");
+  if (normalized === "ready_for_review") return LOOP_PHASES.indexOf("ready_for_review");
   const loop = normalizeLoopPhase(phase) ?? "align";
-  if (loop === "align") return 0;
-  if (loop === "implement" || loop === "self_review" || loop === "publish") return 1;
-  if (loop === "monitor" || loop === "fix_ci") return 2;
-  if (loop === "ready_for_review") return 3;
-  return 4;
-}
-
-function githubAccessFailure(text: string): boolean {
-  return /github/i.test(text) && /(expired|reconnect|access|token|401|403)/i.test(text);
+  const index = LOOP_PHASES.indexOf(loop);
+  return index >= 0 ? index : LOOP_PHASES.indexOf("align");
 }
 
 export function uiActionFromStored(value: unknown): NeedsYouAction | null {
@@ -74,11 +70,30 @@ export function deriveNeedsYouAction(task: {
   stalled?: boolean;
   recovering?: { attempt: number; description: string } | null;
   needsYouAction?: StoredNeedsYouAction | NeedsYouAction | null;
+  repoFullName?: string | null;
   checks?: Array<{ id: string; criterion: string; status: string; checker: string }>;
+  githubConnected?: boolean;
 }): NeedsYouAction | null {
   const stored = uiActionFromStored(task.needsYouAction);
-  if (stored) return stored;
+  const ignoredReconnect =
+    stored?.type === "reconnect_github" && !task.repoFullName?.trim();
+  if (stored && !ignoredReconnect) {
+    if (
+      stored.type === "reconnect_github" &&
+      typeof task.githubConnected === "boolean"
+    ) {
+      if (stored.label === "Restore GitHub read access" && task.githubConnected) {
+        return stored;
+      }
+      return {
+        ...stored,
+        label: task.githubConnected ? "Reconnect GitHub" : "Connect GitHub",
+      };
+    }
+    return stored;
+  }
   const status = normalizeStatus(task.status);
+  const retryTask = ignoredReconnect ? { ...task, needsYouAction: null } : task;
   if (task.recovering) return null;
   if (task.stalled && status === "in_progress") return null;
   if (status === "ready_for_review") {
@@ -102,23 +117,46 @@ export function deriveNeedsYouAction(task: {
   if (status === "needs_you" && task.editRequested) {
     return { label: "Answer", type: "answer", payload: {} };
   }
-  if (status === "needs_you" && !canRetryTask(task)) {
+  if (status === "needs_you" && !canRetryTask(retryTask)) {
     return { label: "Approve", type: "approve", payload: {} };
   }
-  const failureText = `${task.loopError ?? ""} ${task.result ?? ""}`;
   if (
-    (status === "needs_you" && canRetryTask(task)) ||
+    (status === "needs_you" && canRetryTask(retryTask)) ||
     status === "failed" ||
     task.stalled
   ) {
-    if (githubAccessFailure(failureText)) {
+    const githubAction = structuredGithubNeedsYouAction({
+      error: `${task.loopError ?? ""} ${task.result ?? ""}`,
+      repoFullName: task.repoFullName,
+      githubConnected: task.githubConnected,
+    });
+    if (githubAction) {
       return {
-        label: "Reconnect GitHub",
-        type: "reconnect_github",
-        payload: { href: "/settings" },
+        label: githubAction.label,
+        type: githubAction.kind,
+        payload: githubAction.payload,
+        reason: githubAction.reason,
+        attempts: githubAction.attempts,
       };
     }
     return { label: "Retry", type: "retry", payload: {} };
   }
   return null;
+}
+
+export function isGithubConnectWait(task: {
+  status: string;
+  needsYouAction?: unknown;
+}): boolean {
+  if (normalizeStatus(task.status) !== "needs_you") return false;
+  const stored = parseNeedsYouAction(task.needsYouAction);
+  const ui = task.needsYouAction && typeof task.needsYouAction === "object"
+    ? (task.needsYouAction as { type?: string; label?: string; reason?: string; attempts?: unknown[] })
+    : null;
+  const kind = stored?.kind ?? ui?.type;
+  if (kind !== "reconnect_github") return false;
+  const attempts = stored?.attempts ?? ui?.attempts ?? [];
+  if (attempts.length > 0) return false;
+  const text = `${stored?.label ?? ui?.label ?? ""} ${stored?.reason ?? ui?.reason ?? ""}`;
+  return /connect github/i.test(text);
 }

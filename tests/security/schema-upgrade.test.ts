@@ -154,8 +154,42 @@ describe("production schema upgrade", () => {
         "workflow_run_id",
         "recovery_attempt",
         "needs_you_action",
+        "research_brief",
       ]),
     );
+    await db.close();
+  });
+
+  it("rewrites legacy loop_phase values onto the 11-step model", async () => {
+    const db = new PGlite();
+    await db.exec(PRE_37_SCHEMA);
+    await bootstrapPglite(db);
+    await db.query(
+      `INSERT INTO "user" (id, name, email, email_verified)
+       VALUES ('u-phase', 'Owner', 'phase@example.com', true)`,
+    );
+    await db.query(
+      `INSERT INTO tasks (id, user_id, intention, end_state, steps, status, loop_phase, ref_number)
+       VALUES
+         ('t-implement', 'u-phase', 'Ship it', 'It should ship', '["Do the work"]', 'in_progress', 'implement', 1),
+         ('t-review', 'u-phase', 'Ship it', 'It should ship', '["Do the work"]', 'in_progress', 'self_review', 2),
+         ('t-publish', 'u-phase', 'Ship it', 'It should ship', '["Do the work"]', 'in_progress', 'publish', 3),
+         ('t-monitor', 'u-phase', 'Ship it', 'It should ship', '["Do the work"]', 'in_progress', 'monitor', 4),
+         ('t-fix', 'u-phase', 'Ship it', 'It should ship', '["Do the work"]', 'in_progress', 'fix_ci', 5),
+         ('t-align', 'u-phase', 'Ship it', 'It should ship', '["Do the work"]', 'needs_you', 'align', 6)`,
+    );
+    await bootstrapPglite(db);
+    const rows = await db.query<{ id: string; loop_phase: string }>(
+      `SELECT id, loop_phase FROM tasks ORDER BY ref_number`,
+    );
+    expect(rows.rows).toEqual([
+      { id: "t-implement", loop_phase: "execute" },
+      { id: "t-review", loop_phase: "review" },
+      { id: "t-publish", loop_phase: "push" },
+      { id: "t-monitor", loop_phase: "moniterate" },
+      { id: "t-fix", loop_phase: "moniterate" },
+      { id: "t-align", loop_phase: "align" },
+    ]);
     await db.close();
   });
 
@@ -250,6 +284,7 @@ describe("production schema upgrade", () => {
         "workflow_run_id",
         "recovery_attempt",
         "needs_you_action",
+        "research_brief",
       ]),
     );
     expect(await columnNames(db, "messages")).toEqual(

@@ -23,13 +23,43 @@ export async function POST(request: Request) {
     const json = (await request.json().catch(() => null)) as {
       recovering?: boolean;
       extraPlan?: boolean;
+      researchNote?: boolean;
+      githubConnected?: boolean;
+      duplicateCard?: boolean;
+      intention?: string;
+      failedCheck?: boolean;
     } | null;
     const db = createScopedDb(user.id);
+    if (json?.researchNote) {
+      const task = await db.insertTask({
+        intention: "Summarize design research",
+        endState: "The research note lists the findings.",
+        steps: ["Read the notes", "Write the summary"],
+        status: "done",
+      });
+      await db.updateTask(task.id, {
+        result:
+          "GitHub stars rose after the design tokens shipped. The note mentions GitHub tokens only as a research finding.",
+        currentStep: 2,
+      });
+      return Response.json({
+        taskId: task.id,
+        refNumber: task.refNumber,
+      });
+    }
+    if (json?.githubConnected) {
+      await db.upsertGithubInstallation({
+        installationId: "e2e-install",
+        accountLogin: "e2e",
+        accountType: "User",
+      });
+    }
     const task = await db.insertTask({
-      intention: "Daily task summary",
+      intention: json?.intention?.trim() || "Daily task summary",
       endState: "Today's tasks are summarized",
       steps: ["Collect open tasks", "Write the summary"],
       status: json?.recovering ? "in_progress" : "needs_you",
+      repoFullName: "acme/web-app",
     });
     await db.updateTask(task.id, {
       result: "GitHub access expired",
@@ -54,11 +84,18 @@ export async function POST(request: Request) {
       });
     }
 
+    const { userHasGithubConnection, githubActionCopy } = await import(
+      "@/lib/github-connection"
+    );
+    const copy = githubActionCopy(await userHasGithubConnection(user.id));
     const action = {
-      label: "Reconnect GitHub",
+      label: copy.label,
       kind: "reconnect_github" as const,
       payload: { href: "/settings" },
-      reason: "GitHub access expired, so BusyBoy can't read your open tasks.",
+      reason:
+        copy.label === "Connect GitHub"
+          ? "GitHub is not connected, so BusyBoy can't read your open tasks."
+          : "GitHub access expired, so BusyBoy can't read your open tasks.",
       attempts: RECONNECT_ATTEMPTS,
     };
     await db.updateTask(task.id, {
@@ -72,7 +109,7 @@ export async function POST(request: Request) {
       taskId: task.id,
       payload: {
         recoveryExhausted: true,
-        title: "Reconnect GitHub?",
+        title: `${action.label}?`,
         reason: action.reason,
         taskTitle: task.intention,
         taskId: task.id,
@@ -81,6 +118,25 @@ export async function POST(request: Request) {
         status: "needs_you",
       },
     });
+
+    if (json?.duplicateCard) {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "confirmation",
+        content: action.reason,
+        taskId: task.id,
+        payload: {
+          recoveryExhausted: true,
+          title: `${action.label}?`,
+          reason: action.reason,
+          taskTitle: task.intention,
+          taskId: task.id,
+          refNumber: task.refNumber,
+          needsYouAction: action,
+          status: "needs_you",
+        },
+      });
+    }
 
     let planMessageId: string | null = null;
     if (json?.extraPlan) {
@@ -111,6 +167,28 @@ export async function POST(request: Request) {
         },
       });
       planMessageId = planCard.id;
+    }
+
+    if (json?.failedCheck) {
+      const { syncTaskProgress } = await import("@/lib/task-progress");
+      await syncTaskProgress(user.id, task.id);
+      const checks = await db.listTaskProgressChecks(task.id);
+      const first = checks[0];
+      if (first) {
+        const { getDb } = await import("@/lib/db/client");
+        const { taskChecks } = await import("@/lib/db/schema");
+        const { and, eq } = await import("drizzle-orm");
+        const sql = await getDb();
+        await sql
+          .update(taskChecks)
+          .set({
+            status: "failed",
+            howChecked: "The homepage did not load.",
+            checkedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(taskChecks.userId, user.id), eq(taskChecks.id, first.id)));
+      }
     }
 
     return Response.json({

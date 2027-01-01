@@ -47,11 +47,64 @@ function remainingWorkHint(intention?: string): string {
   return "the remaining work";
 }
 
+export function structuredGithubNeedsYouAction(input: {
+  error: string;
+  repoFullName?: string | null;
+  attempts?: NeedsYouAttempt[];
+  githubConnected?: boolean;
+}): NeedsYouAction | null {
+  if (!input.repoFullName?.trim()) return null;
+  const lower = input.error.toLowerCase();
+  const attempts = input.attempts ?? [];
+  const connected = input.githubConnected === true;
+  if (/could not resolve github\.com/.test(lower)) {
+    if (!connected) {
+      return {
+        label: "Connect GitHub",
+        kind: "reconnect_github",
+        payload: { href: "/settings" },
+        reason: "GitHub is not connected.",
+        attempts,
+      };
+    }
+    return {
+      label: "Restore GitHub read access",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "GitHub read access failed, so the worker could not inspect the existing pull request.",
+      attempts,
+    };
+  }
+  if (/connect github to run this repository task/.test(lower)) {
+    return {
+      label: "Connect GitHub",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "Connect GitHub to run this repository task.",
+      attempts,
+    };
+  }
+  if (/github write access for \S+ is not available/.test(lower)) {
+    return {
+      label: connected ? "Reconnect GitHub" : "Connect GitHub",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: connected
+        ? "GitHub rejected the current credentials."
+        : "GitHub is not connected.",
+      attempts,
+    };
+  }
+  return null;
+}
+
 export function heuristicNeedsYouAction(input: {
   error: string;
   intention?: string;
   endState?: string;
+  repoFullName?: string | null;
   attempts?: NeedsYouAttempt[];
+  githubConnected?: boolean;
 }): NeedsYouAction {
   const error = input.error.trim() || "The task could not be finished.";
   const combined = [error, input.intention ?? "", input.endState ?? ""]
@@ -61,6 +114,29 @@ export function heuristicNeedsYouAction(input: {
   const attempts = input.attempts ?? [];
 
   if (/included credit/.test(lower) && /ai gateway key/.test(lower)) {
+    return {
+      label: "Add your AI Gateway key",
+      kind: "add_gateway_key",
+      payload: { href: "/settings#ai-gateway-key" },
+      reason: error,
+      attempts,
+    };
+  }
+  if (
+    /insufficient_funds|positive credit balance|shared credit is unavailable|gateway balance is empty/.test(
+      lower,
+    ) ||
+    /\b402\b/.test(lower)
+  ) {
+    if (/your ai gateway balance is empty/.test(lower)) {
+      return {
+        label: "Top up AI Gateway",
+        kind: "custom",
+        payload: { href: "https://vercel.com/dashboard" },
+        reason: error,
+        attempts,
+      };
+    }
     return {
       label: "Add your AI Gateway key",
       kind: "add_gateway_key",
@@ -85,31 +161,13 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
-  if (
-    /github/.test(lower) &&
-    /(read access|could not resolve github\.com|github read)/.test(lower)
-  ) {
-    return {
-      label: "Restore GitHub read access",
-      kind: "reconnect_github",
-      payload: { href: "/settings" },
-      reason: "GitHub read access failed, so the worker could not inspect the existing pull request.",
-      attempts,
-    };
-  }
-
-  if (
-    /github/.test(lower) &&
-    /(auth|credential|401|403|permission|token|reconnect|write access)/.test(lower)
-  ) {
-    return {
-      label: "Reconnect GitHub",
-      kind: "reconnect_github",
-      payload: { href: "/settings" },
-      reason: "GitHub rejected the current credentials.",
-      attempts,
-    };
-  }
+  const githubAction = structuredGithubNeedsYouAction({
+    error: combined,
+    repoFullName: input.repoFullName,
+    attempts,
+    githubConnected: input.githubConnected,
+  });
+  if (githubAction) return githubAction;
 
   const envMatch = error.match(ENV_VAR_PATTERN);
   if (envMatch?.[1] || /missing env|environment variable/.test(lower)) {
@@ -149,6 +207,16 @@ export function heuristicNeedsYouAction(input: {
       kind: "custom",
       payload: { retry: true, transient: true },
       reason: "The last failure looks temporary, so a later retry can help.",
+      attempts,
+    };
+  }
+
+  if (/same unmet end state repeated/.test(lower)) {
+    return {
+      label: "Edit the end state",
+      kind: "approve_scope",
+      payload: {},
+      reason: "The worker repeated the same unmet end state, so automatic recovery stopped.",
       attempts,
     };
   }

@@ -6,17 +6,17 @@ import {
   getAttachmentBytes,
 } from "../attachments/storage";
 import {
-  getDefaultRepoUrl,
   getSandboxMaxSteps,
   getSandboxTimeoutMs,
   isSandboxEnabled,
 } from "../env";
 import {
-  extractGithubRepoFullName,
   githubHttpsRepoUrl,
+  githubWriteAccessUnavailable,
   parseGithubRepoFullName,
 } from "./sandbox-security";
 import { judgeTaskEndState, unmetPublishEndState } from "./task-end-state";
+import { executionContract } from "../task-contract";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
@@ -37,6 +37,7 @@ import {
   defaultNextLine,
   fallbackOutcome,
   parseGithubPullUrl,
+  stripHarnessLogs,
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
@@ -95,7 +96,12 @@ async function workerMayContinue(
   startedAttempt?: number,
 ) {
   const current = await db.getTask(taskId);
-  if (!current || current.status !== "in_progress" || current.editRequested) {
+  if (
+    !current ||
+    current.deletedAt ||
+    current.status !== "in_progress" ||
+    current.editRequested
+  ) {
     return false;
   }
   if (
@@ -116,7 +122,7 @@ async function readRunningTask(
   if (!current) {
     throw new UnapprovedTaskError(taskId, "missing");
   }
-  if (isStoppedStatus(current.status)) {
+  if (current.deletedAt || isStoppedStatus(current.status)) {
     return { stopped: true as const, task: current };
   }
   if (current.status !== "in_progress") {
@@ -138,6 +144,8 @@ function structuredResult(input: {
   prState?: StructuredTaskResult["prState"];
   ciState?: StructuredTaskResult["ciState"];
   next?: string | null;
+  deliverable?: string | null;
+  sources?: StructuredTaskResult["sources"];
 }): StructuredTaskResult {
   return {
     outcome:
@@ -160,6 +168,8 @@ function structuredResult(input: {
           })
         : input.next,
     kind: input.kind,
+    deliverable: input.deliverable ?? null,
+    sources: input.sources,
   };
 }
 
@@ -192,6 +202,19 @@ export async function failRunningTask(
       taskId,
       capUsd: error instanceof Error && "capUsd" in error ? Number((error as { capUsd?: number }).capUsd) : undefined,
     });
+    return;
+  }
+  const { isGatewayInsufficientFundsError } = await import("../format-error");
+  if (isGatewayInsufficientFundsError(error)) {
+    const { parkTaskForGatewayCredit } = await import("../gateway-credit");
+    await parkTaskForGatewayCredit({ userId, taskId });
+    return;
+  }
+  const { isGithubConnectRequiredError, parkTaskForGithubConnect } = await import(
+    "../task-github"
+  );
+  if (isGithubConnectRequiredError(error)) {
+    await parkTaskForGithubConnect({ userId, taskId });
     return;
   }
   const formatted = formatErrorForUser(error);
@@ -265,7 +288,14 @@ async function finishMockPullRequestLoop(
   },
 ) {
   const db = createScopedDb(userId);
-  const repoFullName = task.repoFullName?.trim() || "devjiwonchoi/busyboy-alpha";
+  const { resolveTaskRepoFullName } = await import("../task-github");
+  const repoFullName =
+    (await resolveTaskRepoFullName(userId, task)) || task.repoFullName?.trim() || null;
+  if (!repoFullName) {
+    const { parkTaskForGithubConnect } = await import("../task-github");
+    await parkTaskForGithubConnect({ userId, taskId: task.id });
+    return "Connect GitHub to run this repository task.";
+  }
   const repo = parseGithubRepoFullName(repoFullName);
   const token =
     (await resolveSandboxGithubToken({
@@ -274,8 +304,7 @@ async function finishMockPullRequestLoop(
       repo: repo.repo,
     })) ?? (isGithubMockEnabled() ? "ghs_mock_token" : null);
   if (!token) {
-    const reason =
-      "GitHub write access is missing, so the pull request loop could not start.";
+    const reason = githubWriteAccessUnavailable(repoFullName, "missing token");
     const current = await db.getTask(task.id);
     if (!current || current.status !== "in_progress") {
       return reason;
@@ -299,14 +328,14 @@ async function finishMockPullRequestLoop(
     return reason;
   }
 
-  await db.updateTask(task.id, { loopPhase: "implement", repoFullName });
+  await db.updateTask(task.id, { loopPhase: "execute", repoFullName });
   const target = await resolvePublishBranch({
     task: { ...task, repoFullName },
     token,
     defaultBranch: sandboxBranchName(task.id),
   });
   await db.updateTask(task.id, {
-    loopPhase: "self_review",
+    loopPhase: "review",
     headBranch: target.branch,
   });
   const published = await publishMockPullRequest({
@@ -381,7 +410,7 @@ async function finishMockPullRequestLoop(
           prUrl: published.prUrl,
           changedFiles: ["README.md"],
           commandsRun: ["write_file README.md", "pnpm test"],
-          phase: "fix_ci",
+          phase: "moniterate",
         }),
       };
     },
@@ -445,7 +474,12 @@ async function runMockSubAgent(userId: string, taskId: string) {
   const provider = getAgentProvider();
   const startedAt = Date.now();
   let tokens = task.tokensUsed;
-  const steps = task.steps.slice(0, WORKER_CAPS.maxSteps);
+  const execution = executionContract({
+    intention: task.intention,
+    endState: task.endState,
+    steps: task.steps,
+  });
+  const steps = execution.steps.slice(0, WORKER_CAPS.maxSteps);
   const startedAttempt = task.recoveryAttempt ?? 0;
 
   if (!(await workerMayContinue(db, taskId, startedAttempt))) {
@@ -480,8 +514,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
     const { touchRunningTask } = await import("../task-watchdog");
     await touchRunningTask(userId, taskId);
     const result = await provider.runStep({
-      intention: current.intention,
-      endState: current.endState,
+      intention: execution.intention,
+      endState: execution.endState,
       step: steps[index] ?? "",
       stepIndex: index,
       totalSteps: steps.length,
@@ -551,12 +585,22 @@ async function runMockSubAgent(userId: string, taskId: string) {
     diffSummary: wantsPr ? "1 path updated" : "no file changes",
     allowModel: false,
   });
+  const writtenNote = wantsPr
+    ? ""
+    : [
+        `Written result for ${finished?.intention ?? "this task"}.`,
+        finished?.endState ?? "",
+        "The full note is in this chat message.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
   const structured = structuredResult({
     kind: "done",
     outcome,
     prUrl,
     prState: prUrl ? "open" : "none",
     ciState: prUrl ? "pending" : "none",
+    deliverable: writtenNote || null,
   });
   const summary = composeChatTaskResult(structured);
   const detail = wantsPr
@@ -567,7 +611,10 @@ async function runMockSubAgent(userId: string, taskId: string) {
         diffStat: " README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
         commandsRun: ["write_file README.md", "pnpm test"],
       })
-    : summary;
+    : composeTaskDetailResult({
+        chatResult: summary,
+        narrative: writtenNote,
+      });
   const screenshots = wantsScreenshot
     ? await persistTaskScreenshots({
         userId,
@@ -633,6 +680,11 @@ async function runSandboxSubAgent(
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task) throw new Error("Task not found");
+  const execution = executionContract({
+    intention: task.intention,
+    endState: task.endState,
+    steps: task.steps,
+  });
 
   const startedAttempt = task.recoveryAttempt ?? 0;
   if (!(await workerMayContinue(db, taskId, startedAttempt))) {
@@ -641,7 +693,7 @@ async function runSandboxSubAgent(
   await db.insertTaskEvent({
     taskId,
     type: "started",
-    payload: { mode: "sandbox", steps: task.steps.length },
+    payload: { mode: "sandbox", steps: execution.steps.length },
   });
 
   const eventsForRetrieval = await db.listTaskEvents(taskId);
@@ -669,15 +721,13 @@ async function runSandboxSubAgent(
     payload: { index: 0, sharedMemories: shared, mode: "sandbox" },
   });
 
-  const repoFullName =
-    task.repoFullName?.trim() ||
-    extractGithubRepoFullName(
-      [task.intention, task.endState, ...task.steps].join("\n"),
-    ) ||
-    (isGithubMockEnabled() ? "devjiwonchoi/busyboy-alpha" : null);
+  const { resolveTaskRepoFullName, taskTargetsRepository } = await import("../task-github");
+  const repoFullName = taskTargetsRepository(task)
+    ? await resolveTaskRepoFullName(userId, task)
+    : null;
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
-    : getDefaultRepoUrl();
+    : undefined;
   const events = await db.listTaskEvents(taskId);
   const project = task.projectId ? await db.getProject(task.projectId) : null;
   const typedRequest = [
@@ -711,42 +761,40 @@ async function runSandboxSubAgent(
       contentType: row.contentType,
     });
   }
+  const parsedRepo = repoFullName ? parseGithubRepoFullName(repoFullName) : null;
   const githubToken =
-    options.githubToken === undefined
-      ? await resolveSandboxGithubToken({
-          userId,
-          owner: parseGithubRepoFullName(
-            repoFullName || "devjiwonchoi/busyboy-alpha",
-          ).owner,
-          repo: parseGithubRepoFullName(
-            repoFullName || "devjiwonchoi/busyboy-alpha",
-          ).repo,
-          fetchFn: options.fetchFn,
-        })
-      : options.githubToken;
-  const githubReadToken =
-    options.githubReadToken !== undefined
+    !parsedRepo
+      ? null
+      : options.githubToken === undefined
+        ? await resolveSandboxGithubToken({
+            userId,
+            owner: parsedRepo.owner,
+            repo: parsedRepo.repo,
+            fetchFn: options.fetchFn,
+          })
+        : options.githubToken;
+  const githubReadToken = !parsedRepo
+    ? null
+    : options.githubReadToken !== undefined
       ? options.githubReadToken
       : options.githubToken !== undefined
         ? options.githubToken
         : await resolveSandboxGithubReadToken({
             userId,
-            owner: parseGithubRepoFullName(
-              repoFullName || "devjiwonchoi/busyboy-alpha",
-            ).owner,
-            repo: parseGithubRepoFullName(
-              repoFullName || "devjiwonchoi/busyboy-alpha",
-            ).repo,
+            owner: parsedRepo.owner,
+            repo: parsedRepo.repo,
             fetchFn: options.fetchFn,
           }).catch(() => null);
-  const publishTarget = await resolvePublishBranch({
-    task: { ...task, repoFullName },
-    token: githubReadToken ?? githubToken,
-    fetchFn: options.fetchFn,
-    defaultBranch: sandboxBranchName(taskId),
-  });
+  const publishTarget = parsedRepo
+    ? await resolvePublishBranch({
+        task: { ...task, repoFullName },
+        token: githubReadToken ?? githubToken,
+        fetchFn: options.fetchFn,
+        defaultBranch: sandboxBranchName(taskId),
+      })
+    : { branch: sandboxBranchName(taskId), reuseExisting: false, prNumber: null, prUrl: null };
   await db.updateTask(taskId, {
-    loopPhase: "implement",
+    loopPhase: "execute",
     headBranch: publishTarget.branch,
     repoFullName,
   });
@@ -769,9 +817,9 @@ async function runSandboxSubAgent(
       taskId,
       createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
       step: {
-        intention: task.intention,
-        endState: task.endState,
-        steps: task.steps,
+        intention: execution.intention,
+        endState: execution.endState,
+        steps: execution.steps,
         context: {
           typedRequest,
           retrieval,
@@ -816,18 +864,23 @@ async function runSandboxSubAgent(
     },
   });
 
-  const publishUnmet = unmetPublishEndState({
+  const judged = executionContract({
     intention: task.intention,
     endState: task.endState,
     steps: task.steps,
+  });
+  const publishUnmet = unmetPublishEndState({
+    intention: judged.intention,
+    endState: judged.endState,
+    steps: judged.steps,
     changedFiles: result.changedFiles,
     prUrl: result.prUrl,
     prNote: result.prNote,
   });
   const judgment = await judgeTaskEndState({
-    intention: task.intention,
-    endState: task.endState,
-    steps: task.steps,
+    intention: judged.intention,
+    endState: judged.endState,
+    steps: judged.steps,
     changedFiles: result.changedFiles,
     prUrl: result.prUrl,
     prNote: result.prNote,
@@ -957,7 +1010,7 @@ async function runSandboxSubAgent(
           endState: task.endState,
           prUrl: result.prUrl!,
           headSha,
-          repoUrl,
+          repoUrl: repoUrl ?? "",
           githubToken,
           githubReadToken,
           fetchFn: options.fetchFn,
@@ -984,9 +1037,9 @@ async function runSandboxSubAgent(
             taskId,
             createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
             step: {
-              intention: task.intention,
-              endState: task.endState,
-              steps: task.steps,
+              intention: execution.intention,
+              endState: execution.endState,
+              steps: execution.steps,
               context: {
                 projectMemory: shared,
                 repoUrl,
@@ -1068,7 +1121,18 @@ async function runSandboxSubAgent(
     return monitored.chat;
   }
 
-  const structured = result.structured;
+  const repoTask = taskTargetsRepository(task);
+  const structured = {
+    ...result.structured,
+    deliverable: repoTask
+      ? result.structured.deliverable
+      : result.structured.deliverable || stripHarnessLogs(result.detail),
+    sources: repoTask
+      ? result.structured.sources
+      : result.structured.sources?.length
+        ? result.structured.sources
+        : retrieval.sources,
+  };
   const chatResult = composeChatTaskResult(structured);
   const chatScreenshot = result.screenshotAttachments?.[0] ?? null;
   await completeTaskAndFanOut(userId, taskId, detailResult);
@@ -1158,6 +1222,11 @@ export async function runSubAgent(
       }
       const { assertApprovedTaskScope } = await import("./approved-task-scope");
       await assertApprovedTaskScope(userId, taskId);
+      const { ensureTaskGithubAccess } = await import("../task-github");
+      const githubAccess = await ensureTaskGithubAccess(userId, task);
+      if (githubAccess.blocked) {
+        return "";
+      }
       const startedAttempt = task.recoveryAttempt ?? 0;
       if (useSandbox) {
         const sandboxResult = await runWithUsageContext(

@@ -1,3 +1,5 @@
+import { loopPhaseLabel } from "@/lib/loop-model";
+
 export const REPLY_PROGRESS_FALLBACK = "Working on it";
 
 export const REPLY_PROGRESS_PHASES = [
@@ -127,9 +129,84 @@ export function openReplyTurns(messages: ReplyProgressMessage[]): OpenReplyTurn[
       continue;
     }
     if (isTaskFollowupMessage(message)) continue;
-    if (turns.length > 0) turns.shift();
+    // Only an unlabeled reply may close a turn when exactly one turn is open.
+    // A later message must not close an older overlapping turn.
+    if (turns.length === 1) turns.shift();
   }
   return turns;
+}
+
+export function isFinalReplyMessage(message: {
+  role: string;
+  kind: string;
+  payload?: Record<string, unknown> | null;
+}): boolean {
+  if (isUserChatMessage(message) || isReplyProgressMessage(message)) return false;
+  if (message.kind === "status" && message.payload?.continuedTurn === true) {
+    return false;
+  }
+  return true;
+}
+
+export function messageHasFinalReply(
+  messages: Array<{
+    id: string;
+    role: string;
+    kind: string;
+    payload?: Record<string, unknown> | null;
+  }>,
+  userMessageId: string,
+): boolean {
+  return messageHasMatchingReply(messages, userMessageId, isFinalReplyMessage);
+}
+
+export function messageHasChatReply(
+  messages: Array<{
+    id: string;
+    role: string;
+    kind: string;
+    payload?: Record<string, unknown> | null;
+  }>,
+  userMessageId: string,
+): boolean {
+  return messages.some(
+    (row) =>
+      (row.kind === "assistant" || row.kind === "error") &&
+      inReplyToId(row.payload) === userMessageId,
+  );
+}
+
+function messageHasMatchingReply(
+  messages: Array<{
+    id: string;
+    role: string;
+    kind: string;
+    payload?: Record<string, unknown> | null;
+  }>,
+  userMessageId: string,
+  matches: (row: {
+    id: string;
+    role: string;
+    kind: string;
+    payload?: Record<string, unknown> | null;
+  }) => boolean,
+): boolean {
+  const index = messages.findIndex((row) => row.id === userMessageId);
+  if (index < 0) return false;
+  const later = messages.slice(index + 1);
+  if (
+    later.some(
+      (row) => matches(row) && inReplyToId(row.payload) === userMessageId,
+    )
+  ) {
+    return true;
+  }
+  // Legacy sequential chats stored unlabeled replies. Count those only when
+  // they land before the next user message, so a later overlapping turn
+  // cannot close an older unanswered request.
+  const nextUser = later.findIndex((row) => isUserChatMessage(row));
+  const window = nextUser >= 0 ? later.slice(0, nextUser) : later;
+  return window.some((row) => matches(row) && !inReplyToId(row.payload));
 }
 
 export function statusFromTaskActivity(input: {
@@ -137,13 +214,8 @@ export function statusFromTaskActivity(input: {
   loopPhase?: string | null;
 }): string {
   const phase = input.loopPhase ?? "";
-  if (phase === "publish") return REPLY_PROGRESS_LABELS.opening_pr;
-  if (phase === "implement" || phase === "fix_ci") {
-    return REPLY_PROGRESS_LABELS.writing_code;
-  }
-  if (phase === "self_review") return "Reviewing the work";
-  if (phase === "monitor") return "Checking CI";
-  if (phase === "align") return REPLY_PROGRESS_LABELS.planning;
+  const stepLabel = loopPhaseLabel(phase);
+  if (stepLabel) return stepLabel;
   if (input.eventType === "pr_ready") return REPLY_PROGRESS_LABELS.opening_pr;
   if (
     input.eventType === "step_boundary" ||

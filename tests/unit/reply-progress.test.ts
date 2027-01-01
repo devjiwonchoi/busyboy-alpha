@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  messageHasFinalReply,
   openReplyTurns,
   replyProgressLabel,
   statusFromTaskActivity,
@@ -56,6 +57,20 @@ describe("reply progress", () => {
     expect(turns.map((turn) => turn.userMessageId)).toEqual(["u1"]);
   });
 
+  it("does not let an unlabeled later reply close an older overlapping turn", () => {
+    const turns = openReplyTurns([
+      { id: "u1", role: "user", kind: "user", content: "first" },
+      { id: "u2", role: "user", kind: "user", content: "second" },
+      {
+        id: "a2",
+        role: "assistant",
+        kind: "assistant",
+        content: "reply two",
+      },
+    ]);
+    expect(turns.map((turn) => turn.userMessageId)).toEqual(["u1", "u2"]);
+  });
+
   it("does not let a task follow-up close a later unanswered chat turn", () => {
     const turns = openReplyTurns([
       { id: "u1", role: "user", kind: "user", content: "plan this" },
@@ -79,9 +94,39 @@ describe("reply progress", () => {
     expect(turns.map((turn) => turn.userMessageId)).toEqual(["u2"]);
   });
 
+  it("treats a legacy unlabeled reply before the next user message as final", () => {
+    expect(
+      messageHasFinalReply(
+        [
+          { id: "u1", role: "user", kind: "user" },
+          { id: "a1", role: "assistant", kind: "assistant" },
+          { id: "u2", role: "user", kind: "user" },
+        ],
+        "u1",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not treat a later unlabeled reply as the answer to an earlier overlapping message", () => {
+    expect(
+      messageHasFinalReply(
+        [
+          { id: "u1", role: "user", kind: "user" },
+          { id: "u2", role: "user", kind: "user" },
+          { id: "a2", role: "assistant", kind: "assistant" },
+        ],
+        "u1",
+      ),
+    ).toBe(false);
+  });
+
   it("maps worker loop phases onto live status labels", () => {
-    expect(statusFromTaskActivity({ loopPhase: "implement" })).toBe("Writing code");
-    expect(statusFromTaskActivity({ loopPhase: "publish" })).toBe("Opening PR");
+    expect(statusFromTaskActivity({ loopPhase: "execute" })).toBe("Execute");
+    expect(statusFromTaskActivity({ loopPhase: "implement" })).toBe("Execute");
+    expect(statusFromTaskActivity({ loopPhase: "push" })).toBe("Push");
+    expect(statusFromTaskActivity({ loopPhase: "publish" })).toBe("Push");
+    expect(statusFromTaskActivity({ loopPhase: "research" })).toBe("Research");
+    expect(statusFromTaskActivity({ loopPhase: "moniterate" })).toBe("Moniterate");
     expect(statusFromTaskActivity({ eventType: "started" })).toBe("Working on it");
   });
 });

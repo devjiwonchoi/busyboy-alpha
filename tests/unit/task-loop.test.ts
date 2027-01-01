@@ -151,6 +151,7 @@ describe("post-approval pull request loop", () => {
     expect(retro?.outcome).toBe("merged");
     expect(retro?.wentWell).toBeTruthy();
     expect(retro?.rememberNext).toBeTruthy();
+    expect(retro?.wentWell).not.toContain("self-review and green CI");
   });
 
   it("ignores a merge webhook whose pull request URL is not a GitHub URL", async () => {

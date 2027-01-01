@@ -42,6 +42,11 @@ import {
   RUNNER_INDEX_SQL,
   TASK_CHECKS_TABLE_SQL,
   TASK_CHECKS_INDEX_SQL,
+  TASK_LOOP_PHASE_MIGRATION_SQL,
+  TASK_CHECKS_SORT_SQL,
+  TASK_CHECKS_MERGE_SQL,
+  TASK_CHECKS_DROP_PROGRESS_SQL,
+  TASK_CHECKS_ORDER_INDEX_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
   MESSAGE_TAINTED_ADD_SQL,
@@ -147,6 +152,9 @@ async function migrateTaskModel(
     WHERE priority IN ('1', '2', '3', '4', '5')`);
   }
 
+  for (const statement of TASK_LOOP_PHASE_MIGRATION_SQL) {
+    await query(statement);
+  }
   for (const statement of TASK_STATUS_MIGRATION_SQL) {
     await query(statement);
   }
@@ -238,6 +246,18 @@ async function runMigrations(
   for (const statement of TASK_CHECKS_INDEX_SQL) {
     await query(statement);
   }
+  await query(TASK_CHECKS_SORT_SQL);
+  const progressTables = await query(`
+    SELECT 1 AS present
+    FROM information_schema.tables
+    WHERE table_schema = current_schema()
+      AND table_name = 'task_progress_checks'
+  `);
+  if (Array.isArray(progressTables) && progressTables.length > 0) {
+    await query(TASK_CHECKS_MERGE_SQL);
+    await query(TASK_CHECKS_DROP_PROGRESS_SQL);
+  }
+  await query(TASK_CHECKS_ORDER_INDEX_SQL);
 }
 
 async function migrateMessageTainted(

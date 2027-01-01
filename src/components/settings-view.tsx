@@ -258,6 +258,7 @@ export function SettingsView({
     if (typeof window === "undefined") return;
     if (window.location.hash !== "#ai-gateway-key") return;
     const timer = window.setTimeout(() => {
+      setGatewayRowOpen(true);
       gatewaySectionRef.current?.scrollIntoView({ block: "center" });
       const input = document.querySelector<HTMLInputElement>(
         '[data-testid="settings-gateway-key-input"]',
