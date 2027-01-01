@@ -1,0 +1,85 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Page } from "./fixtures";
+import {
+  collectDesignViolations,
+  filterAllowlisted,
+  formatDesignReport,
+  type DesignAllowlist,
+  type DesignViolation,
+} from "./design-rules-audit";
+
+const allowlist = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), "e2e/design-rules-allowlist.json"), "utf8"),
+) as DesignAllowlist;
+
+const viewports = [
+  { name: "390x844", width: 390, height: 844 },
+  { name: "1280x800", width: 1280, height: 800 },
+] as const;
+
+const schemes = ["light", "dark"] as const;
+
+async function openScreen(page: Page, screen: "chat" | "tasks" | "task-detail" | "settings") {
+  if (screen === "chat") {
+    await page.goto("/");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    return;
+  }
+  if (screen === "tasks") {
+    await page.goto("/tasks");
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    return;
+  }
+  if (screen === "settings") {
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-loading")).toHaveCount(0);
+    return;
+  }
+  const seeded = await page.request.post("/api/tasks/test-detail-fixture");
+  expect(seeded.ok()).toBeTruthy();
+  const fixture = (await seeded.json()) as { task: { refNumber: number } };
+  await page.goto(`/tasks/${fixture.task.refNumber}`);
+  await expect(page.getByTestId("task-detail")).toBeVisible();
+}
+
+test.describe("design rules harness", () => {
+  test("reports spacing, type, radius, border, tap, primary, and color violations", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    expect(allowlist.mode === "warn" || allowlist.mode === "error").toBeTruthy();
+    for (const exception of allowlist.exceptions) {
+      expect(exception.comment?.trim().length ?? 0).toBeGreaterThan(0);
+    }
+
+    const found: DesignViolation[] = [];
+    for (const screen of ["chat", "tasks", "task-detail", "settings"] as const) {
+      for (const viewport of viewports) {
+        for (const scheme of schemes) {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          await page.emulateMedia({ colorScheme: scheme });
+          await openScreen(page, screen);
+          const label = `${screen} · ${viewport.name} · ${scheme}`;
+          const violations = await page.evaluate(collectDesignViolations, label);
+          found.push(...violations);
+        }
+      }
+    }
+
+    const remaining = filterAllowlisted(found, allowlist);
+    const report = formatDesignReport(remaining);
+    console.log(report);
+    await test.info().attach("design-rules-report", {
+      body: report,
+      contentType: "text/plain",
+    });
+
+    const fail =
+      allowlist.mode === "error" || process.env.DESIGN_RULES_HARNESS === "error";
+    if (fail) {
+      expect(remaining, report).toEqual([]);
+    }
+  });
+});

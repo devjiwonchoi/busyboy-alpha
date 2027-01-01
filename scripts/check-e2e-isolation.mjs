@@ -7,6 +7,7 @@ const isolatedSpecs = new Set([
   "attachments.spec.ts",
   "github.spec.ts",
   "harness.spec.ts",
+  "design-rules.spec.ts",
   "loop.spec.ts",
   "mobile.spec.ts",
   "notifications.spec.ts",
