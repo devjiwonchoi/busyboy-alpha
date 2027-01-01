@@ -44,6 +44,129 @@ test.describe("core project flow", () => {
       timeout: 20_000,
     });
     await expect(page.getByLabel("Message")).toBeVisible();
+    await expect(page.getByTestId("chat-stream")).not.toBeEmpty();
+  });
+
+  test("failed chat history shows a retry instead of a blank pane", async ({ page }) => {
+    await page.route("**/api/messages", async (route) => {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "unavailable" }),
+      });
+    });
+    await page.goto("/");
+    await expect(page.getByTestId("chat-history-error")).toBeVisible();
+    await expect(page.getByTestId("chat-history-retry")).toBeVisible();
+    await expect(page.getByTestId("chat-stream")).toContainText("Could not load chat");
+    await page.unroute("**/api/messages");
+    await page.getByTestId("chat-history-retry").click();
+    await expect(page.getByTestId("chat-history-error")).toHaveCount(0);
+    await expect(page.getByLabel("Message")).toBeVisible();
+  });
+
+  test("overview timeout shows a retryable error instead of signal timed out", async ({
+    page,
+  }) => {
+    await page.route("**/api/tasks", async (route) => {
+      await route.abort("timedout");
+    });
+    await page.goto("/");
+    await openOverview(page);
+    await expect(page.getByTestId("tasks-error")).toBeVisible();
+    await expect(page.getByTestId("tasks-error")).not.toContainText("signal timed out");
+    await expect(page.getByTestId("tasks-error")).toContainText(/timed out|Could not load/i);
+    await expect(page.getByTestId("tasks-retry")).toBeVisible();
+  });
+
+  test("decision banner ignores needs_you tasks without a pending confirmation", async ({
+    page,
+  }) => {
+    await page.route("**/api/messages", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ messages: [] }),
+      });
+    });
+    await page.route("**/api/projects", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          projects: [],
+          needsYou: [
+            {
+              id: "stale-task",
+              kind: "task",
+              title: "Stuck from last year",
+              subtitle: "Needs you",
+              taskId: "stale-task",
+            },
+          ],
+          stats: { activeProjects: 0, working: 0, needsYou: 1 },
+        }),
+      });
+    });
+    await page.goto("/");
+    await openOverview(page);
+    await expect(page.getByTestId("pending-decision-banner")).toHaveCount(0);
+  });
+
+  test("plan card and recent thread titles do not show raw markdown markers", async ({
+    page,
+  }) => {
+    await page.route("**/api/messages", async (route) => {
+      const response = await route.fetch();
+      const payload = (await response.json()) as {
+        messages?: Array<Record<string, unknown>>;
+      };
+      const messages = Array.isArray(payload.messages) ? payload.messages : [];
+      messages.push(
+        {
+          id: "md-user",
+          seq: 9_001,
+          role: "user",
+          kind: "user",
+          content: "Please run `pnpm test`",
+          payload: null,
+        },
+        {
+          id: "md-plan",
+          seq: 9_002,
+          role: "assistant",
+          kind: "confirmation",
+          content: "Done when README is updated.",
+          payload: {
+            projectPlanId: "plan-md",
+            name: "**Plan card — README**",
+            goal: "Document `pnpm dev`",
+            completionCriterion: "README lists **install** steps.",
+            milestones: [
+              {
+                title: "Write **docs**",
+                tasks: [{ intention: "Add `README` notes", endState: "Notes exist." }],
+              },
+            ],
+            status: "needs_you",
+          },
+        },
+      );
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ messages }),
+      });
+    });
+    await page.goto("/");
+    const card = page.getByTestId("project-plan-card");
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Plan card — README");
+    await expect(card).not.toContainText("**Plan card");
+    await expect(card).not.toContainText("`pnpm dev`");
+    await page.getByTestId("open-menu").click();
+    await expect(page.getByTestId("app-drawer")).toContainText("Please run pnpm test");
+    await expect(page.getByTestId("app-drawer")).not.toContainText("`pnpm test`");
   });
 
   test("README project plan card uses outcome milestones and overview shows their status", async ({

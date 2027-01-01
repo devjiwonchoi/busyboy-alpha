@@ -1,5 +1,18 @@
 export const CLIENT_GET_TIMEOUT_MS = 12_000;
 
+export function friendlyClientError(error: unknown, fallback: string): string {
+  const name = error instanceof Error ? error.name : "";
+  const message = error instanceof Error ? error.message.trim() : "";
+  if (
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    /signal timed out|timed out|aborted/i.test(message)
+  ) {
+    return `${fallback} The request timed out. Try again.`;
+  }
+  return message || fallback;
+}
+
 export async function clientFetch(
   input: RequestInfo | URL,
   init: RequestInit & { timeoutMs?: number } = {},
