@@ -193,8 +193,8 @@ export function TaskDetail({
               className="grid w-full grid-cols-5"
             >
               {LOOP_LABELS.map((label, index) => {
-                const complete = index < lifecycle;
-                const current = index === lifecycle;
+                const complete = status === "done" || index < lifecycle;
+                const current = status !== "done" && index === lifecycle;
                 const kind: StatusIconKind = complete
                   ? "done"
                   : !current
