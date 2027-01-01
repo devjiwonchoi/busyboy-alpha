@@ -171,11 +171,16 @@ test.describe("chat redesign isolated flows", () => {
 
     const intention = (await card.getByTestId("plan-card-intention").innerText()).trim();
     const endState = (
-      await card.getByTestId("plan-card-end-state").locator("li > span").allInnerTexts()
+      await card
+        .getByTestId("plan-card-end-state")
+        .locator("li > span:not(.sr-only)")
+        .allInnerTexts()
     )
       .map((line) => line.trim())
       .filter(Boolean);
-    const steps = (await card.getByTestId("plan-card-steps").locator("li > span").allInnerTexts())
+    const steps = (
+      await card.getByTestId("plan-card-steps").locator("li > span:not(.sr-only)").allInnerTexts()
+    )
       .map((line) => line.trim())
       .filter(Boolean);
     expect(intention).toContain(goal);
