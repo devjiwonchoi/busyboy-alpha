@@ -1739,6 +1739,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await openMenu(page);
     await page.getByTestId("drawer-chat").click();
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
     await openMemory(page);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
