@@ -25,7 +25,7 @@ export function SubpageShell({
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background text-foreground">
       <Page testId={testId} contentClassName="pb-ui-4">
-        <Text variant="title">{title}</Text>
+        <h1 className="sr-only">{title}</h1>
         <div className="mt-ui-3">{status}</div>
         <div className="mt-ui-8 flex flex-col">{children}</div>
       </Page>

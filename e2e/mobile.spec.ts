@@ -1893,7 +1893,7 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("settings-memory-link").click();
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-back")).toBeVisible();
-    await page.getByTestId("settings-link").click();
+    await page.getByTestId("memory-back").click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-back")).toBeVisible();
   });

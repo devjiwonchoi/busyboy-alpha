@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
-import { PageBackLink } from "@/components/page-back-link";
 import { Page, Section, Text } from "@/ui/layout";
 
 type CapabilityTool = {
@@ -151,19 +150,7 @@ export function CapabilitiesView({
   return (
     <Page
       testId="capabilities-screen"
-      header={
-        <div className="hidden px-ui-4 pt-ui-6 md:block">
-          <PageBackLink
-            href="/settings"
-            label="Settings"
-            testId="capabilities-settings-back"
-          />
-        </div>
-      }
     >
-      <Text variant="title" className="mb-ui-3">
-        Capabilities
-      </Text>
       <Text variant="meta" className="mb-ui-3">
         Everything the connected model can use. This list is read-only.
       </Text>

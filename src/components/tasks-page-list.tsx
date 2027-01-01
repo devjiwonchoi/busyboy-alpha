@@ -292,9 +292,6 @@ export function TasksPageList({
     >
       <div className="mx-auto flex min-h-0 w-full max-w-[540px] flex-1 flex-col overflow-y-auto px-5 pt-4 pb-8">
         <div className="mb-5 flex items-center gap-3">
-          <h1 className="text-[28px] leading-none font-semibold tracking-[-0.03em]">
-            Tasks
-          </h1>
           <nav
             aria-label="Task views"
             className="ml-auto flex items-center rounded-full bg-[var(--ui-muted)] p-1 text-sm"

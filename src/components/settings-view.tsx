@@ -12,7 +12,7 @@ import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
 import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
-import { Button, Page, Stack, Text } from "@/ui/layout";
+import { Button, Page, Stack } from "@/ui/layout";
 
 type CatalogModel = {
   id: string;
@@ -502,9 +502,6 @@ export function SettingsView({
 
   return (
     <Page testId="settings-screen">
-        <Text variant="title" className="mb-ui-6">
-          Settings
-        </Text>
         {loading ? (
           <p
             data-testid="settings-loading"

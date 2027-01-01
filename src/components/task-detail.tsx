@@ -42,8 +42,8 @@ import { LOOP_PHASE_LABELS, LOOP_PHASES } from "@/lib/loop-model";
 import { isTaskResearchBrief } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
-import { MessageAttachments } from "@/components/message-attachments";
 import { PageBackLink } from "@/components/page-back-link";
+import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import {
   deriveNeedsYouAction,

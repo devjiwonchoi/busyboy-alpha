@@ -2,7 +2,6 @@
 
 import { Input } from "@ui-sdk/react/input";
 import { FormError } from "@/components/form-error";
-import { PageBackLink } from "@/components/page-back-link";
 import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
 import { Page } from "@/ui/layout";
 import { useMemo, useState } from "react";
@@ -65,9 +64,6 @@ export function MemoryView({
       testId="memory-screen"
       header={
         <>
-          <div className="hidden px-ui-4 pt-ui-6 md:block">
-            <PageBackLink href="/settings" label="Settings" testId="memory-settings-back" />
-          </div>
           <div className="mx-auto flex w-full max-w-ui-page shrink-0 flex-col gap-ui-3 px-ui-4 py-ui-2">
             <Input
               data-testid="memory-search"

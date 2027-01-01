@@ -72,9 +72,11 @@ function isMedia(artifact: PublicSessionArtifact) {
 export function StepSessionScreen({
   taskRouteId,
   stepId,
+  onTitle,
 }: {
   taskRouteId: string;
   stepId: string;
+  onTitle?: (title: string) => void;
 }) {
   const [data, setData] = useState<SessionPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +109,17 @@ export function StepSessionScreen({
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!data) return;
+    const nextTitle =
+      data.session.stepTitle ||
+      (typeof data.session.stepIndex === "number"
+        ? data.task.steps[data.session.stepIndex]
+        : null) ||
+      "Step session";
+    onTitle?.(nextTitle);
+  }, [data, onTitle]);
 
   useEffect(() => {
     let cancelled = false;

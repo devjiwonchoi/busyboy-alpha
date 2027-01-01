@@ -107,10 +107,8 @@ export function ProjectDetail({
       data-testid="project-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <div className="hidden px-5 pt-6 md:block md:px-10">
-        <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-4">
+        <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
         {loading ? (
           <div
             data-testid="project-loading"
@@ -139,9 +137,7 @@ export function ProjectDetail({
           <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">Project not found.</p>
         ) : (
           <div className="mx-auto flex w-full max-w-[720px] flex-col">
-            <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
-              {detail.project.name}
-            </h1>
+            <h1 className="sr-only">{detail.project.name}</h1>
             <p className="sr-only" data-testid="project-goal">
               {detail.project.goal || "No goal yet."}
             </p>

@@ -56,6 +56,7 @@ test.describe("design rules harness", () => {
     }
 
     const found: DesignViolation[] = [];
+    const headerSigs = new Map<string, Map<string, string[]>>();
     for (const screen of ["chat", "tasks", "task-detail", "settings"] as const) {
       for (const viewport of viewports) {
         for (const scheme of schemes) {
@@ -65,8 +66,53 @@ test.describe("design rules harness", () => {
           const label = `${screen} · ${viewport.name} · ${scheme}`;
           const violations = await page.evaluate(collectDesignViolations, label);
           found.push(...violations);
+          const header = await page.evaluate(() => {
+            const bar = document.querySelector("[data-testid='page-header-bar']");
+            if (!bar) return null;
+            const style = getComputedStyle(bar);
+            return {
+              height: Math.round(bar.getBoundingClientRect().height),
+              padding: [
+                style.paddingTop,
+                style.paddingRight,
+                style.paddingBottom,
+                style.paddingLeft,
+              ].join(" "),
+            };
+          });
+          const group = `${viewport.name} · ${scheme}`;
+          if (!header) {
+            found.push({
+              screen: label,
+              selector: "[data-testid=\"page-header-bar\"]",
+              property: "header",
+              value: "missing",
+              allowed: "identical header height and padding",
+            });
+          } else {
+            const signature = `${header.height}px | ${header.padding}`;
+            if (!headerSigs.has(group)) headerSigs.set(group, new Map());
+            const bucket = headerSigs.get(group)!;
+            const screens = bucket.get(signature) ?? [];
+            screens.push(screen);
+            bucket.set(signature, screens);
+          }
         }
       }
+    }
+
+    for (const [group, signatures] of headerSigs) {
+      if (signatures.size <= 1) continue;
+      const summary = [...signatures.entries()]
+        .map(([signature, screens]) => `${screens.join(", ")} = ${signature}`)
+        .join("; ");
+      found.push({
+        screen: group,
+        selector: "[data-testid=\"page-header-bar\"]",
+        property: "header-height-padding",
+        value: summary,
+        allowed: "identical header height and padding across screens",
+      });
     }
 
     const remaining = filterAllowlisted(found, allowlist);

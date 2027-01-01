@@ -9,6 +9,7 @@ export {
   type SpaceToken,
   type TextVariant,
 } from "./layout";
+export { AppShell, Column, PageHeader, Subpage } from "./shell";
 export {
   ArrowLeftIcon,
   ArrowUpIcon,

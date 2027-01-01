@@ -75,9 +75,11 @@ function howCheckedIcon(
 export function CheckEvidence({
   taskRouteId,
   checkId,
+  onTitle,
 }: {
   taskRouteId: string;
   checkId: string;
+  onTitle?: (title: string) => void;
 }) {
   const [data, setData] = useState<CheckPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +112,10 @@ export function CheckEvidence({
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (data?.check.text) onTitle?.(data.check.text);
+  }, [data, onTitle]);
 
   useEffect(() => {
     let cancelled = false;
