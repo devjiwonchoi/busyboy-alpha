@@ -335,8 +335,45 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_worker_model text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recovery_fresh_sandbox boolean NOT NULL DEFAULT false`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS needs_you_action jsonb`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS short_title text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pr_state text`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
   `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
+] as const;
+
+export const TASK_PROGRESS_TABLE_SQL = [
+  `CREATE TABLE IF NOT EXISTS task_steps (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  sort_order integer NOT NULL,
+  title text NOT NULL,
+  status text NOT NULL,
+  recovery_note text,
+  started_at timestamptz,
+  finished_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`,
+  `CREATE TABLE IF NOT EXISTS task_progress_checks (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  sort_order integer NOT NULL,
+  criterion text NOT NULL,
+  status text NOT NULL,
+  checker text NOT NULL,
+  checked_at timestamptz,
+  how_checked text,
+  evidence_refs jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`,
+] as const;
+
+export const TASK_PROGRESS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_steps_user_task_idx ON task_steps(user_id, task_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS task_steps_task_order_idx ON task_steps(task_id, sort_order)`,
+  `CREATE INDEX IF NOT EXISTS task_progress_checks_user_task_idx ON task_progress_checks(user_id, task_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS task_progress_checks_task_order_idx ON task_progress_checks(task_id, sort_order)`,
 ] as const;
 
 export const RUNNER_TABLE_SQL = `

@@ -25,6 +25,19 @@ function chatReply(message: string): string {
   return "Hey, I'm here. Ask me anything, or send a goal and I'll turn it into an end state for you to confirm.";
 }
 
+function shortTitleFrom(text: string): string {
+  const words = text
+    .replace(/`+/g, " ")
+    .replace(/\b(?:https?:\/\/github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\b/g, " ")
+    .replace(/__BUSYBOY_[A-Z0-9_]+__/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+  if (words.length >= 3) return words.slice(0, 6).join(" ");
+  return [...words, "task", "now"].slice(0, 3).join(" ");
+}
+
 function decomposeGoal(message: string, revision?: TaskRevision | null) {
   const intention = revision
     ? `${revision.intention}\n${message.trim()}`
@@ -36,6 +49,7 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
     );
     return {
       intention,
+      short_title: shortTitleFrom(core),
       end_state: revision
         ? `${revision.endState} — ${message.trim()}가 반영되어 있어야 함`
         : `${core}가 완료되어 있어야 함`,
@@ -51,6 +65,7 @@ function decomposeGoal(message: string, revision?: TaskRevision | null) {
   const end = source.replace(/^[.]+|[.]+$/g, "");
   return {
     intention,
+    short_title: shortTitleFrom(source),
     end_state: revision
       ? `It should reflect this revision: ${end}`
       : end.toLowerCase().startsWith("it should")

@@ -21,7 +21,9 @@ import {
   streamMeta,
   taskChecks,
   taskEvents,
+  taskProgressChecks,
   taskRetros,
+  taskSteps,
   tasks,
   usageLogs,
   user,
@@ -43,6 +45,7 @@ import {
   type TaskStatus,
 } from "./schema";
 import { newId } from "../ids";
+import { normalizeShortTitle } from "../short-title";
 import {
   DEFAULT_TASK_PRIORITY,
   normalizePriority,
@@ -511,6 +514,7 @@ export function createScopedDb(userId: string) {
       repoFullName?: string | null;
       typedRequest?: string | null;
       approvedHash?: string | null;
+      shortTitle?: string | null;
     }) {
       const db = await getDb();
       const row = {
@@ -556,10 +560,14 @@ export function createScopedDb(userId: string) {
         recoveryWorkerModel: null,
         recoveryFreshSandbox: false,
         needsYouAction: null,
+        shortTitle: normalizeShortTitle(input.shortTitle, input),
+        prState: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
       await db.insert(tasks).values(row);
+      const { syncTaskProgress } = await import("../task-progress");
+      await syncTaskProgress(uid, row.id);
       return row;
     },
 
@@ -608,6 +616,8 @@ export function createScopedDb(userId: string) {
           reason: string;
           attempts: Array<{ what: string; outcome: string; at: string }>;
         } | null;
+        shortTitle: string | null;
+        prState: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -624,7 +634,30 @@ export function createScopedDb(userId: string) {
         .set(nextPatch)
         .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
         .returning();
-      return rows[0] ? hydrateTask(rows[0]) : null;
+      const row = rows[0] ? hydrateTask(rows[0]) : null;
+      if (row) {
+        const { syncTaskProgress } = await import("../task-progress");
+        await syncTaskProgress(uid, row.id);
+      }
+      return row;
+    },
+
+    async listTaskSteps(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskSteps)
+        .where(and(eq(taskSteps.userId, uid), eq(taskSteps.taskId, taskId)))
+        .orderBy(asc(taskSteps.sortOrder));
+    },
+
+    async listTaskProgressChecks(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskProgressChecks)
+        .where(and(eq(taskProgressChecks.userId, uid), eq(taskProgressChecks.taskId, taskId)))
+        .orderBy(asc(taskProgressChecks.sortOrder));
     },
 
     async claimTaskFailure(taskId: string, result: string) {

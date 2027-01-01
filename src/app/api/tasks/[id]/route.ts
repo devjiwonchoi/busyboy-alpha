@@ -6,6 +6,8 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { recoveringState } from "@/lib/needs-you-action";
 import { TaskUpdateError, updateTaskFields } from "@/lib/task-updates";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
+import { isTaskStalled } from "@/lib/tasks-list-data";
+import { syncTaskProgress } from "@/lib/task-progress";
 import { patchTaskSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
@@ -38,9 +40,20 @@ export async function GET(
     const attachments = await listPublicTaskAttachments(user.id, task.id);
     const screenshots = await listPublicTaskScreenshots(user.id, task.id);
     const events = await db.listTaskEvents(task.id);
+    const progress = await syncTaskProgress(user.id, task.id);
+    const fresh = (await db.getTask(task.id)) ?? task;
     return Response.json(
       {
-        task: { ...task, attachments, screenshots, recovering: recoveringState(task) },
+        task: {
+          ...fresh,
+          attachments,
+          screenshots,
+          recovering: recoveringState(fresh),
+          stalled: isTaskStalled(fresh),
+          stepProgress: progress?.steps ?? [],
+          checks: progress?.checks ?? [],
+          needsYouAction: progress?.action ?? fresh.needsYouAction ?? null,
+        },
         parent,
         children,
         events: events.map((event) => ({

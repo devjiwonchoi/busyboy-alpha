@@ -278,6 +278,7 @@ async function wakeProjectAgentInContext(
           milestoneId: row.id,
           parentTaskId,
           intention: taskPlan.intention,
+          shortTitle: taskPlan.intention,
           endState: taskPlan.endState,
           steps: taskPlan.steps,
           status: parentTaskId ? "todo" : "in_progress",

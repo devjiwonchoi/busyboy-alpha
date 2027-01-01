@@ -62,6 +62,7 @@ export const CHAT_INSTRUCTIONS = [
 
 export const DECOMPOSE_INSTRUCTIONS = [
   "Decompose a clear user goal into a structured task.",
+  "Write short_title as a 3-6 word outcome title in the same language as the user's message, for example \"Add MVP status to README\".",
   "Write intention, end_state, and steps in the same language as the user's message.",
   'If the user wrote English, end_state should start with "It should ".',
   "If the user wrote Korean, write a natural Korean end state such as \"~가 완료되어 있어야 함\" or \"~을 정리해서 ...\". Do not prepend English \"It should\" to Korean text.",

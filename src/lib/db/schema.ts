@@ -240,6 +240,8 @@ export const tasks = pgTable(
     recoveryWorkerModel: text("recovery_worker_model"),
     recoveryFreshSandbox: boolean("recovery_fresh_sandbox").notNull().default(false),
     needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
+    shortTitle: text("short_title"),
+    prState: text("pr_state"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -251,6 +253,51 @@ export const tasks = pgTable(
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
     index("tasks_pr_url_idx").on(table.prUrl),
     uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
+  ],
+);
+
+export type TaskStepStatus = "pending" | "running" | "done" | "stalled" | "failed";
+export type TaskProgressCheckStatus = "pending" | "pass" | "fail";
+export type TaskProgressCheckChecker = "auto" | "human";
+
+export const taskSteps = pgTable(
+  "task_steps",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+    title: text("title").notNull(),
+    status: text("status").$type<TaskStepStatus>().notNull(),
+    recoveryNote: text("recovery_note"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_steps_user_task_idx").on(table.userId, table.taskId),
+    uniqueIndex("task_steps_task_order_idx").on(table.taskId, table.sortOrder),
+  ],
+);
+
+export const taskProgressChecks = pgTable(
+  "task_progress_checks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+    criterion: text("criterion").notNull(),
+    status: text("status").$type<TaskProgressCheckStatus>().notNull(),
+    checker: text("checker").$type<TaskProgressCheckChecker>().notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    howChecked: text("how_checked"),
+    evidenceRefs: jsonb("evidence_refs").$type<string[]>().notNull().default([]),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("task_progress_checks_user_task_idx").on(table.userId, table.taskId),
+    uniqueIndex("task_progress_checks_task_order_idx").on(table.taskId, table.sortOrder),
   ],
 );
 

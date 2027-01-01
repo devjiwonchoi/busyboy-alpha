@@ -19,11 +19,17 @@ const PILL_CLASS: Record<TaskStatus, string> = {
     "bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",
 };
 
-export function StatusPill({ status }: { status: string }) {
+export function StatusPill({
+  status,
+  testId = "task-status",
+}: {
+  status: string;
+  testId?: string | null;
+}) {
   const normalized = normalizeStatus(status);
   return (
     <span
-      data-testid="task-status"
+      data-testid={testId ?? undefined}
       data-status={normalized}
       className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-sm font-medium ${PILL_CLASS[normalized]}`}
     >

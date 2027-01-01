@@ -30,6 +30,7 @@ import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { TasksPageList } from "@/components/tasks-page-list";
+import type { NeedsYouRow } from "@/lib/tasks-list-data";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import {
   MemoriesView,
@@ -125,7 +126,14 @@ function messageAttachments(message: ChatMessage): PublicAttachment[] {
 type TaskRow = TaskDetailModel & {
   editRequested?: boolean;
   createdAt?: string | Date | null;
+  updatedAt?: string | Date | null;
   projectId?: string | null;
+  shortTitle?: string | null;
+  listSection?: "needs_you" | "stalled" | "running" | "queued" | "done";
+  needsYouKind?: "retry" | "review" | "approve" | "answer" | null;
+  actionHref?: string;
+  stalled?: boolean;
+  prState?: string | null;
   recovering?: { attempt: number; description: string } | null;
 };
 
@@ -165,6 +173,7 @@ export function ChatApp({
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [needsYouItems, setNeedsYouItems] = useState<NeedsYouItem[]>([]);
+  const [taskNeedsYou, setTaskNeedsYou] = useState<NeedsYouRow[]>([]);
   const [projectStats, setProjectStats] = useState<{
     activeProjects: number;
     working: number;
@@ -312,7 +321,10 @@ export function ChatApp({
           setTasksReady(true);
           return false;
         }
-        const data = (await taskRes.json()) as { tasks?: TaskRow[] };
+        const data = (await taskRes.json()) as {
+          tasks?: TaskRow[];
+          needsYou?: NeedsYouRow[];
+        };
         if (epoch !== tasksEpoch.current) return false;
         if (!projectRes.ok) {
           setTasksError(await readApiError(projectRes, "Could not load projects."));
@@ -325,12 +337,30 @@ export function ChatApp({
           stats?: { activeProjects: number; working: number; needsYou: number };
         };
         if (epoch !== tasksEpoch.current) return false;
-        setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        setTasks((current) => {
+          const incoming = Array.isArray(data.tasks) ? data.tasks : [];
+          return incoming.map((task) => {
+            const prev = current.find((row) => row.id === task.id);
+            if (!prev) return task;
+            return {
+              ...prev,
+              ...task,
+              stepProgress: task.stepProgress ?? prev.stepProgress,
+              checks: task.checks ?? prev.checks,
+              needsYouAction: task.needsYouAction ?? prev.needsYouAction,
+              recovering: task.recovering ?? prev.recovering,
+            };
+          });
+        });
+        setTaskNeedsYou(Array.isArray(data.needsYou) ? data.needsYou : []);
         setProjects(Array.isArray(projectData.projects) ? projectData.projects : []);
         setNeedsYouItems(projectData.needsYou ?? []);
         setProjectStats(projectData.stats ?? null);
         setTasksError(null);
         setTasksReady(true);
+        if (pathname.startsWith("/tasks/") && pathname !== "/tasks") {
+          setDetailNonce((value) => value + 1);
+        }
         return true;
       };
       try {
@@ -357,7 +387,7 @@ export function ChatApp({
       }
     });
     return tasksRefreshInFlight.current;
-  }, [headers, setNeedsYouItems, setProjectStats, setProjects, setTasks, setTasksError, setTasksReady]);
+  }, [headers, pathname, setNeedsYouItems, setProjectStats, setProjects, setTasks, setTasksError, setTasksReady]);
 
   useEffect(() => {
     refreshTasksRef.current = refreshTasks;
@@ -538,6 +568,13 @@ export function ChatApp({
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
   }, [messages, sendErrors, taskActivity, tasks, view]);
 
+  const focusCardId = searchParams.get("card");
+  const focusReplyReady = searchParams.get("reply") === "1";
+
+  useEffect(() => {
+    focusedCard.current = false;
+  }, [focusCardId, focusReplyReady]);
+
   useEffect(() => {
     if (!tasks.some((task) => task.status === "in_progress")) return;
     const timer = window.setInterval(() => {
@@ -549,17 +586,21 @@ export function ChatApp({
 
   useEffect(() => {
     if (view !== "chat" || focusedCard.current) return;
-    const cardId =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("card")
-        : null;
-    if (!cardId) return;
-    const node = document.querySelector(`[data-message-id="${CSS.escape(cardId)}"]`);
-    if (!node) return;
+    if (!focusCardId && !focusReplyReady) return;
+    if (focusCardId) {
+      const node = document.querySelector(`[data-message-id="${CSS.escape(focusCardId)}"]`);
+      if (!node) return;
+      node.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
     focusedCard.current = true;
     pinnedToBottom.current = false;
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [messages, view]);
+    if (focusReplyReady) {
+      const composer = document.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Message"]',
+      );
+      composer?.focus();
+    }
+  }, [messages, view, focusCardId, focusReplyReady]);
 
   useEffect(() => {
     if (view !== "chat") return;
@@ -900,7 +941,7 @@ export function ChatApp({
     });
   }
 
-  async function retryTask(taskId: string) {
+  async function retryTask(taskId: string, storedAction = false) {
     setRetryingTaskId(taskId);
     tasksEpoch.current += 1;
     setTasks((current) =>
@@ -911,10 +952,15 @@ export function ChatApp({
       ),
     );
     try {
-      const response = await clientFetch(`/api/tasks/${taskId}/retry`, {
-        method: "POST",
-        headers,
-      });
+      const response = await clientFetch(
+        storedAction
+          ? `/api/tasks/${taskId}/needs-you-action`
+          : `/api/tasks/${taskId}/retry`,
+        {
+          method: "POST",
+          headers,
+        },
+      );
       if (response.ok) {
         const data = (await response.json().catch(() => null)) as {
           task?: TaskRow | null;
@@ -1385,23 +1431,21 @@ export function ChatApp({
   const isTasksPage = pathname === "/tasks";
   const pushed = view !== "chat";
   const topLevelPage = view === "chat" || isTasksPage;
-  const showHeaderBack = pushed && !topLevelPage;
+  const showHeaderBack = pushed && !topLevelPage && view !== "detail";
   const headerTitle =
     view === "chat"
       ? "BusyBoy"
-      : view === "tasks"
-        ? "Tasks"
-        : view === "settings"
-          ? "Settings"
-          : view === "memory" || view === "memories"
-            ? "Memory"
-            : view === "usage"
-              ? "Usage"
-              : view === "capabilities"
-                ? "Capabilities"
-                : view === "password"
-                  ? "Password"
-                  : "";
+      : view === "settings"
+        ? "Settings"
+        : view === "memory" || view === "memories"
+          ? "Memory"
+          : view === "usage"
+            ? "Usage"
+            : view === "capabilities"
+              ? "Capabilities"
+              : view === "password"
+                ? "Password"
+                : "";
   const headerBackHref =
     view === "check" || view === "session"
       ? route.taskRouteId
@@ -1608,6 +1652,7 @@ export function ChatApp({
             <TasksPageList
               tasks={tasks}
               projects={projects}
+              needsYou={taskNeedsYou}
               view={tasksView}
               loading={!tasksReady && !tasksError}
               error={tasksError}
@@ -1737,6 +1782,9 @@ export function ChatApp({
             onStatus={(status) => void patchTask(selectedTask.id, { status })}
             onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
             onRetry={() => void retryTask(selectedTask.id)}
+            onNeedsYouAction={() => void retryTask(selectedTask.id, true)}
+            onApprove={() => void confirm(selectedTask.id, "approve")}
+            onEdit={() => void confirm(selectedTask.id, "edit")}
             retrying={retryingTaskId === selectedTask.id}
           />
         ) : null}

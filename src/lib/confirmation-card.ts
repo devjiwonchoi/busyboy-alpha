@@ -101,6 +101,7 @@ export function canRetryTask(task: {
   editRequested?: boolean;
   result?: string | null;
   currentStep?: number;
+  stalled?: boolean;
   needsYouAction?: {
     kind?: string | null;
     payload?: Record<string, unknown> | null;

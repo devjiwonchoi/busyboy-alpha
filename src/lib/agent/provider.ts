@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { normalizeShortTitle } from "../short-title";
 import { TASK_PRIORITIES, type TaskPriority } from "../task-model";
 
 // OpenAI strict structured outputs require every property in `required`.
@@ -21,6 +22,7 @@ export const classificationSchema = z.object({
 
 export const decompositionSchema = z.object({
   intention: z.string(),
+  short_title: z.string().nullable(),
   end_state: z.string(),
   steps: z.array(z.string()).min(1),
   priority: z.enum(TASK_PRIORITIES),
@@ -74,6 +76,7 @@ export type Classification = {
 };
 export type Decomposition = {
   intention: string;
+  short_title: string;
   end_state: string;
   steps: string[];
   priority: TaskPriority;
@@ -102,6 +105,10 @@ export function normalizeDecomposition(
 ): Decomposition {
   return {
     intention: value.intention,
+    short_title: normalizeShortTitle(value.short_title ?? undefined, {
+      intention: value.intention,
+      endState: value.end_state,
+    }),
     end_state: value.end_state,
     steps: value.steps,
     priority: value.priority,
