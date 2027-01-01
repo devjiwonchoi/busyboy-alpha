@@ -21,7 +21,6 @@ import {
   finalizeWebSources,
   formatPublicWebBrief,
   labelUntrustedAssistantText,
-  stripInlineSourceBlock,
   type PublicWebRetrieval,
 } from "./web-tools";
 import type { ProviderAttachment, RecentMessage } from "./provider";
@@ -288,7 +287,7 @@ export async function runMainLoop(input: {
     });
     const sources = await finalizeWebSources(ctx.sources);
     return {
-      text: stripInlineSourceBlock(text),
+      text,
       sources,
       toolErrors: ctx.toolErrors,
       tainted: ctx.untrustedContent,
@@ -312,7 +311,7 @@ export async function runMainLoop(input: {
     });
     const sources = await finalizeWebSources(ctx.sources);
     return {
-      text: stripInlineSourceBlock(text),
+      text,
       sources,
       toolErrors: ctx.toolErrors,
       tainted: ctx.untrustedContent,
@@ -348,7 +347,7 @@ export async function runMainLoop(input: {
     .join("\n\n");
   const sources = await finalizeWebSources(ctx.sources);
   return {
-    text: stripInlineSourceBlock(text || toolErrorText || "Done."),
+    text: text || toolErrorText || "Done.",
     sources,
     toolErrors: ctx.toolErrors,
     tainted: ctx.untrustedContent,

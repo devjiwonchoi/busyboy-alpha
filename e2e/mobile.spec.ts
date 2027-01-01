@@ -715,7 +715,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(agentBubble).toBeVisible();
     await expect(agentBubble).toContainText(agentReply);
     await expect(
-      page.locator("article").filter({ has: agentBubble }).getByText("Jarvis", { exact: true }),
+      page.locator("article").filter({ has: agentBubble }).getByText("BusyBoy", { exact: true }),
     ).toHaveCount(0);
     await expect(page.getByText("Compiling...")).toHaveCount(0);
 
@@ -788,7 +788,7 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
-    await expect(page.getByTestId("app-header-title")).toHaveText("Jarvis");
+    await expect(page.getByTestId("app-header-title")).toHaveText("BusyBoy");
     await expect
       .poll(async () => {
         const listed = await page.request.get("/api/tasks");
@@ -805,7 +805,7 @@ test.describe("mobile chat 390x844", () => {
     await openMenu(page);
     await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
     await expect(page.getByTestId("needs-you-count")).toHaveText(/0 Needs You/);
-    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await expect(page.getByTestId("drawer-busyboy")).toBeVisible();
     await expect(page.getByTestId("drawer-overview")).toBeVisible();
     await expect(page.getByTestId("memory-link")).toBeVisible();
     await closeMenu(page);
@@ -1542,7 +1542,7 @@ test.describe("mobile chat 390x844", () => {
     test.setTimeout(180_000);
     await openChat(page);
     await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
-    await expect(page.getByTestId("app-header-title")).toHaveText("Jarvis");
+    await expect(page.getByTestId("app-header-title")).toHaveText("BusyBoy");
     await expect(page.getByLabel("Message")).toBeEnabled();
 
     const stamp = Date.now();
@@ -1654,7 +1654,7 @@ test.describe("mobile chat 390x844", () => {
     await holdTasksMatching(page, prGoal);
 
     await openMenu(page);
-    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await expect(page.getByTestId("drawer-busyboy")).toBeVisible();
     await closeMenu(page);
   });
 

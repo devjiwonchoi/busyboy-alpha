@@ -27,11 +27,9 @@ test.describe("main harness chat 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const reply = page.getByTestId("chat-bubble-agent").last();
     await expect(reply).toBeVisible({ timeout: 45_000 });
-    await expect(reply.getByTestId("web-search-source-link")).toHaveAttribute(
-      "href",
-      "https://nextjs.org/docs",
-    );
-    await expect(reply.getByTestId("web-search-sources")).toHaveCount(1);
+    const source = reply.getByRole("link", { name: "Next.js docs" });
+    await expect(source).toHaveAttribute("href", "https://nextjs.org/docs");
+    await expect(reply.getByTestId("web-search-sources")).toHaveCount(0);
   });
 
   test("queues a merge until the user approves the irreversible card", async ({ page }) => {

@@ -13,7 +13,6 @@ import {
 } from "@/components/action-styles";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
-import { isPublicHttpUrl } from "@/lib/public-http-url";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
@@ -1219,7 +1218,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         : null;
   const headerTitle =
     view === "chat"
-      ? "Jarvis"
+      ? "BusyBoy"
       : view === "tasks"
         ? "Overview"
         : view === "project"
@@ -1232,7 +1231,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                 ? "Settings"
                 : view === "usage"
                   ? "Usage"
-                  : "Jarvis";
+                  : "BusyBoy";
   const backTestId =
     view === "tasks"
       ? "tasks-back"
@@ -1261,10 +1260,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     view === "project"
       ? `Message ${projectDetail?.agent?.name ?? "the project agent"}…`
       : view === "memory"
-        ? "Ask Jarvis about memory…"
+        ? "Ask BusyBoy about memory…"
         : view === "detail" && selectedTask
-          ? `Message Jarvis about #${selectedTask.refNumber}…`
-          : "Message Jarvis…";
+          ? `Message BusyBoy about #${selectedTask.refNumber}…`
+          : "Message BusyBoy…";
 
   function handleBack() {
     const projectId = selectedTask?.projectId;
@@ -1292,7 +1291,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       workingCount={working}
       recentThreads={recentThreads}
       accountName={accountName}
-      onJarvis={() => {
+      onBusyBoy={() => {
         setDrawerOpen(false);
         goHome();
       }}
@@ -1569,7 +1568,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               const text = projectDraft.trim();
               if (!text || projectSending) return;
               if (composerAttachments.length > 0) {
-                setAttachmentError("Send attachments from Jarvis chat.");
+                setAttachmentError("Send attachments from BusyBoy chat.");
                 return;
               }
               setProjectSending(true);
@@ -1818,9 +1817,8 @@ function ChatRow({
           className="w-full min-w-0 px-1"
         >
           <MarkdownMessage className="leading-relaxed">
-            {message.content.replace(/\n{0,2}Sources:\s[\s\S]*$/i, "").trim()}
+            {message.content}
           </MarkdownMessage>
-          <WebSearchSources payload={message.payload} />
         </div>
       )}
     </article>
@@ -1843,73 +1841,6 @@ function resultPullRequest(
     parseGithubPullUrl(payloadUrl) ??
     parseGithubPullUrl(taskUrl) ??
     parseGithubPullUrl(fromText)
-  );
-}
-
-function webSourcesFromPayload(
-  payload: Record<string, unknown> | null | undefined,
-): Array<{ title: string; url: string }> {
-  const raw = payload?.sources;
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  return raw.flatMap((item) => {
-    if (!item || typeof item !== "object") return [];
-    const record = item as { title?: unknown; url?: unknown };
-    if (typeof record.url !== "string" || !isPublicHttpUrl(record.url)) return [];
-    let url = record.url;
-    try {
-      const parsed = new URL(record.url);
-      if (parsed.hash === "#1" || /^#\d+$/.test(parsed.hash)) {
-        parsed.hash = "";
-        url = parsed.toString();
-      }
-    } catch {
-      return [];
-    }
-    let hostname = url;
-    try {
-      hostname = new URL(url).hostname;
-    } catch {
-      hostname = url;
-    }
-    if (seen.has(url)) return [];
-    seen.add(url);
-    const title =
-      typeof record.title === "string" && record.title.trim()
-        ? record.title.trim()
-        : hostname;
-    return [{ title, url }];
-  });
-}
-
-function WebSearchSources({
-  payload,
-}: {
-  payload?: Record<string, unknown> | null;
-}) {
-  const sources = webSourcesFromPayload(payload);
-  if (sources.length === 0) return null;
-  return (
-    <p
-      data-testid="web-search-sources"
-      className="mt-2 text-sm text-[var(--ui-muted-foreground)]"
-    >
-      Sources:{" "}
-      {sources.map((source, index) => (
-        <span key={source.url}>
-          {index > 0 ? " · " : null}
-          <a
-            href={source.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="web-search-source-link"
-            className="underline"
-          >
-            {source.title}
-          </a>
-        </span>
-      ))}
-    </p>
   );
 }
 

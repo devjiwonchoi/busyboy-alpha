@@ -13,7 +13,7 @@ export async function openMenu(page: Page) {
       await page.getByTestId("open-menu").click();
     }
     await expect(drawer).toBeVisible();
-    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await expect(page.getByTestId("drawer-busyboy")).toBeVisible();
     await expect.poll(async () => drawerWidth(page)).toBeGreaterThan(200);
     await expect
       .poll(async () => (await drawer.boundingBox())?.x ?? -999)

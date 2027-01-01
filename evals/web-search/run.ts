@@ -81,6 +81,40 @@ function replyUsesCurrentDate(reply: string): boolean {
   return currentDateNeedles().some((needle) => reply.includes(needle));
 }
 
+function normalizeCitedUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hash === "#1" || /^#\d+$/.test(parsed.hash)) parsed.hash = "";
+    parsed.hash = "";
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function inlineMarkdownLinks(reply: string): Array<{ label: string; url: string }> {
+  const links: Array<{ label: string; url: string }> = [];
+  const pattern = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  for (const match of reply.matchAll(pattern)) {
+    const label = match[1]?.trim() ?? "";
+    const url = match[2]?.trim() ?? "";
+    if (label && url) links.push({ label, url });
+  }
+  return links;
+}
+
+function replyCitesSearchUrl(reply: string, searchUrls: string[]): boolean {
+  const allowed = new Set(
+    searchUrls
+      .map((url) => normalizeCitedUrl(url))
+      .filter((url): url is string => Boolean(url)),
+  );
+  return inlineMarkdownLinks(reply).some((link) => {
+    const cited = normalizeCitedUrl(link.url);
+    return Boolean(cited && allowed.has(cited));
+  });
+}
+
 function assertRealArticleUrls(urls: string[], caseId: string, reply: string) {
   if (urls.length === 0) {
     fail(`[${caseId}] web_search returned no article URLs. Reply:\n${reply}`);
@@ -156,6 +190,12 @@ async function runCase(message: string, caseId: string, expectCurrentDate: boole
   if (expectCurrentDate && !replyUsesCurrentDate(reply.content)) {
     fail(
       `[${caseId}] reply did not use the current date ${calendarDateInZone(DEFAULT_TIME_ZONE)}:\n${reply.content}`,
+    );
+  }
+
+  if (!replyCitesSearchUrl(reply.content, urls)) {
+    fail(
+      `[${caseId}] reply did not include an inline markdown link whose URL came from the search results:\n${reply.content}`,
     );
   }
 

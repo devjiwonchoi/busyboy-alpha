@@ -55,10 +55,11 @@ describe("chat web search regressions", () => {
     expect(reply?.content).toContain(calendarDateInZone("America/New_York"));
   });
 
-  it("renders cleaned sources once and keeps recency params on web_search", async () => {
+  it("cites a cleaned search URL inline and keeps recency params on web_search", async () => {
     const { messages } = await sendChat("오늘 한국 주요 뉴스 3개만 알려줘, 출처 링크도");
     const reply = [...messages].reverse().find((row) => row.kind === "assistant");
     expect(reply?.content).toBeTruthy();
+    expect(reply?.content).toMatch(/\[[^\]]+\]\(https:\/\/nextjs\.org\/docs\)/);
     expect(reply?.content).not.toMatch(/Sources:/i);
     const sources = (reply?.payload?.sources ?? []) as Array<{ title: string; url: string }>;
     expect(sources.length).toBeGreaterThan(0);
@@ -68,6 +69,7 @@ describe("chat web search regressions", () => {
       expect(source.url).not.toBe("https://nextjs.org/");
       expect(source.title).not.toMatch(/Banner Zone|title: Next|政治/);
       expect(source.title.trim().length).toBeGreaterThan(0);
+      expect(reply?.content).toContain(source.url);
     }
   });
 

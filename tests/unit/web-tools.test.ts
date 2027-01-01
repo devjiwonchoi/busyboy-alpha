@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendSourceLinks,
   assertPublicHttpUrl,
   canonicalizePublicUrl,
   extractTypedPublicUrls,
   extractWebSources,
-  stripInlineSourceBlock,
 } from "@/lib/agent/web-tools";
 import { isPublicHttpUrl, safeMarkdownHref } from "@/lib/public-http-url";
 import { htmlToReadableText } from "@/lib/public-web-fetch";
@@ -79,18 +77,5 @@ describe("web search helpers", () => {
       ],
     });
     expect(sources).toEqual([{ title: "Banner Zone", url: "https://nextjs.org/docs" }]);
-  });
-
-  it("does not keep an inline Sources block in the reply text", () => {
-    expect(
-      stripInlineSourceBlock(
-        "The docs are current.\n\nSources: [Next.js Docs](https://nextjs.org/docs)",
-      ),
-    ).toBe("The docs are current.");
-    expect(
-      appendSourceLinks("The docs are current.", [
-        { title: "Next.js Docs", url: "https://nextjs.org/docs" },
-      ]),
-    ).toContain("[Next.js Docs](https://nextjs.org/docs)");
   });
 });
