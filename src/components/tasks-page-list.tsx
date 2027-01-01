@@ -1,0 +1,286 @@
+"use client";
+
+import { FormError } from "@/components/form-error";
+import { NavLink } from "@/components/nav-link";
+import type { ProjectListItem, TaskListItem } from "@/components/tasks-list";
+import { taskHref } from "@/lib/app-routes";
+import { parseGithubPullUrl } from "@/lib/task-result";
+import { taskTitle } from "@/lib/task-model";
+import {
+  isDoneTask,
+  parseTasksView,
+  sortAllViewTasks,
+  taskStateLabel,
+  type TasksView,
+} from "@/lib/tasks-view";
+import { useMemo, useState } from "react";
+
+type TasksPageItem = TaskListItem & {
+  refNumber?: number | null;
+  prUrl?: string | null;
+};
+
+function TaskRow({
+  task,
+  projectName,
+}: {
+  task: TasksPageItem;
+  projectName?: string | null;
+}) {
+  const pr = parseGithubPullUrl(task.prUrl);
+  return (
+    <li className="flex min-h-[52px] items-center gap-3 border-b border-[#efefec] py-3 last:border-b-0">
+      <NavLink
+        href={taskHref(task)}
+        data-testid="task-row"
+        data-task-id={task.id}
+        data-status={task.status}
+        className="flex min-w-0 flex-1 flex-col gap-0.5"
+      >
+        <span className="truncate text-[15px] leading-[1.35]">{taskTitle(task)}</span>
+        <span className="flex min-w-0 items-center gap-2 text-sm text-[#777772]">
+          {projectName ? (
+            <span data-testid="task-row-project" className="truncate">
+              {projectName}
+            </span>
+          ) : null}
+          <span data-testid="task-row-state">{taskStateLabel(task.status)}</span>
+        </span>
+      </NavLink>
+      {pr ? (
+        <a
+          href={pr.url}
+          target="_blank"
+          rel="noreferrer"
+          data-testid="task-row-pr"
+          className="shrink-0 text-sm font-medium text-[#3154d5] hover:underline"
+        >
+          PR #{pr.number}
+        </a>
+      ) : null}
+    </li>
+  );
+}
+
+function DoneGroup({
+  tasks,
+  projectNames,
+  showProject,
+}: {
+  tasks: TasksPageItem[];
+  projectNames: Map<string, string>;
+  showProject: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  if (tasks.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <button
+        type="button"
+        data-testid="closed-toggle"
+        className="min-h-11 cursor-pointer text-left text-sm text-[#777772]"
+        style={{ minHeight: 44 }}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {open ? "Hide done" : `Done (${tasks.length})`}
+      </button>
+      {open ? (
+        <ul data-testid="done-tasks-list" className="flex flex-col">
+          {tasks.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              projectName={
+                showProject
+                  ? (task.projectId ? projectNames.get(task.projectId) : null) ?? null
+                  : null
+              }
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+export function TasksPageList({
+  tasks,
+  projects = [],
+  view = "projects",
+  loading = false,
+  error = null,
+  onRetry,
+}: {
+  tasks: TasksPageItem[];
+  projects?: ProjectListItem[];
+  view?: TasksView | string | null;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+}) {
+  const tasksView = parseTasksView(typeof view === "string" ? view : null);
+  const projectNames = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
+    [projects],
+  );
+  const listedProjectIds = useMemo(
+    () => new Set(projects.map((project) => project.id)),
+    [projects],
+  );
+
+  const openTasks = tasks.filter((task) => !isDoneTask(task.status));
+  const doneTasks = sortAllViewTasks(tasks.filter((task) => isDoneTask(task.status)));
+  const allOpen = sortAllViewTasks(openTasks);
+
+  const standaloneOpen = openTasks.filter(
+    (task) => !task.projectId || !listedProjectIds.has(task.projectId),
+  );
+  const standaloneDone = doneTasks.filter(
+    (task) => !task.projectId || !listedProjectIds.has(task.projectId),
+  );
+
+  return (
+    <div
+      data-testid="tasks-screen"
+      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
+    >
+      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col overflow-y-auto px-5 pt-3 pb-8 md:px-10 md:pt-[88px]">
+        <div className="mb-6 flex items-center gap-4">
+          <h1 className="text-[28px] leading-[1.2] font-semibold tracking-[-0.035em] md:text-[34px]">
+            Tasks
+          </h1>
+          <nav aria-label="Task views" className="ml-auto flex items-center gap-3 text-sm">
+            <NavLink
+              href="/tasks?view=projects"
+              data-testid="tasks-view-projects"
+              aria-current={tasksView === "projects" ? "page" : undefined}
+              className={
+                tasksView === "projects"
+                  ? "font-semibold text-[#191919]"
+                  : "text-[#777772] hover:text-[#191919]"
+              }
+            >
+              Projects
+            </NavLink>
+            <NavLink
+              href="/tasks?view=all"
+              data-testid="tasks-view-all"
+              aria-current={tasksView === "all" ? "page" : undefined}
+              className={
+                tasksView === "all"
+                  ? "font-semibold text-[#191919]"
+                  : "text-[#777772] hover:text-[#191919]"
+              }
+            >
+              All
+            </NavLink>
+          </nav>
+        </div>
+
+        {loading ? (
+          <p data-testid="tasks-loading" className="py-6 text-sm text-[#777772]">
+            Loading tasks…
+          </p>
+        ) : error ? (
+          <div className="flex flex-col items-start gap-2 py-6">
+            <FormError data-testid="tasks-error">{error}</FormError>
+            {onRetry ? (
+              <button
+                type="button"
+                data-testid="tasks-retry"
+                className="min-h-11 cursor-pointer text-sm"
+                style={{ minHeight: 44 }}
+                onClick={onRetry}
+              >
+                Retry
+              </button>
+            ) : null}
+          </div>
+        ) : tasksView === "all" ? (
+          allOpen.length === 0 && doneTasks.length === 0 ? (
+            <p className="py-6 text-sm text-[#777772]">No tasks yet.</p>
+          ) : (
+            <div data-testid="tasks-list">
+              <ul className="flex flex-col">
+                {allOpen.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    projectName={
+                      task.projectId ? (projectNames.get(task.projectId) ?? null) : null
+                    }
+                  />
+                ))}
+              </ul>
+              <DoneGroup
+                tasks={doneTasks}
+                projectNames={projectNames}
+                showProject
+              />
+            </div>
+          )
+        ) : projects.length === 0 &&
+          standaloneOpen.length === 0 &&
+          standaloneDone.length === 0 ? (
+          <p className="py-6 text-sm text-[#777772]">No tasks yet.</p>
+        ) : (
+          <div data-testid="projects-list" className="flex flex-col gap-8">
+            {projects.map((project) => {
+              const projectTasks = tasks.filter((task) => task.projectId === project.id);
+              const open = sortAllViewTasks(
+                projectTasks.filter((task) => !isDoneTask(task.status)),
+              );
+              const done = sortAllViewTasks(
+                projectTasks.filter((task) => isDoneTask(task.status)),
+              );
+              return (
+                <section key={project.id} data-testid="project-group">
+                  <NavLink
+                    href={`/projects/${project.id}`}
+                    data-testid="project-row"
+                    data-project-id={project.id}
+                    className="text-[17px] font-semibold leading-[1.35] hover:underline hover:underline-offset-[3px]"
+                  >
+                    {project.name}
+                  </NavLink>
+                  {open.length > 0 ? (
+                    <ul className="mt-2 flex flex-col">
+                      {open.map((task) => (
+                        <TaskRow key={task.id} task={task} />
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-[#777772]">No open tasks.</p>
+                  )}
+                  <DoneGroup
+                    tasks={done}
+                    projectNames={projectNames}
+                    showProject={false}
+                  />
+                </section>
+              );
+            })}
+
+            {standaloneOpen.length > 0 || standaloneDone.length > 0 ? (
+              <section data-testid="standalone-tasks">
+                <h2 className="text-[17px] font-semibold leading-[1.35]">Other</h2>
+                {standaloneOpen.length > 0 ? (
+                  <ul data-testid="tasks-list" className="mt-2 flex flex-col">
+                    {sortAllViewTasks(standaloneOpen).map((task) => (
+                      <TaskRow key={task.id} task={task} />
+                    ))}
+                  </ul>
+                ) : null}
+                <DoneGroup
+                  tasks={standaloneDone}
+                  projectNames={projectNames}
+                  showProject={false}
+                />
+              </section>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
