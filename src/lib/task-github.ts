@@ -114,8 +114,6 @@ export async function userMayUseOwnerDefaultRepo(userId: string): Promise<boolea
 
 export async function userHasGithubConnection(userId: string): Promise<boolean> {
   if (isTestGithubDisconnected(userId)) return false;
-  const { isGithubMockEnabled } = await import("./github-mock");
-  if (isGithubMockEnabled()) return true;
   if (process.env.VITEST === "true") return true;
   const installations = await createScopedDb(userId).listGithubInstallations();
   if (installations.length > 0) return true;
