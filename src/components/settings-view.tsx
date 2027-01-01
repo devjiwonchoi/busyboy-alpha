@@ -771,9 +771,30 @@ export function SettingsView({
           </div>
         </section>
 
+        <section className="mb-8 mt-8">
+          <h2 className="sr-only">Account</h2>
+          <button
+            type="button"
+            data-testid="settings-sign-out"
+            className="min-h-11 cursor-pointer px-0 text-left text-[17px] hover:opacity-80"
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              void (async () => {
+                await releaseBrowserPushSubscription(headers);
+                document.cookie = "busyboy_test_user=; path=/; max-age=0";
+                await authClient.signOut().catch(() => undefined);
+                router.push("/sign-in");
+                router.refresh();
+              })();
+            }}
+          >
+            Sign out
+          </button>
+        </section>
+
         <section
           data-testid="settings-connections"
-          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="mb-4 hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
         >
           <h2 className="text-sm font-medium">Connections</h2>
           {loading && !connectors && !connectorError ? (
@@ -837,32 +858,13 @@ export function SettingsView({
           </div>
         </section>
 
-        <NotificationsSettings headers={headers} />
-
-        <section className="mb-8 mt-8">
-          <h2 className="sr-only">Account</h2>
-          <button
-            type="button"
-            data-testid="settings-sign-out"
-            className="mt-2 min-h-11 cursor-pointer px-0 text-left text-[17px] hover:opacity-80"
-            style={{ minHeight: 44 }}
-            onClick={() => {
-              void (async () => {
-                await releaseBrowserPushSubscription(headers);
-                document.cookie = "busyboy_test_user=; path=/; max-age=0";
-                await authClient.signOut().catch(() => undefined);
-                router.push("/sign-in");
-                router.refresh();
-              })();
-            }}
-          >
-            Sign out
-          </button>
-        </section>
+        <div className="hidden">
+          <NotificationsSettings headers={headers} />
+        </div>
 
         <section
           data-testid="settings-github"
-          className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
         >
           <h2 className="text-sm font-medium">GitHub</h2>
           {loading && !github && !githubError ? (
