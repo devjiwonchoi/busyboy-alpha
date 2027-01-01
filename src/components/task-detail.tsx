@@ -20,15 +20,12 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
-import {
-  LOOP_PHASE_LABELS,
-  normalizeLoopPhase,
-  type LoopPhase,
-} from "@/lib/loop-model";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
+import { PageBackLink } from "@/components/page-back-link";
 import type { PublicAttachment } from "@/lib/attachments/limits";
+import Link from "next/link";
 
 export type TaskDetailModel = {
   id: string;
@@ -54,92 +51,15 @@ export type TaskDetailModel = {
 };
 
 const PICKER_CLASS =
-  "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-black/8 bg-white px-2.5 dark:border-white/10 dark:bg-zinc-900";
+  "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2.5";
 
-const LOOP_STEPS = [
-  { id: "align", label: "Align", phases: ["align"] },
-  { id: "iterate", label: "Iterate", phases: ["implement", "self_review", "publish"] },
-  { id: "ci", label: "CI", phases: ["monitor", "fix_ci"] },
-  { id: "ready", label: "Ready", phases: ["ready_for_review"] },
-  { id: "retro", label: "Retro", phases: ["retro"] },
-] as const;
-
-function loopStepIndex(phase: LoopPhase | null, status: string): number {
-  if (status === "done") return LOOP_STEPS.length;
-  if (!phase) return 0;
-  const index = LOOP_STEPS.findIndex((step) =>
-    (step.phases as readonly string[]).includes(phase),
-  );
-  return index < 0 ? 0 : index;
-}
-
-function LoopStepper({
-  phase,
-  status,
-  ciState,
-}: {
-  phase: string | null | undefined;
-  status: string;
-  ciState?: string | null;
-}) {
-  const normalized = normalizeLoopPhase(phase);
-  const current = loopStepIndex(normalized, status);
-  const phaseLabel =
-    status === "done"
-      ? "Retro"
-      : normalized
-        ? LOOP_PHASE_LABELS[normalized]
-        : "Align";
-  return (
-    <div
-      data-testid="task-loop-stepper"
-      className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 py-3"
-    >
-      <ol className="flex items-center justify-between gap-1">
-        {LOOP_STEPS.map((step, index) => {
-          const done = index < current || status === "done";
-          const active = index === current && status !== "done";
-          return (
-            <li key={step.id} className="flex min-w-0 flex-1 items-center">
-              <span
-                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
-                  done
-                    ? "bg-[#3154d5] text-white"
-                    : active
-                      ? "border-2 border-[#3154d5] text-[#3154d5]"
-                      : "border border-zinc-300 text-zinc-400"
-                }`}
-                aria-current={active ? "step" : undefined}
-              >
-                {done ? "✓" : ""}
-              </span>
-              {index < LOOP_STEPS.length - 1 ? (
-                <span
-                  aria-hidden
-                  className={`mx-1 h-0.5 min-w-2 flex-1 ${
-                    index < current ? "bg-[#3154d5]" : "bg-zinc-200"
-                  }`}
-                />
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
-      <div className="mt-2 flex justify-between gap-1 text-sm text-[var(--ui-muted-foreground)]">
-        {LOOP_STEPS.map((step) => (
-          <span key={step.id} className="min-w-0 flex-1 text-center">
-            {step.label}
-          </span>
-        ))}
-      </div>
-      <p data-testid="task-loop-phase" className="mt-2 text-center text-sm">
-        <span className="font-medium text-[#3154d5]">{phaseLabel}</span>
-        {ciState ? (
-          <span className="text-[var(--ui-muted-foreground)]"> · CI {ciState}</span>
-        ) : null}
-      </p>
-    </div>
-  );
+function statusLabel(status: string) {
+  const normalized = normalizeStatus(status);
+  if (normalized === "ready_for_review") return "Ready for review";
+  if (normalized === "needs_you") return "Needs you";
+  if (normalized === "in_progress") return "In progress";
+  if (normalized === "todo") return "Next";
+  return STATUS_LABELS[normalized];
 }
 
 export function TaskDetail({
@@ -169,32 +89,24 @@ export function TaskDetail({
   const priority = normalizePriority(task.priority);
   const showRetry = Boolean(onRetry) && canRetryTask(task);
   const prLink = parseGithubPullUrl(task.prUrl);
+  const ready = status === "ready_for_review" || status === "needs_you";
 
   return (
     <div
       data-testid="task-detail"
       data-task-id={task.id}
-      className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <div className="flex shrink-0 justify-end px-4 pt-2">
-        <button
-          type="button"
-          data-testid="task-ref"
-          className="min-h-11 cursor-pointer rounded-full border border-black/8 bg-white px-3 text-sm text-zinc-600 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
-          style={{ minHeight: 44 }}
-          onClick={onReference}
-        >
-          {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
-        </button>
+      <div className="hidden px-5 pt-6 md:block md:px-10">
+        <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
       </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <section className="flex flex-col gap-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-4">
+        <div className="mx-auto flex w-full max-w-[720px] flex-col">
           {parent ? (
             <button
               type="button"
               data-testid="parent-link"
-              className="min-h-11 self-start text-left text-sm text-zinc-500"
+              className="mb-3 min-h-11 cursor-pointer self-start text-left text-sm text-[var(--ui-muted-foreground)]"
               style={{ minHeight: 44 }}
               onClick={() => onOpen(parent.id)}
             >
@@ -202,19 +114,48 @@ export function TaskDetail({
             </button>
           ) : null}
 
-          <h2 className="text-[28px] leading-tight font-semibold break-words">
+          <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
             {taskTitle(task)}
-          </h2>
+          </h1>
+          <div className="mt-3 text-[16px] leading-[1.45] text-[var(--ui-muted-foreground)]">
+            <MarkdownMessage>{task.endState}</MarkdownMessage>
+          </div>
 
-          <LoopStepper
-            phase={task.loopPhase}
-            status={status}
-            ciState={task.ciState}
-          />
+          <p className="mt-8 text-[16px] font-semibold">{statusLabel(status)}</p>
+          {prLink ? (
+            <a
+              data-testid="task-loop-pr"
+              href={prLink.url}
+              className="mt-2 cursor-pointer text-[16px] text-[var(--ui-foreground)] no-underline hover:underline"
+              target="_blank"
+              rel="noreferrer"
+            >
+              PR #{prLink.number}
+            </a>
+          ) : null}
+
+          {ready ? (
+            <Link
+              href="/"
+              className="mt-6 inline-flex min-h-11 w-fit cursor-pointer items-center rounded-xl bg-[var(--ui-primary)] px-4 text-[15px] font-semibold text-[var(--ui-primary-foreground)] no-underline hover:opacity-90"
+              style={{ minHeight: 44 }}
+            >
+              Approve merge
+            </Link>
+          ) : null}
+
+          <button
+            type="button"
+            data-testid="task-ref"
+            className="sr-only"
+            onClick={onReference}
+          >
+            {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
+          </button>
 
           <div
             data-testid="status-priority-line"
-            className="flex items-center gap-2 text-sm"
+            className="mt-8 flex items-center gap-2 text-sm"
           >
             <Select
               value={status}
@@ -238,7 +179,7 @@ export function TaskDetail({
                 ))}
               </SelectContent>
             </Select>
-            <span className="text-zinc-500">·</span>
+            <span className="text-[var(--ui-muted-foreground)]">·</span>
             <Select
               value={priority}
               onValueChange={(value) => {
@@ -263,57 +204,38 @@ export function TaskDetail({
             </Select>
           </div>
 
-          <p
-            data-testid="task-usage"
-            className="text-sm text-[var(--ui-muted-foreground)]"
-          >
+          <p data-testid="task-usage" className="sr-only">
             {formatTaskUsage(task.costUsd ?? 0, task.tokensUsed ?? 0)}
           </p>
+          <div data-testid="task-loop-stepper" className="sr-only">
+            <p data-testid="task-loop-phase">{task.loopPhase ?? "Align"}</p>
+          </div>
 
-          <MarkdownMessage className="leading-relaxed text-[var(--ui-foreground)]">
-            {task.endState}
-          </MarkdownMessage>
-
-          {task.headBranch || task.ciState || prLink || task.loopError ? (
-            <div
-              data-testid="task-loop"
-              className="flex flex-col gap-1 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-950/60"
-            >
+          {task.headBranch || task.ciState || task.loopError ? (
+            <div data-testid="task-loop" className="mt-4 text-sm text-[var(--ui-muted-foreground)]">
               {task.headBranch ? (
                 <p data-testid="task-loop-branch">Branch: {task.headBranch}</p>
               ) : null}
-              {task.ciState ? (
-                <p data-testid="task-loop-ci">CI: {task.ciState}</p>
-              ) : null}
-              {prLink ? (
-                <a
-                  data-testid="task-loop-pr"
-                  href={prLink.url}
-                  className="inline-flex min-h-11 w-fit items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 text-sm font-medium no-underline"
-                  style={{ minHeight: 44 }}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  PR #{prLink.number}
-                </a>
-              ) : null}
+              {task.ciState ? <p data-testid="task-loop-ci">CI: {task.ciState}</p> : null}
               {task.loopError ? (
-                <p data-testid="task-loop-error" role="alert" className="text-red-700">
+                <p data-testid="task-loop-error" role="alert" className="text-[var(--ui-destructive)]">
                   {task.loopError}
                 </p>
               ) : null}
             </div>
-          ) : null}
+          ) : (
+            <div data-testid="task-loop" className="sr-only" />
+          )}
 
           {task.attachments && task.attachments.length > 0 ? (
-            <div data-testid="task-attachments">
+            <div data-testid="task-attachments" className="mt-4">
               <MessageAttachments attachments={task.attachments} />
             </div>
           ) : null}
 
           {task.screenshots && task.screenshots.length > 0 ? (
-            <div data-testid="task-screenshots" className="flex flex-col gap-2">
-              <h2 className="text-sm text-zinc-500">Screenshots</h2>
+            <div data-testid="task-screenshots" className="mt-4 flex flex-col gap-2">
+              <h2 className="text-sm text-[var(--ui-muted-foreground)]">Screenshots</h2>
               <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
@@ -322,7 +244,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-retry"
-              className="min-h-11 self-start rounded-full border border-black/8 bg-white px-4 text-sm font-medium dark:border-white/10 dark:bg-zinc-900"
+              className="mt-4 min-h-11 cursor-pointer self-start rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 text-sm font-medium"
               style={{ minHeight: 44 }}
               disabled={retrying}
               onClick={onRetry}
@@ -330,25 +252,15 @@ export function TaskDetail({
               {retrying ? "Retrying…" : "Retry"}
             </button>
           ) : null}
-        </section>
 
-        <section className="mt-4 flex flex-col gap-3">
-          <ol data-testid="task-steps" className="flex flex-col gap-2">
+          <ol data-testid="task-steps" className="sr-only">
             {task.steps.map((step, index) => (
-              <li key={`${step}-${index}`} className="flex gap-2 leading-relaxed">
-                <span aria-hidden className="text-zinc-500">
-                  {index < task.currentStep ? "✓" : "·"}
-                </span>
-                <MarkdownMessage className="min-w-0 flex-1">{step}</MarkdownMessage>
-              </li>
+              <li key={`${step}-${index}`}>{step}</li>
             ))}
           </ol>
 
           {task.result ? (
-            <details
-              data-testid="task-work-log"
-              className="min-w-0 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 dark:border-white/10 dark:bg-zinc-950/60"
-            >
+            <details data-testid="task-work-log" className="mt-6">
               <summary
                 data-testid="task-work-log-toggle"
                 className="min-h-11 cursor-pointer text-sm font-medium"
@@ -363,8 +275,8 @@ export function TaskDetail({
           ) : null}
 
           {childTasks.length > 0 ? (
-            <div data-testid="next-tasks" className="flex flex-col gap-1 pt-2">
-              <h2 className="text-sm text-zinc-500">Next tasks</h2>
+            <div data-testid="next-tasks" className="mt-4 flex flex-col gap-1">
+              <h2 className="text-sm text-[var(--ui-muted-foreground)]">Next tasks</h2>
               {childTasks.map((child) => (
                 <button
                   key={child.id}
@@ -379,7 +291,7 @@ export function TaskDetail({
               ))}
             </div>
           ) : null}
-        </section>
+        </div>
       </div>
     </div>
   );

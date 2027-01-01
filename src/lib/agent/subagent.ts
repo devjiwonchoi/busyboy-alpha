@@ -150,7 +150,7 @@ async function taskOutputTainted(
   return files.length > 0;
 }
 
-async function markTaskFailed(
+export async function failRunningTask(
   userId: string,
   taskId: string,
   error: unknown,
@@ -167,7 +167,10 @@ async function markTaskFailed(
     kind: "failed",
   });
   const chat = composeChatTaskResult(structured);
-  await db.updateTask(taskId, { status: "needs_you", result: formatted.content });
+  const claimed = await db.claimTaskFailure(taskId, formatted.content);
+  if (!claimed) {
+    return;
+  }
   await db.insertTaskEvent({
     taskId,
     type: "failed",
@@ -863,6 +866,29 @@ async function runSandboxSubAgent(
       fetchFn: options.fetchFn,
       detail: detailResult,
       selfReviewPassed: true,
+      verifyPreview: async ({ headSha }) => {
+        const { verifyPullRequestPreview } = await import("./verify-preview");
+        const verified = await verifyPullRequestPreview({
+          userId,
+          taskId,
+          intention: task.intention,
+          endState: task.endState,
+          prUrl: result.prUrl!,
+          headSha,
+          repoUrl,
+          githubToken,
+          githubReadToken,
+          fetchFn: options.fetchFn,
+          sandboxFactory: options.sandboxFactory,
+          generateTextFn: options.generateTextFn,
+          model: options.model,
+        });
+        return {
+          ok: verified.ok,
+          note: verified.note,
+          detail: [detailResult, verified.note].filter(Boolean).join("\n\n"),
+        };
+      },
       fixCi: async (logs) => {
         const { taskApprovalStillActive } = await import("./task-loop");
         if (!(await taskApprovalStillActive(userId, taskId))) {
@@ -1031,12 +1057,12 @@ export async function runSubAgent(
     if (task.status !== "in_progress") {
       throw new UnapprovedTaskError(taskId, task.status);
     }
-    const { assertApprovedTaskScope } = await import("./approved-task-scope");
-    await assertApprovedTaskScope(userId, taskId);
 
     const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
 
     try {
+      const { assertApprovedTaskScope } = await import("./approved-task-scope");
+      await assertApprovedTaskScope(userId, taskId);
       if (useSandbox) {
         return await runWithUsageContext(
           { userId, taskId, role: "sandbox" },
@@ -1053,7 +1079,7 @@ export async function runSubAgent(
           }),
       );
     } catch (error) {
-      await markTaskFailed(userId, taskId, error);
+      await failRunningTask(userId, taskId, error);
       throw error;
     }
   });

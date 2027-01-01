@@ -15,6 +15,8 @@ export type AppRoute = {
   projectRouteId: string | null;
 };
 
+export { parseTasksView, type TasksView } from "@/lib/tasks-view";
+
 export function parseAppPath(pathname: string): AppRoute {
   if (pathname === "/settings/capabilities") {
     return { view: "capabilities", taskRouteId: null, projectRouteId: null };
@@ -25,11 +27,8 @@ export function parseAppPath(pathname: string): AppRoute {
   if (pathname === "/usage") {
     return { view: "usage", taskRouteId: null, projectRouteId: null };
   }
-  if (pathname === "/memory") {
+  if (pathname === "/memory" || pathname === "/memories") {
     return { view: "memory", taskRouteId: null, projectRouteId: null };
-  }
-  if (pathname === "/memories") {
-    return { view: "memories", taskRouteId: null, projectRouteId: null };
   }
   if (pathname === "/tasks" || pathname === "/projects") {
     return { view: "tasks", taskRouteId: null, projectRouteId: null };

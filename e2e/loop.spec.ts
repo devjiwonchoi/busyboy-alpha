@@ -191,8 +191,8 @@ test.describe("post-approval loop 390x844", () => {
       .toBe("done");
 
     await page.goto("/memories");
-    await expect(page.getByTestId("memories-screen")).toBeVisible();
-    await expect(page.getByTestId("retro-row").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/memory$/);
+    await expect(page.getByTestId("memory-screen")).toBeVisible();
     } finally {
       await holdTasksMatching(page, "webhook retro");
     }

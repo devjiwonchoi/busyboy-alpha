@@ -24,6 +24,7 @@ import { GET as connectorCallback } from "@/app/api/connectors/[id]/callback/rou
 import { DELETE as deleteConnector } from "@/app/api/connectors/[id]/route";
 import { POST as confirmConnectorAction } from "@/app/api/connectors/actions/[id]/confirm/route";
 import { POST as seedConnector } from "@/app/api/connectors/test-seed/route";
+import { POST as seedLegacyFixture } from "@/app/api/tasks/test-legacy-fixture/route";
 import { DELETE as deleteGithubInstallation } from "@/app/api/github/installations/[installationId]/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
@@ -147,6 +148,16 @@ describe("unauthenticated API and SSE routes", () => {
         )
       ).status,
     ).toBe(401);
+    expect(
+      (
+        await seedLegacyFixture(
+          new Request("http://localhost/api/tasks/test-legacy-fixture", {
+            method: "POST",
+            body: JSON.stringify({ projectId: "missing" }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("returns 401 for attachment download", async () => {
@@ -250,6 +261,27 @@ describe("unauthenticated API and SSE routes", () => {
     expect(isTestAuthEnabled()).toBe(false);
     env.NODE_ENV = previousNode;
     process.env.VERCEL_ENV = previousVercel;
+  });
+
+  it("hides the legacy plan fixture route in production even with test auth headers", async () => {
+    const previousNode = process.env.NODE_ENV;
+    const previousVercel = process.env.VERCEL_ENV;
+    const env = process.env as Record<string, string | undefined>;
+    env.NODE_ENV = "production";
+    process.env.VERCEL_ENV = "production";
+    process.env.BUSYBOY_TEST_AUTH = "1";
+    try {
+      const response = await seedLegacyFixture(
+        authedRequest("http://localhost/api/tasks/test-legacy-fixture", {
+          method: "POST",
+          body: JSON.stringify({ projectId: "missing", enable: true }),
+        }),
+      );
+      expect(response.status).toBe(404);
+    } finally {
+      env.NODE_ENV = previousNode;
+      process.env.VERCEL_ENV = previousVercel;
+    }
   });
 });
 

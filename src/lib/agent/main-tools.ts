@@ -46,7 +46,6 @@ import { cancelNeedsYouReminders, emitTaskNeedsYou } from "../notifications/emit
 import { matchTaskByRef } from "../task-model";
 import type { ProviderAttachment, RecentMessage } from "./provider";
 import { formatErrorForUser } from "../format-error";
-
 export const MAIN_TOOL_NAMES = [
   "web_search",
   "read_web_page",

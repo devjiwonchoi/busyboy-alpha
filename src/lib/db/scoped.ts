@@ -302,6 +302,15 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(milestones.sortOrder), asc(milestones.createdAt));
     },
 
+    async listMilestonesForUser() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(milestones)
+        .where(eq(milestones.userId, uid))
+        .orderBy(asc(milestones.sortOrder), asc(milestones.createdAt));
+    },
+
     async insertProjectPlan(input: {
       projectId: string;
       goal: string;
@@ -588,6 +597,26 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
+    async claimTaskFailure(taskId: string, result: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(tasks)
+        .set({
+          status: "needs_you",
+          result,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, taskId),
+            eq(tasks.status, "in_progress"),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
     async claimTaskApproval(
       taskId: string,
       allowedStatuses: Array<"needs_you" | "todo"> = ["needs_you", "todo"],
@@ -814,6 +843,16 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(attachments.createdAt));
     },
 
+    async listAttachmentsForMessageIds(messageIds: string[]) {
+      if (messageIds.length === 0) return [];
+      const db = await getDb();
+      return db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.userId, uid), inArray(attachments.messageId, messageIds)))
+        .orderBy(asc(attachments.createdAt));
+    },
+
     async listTaskAttachments(taskId: string, purpose?: "upload" | "screenshot") {
       const db = await getDb();
       const filters = [eq(attachments.userId, uid), eq(attachments.taskId, taskId)];
@@ -822,6 +861,16 @@ export function createScopedDb(userId: string) {
         .select()
         .from(attachments)
         .where(and(...filters))
+        .orderBy(asc(attachments.createdAt));
+    },
+
+    async listAttachmentsForTaskIds(taskIds: string[]) {
+      if (taskIds.length === 0) return [];
+      const db = await getDb();
+      return db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.userId, uid), inArray(attachments.taskId, taskIds)))
         .orderBy(asc(attachments.createdAt));
     },
 
@@ -1145,6 +1194,18 @@ export function createScopedDb(userId: string) {
         .from(memories)
         .where(and(...filters))
         .orderBy(asc(memories.createdAt));
+    },
+
+    async countProjectMemories() {
+      const db = await getDb();
+      return db
+        .select({
+          projectId: memories.projectId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(memories)
+        .where(and(eq(memories.userId, uid), eq(memories.scope, "project")))
+        .groupBy(memories.projectId);
     },
 
     async listUsageLogs() {
@@ -1547,6 +1608,15 @@ export function createScopedDb(userId: string) {
       };
       await db.insert(notifyEvents).values(row);
       return { row, inserted: true };
+    },
+
+    async listUnansweredNotifyEvents() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(notifyEvents)
+        .where(and(eq(notifyEvents.userId, uid), isNull(notifyEvents.answeredAt)))
+        .orderBy(asc(notifyEvents.createdAt));
     },
 
     async markNotifyEventsAnswered(input: {

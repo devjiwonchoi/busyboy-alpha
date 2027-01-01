@@ -1,10 +1,9 @@
-import {
-  listPublicTaskAttachments,
-  listPublicTaskScreenshots,
-} from "@/lib/attachments/hydrate";
+import { hydratePublicTaskFiles } from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
 import { workingTaskCount } from "@/lib/task-model";
 import { withAuth } from "@/lib/with-auth";
+
+export const maxDuration = 30;
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
@@ -19,19 +18,12 @@ export async function GET(request: Request) {
         { status: 500, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    const tasks = await Promise.all(
-      rows.map(async (task) => {
-        try {
-          return {
-            ...task,
-            attachments: await listPublicTaskAttachments(user.id, task.id),
-            screenshots: await listPublicTaskScreenshots(user.id, task.id),
-          };
-        } catch {
-          return { ...task, attachments: [], screenshots: [] };
-        }
-      }),
-    );
+    let tasks;
+    try {
+      tasks = await hydratePublicTaskFiles(user.id, rows);
+    } catch {
+      tasks = rows.map((task) => ({ ...task, attachments: [], screenshots: [] }));
+    }
     const working = workingTaskCount(rows);
     const active = rows.filter((task) => task.status === "in_progress").length;
     const awaiting = rows.filter(

@@ -77,6 +77,7 @@ describe("CI workflow credential isolation", () => {
     expect(workflow).toContain("node scripts/run-upgrade-from-base.mjs");
     expect(workflow).toContain("pnpm typecheck");
     expect(workflow).toContain("pnpm lint");
+    expect(workflow).toContain("node scripts/check-theme-hex.mjs");
     expect(workflow).toContain("pnpm build");
   });
 });

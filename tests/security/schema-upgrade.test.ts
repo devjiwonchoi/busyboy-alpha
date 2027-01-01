@@ -139,12 +139,51 @@ describe("production schema upgrade", () => {
         "milestone_id",
         "typed_request",
         "loop_phase",
+        "approved_hash",
         "leased_by",
         "lease_expires_at",
         "attempt",
         "head_commit",
       ]),
     );
+    await db.close();
+  });
+
+  it("boots a pre-#37 database that still has a legacy approved plan and can list tasks", async () => {
+    const db = new PGlite();
+    await db.exec(PRE_37_SCHEMA);
+    await db.query(
+      `INSERT INTO "user" (id, name, email, email_verified)
+       VALUES ('u-legacy', 'Owner', 'legacy@example.com', true)`,
+    );
+    await db.query(
+      `INSERT INTO projects (id, user_id, name) VALUES ('p-legacy', 'u-legacy', 'Legacy Dock')`,
+    );
+    await db.query(
+      `INSERT INTO tasks (
+         id, user_id, project_id, ref_number, intention, end_state, steps, priority, status
+       ) VALUES (
+         't-legacy', 'u-legacy', 'p-legacy', 1, 'Keep listing', 'Listed', '["a"]'::jsonb, 'medium', 'done'
+       )`,
+    );
+    await db.query(
+      `INSERT INTO project_plans (
+         id, user_id, project_id, status, goal, completion_criterion, milestones
+       ) VALUES (
+         'plan-legacy', 'u-legacy', 'p-legacy', 'approved', 'Ship', 'Done',
+         '[{"title":"Keep listing","completionCriterion":"Listed","tasks":[{"key":"keep","intention":"Keep listing","endState":"Listed","steps":["a"]}]}]'::jsonb
+       )`,
+    );
+    await bootstrapPglite(db);
+    const listed = await db.query<{ id: string; approved_hash: string | null }>(
+      `SELECT id, approved_hash FROM tasks WHERE id = 't-legacy'`,
+    );
+    expect(listed.rows[0]?.id).toBe("t-legacy");
+    const plan = await db.query<{ approved_hash: string | null; approved_snapshot: unknown }>(
+      `SELECT approved_hash, approved_snapshot FROM project_plans WHERE id = 'plan-legacy'`,
+    );
+    expect(plan.rows[0]?.approved_hash).toBeTruthy();
+    expect(plan.rows[0]?.approved_snapshot).toBeTruthy();
     await db.close();
   });
 

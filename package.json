@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-theme-hex.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:sandbox": "vitest run --config vitest.sandbox.config.ts",
@@ -16,6 +16,7 @@
     "test:e2e-shard": "node scripts/run-e2e-shard.mjs",
     "eval:web-search": "node --conditions=react-server --import tsx evals/web-search/run.ts",
     "eval:readme-project": "node --conditions=react-server --import tsx evals/readme-project/run.ts",
+    "eval:browser": "node --conditions=react-server --import tsx evals/browser/run.ts",
     "prepare": "git config core.hooksPath .githooks",
     "db:push": "drizzle-kit push"
   },

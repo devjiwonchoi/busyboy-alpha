@@ -46,6 +46,7 @@ import {
   MESSAGE_TAINTED_MARKER_TABLE_SQL,
   MESSAGE_TAINTED_NULL_SQL,
 } from "./ddl";
+import { backfillLegacyApprovedPlans } from "./legacy-plan-backfill";
 import * as schema from "./schema";
 
 export type AppDb = ReturnType<typeof drizzlePglite<typeof schema>>;
@@ -115,7 +116,10 @@ async function migrateEmailVerifiedColumn(
 async function migrateTaskModel(
   query: (sqlText: string) => Promise<unknown>,
 ): Promise<void> {
+  const existing = readTaskColumns(await query(TASK_COLUMNS_SQL));
   for (const statement of TASK_MODEL_ADD_COLUMNS_SQL) {
+    const added = statement.match(/ADD COLUMN IF NOT EXISTS ([a-z_]+)/i);
+    if (added && existing.has(added[1])) continue;
     await query(statement);
   }
 
@@ -205,6 +209,11 @@ async function runMigrations(
   await query(OWNER_EMAIL_VERIFIED_SQL);
   for (const statement of PROJECT_MODEL_SQL) {
     await query(statement);
+  }
+  try {
+    await backfillLegacyApprovedPlans(query);
+  } catch (error) {
+    console.error("[busyboy] Legacy approved-plan backfill failed", error);
   }
   await migrateMessageTainted(query);
   await query(RUNNER_TABLE_SQL);
