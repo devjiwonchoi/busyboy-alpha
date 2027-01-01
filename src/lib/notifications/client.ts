@@ -141,6 +141,81 @@ export async function releaseBrowserPushSubscription(
   return deleted;
 }
 
+export type PushSubscribeResult = {
+  ok: boolean;
+  error?: string;
+};
+
+export async function subscribeToPush(
+  headers: Record<string, string> = {},
+): Promise<PushSubscribeResult> {
+  const support = pushSupportError();
+  if (support) return { ok: false, error: support };
+
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    return {
+      ok: false,
+      error:
+        permission === "denied"
+          ? "Notification permission was denied."
+          : "Notification permission was not granted.",
+    };
+  }
+
+  const configResponse = await fetch("/api/notifications", {
+    headers,
+    cache: "no-store",
+  }).catch(() => null);
+  const config = (await configResponse?.json().catch(() => null)) as
+    | { configured?: boolean; publicKey?: string | null; error?: string | null }
+    | null;
+  if (!configResponse?.ok || !config?.configured || !config.publicKey) {
+    return {
+      ok: false,
+      error: config?.error || "Notifications not configured",
+    };
+  }
+
+  const registration = await navigator.serviceWorker.ready;
+  const existing = await registration.pushManager.getSubscription();
+  if (existing) {
+    await existing.unsubscribe().catch(() => undefined);
+  }
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(config.publicKey),
+  });
+  const json = subscription.toJSON();
+  const response = await fetch("/api/notifications/subscribe", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: json.endpoint,
+      keys: json.keys,
+      expirationTime: json.expirationTime ?? null,
+    }),
+  }).catch(() => null);
+  if (!response?.ok) {
+    const body = (await response?.json().catch(() => null)) as { error?: string } | null;
+    return {
+      ok: false,
+      error: body?.error || "Could not save the push subscription.",
+    };
+  }
+  rememberPushEndpoint(json.endpoint ?? subscription.endpoint);
+  return { ok: true };
+}
+
+export async function unsubscribeFromPush(
+  headers: Record<string, string> = {},
+): Promise<PushSubscribeResult> {
+  const released = await releaseBrowserPushSubscription(headers);
+  return released
+    ? { ok: true }
+    : { ok: false, error: "Could not disable notifications." };
+}
+
 export function pushSupportError(): string | null {
   if (typeof window === "undefined") return "Push notifications are not supported.";
   if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {

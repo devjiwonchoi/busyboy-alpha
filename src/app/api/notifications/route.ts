@@ -1,6 +1,11 @@
 import { createScopedDb } from "@/lib/db/scoped";
 import { clampReminderMinutes, DEFAULT_REMINDER_MINUTES } from "@/lib/notifications/types";
-import { isPushConfigured, vapidPublicKey } from "@/lib/notifications/vapid";
+import { isProductionRuntime } from "@/lib/env";
+import {
+  isPushConfigured,
+  pushNotConfiguredResponse,
+  vapidPublicKey,
+} from "@/lib/notifications/vapid";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
@@ -11,6 +16,9 @@ export async function GET(request: Request) {
       db.listPushSubscriptions(),
     ]);
     const configured = isPushConfigured();
+    if (!configured && isProductionRuntime()) {
+      return pushNotConfiguredResponse();
+    }
     return Response.json({
       configured,
       publicKey: configured ? vapidPublicKey() : null,

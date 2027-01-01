@@ -35,7 +35,20 @@ export type NotificationPayload = {
   userId?: string | null;
   taskId?: string | null;
   messageId?: string | null;
+  tag?: string | null;
+  badge?: number | null;
 };
+
+export function notificationTag(input: {
+  taskId?: string | null;
+  state: string;
+  fallback?: string | null;
+}): string {
+  const taskId = input.taskId?.trim();
+  if (taskId) return `${taskId}:${input.state}`;
+  const fallback = input.fallback?.trim();
+  return fallback ? `${fallback}:${input.state}` : input.state;
+}
 
 export type EmitUserEventInput = {
   type: UserEventType;

@@ -9,6 +9,47 @@ const testApiHeaders = {
 test.describe("proactive notifications", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test("creates a subscription and sends a test push through the mocked push service", async ({
+    page,
+    e2eUser,
+  }) => {
+    const receiver = await startPushReceiver();
+    try {
+      await page.goto("/");
+      const subscribed = await page.request.post("/api/notifications/subscribe", {
+        headers: {
+          ...e2eUser.headers,
+          "Content-Type": "application/json",
+        },
+        data: {
+          endpoint: receiver.endpoint,
+          keys: receiver.subscription.keys,
+        },
+      });
+      expect(subscribed.ok()).toBe(true);
+
+      const sent = await page.request.post("/api/notifications/test", {
+        headers: e2eUser.headers,
+      });
+      expect(sent.ok()).toBe(true);
+      await expect
+        .poll(() => receiver.received.length, { timeout: 10_000 })
+        .toBeGreaterThan(0);
+      expect(receiver.received[0]?.payload.body).toBe("Test notification delivered.");
+      expect(receiver.received[0]?.payload.userId).toBe(e2eUser.id);
+      expect(receiver.received[0]?.payload.tag).toBe(`${e2eUser.id}:test`);
+    } finally {
+      await page.request.delete("/api/notifications/subscribe", {
+        headers: {
+          ...e2eUser.headers,
+          "Content-Type": "application/json",
+        },
+        data: { endpoint: receiver.endpoint },
+      });
+      await receiver.close();
+    }
+  });
+
   test("settings shows notification controls and a visible unconfigured or permission state", async ({
     page,
   }) => {

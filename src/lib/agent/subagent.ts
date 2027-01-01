@@ -22,7 +22,6 @@ import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory"
 import { completeTaskAndFanOut } from "../task-updates";
 import {
   emitPrEvent,
-  emitTaskFailed,
   emitTaskNeedsYou,
 } from "../notifications/emit";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
@@ -202,11 +201,12 @@ export async function failRunningTask(
   } catch (insertError) {
     console.error("[busyboy] Failed to write worker error reply", insertError);
   }
-  await emitTaskFailed({
+  await emitTaskNeedsYou({
     userId,
     taskId,
     refNumber: current.refNumber,
-    detail: current.intention,
+    title: "Needs you",
+    detail: formatted.content,
   });
 }
 
@@ -221,6 +221,7 @@ async function finishMockPullRequestLoop(
     projectId?: string | null;
     prUrl?: string | null;
     headBranch?: string | null;
+    refNumber?: number | null;
   },
 ) {
   const db = createScopedDb(userId);
@@ -246,6 +247,12 @@ async function finishMockPullRequestLoop(
       content: reason,
       taskId: task.id,
       tainted: await taskOutputTainted(db, task.id, null),
+    });
+    await emitTaskNeedsYou({
+      userId,
+      taskId: task.id,
+      title: "Needs you",
+      detail: reason,
     });
     return reason;
   }
@@ -356,6 +363,13 @@ async function finishMockPullRequestLoop(
         structured: monitored.structured,
         loopError: monitored.detail,
       },
+    });
+    await emitTaskNeedsYou({
+      userId,
+      taskId: task.id,
+      refNumber: task.refNumber,
+      title: "Needs you",
+      detail: monitored.detail,
     });
     return monitored.chat;
   }
@@ -945,6 +959,13 @@ async function runSandboxSubAgent(
           structured: monitored.structured,
           loopError: monitored.detail,
         },
+      });
+      await emitTaskNeedsYou({
+        userId,
+        taskId,
+        refNumber: task.refNumber,
+        title: "Needs you",
+        detail: monitored.detail,
       });
       return monitored.chat;
     }

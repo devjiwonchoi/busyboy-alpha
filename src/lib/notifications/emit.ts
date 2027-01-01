@@ -3,10 +3,12 @@ import "server-only";
 import { createScopedDb } from "../db/scoped";
 import { chatCardText, notificationBody, notificationTitle, notificationUrl } from "./copy";
 import { sendPushToUser } from "./push";
+import { shouldNotifyTaskState, taskPushDedupeKey } from "./triggers";
 import {
   clampReminderMinutes,
   DEFAULT_REMINDER_MINUTES,
   REMINDER_EVENT_TYPES,
+  notificationTag,
   type EmitUserEventInput,
   type NotificationPayload,
   type UserEventType,
@@ -106,6 +108,12 @@ export async function emitUserEvent(
       eventType: input.type,
       taskId: input.taskId ?? null,
       messageId: input.messageId ?? null,
+      tag: notificationTag({
+        taskId: input.taskId,
+        state: input.type,
+        fallback: input.connectorActionId ?? input.projectPlanId ?? input.messageId,
+      }),
+      badge: await db.countNeedsYouItems(),
     };
     await sendPushToUser(userId, payload);
     return { id: row.id, delivered: true };
@@ -138,16 +146,27 @@ export async function emitTaskNeedsYou(input: {
   refNumber?: number | null;
   messageId?: string | null;
   detail?: string | null;
+  title?: string | null;
   planChange?: boolean;
 }) {
+  const task = await createScopedDb(input.userId).getTask(input.taskId);
+  if (task && !shouldNotifyTaskState(task.status) && task.status !== "needs_you") {
+    return null;
+  }
+  if (task && (task.status === "in_progress" || task.status === "todo")) {
+    return null;
+  }
   return emitUserEvent(input.userId, {
     type: input.planChange ? "plan_change" : "needs_you",
     taskId: input.taskId,
     refNumber: input.refNumber,
     messageId: input.messageId,
+    title: input.title,
     detail: input.detail,
     skipChatCard: true,
-    dedupeKey: `${input.planChange ? "plan_change" : "needs_you"}:task:${input.taskId}:${input.messageId ?? "card"}`,
+    dedupeKey: input.planChange
+      ? `plan_change:task:${input.taskId}`
+      : taskPushDedupeKey(input.taskId, "needs_you"),
   });
 }
 
@@ -182,7 +201,10 @@ export async function emitPrEvent(input: {
     detail: input.detail,
     skipChatCard: input.skipChatCard ?? input.type === "pr_ready",
     reminder: false,
-    dedupeKey: `${input.type}:task:${input.taskId}`,
+    dedupeKey:
+      input.type === "pr_ready"
+        ? taskPushDedupeKey(input.taskId, "ready_for_review")
+        : `${input.type}:task:${input.taskId}`,
   });
 }
 

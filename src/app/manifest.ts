@@ -5,6 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "BusyBoy",
     short_name: "BusyBoy",
     description: "Align on the end state, then receive the result.",
+    id: "/",
     start_url: "/",
     scope: "/",
     display: "standalone",
