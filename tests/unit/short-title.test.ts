@@ -8,7 +8,16 @@ describe("short titles", () => {
         intention:
           "Add `MVP status` to README in devjiwonchoi/busyboy-alpha for local setup notes",
       }),
-    ).toBe("Add MVP status to README in");
+    ).toBe("Add MVP status to README");
+  });
+
+  it("does not end a fallback title on a dangling word", () => {
+    expect(
+      fallbackShortTitle({
+        intention:
+          "Open https://example.com in a browser, capture the homepage, and save a screenshot",
+      }),
+    ).toBe("Open in a browser");
   });
 
   it("normalizes a model title to 3-6 words", () => {

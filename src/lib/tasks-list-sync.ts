@@ -3,7 +3,11 @@ import "server-only";
 import { createScopedDb } from "@/lib/db/scoped";
 import { resolveGithubReadToken } from "@/lib/github-app";
 import { readPullRequestStatus } from "@/lib/github-pr-status";
-import { fallbackShortTitle, normalizeShortTitle } from "@/lib/short-title";
+import {
+  fallbackShortTitle,
+  normalizeShortTitle,
+  shouldRefreshShortTitle,
+} from "@/lib/short-title";
 import { completeTaskAndFanOut } from "@/lib/task-updates";
 import { parseGithubPullUrl, type PrState } from "@/lib/task-result";
 import {
@@ -71,7 +75,7 @@ export async function syncTasksForList(userId: string): Promise<{
   for (const task of listed) {
     let next: SyncTask = { ...task };
     const storedTitle = task.shortTitle?.trim() ?? "";
-    if (!storedTitle) {
+    if (!storedTitle || shouldRefreshShortTitle(storedTitle, task)) {
       const shortTitle = fallbackShortTitle(task);
       await db.updateTask(task.id, { shortTitle });
       next = { ...next, shortTitle };

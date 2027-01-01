@@ -223,6 +223,7 @@ test.describe("tasks lifecycle isolated flows", () => {
     const heading = page.getByTestId("task-detail-title");
     await expect(heading).toBeVisible({ timeout: 20_000 });
     await expect(heading).toHaveText(body.task.shortTitle ?? "");
+    await expect(heading).toHaveText("Open in a browser");
     await expect(heading).not.toContainText("https://example.com");
     const clipped = await heading.evaluate((node) => {
       const style = getComputedStyle(node);

@@ -37,8 +37,8 @@ export async function GET(
     if (!task || task.deletedAt) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
-    if (!task.shortTitle?.trim()) {
-      const { fallbackShortTitle } = await import("@/lib/short-title");
+    const { fallbackShortTitle, shouldRefreshShortTitle } = await import("@/lib/short-title");
+    if (shouldRefreshShortTitle(task.shortTitle, task)) {
       await db.updateTask(task.id, { shortTitle: fallbackShortTitle(task) });
     }
     const parent = task.parentTaskId ? await db.getTask(task.parentTaskId) : null;

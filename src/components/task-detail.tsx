@@ -277,13 +277,15 @@ export function TaskDetail({
                   ? "done"
                   : !current
                     ? "pending"
-                    : failed
-                      ? "failed"
-                      : stalled
-                        ? "stalled"
-                        : waitingOnGithub
-                          ? "pending"
-                          : "running";
+                    : status === "canceled"
+                      ? "pending"
+                      : failed
+                        ? "failed"
+                        : stalled
+                          ? "stalled"
+                          : waitingOnGithub
+                            ? "pending"
+                            : "running";
                 return (
                   <li
                     key={label}
