@@ -240,6 +240,21 @@ async function runMainRouterInContext(
       }
       return;
     }
+    const { isGatewayInsufficientFundsError } = await import("../format-error");
+    if (isGatewayInsufficientFundsError(error)) {
+      try {
+        const { insertGatewayCreditChatMessage } = await import("../gateway-credit");
+        await insertGatewayCreditChatMessage({
+          userId,
+          inReplyTo: message.id,
+          error,
+          tainted: message.tainted === true,
+        });
+      } catch (insertError) {
+        console.error("[busyboy] Failed to write Gateway credit reply", insertError);
+      }
+      return;
+    }
     console.error("[busyboy] Main router failed", error);
     try {
       await insertMainErrorReply(userId, message, history, error);

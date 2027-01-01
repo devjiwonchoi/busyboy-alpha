@@ -5,6 +5,7 @@ export const USER_EVENT_TYPES = [
   "pr_ready",
   "pr_merged",
   "pr_closed",
+  "gateway_credit",
 ] as const;
 
 export type UserEventType = (typeof USER_EVENT_TYPES)[number];

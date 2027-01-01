@@ -69,17 +69,34 @@ export async function POST(
             thread: "project",
           });
         } catch (error) {
-          const formatted = formatErrorForUser(error);
+          const { isGatewayInsufficientFundsError } = await import(
+            "@/lib/format-error"
+          );
           const thread = await db.listProjectMessages(id);
+          const tainted =
+            Boolean(project.repoFullName) ||
+            thread.some((row) => row.tainted === true);
+          if (isGatewayInsufficientFundsError(error)) {
+            const { insertGatewayCreditChatMessage } = await import(
+              "@/lib/gateway-credit"
+            );
+            await insertGatewayCreditChatMessage({
+              userId: user.id,
+              error,
+              tainted,
+              projectId: id,
+              thread: "project",
+            });
+            return;
+          }
+          const formatted = formatErrorForUser(error);
           await db.insertMessage({
             role: "assistant",
             kind: "error",
             content: formatted.content,
             projectId: id,
             thread: "project",
-            tainted:
-              Boolean(project.repoFullName) ||
-              thread.some((row) => row.tainted === true),
+            tainted,
             payload: {
               errorName: formatted.errorName,
               statusCode: formatted.statusCode ?? null,
