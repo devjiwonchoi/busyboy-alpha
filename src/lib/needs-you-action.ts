@@ -47,6 +47,44 @@ function remainingWorkHint(intention?: string): string {
   return "the remaining work";
 }
 
+export function structuredGithubNeedsYouAction(input: {
+  error: string;
+  repoFullName?: string | null;
+  attempts?: NeedsYouAttempt[];
+}): NeedsYouAction | null {
+  if (!input.repoFullName?.trim()) return null;
+  const lower = input.error.toLowerCase();
+  const attempts = input.attempts ?? [];
+  if (/could not resolve github\.com/.test(lower)) {
+    return {
+      label: "Restore GitHub read access",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "GitHub read access failed, so the worker could not inspect the existing pull request.",
+      attempts,
+    };
+  }
+  if (/connect github to run this repository task/.test(lower)) {
+    return {
+      label: "Connect GitHub",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "Connect GitHub to run this repository task.",
+      attempts,
+    };
+  }
+  if (/github write access for \S+ is not available/.test(lower)) {
+    return {
+      label: "Reconnect GitHub",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "GitHub rejected the current credentials.",
+      attempts,
+    };
+  }
+  return null;
+}
+
 export function heuristicNeedsYouAction(input: {
   error: string;
   intention?: string;
@@ -86,37 +124,12 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
-  const repoTask = Boolean(input.repoFullName?.trim());
-
-  if (repoTask && /could not resolve github\.com/.test(lower)) {
-    return {
-      label: "Restore GitHub read access",
-      kind: "reconnect_github",
-      payload: { href: "/settings" },
-      reason: "GitHub read access failed, so the worker could not inspect the existing pull request.",
-      attempts,
-    };
-  }
-
-  if (repoTask && /connect github to run this repository task/.test(lower)) {
-    return {
-      label: "Connect GitHub",
-      kind: "reconnect_github",
-      payload: { href: "/settings" },
-      reason: "Connect GitHub to run this repository task.",
-      attempts,
-    };
-  }
-
-  if (repoTask && /github write access for \S+ is not available/.test(lower)) {
-    return {
-      label: "Reconnect GitHub",
-      kind: "reconnect_github",
-      payload: { href: "/settings" },
-      reason: "GitHub rejected the current credentials.",
-      attempts,
-    };
-  }
+  const githubAction = structuredGithubNeedsYouAction({
+    error: combined,
+    repoFullName: input.repoFullName,
+    attempts,
+  });
+  if (githubAction) return githubAction;
 
   const envMatch = error.match(ENV_VAR_PATTERN);
   if (envMatch?.[1] || /missing env|environment variable/.test(lower)) {

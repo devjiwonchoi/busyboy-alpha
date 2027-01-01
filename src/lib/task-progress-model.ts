@@ -1,6 +1,9 @@
 import { canRetryTask } from "@/lib/confirmation-card";
 import { normalizeLoopPhase } from "@/lib/loop-model";
-import { parseNeedsYouAction } from "@/lib/needs-you-action";
+import {
+  parseNeedsYouAction,
+  structuredGithubNeedsYouAction,
+} from "@/lib/needs-you-action";
 import { normalizeStatus } from "@/lib/task-model";
 import type { NeedsYouAction as StoredNeedsYouAction } from "@/lib/db/schema";
 
@@ -110,6 +113,19 @@ export function deriveNeedsYouAction(task: {
     status === "failed" ||
     task.stalled
   ) {
+    const githubAction = structuredGithubNeedsYouAction({
+      error: `${task.loopError ?? ""} ${task.result ?? ""}`,
+      repoFullName: task.repoFullName,
+    });
+    if (githubAction) {
+      return {
+        label: githubAction.label,
+        type: githubAction.kind,
+        payload: githubAction.payload,
+        reason: githubAction.reason,
+        attempts: githubAction.attempts,
+      };
+    }
     return { label: "Retry", type: "retry", payload: {} };
   }
   return null;

@@ -55,6 +55,27 @@ describe("task progress model", () => {
     ).toBe("retry");
   });
 
+  it("reconnects a repo task from a structured GitHub error", () => {
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result: "GitHub write access for acme/web-app is not available: missing token",
+        currentStep: 1,
+        repoFullName: "acme/web-app",
+      })?.label,
+    ).toBe("Reconnect GitHub");
+  });
+
+  it("does not reconnect a non-repo task from a structured GitHub error", () => {
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result: "GitHub write access for acme/web-app is not available: missing token",
+        currentStep: 1,
+      })?.type,
+    ).toBe("retry");
+  });
+
   it("ignores a stored reconnect on a task with no repository", () => {
     expect(
       deriveNeedsYouAction({
