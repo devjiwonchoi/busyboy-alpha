@@ -420,12 +420,11 @@ export function createMainTools(ctx: MainToolContext) {
             userId: ctx.userId,
             goal,
             memories,
-            recentMessages: ctx.recentMessages,
+            recentMessages: [],
             attachments: ctx.attachments,
             projectId: projectId ?? null,
             repoFullName: extractGithubRepoFullName(goal),
           });
-          if (researched.tainted) markUntrustedContent(ctx);
           const project = projectId
             ? await db.getProject(projectId)
             : await db.getOrCreateProject("default");
