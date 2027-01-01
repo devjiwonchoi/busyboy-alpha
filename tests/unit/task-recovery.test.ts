@@ -134,11 +134,20 @@ describe("task auto-recovery", () => {
 
   it("picks a concrete GitHub action from the failure", () => {
     const action = heuristicNeedsYouAction({
-      error: "GitHub write access is missing",
+      error: "GitHub write access for acme/web-app is not available: missing token",
+      repoFullName: "acme/web-app",
     });
     expect(action.kind).toBe("reconnect_github");
     expect(action.label).toBe("Reconnect GitHub");
     expect(action.attempts).toEqual([]);
+  });
+
+  it("does not reconnect a non-repo task whose result mentions GitHub tokens", () => {
+    const action = heuristicNeedsYouAction({
+      error:
+        "GitHub stars rose after the design tokens shipped. The note mentions GitHub tokens only as a research finding.",
+    });
+    expect(action.kind).not.toBe("reconnect_github");
   });
 
   it("says recovery ran out and still names one action when the failure is undiagnosable", () => {

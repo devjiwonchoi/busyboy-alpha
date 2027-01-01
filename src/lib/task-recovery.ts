@@ -172,12 +172,14 @@ async function chooseNeedsYouAction(input: {
   error: string;
   intention: string;
   endState: string;
+  repoFullName?: string | null;
   attempts: NeedsYouAttempt[];
 }): Promise<NeedsYouAction> {
   const fallback = heuristicNeedsYouAction({
     error: input.error,
     intention: input.intention,
     endState: input.endState,
+    repoFullName: input.repoFullName,
     attempts: input.attempts,
   });
   if (process.env.VITEST === "true" || process.env.BUSYBOY_AGENT_PROVIDER === "mock") {
@@ -206,6 +208,9 @@ async function chooseNeedsYouAction(input: {
     });
     const parsed = parseNeedsYouAction(JSON.parse(result.text));
     if (!parsed || isGenericNeedsYouReason(parsed.reason)) return fallback;
+    if (parsed.kind === "reconnect_github" && fallback.kind !== "reconnect_github") {
+      return fallback;
+    }
     if (
       parsed.kind === "custom" &&
       parsed.payload.retry === true &&
@@ -293,6 +298,7 @@ export async function exhaustTaskRecovery(input: {
     error: input.error || task.loopError || task.result || "The task could not be finished.",
     intention: task.intention,
     endState: task.endState,
+    repoFullName: task.repoFullName,
     attempts,
   });
   const action = {
