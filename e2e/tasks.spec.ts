@@ -232,7 +232,7 @@ test.describe("Tasks page prod regressions 390x844", () => {
     const created = await createProjectWithTask(page, project);
     await page.goto("/tasks");
     const screen = page.getByTestId("tasks-screen");
-    await expect(page.getByTestId("app-header-title")).toHaveText("Tasks");
+    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     await expect(page.getByTestId("open-menu")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
     await expect(page.getByLabel("Message")).toHaveCount(0);
@@ -319,6 +319,7 @@ test.describe("Tasks page settings and desktop structure", () => {
     const models = settings.getByTestId("main-model-toggle");
     await expect(memory).toBeVisible();
     await expect(usage).toBeVisible();
+    await settings.getByTestId("settings-model-row").click();
     await expect(models).toBeVisible();
     await expect(settings.getByTestId("main-model-option")).toHaveCount(0);
     const memoryBox = await memory.boundingBox();

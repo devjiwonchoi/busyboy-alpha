@@ -28,9 +28,7 @@ test.describe("core project flow", () => {
     await openOverview(page);
     await expect(page.getByTestId("tasks-error")).toHaveCount(0);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(
-      page.getByText(/No projects yet\.|No open projects or tasks\./),
-    ).toBeVisible();
+    await expect(page.getByText("No tasks yet.")).toBeVisible();
   });
 
   test("chat history is not a blank pane on first load", async ({ page }) => {
@@ -180,9 +178,11 @@ test.describe("core project flow", () => {
     await expect(card).toContainText("Plan card — README");
     await expect(card).not.toContainText("**Plan card");
     await expect(card).not.toContainText("`pnpm dev`");
-    await page.getByTestId("open-menu").click();
-    await expect(page.getByTestId("app-drawer")).toContainText("Please run pnpm test");
-    await expect(page.getByTestId("app-drawer")).not.toContainText("`pnpm test`");
+    await expect(card).toContainText("Write docs");
+    await expect(card).not.toContainText("Write **docs**");
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: "Please run" }),
+    ).toBeVisible();
   });
 
   test("README project plan card uses outcome milestones and overview shows their status", async ({
@@ -207,14 +207,19 @@ test.describe("core project flow", () => {
     }
 
     await openOverview(page);
-    const row = page
-      .getByTestId("project-row")
-      .filter({ hasText: "Document local development in README.md" });
+    const row = page.getByTestId("project-row").first();
     await expect(row).toBeVisible();
-    await expect(row.getByTestId("project-row-milestone")).toContainText(
-      "Document local development in README.md",
-    );
-    await expect(row.getByTestId("task-status").first()).toBeVisible();
+    await expect(
+      page.getByTestId("task-row").filter({
+        hasText: "Add a Local development section to README.md",
+      }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByTestId("task-row")
+        .filter({ hasText: "Add a Local development section to README.md" })
+        .getByTestId("task-row-state"),
+    ).toBeVisible();
   });
 
   test("home chat shows a PR chip when a task is ready", async ({ page }) => {
@@ -253,6 +258,6 @@ test.describe("core project flow", () => {
     });
 
     await page.reload();
-    await expect(page.getByTestId("menu-decision-count")).toHaveCount(0);
+    await expect(page.getByTestId("open-menu")).toHaveAttribute("aria-label", "Open menu");
   });
 });

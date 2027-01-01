@@ -794,7 +794,7 @@ export function SettingsView({
 
         <section
           data-testid="settings-connections"
-          className="mb-4 hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
         >
           <h2 className="text-sm font-medium">Connections</h2>
           {loading && !connectors && !connectorError ? (
@@ -858,13 +858,11 @@ export function SettingsView({
           </div>
         </section>
 
-        <div className="hidden">
-          <NotificationsSettings headers={headers} />
-        </div>
+        <NotificationsSettings headers={headers} />
 
         <section
           data-testid="settings-github"
-          className="hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
         >
           <h2 className="text-sm font-medium">GitHub</h2>
           {loading && !github && !githubError ? (

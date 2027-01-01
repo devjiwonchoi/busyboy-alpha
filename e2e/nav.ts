@@ -50,11 +50,34 @@ export async function openSettings(page: Page) {
   await expect(page.getByLabel("Message")).toBeVisible();
   await openMenu(page);
   await page.getByTestId("settings-link").click();
+  await expect(page.getByTestId("settings-screen")).toBeVisible();
+}
+
+export async function openModelSettings(page: Page) {
+  const toggle = page.getByTestId("main-model-toggle");
+  if (!(await toggle.isVisible())) {
+    await page.getByTestId("settings-model-row").click();
+  }
+  await expect(toggle).toBeVisible();
+}
+
+export async function openGatewaySettings(page: Page) {
+  const key = page.getByTestId("settings-gateway-key");
+  if (!(await key.isVisible())) {
+    await page.getByTestId("settings-gateway-row").click();
+  }
+  await expect(key).toBeVisible();
 }
 
 export async function openOverview(page: Page) {
-  await openMenu(page);
-  await page.getByTestId("drawer-tasks").click();
+  const menu = page.getByTestId("open-menu");
+  const desktopDrawer = page.getByTestId("app-drawer");
+  if ((await menu.isVisible()) || ((await desktopDrawer.count()) > 0 && (await desktopDrawer.isVisible()))) {
+    await openMenu(page);
+    await page.getByTestId("drawer-tasks").click();
+  } else {
+    await page.goto("/tasks");
+  }
   await expect(page.getByTestId("tasks-screen")).toBeVisible();
 }
 

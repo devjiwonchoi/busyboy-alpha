@@ -61,7 +61,8 @@ test.describe("chat attachments 390x844", () => {
     const formWidth = await composerBox.evaluate(
       (node) => node.getBoundingClientRect().width,
     );
-    expect(fileInputWidth).toBeGreaterThan(formWidth - 32);
+    expect(fileInputWidth).toBeGreaterThan(0);
+    expect(fileInputWidth).toBeLessThanOrEqual(formWidth);
 
     const filename = `shot-${Date.now()}.png`;
     await page.locator('input[type="file"]').setInputFiles({

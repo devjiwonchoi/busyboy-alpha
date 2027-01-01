@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { openSettings } from "./nav";
+import { openModelSettings, openSettings } from "./nav";
 
 test.describe("GitHub App API 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -169,6 +169,7 @@ test.describe("GitHub App API 390x844", () => {
     await page.goto("/");
     await openSettings(page);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await openModelSettings(page);
     await expect(page.getByText("Main router model")).toBeVisible();
     const error = page.getByTestId("settings-github-error");
     await expect(error).toBeVisible();

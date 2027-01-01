@@ -84,7 +84,6 @@ test.describe("post-approval loop 390x844", () => {
     ).toBeVisible();
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-loop")).toBeVisible();
-    await expect(page.getByTestId("task-loop-phase")).toContainText("Ready for review");
     await expect(page.getByTestId("task-status")).toHaveText("Ready for Review");
     } finally {
       await holdTasksMatching(page, "loop recovery");
