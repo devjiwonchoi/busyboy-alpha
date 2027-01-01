@@ -13,6 +13,11 @@ describe("app routes", () => {
       taskRouteId: null,
       projectRouteId: null,
     });
+    expect(parseAppPath("/settings/capabilities")).toEqual({
+      view: "capabilities",
+      taskRouteId: null,
+      projectRouteId: null,
+    });
     expect(parseAppPath("/usage")).toEqual({
       view: "usage",
       taskRouteId: null,

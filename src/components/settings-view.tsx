@@ -501,6 +501,21 @@ export function SettingsView({
         ) : null}
 
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
+          <h2 className="text-sm font-medium">Capabilities</h2>
+          <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
+            Tools, execution, connections, memory, and the current model.
+          </p>
+          <a
+            href="/settings/capabilities"
+            data-testid="settings-capabilities-link"
+            className="mt-2 inline-flex min-h-11 items-center text-sm"
+            style={{ minHeight: 44 }}
+          >
+            View capabilities
+          </a>
+        </section>
+
+        <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="main-model">
             <FieldLabel>Main router model</FieldLabel>
             <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">

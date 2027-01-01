@@ -9,6 +9,7 @@ import { GET as getSession } from "@/app/api/session/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getModels } from "@/app/api/models/route";
 import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/route";
+import { GET as getCapabilities } from "@/app/api/capabilities/route";
 import { GET as getGithubStatus } from "@/app/api/github/status/route";
 import { POST as postAttachment } from "@/app/api/attachments/route";
 import { GET as getAttachment } from "@/app/api/attachments/[id]/route";
@@ -52,6 +53,7 @@ describe("unauthenticated API and SSE routes", () => {
     ["GET /api/usage", (request) => getUsage(request)],
     ["GET /api/models", (request) => getModels(request)],
     ["GET /api/settings", (request) => getSettings(request)],
+    ["GET /api/capabilities", (request) => getCapabilities(request)],
     ["GET /api/github/status", (request) => getGithubStatus(request)],
     ["GET /api/github/repos", (request) => getGithubRepos(request)],
     ["GET /api/memories", (request) => getMemories(request)],

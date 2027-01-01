@@ -1209,6 +1209,31 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_settings_persisted.png", { fullPage: false, scale: "css" });
   });
 
+  test("opens capabilities from settings and shows web_search and a connection status", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await openSettings(page);
+    await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await page.getByTestId("settings-capabilities-link").click();
+    await expect(page).toHaveURL(/\/settings\/capabilities$/, { timeout: 45_000 });
+    await expect(page.getByTestId("capabilities-screen")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Capabilities" })).toBeVisible();
+    await expect(page.getByTestId("capability-tool-web_search")).toBeVisible();
+    await expect(page.getByTestId("capability-tool-web_search")).toContainText(
+      "web_search",
+    );
+    await expect(
+      page.getByTestId("capability-connection-github-status"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("capability-connection-linear-status"),
+    ).toHaveText("Not connected");
+    await expect(page.getByTestId("capabilities-main-model")).toBeVisible();
+    await shot(page, "mobile_capabilities.png", { fullPage: false, scale: "css" });
+  });
+
   test("direct /usage and /tasks routes render and survive refresh", async ({
     page,
   }) => {
