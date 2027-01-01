@@ -73,7 +73,7 @@ export function TaskContract({
   const [error, setError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const liveTask =
-    fetched && fetched.id === task.id ? mergeLiveTask(task, fetched) : task;
+    fetched && fetched.id === task.id ? mergeLiveTask(fetched, task) : task;
   const liveStatus = liveTask.status;
   const recovering = Boolean(liveTask.recovering);
 
