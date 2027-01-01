@@ -215,6 +215,10 @@ export async function monitorPullRequestLoop(input: {
   detail: string;
   selfReviewPassed: boolean;
   fixCi?: (logs: string, attempt: number) => Promise<{ published: boolean; detail: string }>;
+  verifyPreview?: (input: {
+    prUrl: string;
+    headSha: string | null;
+  }) => Promise<{ ok: boolean; note: string; detail?: string }>;
 }): Promise<{
   status: "ready_for_review" | "needs_you" | "stopped";
   chat: string;
@@ -295,6 +299,52 @@ export async function monitorPullRequestLoop(input: {
       if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
         return stopped();
       }
+      if (input.verifyPreview) {
+        const verified = await input.verifyPreview({
+          prUrl: input.prUrl,
+          headSha: status.headSha,
+        });
+        if (!verified.ok) {
+          if (attempt >= MAX_CI_FIX_ATTEMPTS || !input.fixCi) {
+            const structured: StructuredTaskResult = {
+              outcome: "Preview verification failed, so this is not ready for review.",
+              prUrl: input.prUrl,
+              prState: status.prState,
+              ciState: "passing",
+              next: "Retry the task or edit the end state.",
+              kind: "needs_you",
+            };
+            const chat = composeChatTaskResult(structured);
+            await setLoop(input.userId, input.task.id, {
+              status: "needs_you",
+              loopPhase: "monitor",
+              ciState: "passing",
+              loopAttempt: attempt,
+              loopError: verified.note,
+              result: `${verified.note}\n\n${verified.detail || detail}`,
+            });
+            return {
+              status: "needs_you",
+              chat,
+              detail: `${verified.note}\n\n${verified.detail || detail}`,
+              structured,
+            };
+          }
+          attempt += 1;
+          await setLoop(input.userId, input.task.id, {
+            loopPhase: "fix_ci",
+            loopAttempt: attempt,
+            loopError: verified.note,
+          });
+          const fixed = await input.fixCi(verified.note, attempt);
+          detail = fixed.detail || verified.detail || detail;
+          continue;
+        }
+        if (verified.detail) detail = verified.detail;
+      }
+      if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+        return stopped();
+      }
       const writeToken = input.writeToken ?? input.token;
       if (writeToken) {
         await markPullRequestReadyForReview({
@@ -304,6 +354,9 @@ export async function monitorPullRequestLoop(input: {
           token: writeToken,
           fetchFn: input.fetchFn,
         });
+      }
+      if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+        return stopped();
       }
       const structured: StructuredTaskResult = {
         outcome: "The pull request is ready for review.",

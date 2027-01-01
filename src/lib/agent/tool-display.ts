@@ -356,7 +356,10 @@ export function displayMetaForTool(
   name: string,
   loop: ToolLoop,
 ): ToolDisplayMeta {
-  const known = TOOL_DISPLAY[name];
+  const known =
+    loop === "worker"
+      ? WORKER_TOOL_DISPLAY[name as keyof typeof WORKER_TOOL_DISPLAY]
+      : MAIN_TOOL_DISPLAY[name as keyof typeof MAIN_TOOL_DISPLAY];
   if (known) return known;
   return {
     displayName: humanizeToolName(name),

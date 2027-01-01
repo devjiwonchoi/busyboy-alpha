@@ -21,6 +21,12 @@ export const PREVIEW_INSTALL_TIMEOUT_MS = 180_000;
 export const PREVIEW_START_TIMEOUT_MS = 60_000;
 export const PREVIEW_SCREENSHOT_TIMEOUT_MS = 45_000;
 export const PREVIEW_PORT = 4173;
+export const BROWSER_PORT = 4174;
+export const BROWSER_SESSION_TIMEOUT_MS = 180_000;
+export const BROWSER_ACTION_TIMEOUT_MS = 45_000;
+export const MAX_BROWSER_READ_CHARS = 8_000;
+export const MAX_BROWSER_SELECTOR_CHARS = 400;
+export const MAX_BROWSER_TYPE_CHARS = 2_000;
 export const MOBILE_VIEWPORT = { width: 390, height: 844 } as const;
 export const DESKTOP_VIEWPORT = { width: 1280, height: 800 } as const;
 export const MAX_SHELL_COMMAND_CHARS = 4_000;
@@ -128,6 +134,34 @@ export const SANDBOX_SETUP_NETWORK_POLICY = allowlistedPolicy(
 export const SANDBOX_WORKER_NETWORK_POLICY = allowlistedPolicy(
   SANDBOX_WORKER_NETWORK_HOSTS,
 );
+
+const BROWSER_BLOCKED_SUBNETS = [
+  "10.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "100.64.0.0/10",
+  "fc00::/7",
+  "fe80::/10",
+] as const;
+
+/**
+ * Preview verification runs in its own sandbox. After trusted Playwright setup,
+ * Chromium may reach only the pull request preview host. Private and metadata
+ * subnets stay denied. The worker sandbox policy is never replaced with this.
+ */
+export function sandboxPreviewNetworkPolicy(previewUrl: string): SandboxNetworkPolicy & {
+  subnets: { deny: string[] };
+} {
+  const host = new URL(previewUrl).hostname.trim().toLowerCase();
+  if (!host) {
+    throw new Error("Preview URL host is required");
+  }
+  return {
+    allow: { [host]: [] },
+    subnets: { deny: [...BROWSER_BLOCKED_SUBNETS] },
+  };
+}
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 export const GITHUB_REPO_FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

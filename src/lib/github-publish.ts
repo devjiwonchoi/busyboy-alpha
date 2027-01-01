@@ -662,6 +662,53 @@ export async function markPullRequestReadyForReview(input: {
   }
 }
 
+export async function appendPullRequestVerification(input: {
+  owner: string;
+  repo: string;
+  prNumber: number;
+  token: string;
+  note: string;
+  screenshotLinks?: string[];
+  fetchFn?: FetchFn;
+}): Promise<void> {
+  const repo = parseGithubRepoFullName(`${input.owner}/${input.repo}`);
+  const fetchFn = input.fetchFn ?? fetch;
+  const pull = await githubJson<{ body?: string | null }>(
+    fetchFn,
+    input.token,
+    `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/pulls/${input.prNumber}`,
+  );
+  if (pull.status !== 200) {
+    throw new Error(`Could not read pull request #${input.prNumber} before adding verification`);
+  }
+  const screenshotLinks = (input.screenshotLinks ?? []).filter(Boolean);
+  const nextBody = sanitizePrBody(
+    [
+      pull.body?.body?.trim() || "",
+      "",
+      "Verification:",
+      input.note.trim(),
+      ...(screenshotLinks.length > 0
+        ? ["", "Verification screenshots (sign in to BusyBoy to view):", ...screenshotLinks.map((link) => `- ${link}`)]
+        : []),
+    ]
+      .filter((line, index, all) => line !== "" || all[index - 1] !== "")
+      .join("\n"),
+  );
+  const response = await githubApiFetch(
+    fetchFn,
+    `${GITHUB_API}/repos/${repo.owner}/${repo.repo}/pulls/${input.prNumber}`,
+    {
+      method: "PATCH",
+      headers: githubHeaders(input.token),
+      body: JSON.stringify({ body: nextBody }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Could not add the verification note to pull request #${input.prNumber}`);
+  }
+}
+
 export async function readFailedCheckLogs(input: {
   owner: string;
   repo: string;

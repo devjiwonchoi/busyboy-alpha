@@ -22,3 +22,11 @@ pnpm eval:readme-project
 ```
 
 This eval sends the dogfood request that adds a Local development section to README.md. It fails if the roadmap uses research milestones such as reading files, or if the work does not produce one pull request that edits README.md.
+
+## Browser
+
+```bash
+pnpm eval:browser
+```
+
+Browser verification runs only in the isolated preview sandbox, after CI is green. The app host does not open pages. This eval does not run in CI. Production preview verification still needs a reachable preview URL, and Vercel-protected previews stay blocked.

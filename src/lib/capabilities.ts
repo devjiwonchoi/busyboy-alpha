@@ -208,7 +208,9 @@ export async function getCapabilitiesPayload(
     tools,
     execution: {
       sandboxEnabled,
-      sandboxLabel: sandboxEnabled ? "Vercel Sandbox on" : "Vercel Sandbox off",
+      sandboxLabel: sandboxEnabled
+        ? "Vercel Sandbox on. Preview verification runs in a separate sandbox."
+        : "Vercel Sandbox off. Preview verification is disabled.",
       tools: executionTools,
     },
     connections,

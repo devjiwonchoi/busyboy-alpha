@@ -13,7 +13,11 @@ export type FakeSandboxSession = SandboxSession & {
   modes: Map<string, string>;
   stopCount: number;
   previewStops: number;
+  browserStops: number;
   screenshots: number;
+  browserUrl: string;
+  browserText: string;
+  networkPolicies: string[];
 };
 
 function stripGitSafeArgs(args: string[]): string[] {
@@ -83,7 +87,11 @@ export function createFakeSandboxSession(options?: {
     modes: new Map(),
     stopCount: 0,
     previewStops: 0,
+    browserStops: 0,
     screenshots: 0,
+    browserUrl: "",
+    browserText: "BusyBoy browser fixture idle",
+    networkPolicies: [],
     workspaceRoot: "/vercel",
     async runShell(command: string) {
       session.commands.push(command);
@@ -188,7 +196,42 @@ export function createFakeSandboxSession(options?: {
     async stopPreview() {
       session.previewStops += 1;
     },
-    async restrictNetwork() {},
+    async startBrowserServer() {},
+    async stopBrowser() {
+      session.browserStops += 1;
+    },
+    async restrictPreviewNetwork(previewUrl: string) {
+      session.networkPolicies.push(`preview:${previewUrl}`);
+    },
+    async restrictNetwork() {
+      session.networkPolicies.push("worker");
+    },
+    async runBrowserAction(action) {
+      if (action.action === "open") {
+        session.browserUrl = action.url ?? "";
+        session.browserText = "BusyBoy browser fixture idle";
+      }
+      if (action.action === "click") {
+        session.browserText = "BusyBoy browser fixture verified";
+      }
+      if (action.action === "type") {
+        session.browserText = action.text ?? session.browserText;
+      }
+      const shot = action.action === "screenshot";
+      if (shot) session.screenshots += 1;
+      return {
+        ok: true,
+        url: session.browserUrl || "https://example.com/",
+        title: "BusyBoy browser fixture",
+        text: session.browserText,
+        viewport: action.viewport === "desktop" ? "desktop" : "mobile",
+        width: action.viewport === "desktop" ? 1280 : 390,
+        height: action.viewport === "desktop" ? 800 : 844,
+        ...(shot
+          ? { mediaType: "image/png" as const, bytes: TINY_PNG }
+          : {}),
+      };
+    },
     async captureScreenshot(input) {
       session.screenshots += 1;
       return {

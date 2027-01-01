@@ -852,6 +852,29 @@ async function runSandboxSubAgent(
       fetchFn: options.fetchFn,
       detail: detailResult,
       selfReviewPassed: true,
+      verifyPreview: async ({ headSha }) => {
+        const { verifyPullRequestPreview } = await import("./verify-preview");
+        const verified = await verifyPullRequestPreview({
+          userId,
+          taskId,
+          intention: task.intention,
+          endState: task.endState,
+          prUrl: result.prUrl!,
+          headSha,
+          repoUrl,
+          githubToken,
+          githubReadToken,
+          fetchFn: options.fetchFn,
+          sandboxFactory: options.sandboxFactory,
+          generateTextFn: options.generateTextFn,
+          model: options.model,
+        });
+        return {
+          ok: verified.ok,
+          note: verified.note,
+          detail: [detailResult, verified.note].filter(Boolean).join("\n\n"),
+        };
+      },
       fixCi: async (logs) => {
         const { taskApprovalStillActive } = await import("./task-loop");
         if (!(await taskApprovalStillActive(userId, taskId))) {
