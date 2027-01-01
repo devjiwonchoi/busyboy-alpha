@@ -176,20 +176,18 @@ export async function POST(request: Request) {
       const first = checks[0];
       if (first) {
         const { getDb } = await import("@/lib/db/client");
-        const { taskProgressChecks } = await import("@/lib/db/schema");
+        const { taskChecks } = await import("@/lib/db/schema");
         const { and, eq } = await import("drizzle-orm");
         const sql = await getDb();
         await sql
-          .update(taskProgressChecks)
+          .update(taskChecks)
           .set({
-            status: "fail",
+            status: "failed",
             howChecked: "The homepage did not load.",
             checkedAt: new Date(),
             updatedAt: new Date(),
           })
-          .where(
-            and(eq(taskProgressChecks.userId, user.id), eq(taskProgressChecks.id, first.id)),
-          );
+          .where(and(eq(taskChecks.userId, user.id), eq(taskChecks.id, first.id)));
       }
     }
 
