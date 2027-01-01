@@ -29,14 +29,14 @@ export function ReplyStatusRow({
     >
       <Avatar
         data-testid="reply-status-avatar"
-        className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-ui-lg bg-[var(--ui-muted)] text-ui-body font-ui-strong text-[var(--ui-muted-foreground)]"
+        className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-ui-lg bg-muted text-ui-body font-ui-strong text-muted-foreground"
         style={{ width: 24, height: 24 }}
       >
         <AvatarFallback>B</AvatarFallback>
       </Avatar>
       <p
         data-testid="reply-status-text"
-        className="reply-status-text min-w-0 text-ui-body leading-ui-body text-[var(--ui-muted-foreground)]"
+        className="reply-status-text min-w-0 text-ui-body leading-ui-body text-muted-foreground"
       >
         {searching ? (
           <span data-testid="web-search-status">{label}</span>

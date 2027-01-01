@@ -95,6 +95,8 @@
   --container-ui-page: var(--ui-column);
   --container-ui-column: var(--ui-column);
   --container-ui-wide: var(--ui-column-wide);
+  --container-ui-bubble: 90%;
+  --container-ui-bubble-user: 78%;
 }
 
 /* rounded-full is a static Tailwind utility, so pin it to the large radius. */

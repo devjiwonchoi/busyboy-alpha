@@ -34,7 +34,7 @@ export function MemoriesView({
   return (
     <div
       data-testid="memories-screen"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+      className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
     >
       <PageHeader
         title="Memory"
@@ -42,19 +42,19 @@ export function MemoriesView({
         backLabel="Settings"
         backTestId="memories-back"
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-safe">
         {loading ? (
-          <p className="py-4 text-ui-body text-[var(--ui-muted-foreground)]">Loading memory…</p>
+          <p className="py-4 text-ui-body text-muted-foreground">Loading memory…</p>
         ) : null}
         {error ? (
-          <p data-testid="memories-error" role="alert" className="py-2 text-ui-body text-[var(--ui-destructive)]">
+          <p data-testid="memories-error" role="alert" className="py-2 text-ui-body text-destructive">
             {error}
           </p>
         ) : null}
         <section className="flex flex-col gap-2">
-          <h2 className="text-ui-body text-[var(--ui-muted-foreground)]">Saved findings</h2>
+          <h2 className="text-ui-body text-muted-foreground">Saved findings</h2>
           {memories.length === 0 && !loading ? (
-            <p data-testid="memories-empty" className="text-ui-body text-[var(--ui-muted-foreground)]">
+            <p data-testid="memories-empty" className="text-ui-body text-muted-foreground">
               No memories yet.
             </p>
           ) : null}
@@ -62,9 +62,9 @@ export function MemoriesView({
             <article
               key={memory.id}
               data-testid="memory-row"
-              className="rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] p-3"
+              className="rounded-ui-lg border border-border bg-background p-3"
             >
-              <p className="text-ui-body text-[var(--ui-muted-foreground)]">
+              <p className="text-ui-body text-muted-foreground">
                 {memory.scope}
                 {memory.projectId ? ` · ${memory.projectId}` : ""}
               </p>
@@ -73,9 +73,9 @@ export function MemoriesView({
           ))}
         </section>
         <section className="mt-4 flex flex-col gap-2">
-          <h2 className="text-ui-body text-[var(--ui-muted-foreground)]">Retros</h2>
+          <h2 className="text-ui-body text-muted-foreground">Retros</h2>
           {retros.length === 0 && !loading ? (
-            <p data-testid="retros-empty" className="text-ui-body text-[var(--ui-muted-foreground)]">
+            <p data-testid="retros-empty" className="text-ui-body text-muted-foreground">
               No retros yet.
             </p>
           ) : null}
@@ -83,11 +83,11 @@ export function MemoriesView({
             <article
               key={`${retro.taskId}-${retro.createdAt}`}
               data-testid="retro-row"
-              className="rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] p-3"
+              className="rounded-ui-lg border border-border bg-background p-3"
             >
-              <p className="text-ui-body text-[var(--ui-muted-foreground)]">{retro.outcome}</p>
+              <p className="text-ui-body text-muted-foreground">{retro.outcome}</p>
               <p className="mt-1 leading-ui-body">{retro.wentWell}</p>
-              <p className="mt-1 text-ui-body text-[var(--ui-muted-foreground)]">
+              <p className="mt-1 text-ui-body text-muted-foreground">
                 {retro.rememberNext}
               </p>
             </article>

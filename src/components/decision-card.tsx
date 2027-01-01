@@ -75,8 +75,8 @@ export function DecisionCard({
   const recommendedIndex = rows.findIndex((option) => option.recommended);
   return (
     <section
-      className={`${DECISION_CARD_CLASS} ${
-        highlighted ? "ring-2 ring-[var(--ui-primary)]" : ""
+      className={`${DECISION_CARD_CLASS} group relative ${
+        highlighted ? "ring-2 ring-primary" : ""
       }`}
       data-testid={testId}
       data-decision-card=""
@@ -88,7 +88,7 @@ export function DecisionCard({
       {irreversible ? (
         <p
           data-testid="decision-irreversible-note"
-          className="text-ui-body text-[var(--ui-warning)]"
+          className="text-ui-body text-warning"
         >
           {irreversibleNote ?? "This can't be undone"}
         </p>
@@ -97,7 +97,7 @@ export function DecisionCard({
         <p
           data-testid="decision-card-error"
           role="alert"
-          className="text-ui-body text-[var(--ui-destructive)]"
+          className="text-ui-body text-destructive"
         >
           {error}
         </p>
@@ -145,7 +145,7 @@ export function DecisionCard({
       ) : decision ? (
         <p
           data-testid={decidedTestId}
-          className="text-ui-body font-ui-strong text-[var(--ui-muted-foreground)]"
+          className="text-ui-body font-ui-strong text-muted-foreground"
         >
           {decidedLabel(decision)}
         </p>

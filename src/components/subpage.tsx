@@ -62,13 +62,13 @@ export function SubpageStatus({
           : "human";
   const wordClass =
     tone === "passed"
-      ? "text-[var(--ui-success)]"
+      ? "text-success"
       : tone === "failed"
-        ? "text-[var(--ui-destructive)]"
+        ? "text-destructive"
         : tone === "running"
-          ? "text-[var(--ui-running)]"
+          ? "text-running"
           : tone === "needs"
-            ? "text-[var(--ui-needs)]"
+            ? "text-needs"
             : "text-foreground";
   return (
     <Row gap={2}>
@@ -127,7 +127,7 @@ export function SubpageRow({
   const interactive = Boolean(href || onClick);
   const textClass =
     tone === "failed"
-      ? "text-[var(--ui-destructive)]"
+      ? "text-destructive"
       : tone === "muted"
         ? "text-muted-foreground"
         : "text-foreground";
