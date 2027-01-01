@@ -147,9 +147,21 @@ describe("sandbox worker PR flow", () => {
     expect(session.commands.join("\n")).not.toContain("ghs_installation_token");
     expect(github.calls.some((call) => call.url.endsWith("/git/blobs"))).toBe(true);
     expect(github.calls.some((call) => call.url.endsWith("/git/trees"))).toBe(true);
-    expect(github.calls.some((call) => call.url.endsWith("/git/commits") && call.method === "POST")).toBe(
-      true,
+    const commitCall = github.calls.find(
+      (call) => call.url.endsWith("/git/commits") && call.method === "POST",
     );
+    expect(commitCall).toBeTruthy();
+    expect(commitCall?.body).toMatchObject({
+      author: {
+        name: "busyboy-alpha-devjiwonchoi[bot]",
+        email: "374463677+busyboy-alpha-devjiwonchoi[bot]@users.noreply.github.com",
+      },
+      committer: {
+        name: "busyboy-alpha-devjiwonchoi[bot]",
+        email: "374463677+busyboy-alpha-devjiwonchoi[bot]@users.noreply.github.com",
+      },
+    });
+    expect(JSON.stringify(commitCall?.body ?? {})).not.toMatch(/co-authored-by/i);
     expect(github.calls.some((call) => call.url.endsWith("/git/refs") && call.method === "POST")).toBe(
       true,
     );

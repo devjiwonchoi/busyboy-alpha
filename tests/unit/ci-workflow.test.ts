@@ -62,7 +62,9 @@ describe("CI workflow credential isolation", () => {
   });
 
   it("keeps quality as the aggregate gate over the full parallel suite", () => {
-    expect(workflow).toContain("needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]");
+    expect(workflow).toContain("commit-identities:");
+    expect(workflow).toContain("pnpm exec tsx scripts/check-commit-identities.ts");
+    expect(workflow).toContain("needs: [commit-identities, static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]");
     expect(workflow).toContain("if: always()");
     expect(workflow).toContain("Require every CI job to succeed");
     expect(workflow).toContain("node scripts/run-unit-shard.mjs");
