@@ -25,6 +25,7 @@ import { PageBackLink } from "@/components/page-back-link";
 import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
+import { TasksPageList } from "@/components/tasks-page-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import {
   MemoriesView,
@@ -32,6 +33,7 @@ import {
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
+import { parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch, friendlyClientError } from "@/lib/client-api";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
@@ -68,7 +70,7 @@ import {
   ATTACHMENT_STILL_UPLOADING,
   type PublicAttachment,
 } from "@/lib/attachments/limits";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Fragment,
   useCallback,
@@ -121,8 +123,10 @@ function decidedFromMessages(
 export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const route = parseAppPath(pathname);
   const view = route.view;
+  const tasksView = parseTasksView(searchParams.get("view"));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messagesReady, setMessagesReady] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
@@ -1536,30 +1540,45 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </div>
 
         {view === "tasks" ? (
-          <TasksList
-            tasks={tasks}
-            projects={projects}
-            needsYou={needsYouItems}
-            stats={projectStats ?? undefined}
-            loading={!tasksReady}
-            error={tasksReady ? tasksError : null}
-            showClosed={showClosed}
-            onOpen={openDetail}
-            onOpenProject={openProject}
-            onOpenNeedsYou={(item) => {
-              if (item.kind === "task" && item.taskId) {
-                openDetail(item.taskId);
-                return;
-              }
-              jumpToPendingDecision();
-            }}
-            onToggleClosed={() => setShowClosed((current) => !current)}
-            onRetry={() => {
-              setTasksReady(false);
-              setTasksError(null);
-              void refreshTasks().finally(() => setTasksReady(true));
-            }}
-          />
+          pathname === "/tasks" ? (
+            <TasksPageList
+              tasks={tasks}
+              projects={projects}
+              view={tasksView}
+              loading={!tasksReady}
+              error={tasksReady ? tasksError : null}
+              onRetry={() => {
+                setTasksReady(false);
+                setTasksError(null);
+                void refreshTasks().finally(() => setTasksReady(true));
+              }}
+            />
+          ) : (
+            <TasksList
+              tasks={tasks}
+              projects={projects}
+              needsYou={needsYouItems}
+              stats={projectStats ?? undefined}
+              loading={!tasksReady}
+              error={tasksReady ? tasksError : null}
+              showClosed={showClosed}
+              onOpen={openDetail}
+              onOpenProject={openProject}
+              onOpenNeedsYou={(item) => {
+                if (item.kind === "task" && item.taskId) {
+                  openDetail(item.taskId);
+                  return;
+                }
+                jumpToPendingDecision();
+              }}
+              onToggleClosed={() => setShowClosed((current) => !current)}
+              onRetry={() => {
+                setTasksReady(false);
+                setTasksError(null);
+                void refreshTasks().finally(() => setTasksReady(true));
+              }}
+            />
+          )
         ) : null}
 
         {view === "usage" ? (

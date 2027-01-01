@@ -15,6 +15,8 @@ export type AppRoute = {
   projectRouteId: string | null;
 };
 
+export { parseTasksView, type TasksView } from "@/lib/tasks-view";
+
 export function parseAppPath(pathname: string): AppRoute {
   if (pathname === "/settings/capabilities") {
     return { view: "capabilities", taskRouteId: null, projectRouteId: null };

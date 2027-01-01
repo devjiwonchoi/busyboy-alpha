@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ChatApp } from "@/components/chat-app";
 import { isTestAuthEnabled } from "@/lib/env";
 import { getSessionUser } from "@/lib/session";
@@ -11,7 +11,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   }
   return (
     <>
-      <ChatApp testAuth={isTestAuthEnabled()} />
+      <Suspense fallback={null}>
+        <ChatApp testAuth={isTestAuthEnabled()} />
+      </Suspense>
       {children}
     </>
   );
