@@ -150,11 +150,13 @@ export function CapabilitiesView({
       data-testid="capabilities-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <PageBackLink
-        href="/settings"
-        label="Settings"
-        testId="capabilities-settings-back"
-      />
+      <div className="hidden px-5 pt-6 md:block">
+        <PageBackLink
+          href="/settings"
+          label="Settings"
+          testId="capabilities-settings-back"
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">
           Everything the connected model can use. This list is read-only.

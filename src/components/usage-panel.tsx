@@ -66,7 +66,9 @@ export function UsagePanel({
       data-testid="usage-panel"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)]"
     >
-      <PageBackLink href="/settings" label="Settings" testId="usage-settings-back" />
+      <div className="hidden px-5 pt-6 md:block">
+        <PageBackLink href="/settings" label="Settings" testId="usage-settings-back" />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {loading && !summary ? (
           <p className="py-4 text-sm text-[var(--ui-muted-foreground)]">Loading usage…</p>
