@@ -17,14 +17,17 @@ import {
 } from "./main-tools";
 import { runMockMainModel } from "./mock-main-model";
 import {
-  appendSourceLinks,
   extractWebSources,
+  finalizeWebSources,
   formatPublicWebBrief,
   labelUntrustedAssistantText,
+  stripInlineSourceBlock,
   type PublicWebRetrieval,
 } from "./web-tools";
 import type { ProviderAttachment, RecentMessage } from "./provider";
 import { createScopedDb } from "../db/scoped";
+import { formatClockContext } from "../clock";
+import { getUserTimeZone } from "../model-settings";
 
 export type MainLoopDriver = (input: {
   message: string;
@@ -58,10 +61,10 @@ function emptyRetrieval(): PublicWebRetrieval {
   return { searched: false, failed: false, sources: [], brief: "" };
 }
 
-function briefFromToolResults(
+async function briefFromToolResults(
   query: string,
   toolResults: unknown,
-): PublicWebRetrieval {
+): Promise<PublicWebRetrieval> {
   const rows = Array.isArray(toolResults) ? toolResults : [];
   const searchResults: Array<Record<string, unknown>> = [];
   const pages: Array<{ url: string; title: string; content: string }> = [];
@@ -92,7 +95,7 @@ function briefFromToolResults(
       });
     }
   }
-  const sources = extractWebSources({ toolResults: rows });
+  const sources = await finalizeWebSources(extractWebSources({ toolResults: rows }));
   const searched = searchResults.length > 0 || pages.length > 0;
   return {
     searched,
@@ -111,6 +114,7 @@ export async function runPublicWebPhase(input: {
 }): Promise<PublicWebRetrieval> {
   if (testDriver) return emptyRetrieval();
 
+  const clock = formatClockContext(await getUserTimeZone(input.userId));
   const ctx: MainToolContext = {
     userId: input.userId,
     messageId: input.messageId,
@@ -129,15 +133,17 @@ export async function runPublicWebPhase(input: {
       tools,
       ctx,
       phase: "web",
+      system: clock,
     });
     if (ctx.sources.length === 0) return emptyRetrieval();
+    const sources = await finalizeWebSources(ctx.sources);
     return {
       searched: true,
       failed: ctx.toolErrors.length > 0,
-      sources: ctx.sources,
+      sources,
       brief: formatPublicWebBrief({
         query: input.message.slice(0, 128),
-        searchResults: ctx.sources.map((source) => ({
+        searchResults: sources.map((source) => ({
           title: source.title,
           url: source.url,
         })),
@@ -151,9 +157,11 @@ export async function runPublicWebPhase(input: {
       model: testModel ?? getGatewayModel(),
       instructions: [
         BUSYBOY_METHODOLOGY_PROMPT,
+        clock,
         "This step sees only the user's typed message.",
         "You have public web tools and no memories, conversation history, attachments, connectors, or repository data.",
         "Search or read a public page only when the typed message needs it.",
+        "web_search accepts optional after, before, and count. Use after/before when the typed message needs recent results.",
       ].join(" "),
       prompt: `Message: ${input.message}`,
       tools,
@@ -164,7 +172,7 @@ export async function runPublicWebPhase(input: {
       role: "main",
       model: getActiveGatewayModelId(),
     });
-    const retrieval = briefFromToolResults(input.message.slice(0, 128), result.toolResults);
+    const retrieval = await briefFromToolResults(input.message.slice(0, 128), result.toolResults);
     if (ctx.toolErrors.length > 0 && !retrieval.searched) {
       return {
         searched: true,
@@ -175,7 +183,10 @@ export async function runPublicWebPhase(input: {
     }
     return {
       ...retrieval,
-      sources: retrieval.sources.length > 0 ? retrieval.sources : ctx.sources,
+      sources:
+        retrieval.sources.length > 0
+          ? retrieval.sources
+          : await finalizeWebSources(ctx.sources),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Web search failed";
@@ -244,10 +255,13 @@ export async function runMainLoop(input: {
   const agentNotes = listedProjects.map(
     (project) => `${project.name}: ${project.goal ?? project.status}`,
   );
+  const timeZone = await getUserTimeZone(input.userId);
+  const clock = formatClockContext(timeZone);
   const system = assembleMainSystemPrompt({
     globalMemories: globalMemories.map((row) => row.content),
     projectMemories: projectMemories.map((row) => row.content),
     agentNotes,
+    clock,
   });
   const ctx: MainToolContext = {
     userId: input.userId,
@@ -272,9 +286,10 @@ export async function runMainLoop(input: {
       ctx,
       system,
     });
+    const sources = await finalizeWebSources(ctx.sources);
     return {
-      text: appendSourceLinks(text, ctx.sources),
-      sources: ctx.sources,
+      text: stripInlineSourceBlock(text),
+      sources,
       toolErrors: ctx.toolErrors,
       tainted: ctx.untrustedContent,
     };
@@ -293,10 +308,12 @@ export async function runMainLoop(input: {
       tools,
       ctx,
       phase: "private",
+      system,
     });
+    const sources = await finalizeWebSources(ctx.sources);
     return {
-      text: appendSourceLinks(text, ctx.sources),
-      sources: ctx.sources,
+      text: stripInlineSourceBlock(text),
+      sources,
       toolErrors: ctx.toolErrors,
       tainted: ctx.untrustedContent,
     };
@@ -329,9 +346,10 @@ export async function runMainLoop(input: {
   const text = [result.text.trim(), toolErrorText, retrieval.failed ? retrieval.brief : ""]
     .filter(Boolean)
     .join("\n\n");
+  const sources = await finalizeWebSources(ctx.sources);
   return {
-    text: appendSourceLinks(text || toolErrorText || "Done.", ctx.sources),
-    sources: ctx.sources,
+    text: stripInlineSourceBlock(text || toolErrorText || "Done."),
+    sources,
     toolErrors: ctx.toolErrors,
     tainted: ctx.untrustedContent,
   };

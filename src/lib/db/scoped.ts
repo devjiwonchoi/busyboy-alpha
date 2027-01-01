@@ -669,6 +669,7 @@ export function createScopedDb(userId: string) {
       thread?: MessageThread;
       payload?: Record<string, unknown> | null;
       tainted?: boolean;
+      createdAt?: Date;
     }) {
       const db = await getDb();
       const thread = input.thread ?? (input.projectId ? "project" : "main");
@@ -684,7 +685,7 @@ export function createScopedDb(userId: string) {
         thread,
         payload: input.payload ?? null,
         tainted: input.tainted === true,
-        createdAt: new Date(),
+        createdAt: input.createdAt ?? new Date(),
       };
       await db.insert(messages).values(row);
       return row;
@@ -1295,6 +1296,7 @@ export function createScopedDb(userId: string) {
       workerModel?: string | null;
       aiGatewayApiKeyEnc?: string | null;
       reminderMinutes?: number;
+      timezone?: string | null;
     }) {
       const db = await getDb();
       await db
@@ -1329,6 +1331,8 @@ export function createScopedDb(userId: string) {
         input.reminderMinutes !== undefined
           ? input.reminderMinutes
           : (current?.reminderMinutes ?? 30);
+      const nextTimezone =
+        input.timezone !== undefined ? input.timezone : (current?.timezone ?? null);
       const updatedAt = new Date();
 
       await db
@@ -1339,6 +1343,7 @@ export function createScopedDb(userId: string) {
           workerModel: nextWorker,
           aiGatewayApiKeyEnc: nextKeyEnc,
           reminderMinutes: nextReminder,
+          timezone: nextTimezone,
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -1348,6 +1353,7 @@ export function createScopedDb(userId: string) {
             workerModel: nextWorker,
             aiGatewayApiKeyEnc: nextKeyEnc,
             reminderMinutes: nextReminder,
+            timezone: nextTimezone,
             updatedAt,
           },
         });
@@ -1358,6 +1364,7 @@ export function createScopedDb(userId: string) {
         workerModel: nextWorker,
         aiGatewayApiKeyEnc: nextKeyEnc,
         reminderMinutes: nextReminder,
+        timezone: nextTimezone,
         updatedAt,
       };
     },

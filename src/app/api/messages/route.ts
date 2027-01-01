@@ -9,13 +9,13 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { isTestAuthEnabled } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
+import { resolveStalePendingReplies } from "@/lib/stale-replies";
 import { postMessageSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
-    const db = createScopedDb(user.id);
-    const rows = await db.listMainMessages();
+    const rows = await resolveStalePendingReplies(user.id);
     const messages = await hydrateMessageAttachments(user.id, rows);
     return Response.json(
       { messages },

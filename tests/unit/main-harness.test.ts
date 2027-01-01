@@ -69,9 +69,9 @@ describe("main harness tool loop", () => {
     const db = await send("hello there");
     const reply = (await db.listMessages()).filter((row) => row.kind === "assistant").at(-1);
     expect(reply?.content).toContain("https://nextjs.org/docs");
-    expect(reply?.payload).toMatchObject({
-      sources: [{ title: "Next.js Docs", url: "https://nextjs.org/docs" }],
-    });
+    const sources = (reply?.payload?.sources ?? []) as Array<{ title: string; url: string }>;
+    expect(sources[0]?.url).toBe("https://nextjs.org/docs");
+    expect(sources[0]?.title).toBeTruthy();
   });
 
   it("injects memories and methodology into the system prompt", () => {
@@ -79,8 +79,11 @@ describe("main harness tool loop", () => {
       globalMemories: ["Ask before merging."],
       projectMemories: ["Ship the plugin."],
       agentNotes: ["Plugin: active"],
+      clock: "Current date and time: 2027-01-01 10:35:00 GMT+9 (Asia/Seoul).",
     });
     expect(prompt).toContain("You make every decision");
+    expect(prompt).toContain("2027-01-01");
+    expect(prompt).toContain("Asia/Seoul");
     expect(prompt).toContain("Ask before merging.");
     expect(prompt).toContain("Ship the plugin.");
     expect(prompt).toContain("Never deny a capability you have tools for");

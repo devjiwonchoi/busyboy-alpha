@@ -1592,7 +1592,7 @@ function ChatRow({
           className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
         >
           <MarkdownMessage className="leading-relaxed">
-            {message.content}
+            {message.content.replace(/\n{0,2}Sources:\s[\s\S]*$/i, "").trim()}
           </MarkdownMessage>
           <WebSearchSources payload={message.payload} />
         </div>
@@ -1606,15 +1606,34 @@ function webSourcesFromPayload(
 ): Array<{ title: string; url: string }> {
   const raw = payload?.sources;
   if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const record = item as { title?: unknown; url?: unknown };
     if (typeof record.url !== "string" || !isPublicHttpUrl(record.url)) return [];
+    let url = record.url;
+    try {
+      const parsed = new URL(record.url);
+      if (parsed.hash === "#1" || /^#\d+$/.test(parsed.hash)) {
+        parsed.hash = "";
+        url = parsed.toString();
+      }
+    } catch {
+      return [];
+    }
+    let hostname = url;
+    try {
+      hostname = new URL(url).hostname;
+    } catch {
+      hostname = url;
+    }
+    if (seen.has(url)) return [];
+    seen.add(url);
     const title =
       typeof record.title === "string" && record.title.trim()
         ? record.title.trim()
-        : record.url;
-    return [{ title, url: record.url }];
+        : hostname;
+    return [{ title, url }];
   });
 }
 

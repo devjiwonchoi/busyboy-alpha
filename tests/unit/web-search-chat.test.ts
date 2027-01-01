@@ -35,10 +35,11 @@ describe("web search chat", () => {
     expect(messages.some((row) => row.kind === "confirmation")).toBe(false);
     expect(messages.some((row) => row.content === WEB_SEARCH_STATUS)).toBe(true);
     const reply = [...messages].reverse().find((row) => row.kind === "assistant");
-    expect(reply?.content).toContain("https://nextjs.org/docs");
-    expect(reply?.payload).toMatchObject({
-      sources: [{ title: "Next.js Docs", url: "https://nextjs.org/docs" }],
-    });
+    expect(reply?.content).not.toMatch(/Sources:/i);
+    const sources = (reply?.payload?.sources ?? []) as Array<{ title: string; url: string }>;
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.url).toBe("https://nextjs.org/docs");
+    expect(sources[0]?.title).not.toMatch(/Banner Zone|title: Next|政治/);
   });
 
   it("does not approve a waiting task because a search reply mentioned approval", async () => {

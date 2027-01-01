@@ -407,6 +407,9 @@ export const USER_SETTINGS_AI_GATEWAY_KEY_SQL =
 export const USER_SETTINGS_REMINDER_MINUTES_SQL =
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS reminder_minutes integer NOT NULL DEFAULT 30`;
 
+export const USER_SETTINGS_TIMEZONE_SQL =
+  `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS timezone text`;
+
 export const ATTACHMENTS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS attachments (
   id text PRIMARY KEY,

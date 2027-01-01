@@ -63,23 +63,38 @@ async function callTool(
   return selected.execute(args as never, { toolCallId: "mock", messages: [] } as never);
 }
 
+function clockDateFromSystem(system?: string): string | null {
+  const match = system?.match(/Current date and time:\s*(\d{4}-\d{2}-\d{2})/);
+  return match?.[1] ?? null;
+}
+
 export async function runMockMainModel(input: {
   message: string;
   tools: Record<string, ExecutableTool>;
   ctx: MainToolContext;
   phase?: "web" | "private";
+  system?: string;
 }): Promise<string> {
   const message = input.message.trim();
+  const clockDate = clockDateFromSystem(input.system);
   if (input.phase === "web") {
     if (
       /https?:\/\/\S+/i.test(message) ||
-      /\b(search|latest|look up)\b|검색|최신/i.test(message)
+      /\b(search|latest|look up|today|news)\b|검색|최신|오늘|뉴스/i.test(message)
     ) {
       await callTool(input.tools, "web_search", {
         query: message.slice(0, 128),
+        ...(clockDate && /\b(today|news|latest)\b|오늘|뉴스|최신/i.test(message)
+          ? { after: clockDate }
+          : {}),
       });
     }
     return "";
+  }
+  if (/\b(what(?:'s| is) today'?s date|today'?s date)\b|오늘 날짜|지금 날짜/i.test(message)) {
+    return clockDate
+      ? `Today is ${clockDate}.`
+      : "I don't know today's date.";
   }
   if (message === FORCE_ROUTER_ERROR_MESSAGE) {
     const error = new Error(
@@ -213,7 +228,7 @@ export async function runMockMainModel(input: {
     return status.reply ?? "No tasks yet.";
   }
 
-  if (/https?:\/\/\S+/i.test(message) || /\b(search|latest|look up)\b|검색|최신/i.test(message)) {
+  if (/https?:\/\/\S+/i.test(message) || /\b(search|latest|look up|today|news)\b|검색|최신|오늘|뉴스/i.test(message)) {
     if (input.tools.web_search) {
       const search = (await callTool(input.tools, "web_search", {
         query: message.slice(0, 128),
@@ -221,11 +236,11 @@ export async function runMockMainModel(input: {
       if (search?.error) return search.error;
       const source = search.results?.[0];
       if (!source) return "Web search returned no results";
-      return `The latest Next.js documentation is on the Next.js site. Source: [${source.title}](${source.url})`;
+      return "The latest Next.js documentation is on the Next.js site.";
     }
     const source = input.ctx.sources[0];
     if (!source) return "Web search returned no results";
-    return `The latest Next.js documentation is on the Next.js site. Source: [${source.title}](${source.url})`;
+    return "The latest Next.js documentation is on the Next.js site.";
   }
 
   if (/^(make|change|revise|edit)\b/i.test(message)) {

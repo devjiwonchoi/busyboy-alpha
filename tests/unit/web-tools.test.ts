@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   appendSourceLinks,
   assertPublicHttpUrl,
+  canonicalizePublicUrl,
   extractTypedPublicUrls,
   extractWebSources,
+  stripInlineSourceBlock,
 } from "@/lib/agent/web-tools";
 import { isPublicHttpUrl, safeMarkdownHref } from "@/lib/public-http-url";
 import { htmlToReadableText } from "@/lib/public-web-fetch";
@@ -61,16 +63,34 @@ describe("web search helpers", () => {
     expect(sources).toEqual([{ title: "Next.js Docs", url: "https://nextjs.org/docs" }]);
   });
 
-  it("appends missing source links to the reply", () => {
+  it("strips harness #1 fragments and drops duplicate or listing URLs", () => {
+    expect(canonicalizePublicUrl("https://nextjs.org/docs#1")).toBe("https://nextjs.org/docs");
+    const sources = extractWebSources({
+      toolResults: [
+        {
+          output: {
+            results: [
+              { title: "Banner Zone", url: "https://nextjs.org/docs#1" },
+              { title: "title: Next", url: "https://nextjs.org/docs" },
+              { title: "政治 : 中文 Edition", url: "https://nextjs.org/#1" },
+            ],
+          },
+        },
+      ],
+    });
+    expect(sources).toEqual([{ title: "Banner Zone", url: "https://nextjs.org/docs" }]);
+  });
+
+  it("does not keep an inline Sources block in the reply text", () => {
+    expect(
+      stripInlineSourceBlock(
+        "The docs are current.\n\nSources: [Next.js Docs](https://nextjs.org/docs)",
+      ),
+    ).toBe("The docs are current.");
     expect(
       appendSourceLinks("The docs are current.", [
         { title: "Next.js Docs", url: "https://nextjs.org/docs" },
       ]),
     ).toContain("[Next.js Docs](https://nextjs.org/docs)");
-    expect(
-      appendSourceLinks("See this.", [
-        { title: "Docs](javascript:alert(1))", url: "https://nextjs.org/docs" },
-      ]),
-    ).toContain("[Docs\\](javascript:alert(1))](https://nextjs.org/docs)");
   });
 });

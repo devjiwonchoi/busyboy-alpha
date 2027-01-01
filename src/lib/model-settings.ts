@@ -6,6 +6,7 @@ import {
 } from "./ai-gateway-key";
 import { createScopedDb } from "./db/scoped";
 import { gatewayModel } from "./env";
+import { DEFAULT_TIME_ZONE, resolveTimeZone } from "./clock";
 
 export type UserModelSettings = {
   mainModel: string | null;
@@ -62,4 +63,14 @@ export async function getUserSettingsPayload(
     getUserAiGatewayKeyStatus(userId),
   ]);
   return { ...models, ...keyStatus };
+}
+
+export async function getUserTimeZone(userId: string): Promise<string> {
+  try {
+    const row = await createScopedDb(userId).getUserSettings();
+    return resolveTimeZone(row?.timezone ?? DEFAULT_TIME_ZONE);
+  } catch (error) {
+    console.error("[busyboy] Failed to load user timezone", error);
+    return DEFAULT_TIME_ZONE;
+  }
 }
