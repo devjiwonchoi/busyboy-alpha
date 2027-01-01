@@ -141,6 +141,15 @@ describe("task auto-recovery", () => {
     expect(action.attempts).toEqual([]);
   });
 
+  it("says recovery ran out and still names one action when the failure is undiagnosable", () => {
+    const action = heuristicNeedsYouAction({
+      error: "GatewayInternalServerError (503): Forced worker failure",
+    });
+    expect(action.label).toBe("Approve a smaller scope");
+    expect(action.kind).toBe("approve_scope");
+    expect(action.reason).toMatch(/Automatic recovery ran out of attempts/);
+  });
+
   it("drops untrusted needs-you payload fields", () => {
     const parsed = parseNeedsYouAction({
       label: "Approve a smaller scope",

@@ -1,4 +1,5 @@
 import { hydratePublicTaskFiles } from "@/lib/attachments/hydrate";
+import { createScopedDb } from "@/lib/db/scoped";
 import { recoveringState } from "@/lib/needs-you-action";
 import { workingTaskCount } from "@/lib/task-model";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
@@ -38,10 +39,21 @@ export async function GET(request: Request) {
     } catch {
       tasks = rows.map((task) => ({ ...task, attachments: [], screenshots: [] }));
     }
-    tasks = tasks.map((task) => ({
-      ...task,
-      recovering: recoveringState(task),
-    }));
+    const db = createScopedDb(user.id);
+    tasks = await Promise.all(
+      tasks.map(async (task) => {
+        const [stepProgress, checks] = await Promise.all([
+          db.listTaskSteps(task.id),
+          db.listTaskProgressChecks(task.id),
+        ]);
+        return {
+          ...task,
+          recovering: recoveringState(task),
+          stepProgress,
+          checks,
+        };
+      }),
+    );
     const working = workingTaskCount(rows);
     const active = rows.filter((task) => task.status === "in_progress").length;
     const awaiting = needsYou.length;
