@@ -50,6 +50,29 @@ test.describe("shared credit cap", () => {
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
   });
 
+  test("uses the shared default model for a user without their own Gateway key", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await page.getByLabel("Message").fill("Hello from included credit");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText("Hey, I'm here.", { exact: false })).toBeVisible({
+      timeout: 45_000,
+    });
+
+    await expect
+      .poll(async () => {
+        const resolved = await page.request.get("/api/usage/test-resolved-model", {
+          headers,
+        });
+        if (!resolved.ok()) return "";
+        const body = (await resolved.json()) as { model?: string | null };
+        return body.model ?? "";
+      })
+      .toBe("openai/gpt-5");
+  });
+
   test("shows included-credit usage in Settings for a capped user", async ({
     page,
   }) => {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { getCapturedUserGatewayApiKey } from "../ai-gateway-key";
 
 const OIDC_HEADER = "x-vercel-oidc-token";
 
@@ -49,4 +50,30 @@ export function runWithCapturedGatewayAuth<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   return gatewayAuthStore.run({ oidcToken: trimToken(oidcToken) }, work);
+}
+
+export type GatewayAuthResolution = {
+  source: "user" | "env" | "oidc" | "default";
+  apiKey?: string;
+};
+
+export function resolveGatewayAuth(oidcToken?: string): GatewayAuthResolution {
+  const userKey = getCapturedUserGatewayApiKey();
+  if (userKey) {
+    return { source: "user", apiKey: userKey };
+  }
+
+  const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
+  if (apiKey) {
+    return { source: "env", apiKey };
+  }
+
+  // @ai-sdk/gateway v4 resolves OIDC from request context / getVercelOidcToken().
+  // after() can lose that context, so prefer a token captured before background work.
+  const token = oidcToken?.trim() || getCapturedGatewayOidcToken();
+  if (token) {
+    return { source: "oidc", apiKey: token };
+  }
+
+  return { source: "default" };
 }

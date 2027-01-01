@@ -5,7 +5,7 @@ import {
   type AiGatewayKeyStatus,
 } from "./ai-gateway-key";
 import { createScopedDb } from "./db/scoped";
-import { gatewayModel } from "./env";
+import { gatewayModel, sharedCreditModel } from "./env";
 import { DEFAULT_TIME_ZONE, resolveTimeZone } from "./clock";
 
 export type UserModelSettings = {
@@ -27,10 +27,11 @@ export type UserSettingsPayload = UserModelSettings &
 export function resolveEffectiveModels(input: {
   mainModel?: string | null;
   workerModel?: string | null;
+  fallback?: string | null;
 }): UserModelSettings {
   const mainModel = input.mainModel?.trim() || null;
   const workerModel = input.workerModel?.trim() || null;
-  const fallback = gatewayModel();
+  const fallback = input.fallback?.trim() || gatewayModel();
   const effectiveMainModel = mainModel ?? fallback;
   const effectiveWorkerModel = workerModel ?? mainModel ?? fallback;
   return {
@@ -41,6 +42,11 @@ export function resolveEffectiveModels(input: {
   };
 }
 
+async function fallbackModelForUser(userId: string): Promise<string> {
+  const status = await getUserAiGatewayKeyStatus(userId);
+  return status.aiGatewayKeyConfigured ? gatewayModel() : sharedCreditModel();
+}
+
 export async function getUserModelSettings(
   userId: string,
 ): Promise<UserModelSettings> {
@@ -48,6 +54,7 @@ export async function getUserModelSettings(
   return resolveEffectiveModels({
     mainModel: row?.mainModel ?? null,
     workerModel: row?.workerModel ?? null,
+    fallback: await fallbackModelForUser(userId),
   });
 }
 
@@ -59,6 +66,7 @@ export async function saveUserModelSettings(
   return resolveEffectiveModels({
     mainModel: row.mainModel,
     workerModel: row.workerModel,
+    fallback: await fallbackModelForUser(userId),
   });
 }
 
