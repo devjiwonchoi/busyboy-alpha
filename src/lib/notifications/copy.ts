@@ -104,7 +104,7 @@ export function statusLineText(content: string, eventType?: string | null): stri
   if (trimmed.toLowerCase().startsWith(prefix.toLowerCase())) {
     return trimmed.slice(prefix.length);
   }
-  if (trimmed === title) return trimmed;
+  if (trimmed.toLowerCase() === title.toLowerCase()) return trimmed;
   return trimmed;
 }
 
