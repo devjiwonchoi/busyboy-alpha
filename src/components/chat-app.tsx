@@ -19,7 +19,7 @@ import { ProjectDetail, type ProjectDetailModel } from "@/components/project-det
 import { CapabilitiesView } from "@/components/capabilities-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import { AppDrawer, DrawerBody, type RecentThread } from "@/components/app-drawer";
+import { AppDrawer, DrawerBody } from "@/components/app-drawer";
 import { AppHeader } from "@/components/app-header";
 import { PageBackLink } from "@/components/page-back-link";
 import { PendingDecisionBanner } from "@/components/pending-decision-banner";
@@ -56,7 +56,6 @@ import {
   taskFromConfirmation,
 } from "@/lib/live-tasks";
 import {
-  workingTaskCount,
   type TaskPriority,
   type TaskStatus,
 } from "@/lib/task-model";
@@ -192,7 +191,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   >({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopNav, setDesktopNav] = useState(false);
-  const [accountName, setAccountName] = useState("You");
   const [projectDraft, setProjectDraft] = useState("");
   const [projectSending, setProjectSending] = useState(false);
   const lastSeq = useRef(0);
@@ -226,7 +224,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     return next;
   }, [testAuth]);
 
-  const working = workingTaskCount(tasks);
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
     openTurns.map((turn) => [turn.userMessageId, turn]),
@@ -367,30 +364,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadAccount() {
-      try {
-        const response = await clientFetch("/api/session", {
-          headers,
-          timeoutMs: CLIENT_GET_TIMEOUT_MS,
-        });
-        if (cancelled || !response.ok) return;
-        const data = (await response.json()) as {
-          user?: { name?: string; email?: string };
-        };
-        const name = data.user?.name?.trim() || data.user?.email?.trim();
-        if (name) setAccountName(name);
-      } catch {
-        // Account label is decorative; settings still works without it.
-      }
-    }
-    void loadAccount();
-    return () => {
-      cancelled = true;
-    };
-  }, [headers]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -888,10 +861,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     await refreshTasks();
   }
 
-  function openProjects() {
-    router.push("/projects");
-  }
-
   function openDetail(taskId: string) {
     const task = tasks.find((row) => row.id === taskId);
     setCopiedRef(null);
@@ -899,20 +868,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     void refreshTasks();
   }
 
-  function openUsage() {
-    router.push("/usage");
-  }
-
-  function openMemory() {
-    router.push("/memory");
-  }
-
   function openProject(projectId: string) {
     router.push(`/projects/${projectId}`);
-  }
-
-  function goHome() {
-    router.push("/");
   }
 
   function startNewChat() {
@@ -1250,33 +1207,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       planStatus,
     });
   });
-  const pendingItems: NeedsYouItem[] = [
-    ...needsYouItems,
-    ...pendingCards.flatMap((card) => {
-      const planId =
-        typeof card.payload?.projectPlanId === "string"
-          ? card.payload.projectPlanId
-          : null;
-      if (planId && needsYouItems.some((item) => item.id === planId)) return [];
-      if (card.taskId && needsYouItems.some((item) => item.taskId === card.taskId)) {
-        return [];
-      }
-      const title =
-        (typeof card.payload?.summary === "string" && card.payload.summary.trim()) ||
-        card.content.trim() ||
-        "Decision needed";
-      return [
-        {
-          id: card.id,
-          kind: planId ? ("plan" as const) : ("task" as const),
-          title,
-          subtitle: "Needs you",
-          projectId: null,
-          taskId: card.taskId ?? null,
-        },
-      ];
-    }),
-  ];
   const decisionsReady = tasksReady && messagesReady;
   const pendingCount = decisionsReady ? pendingCards.length : 0;
   const listNeedsYou = tasksReady ? listNeedsYouCount(tasks) : 0;
@@ -1339,14 +1269,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             : view === "memory"
               ? "memory-back"
               : "nav-back";
-  const recentThreads: RecentThread[] = messages
-    .filter(isUserMessage)
-    .slice(-6)
-    .reverse()
-    .map((message) => ({
-      id: message.id,
-      title: plainTextFromMarkdown(message.content) || "Attachment",
-    }));
   const composerPlaceholder =
     view === "project"
       ? `Message ${projectDetail?.agent?.name ?? "the project agent"}…`
@@ -1380,50 +1302,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const drawer = (
     <DrawerBody
       view={view}
-      projects={projects}
-      needsYou={pendingItems}
-      needsYouCount={listNeedsYou}
-      workingCount={working}
-      recentThreads={recentThreads}
-      accountName={accountName}
-      onBusyBoy={() => {
-        setDrawerOpen(false);
-        goHome();
-      }}
-      onOverview={() => {
-        setDrawerOpen(false);
-        openProjects();
-      }}
-      onMemory={() => {
-        setDrawerOpen(false);
-        openMemory();
-      }}
-      onSettings={() => {
-        setDrawerOpen(false);
-        router.push("/settings");
-      }}
-      onUsage={() => {
-        setDrawerOpen(false);
-        openUsage();
-      }}
-      onPending={() => {
-        setDrawerOpen(false);
-        jumpToPendingDecision();
-      }}
-      onProject={(projectId) => {
-        setDrawerOpen(false);
-        openProject(projectId);
-      }}
-      onThread={(thread) => {
-        setDrawerOpen(false);
-        focusedCard.current = false;
-        pinnedToBottom.current = false;
-        router.push(`/?card=${encodeURIComponent(thread.id)}`);
-      }}
-      onAccount={() => {
-        setDrawerOpen(false);
-        router.push("/settings");
-      }}
+      needsYou={listNeedsYou > 0 || pendingCount > 0}
+      onNavigate={() => setDrawerOpen(false)}
     />
   );
 

@@ -10,7 +10,7 @@ export function NavLink({
   return (
     <Link
       {...props}
-      className={`cursor-pointer no-underline ${className}`.trim()}
+      className={`cursor-pointer no-underline hover:opacity-90 ${className}`.trim()}
     />
   );
 }
