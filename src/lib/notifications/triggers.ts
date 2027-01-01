@@ -8,10 +8,16 @@ const SILENT_TASK_STATES = new Set([
   "done",
   "canceled",
   "recovering",
-  "fix_ci",
+  "execute",
+  "review",
+  "iterate",
+  "push",
+  "moniterate",
   "implement",
-  "monitor",
   "self_review",
+  "publish",
+  "monitor",
+  "fix_ci",
 ]);
 
 export function shouldNotifyTaskState(status: string | null | undefined): boolean {

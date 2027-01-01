@@ -43,9 +43,13 @@ export function loopStepperIndex(phase: string | null | undefined, status: strin
   if (normalized === "done") return 4;
   if (normalized === "ready_for_review") return 3;
   const loop = normalizeLoopPhase(phase) ?? "align";
-  if (loop === "align") return 0;
-  if (loop === "implement" || loop === "self_review" || loop === "publish") return 1;
-  if (loop === "monitor" || loop === "fix_ci") return 2;
+  if (loop === "intention" || loop === "research" || loop === "plan" || loop === "align") {
+    return 0;
+  }
+  if (loop === "execute" || loop === "review" || loop === "iterate" || loop === "push") {
+    return 1;
+  }
+  if (loop === "moniterate") return 2;
   if (loop === "ready_for_review") return 3;
   return 4;
 }

@@ -20,7 +20,10 @@ describe("task progress model", () => {
 
   it("maps loop phases onto the five stepper labels", () => {
     expect(loopStepperIndex("align", "needs_you")).toBe(0);
+    expect(loopStepperIndex("research", "in_progress")).toBe(0);
+    expect(loopStepperIndex("execute", "in_progress")).toBe(1);
     expect(loopStepperIndex("implement", "in_progress")).toBe(1);
+    expect(loopStepperIndex("moniterate", "in_progress")).toBe(2);
     expect(loopStepperIndex("monitor", "in_progress")).toBe(2);
     expect(loopStepperIndex("ready_for_review", "ready_for_review")).toBe(3);
     expect(loopStepperIndex("retro", "done")).toBe(4);

@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { TaskPriority, TaskStatus } from "../task-model";
+import type { TaskResearchBrief } from "../research-brief";
 
 export type NeedsYouActionKind =
   | "reconnect_github"
@@ -217,6 +218,7 @@ export const tasks = pgTable(
     costUsd: doublePrecision("cost_usd").notNull().default(0),
     repoFullName: text("repo_full_name"),
     loopPhase: text("loop_phase"),
+    researchBrief: jsonb("research_brief").$type<TaskResearchBrief | null>(),
     prUrl: text("pr_url"),
     prNumber: integer("pr_number"),
     headBranch: text("head_branch"),
