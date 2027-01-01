@@ -199,8 +199,12 @@ function messageHasMatchingReply(
   ) {
     return true;
   }
-  if (later.some((row) => isUserChatMessage(row))) return false;
-  return later.some((row) => matches(row) && !inReplyToId(row.payload));
+  // Legacy sequential chats stored unlabeled replies. Count those only when
+  // they land before the next user message, so a later overlapping turn
+  // cannot close an older unanswered request.
+  const nextUser = later.findIndex((row) => isUserChatMessage(row));
+  const window = nextUser >= 0 ? later.slice(0, nextUser) : later;
+  return window.some((row) => matches(row) && !inReplyToId(row.payload));
 }
 
 export function statusFromTaskActivity(input: {
