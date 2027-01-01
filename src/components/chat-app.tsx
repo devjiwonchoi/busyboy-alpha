@@ -12,6 +12,7 @@ import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
 import { CapabilitiesView } from "@/components/capabilities-view";
+import { ChangePasswordView } from "@/components/change-password-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { CheckEvidence } from "@/components/check-evidence";
@@ -1397,7 +1398,9 @@ export function ChatApp({
               ? "Usage"
               : view === "capabilities"
                 ? "Capabilities"
-                : "";
+                : view === "password"
+                  ? "Password"
+                  : "";
   const headerBackHref =
     view === "check" || view === "session"
       ? route.taskRouteId
@@ -1406,6 +1409,7 @@ export function ChatApp({
       : view === "project" || view === "detail"
         ? "/tasks"
         : view === "capabilities" ||
+            view === "password" ||
             view === "memory" ||
             view === "memories" ||
             view === "usage"
@@ -1417,6 +1421,7 @@ export function ChatApp({
       : view === "project" || view === "detail"
         ? "Tasks"
         : view === "capabilities" ||
+            view === "password" ||
             view === "memory" ||
             view === "memories" ||
             view === "usage"
@@ -1437,6 +1442,8 @@ export function ChatApp({
             ? "settings-back"
             : view === "capabilities"
               ? "capabilities-back"
+            : view === "password"
+              ? "password-back"
             : view === "usage"
               ? "usage-back"
               : view === "memories"
@@ -1657,6 +1664,8 @@ export function ChatApp({
         {view === "capabilities" ? (
           <CapabilitiesView headers={headers} />
         ) : null}
+
+        {view === "password" ? <ChangePasswordView /> : null}
 
         {view === "memory" ? (
           <MemoryView

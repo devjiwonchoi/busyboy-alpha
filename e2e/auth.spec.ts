@@ -61,7 +61,7 @@ test.describe("real Better Auth 390x844", () => {
   test("redirects unauthenticated visitors from app routes to /sign-in", async ({
     page,
   }) => {
-    for (const path of ["/settings", "/usage", "/tasks", "/tasks/1", "/memory", "/projects", "/projects/demo"]) {
+    for (const path of ["/settings", "/settings/password", "/usage", "/tasks", "/tasks/1", "/memory", "/projects", "/projects/demo"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/sign-in/);
     }
@@ -258,5 +258,80 @@ test.describe("real Better Auth 390x844", () => {
     await expect(page).toHaveURL(/\/$/);
     await expectAuthenticatedChat(page);
     await shot(page, "auth_settings_back_to_chat.png");
+  });
+
+  test("changes password for an isolated user, then signs in with the new password", async ({
+    browser,
+  }) => {
+    const email = "password@example.com";
+    const oldPassword = PASSWORD;
+    const newPassword = "new-correct-horse-battery";
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+
+    await page.goto("/sign-in");
+    await submitSignIn(page, email, oldPassword);
+    await expectAuthenticatedChat(page);
+
+    await openSettings(page);
+    await expect(page.getByTestId("settings-password-link")).toBeVisible();
+    await page.getByTestId("settings-password-link").click();
+    await expect(page).toHaveURL(/\/settings\/password$/);
+    await expect(page.getByTestId("password-screen")).toBeVisible();
+    await expect(page.getByTestId("password-back")).toHaveText("‹Settings");
+
+    await page.getByTestId("change-password-current").fill(oldPassword);
+    await page.getByTestId("change-password-new").fill("short");
+    await page.getByTestId("change-password-confirm").fill("short");
+    await page.getByTestId("change-password-save").click();
+    const tooShort = page.getByTestId("change-password-error");
+    await expect(tooShort).toBeVisible();
+    await expect(tooShort).toHaveText("Password must be at least 8 characters.");
+    await expect(tooShort).toHaveAttribute("role", "alert");
+
+    await page.getByTestId("change-password-new").fill(newPassword);
+    await page.getByTestId("change-password-confirm").fill("mismatch-password");
+    await page.getByTestId("change-password-save").click();
+    const mismatch = page.getByTestId("change-password-error");
+    await expect(mismatch).toBeVisible();
+    await expect(mismatch).toHaveText("New passwords do not match.");
+
+    await page.getByTestId("change-password-current").fill(WRONG_PASSWORD);
+    await page.getByTestId("change-password-new").fill(newPassword);
+    await page.getByTestId("change-password-confirm").fill(newPassword);
+    await page.getByTestId("change-password-save").click();
+    const wrongCurrent = page.getByTestId("change-password-error");
+    await expect(wrongCurrent).toBeVisible();
+    await expect(wrongCurrent).toHaveText("Wrong current password.");
+    await shot(page, "auth_change_password_errors.png");
+
+    await page.getByTestId("change-password-current").fill(oldPassword);
+    await page.getByTestId("change-password-new").fill(newPassword);
+    await page.getByTestId("change-password-confirm").fill(newPassword);
+    await page.getByTestId("change-password-save").click();
+    await expect(page.getByTestId("change-password-success")).toHaveText(
+      "Password changed.",
+    );
+    await expect(page.getByTestId("change-password-error")).toHaveCount(0);
+    await shot(page, "auth_change_password_success.png");
+
+    await page.getByTestId("password-back").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByTestId("settings-sign-out").click();
+    await expect(page).toHaveURL(/\/sign-in/);
+
+    await submitSignIn(page, email, oldPassword);
+    await expectSignInError(page);
+    await expect(page.getByTestId("sign-in-error")).toHaveText(
+      "Wrong password for this email.",
+    );
+    await shot(page, "auth_change_password_old_rejected.png");
+
+    await submitSignIn(page, email, newPassword);
+    await expectAuthenticatedChat(page);
+    await shot(page, "auth_change_password_new_signin.png");
+    await context.close();
   });
 });

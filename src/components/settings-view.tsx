@@ -575,6 +575,17 @@ export function SettingsView({
               ›
             </span>
           </Link>
+          <Link
+            href="/settings/password"
+            data-testid="settings-password-link"
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
+            style={{ minHeight: 56 }}
+          >
+            Password
+            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
+              ›
+            </span>
+          </Link>
         </nav>
 
         <section
