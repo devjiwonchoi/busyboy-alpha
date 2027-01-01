@@ -544,6 +544,14 @@ export function createScopedDb(userId: string) {
         headCommit: null,
         lastProgressAt: null,
         workflowRunId: null,
+        recoveryAttempt: 0,
+        recoveryActive: false,
+        recoveryStartedAt: null,
+        recoveryStrategy: null,
+        preferredRunner: null,
+        recoveryWorkerModel: null,
+        recoveryFreshSandbox: false,
+        needsYouAction: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -582,6 +590,20 @@ export function createScopedDb(userId: string) {
         headCommit: string | null;
         lastProgressAt: Date | null;
         workflowRunId: string | null;
+        recoveryAttempt: number;
+        recoveryActive: boolean;
+        recoveryStartedAt: Date | null;
+        recoveryStrategy: string | null;
+        preferredRunner: string | null;
+        recoveryWorkerModel: string | null;
+        recoveryFreshSandbox: boolean;
+        needsYouAction: {
+          label: string;
+          kind: "reconnect_github" | "add_env_var" | "switch_runner" | "approve_scope" | "custom";
+          payload: Record<string, unknown>;
+          reason: string;
+          attempts: Array<{ what: string; outcome: string; at: string }>;
+        } | null;
       }>,
     ) {
       const db = await getDb();
@@ -636,6 +658,14 @@ export function createScopedDb(userId: string) {
           editRequested: false,
           loopError: null,
           lastProgressAt: now,
+          recoveryActive: false,
+          recoveryAttempt: 0,
+          recoveryStartedAt: null,
+          recoveryStrategy: null,
+          preferredRunner: null,
+          recoveryWorkerModel: null,
+          recoveryFreshSandbox: false,
+          needsYouAction: null,
           updatedAt: now,
         })
         .where(
@@ -664,6 +694,43 @@ export function createScopedDb(userId: string) {
         )
         .returning();
       return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async claimTaskRecovery(taskId: string, maxAttempts: number) {
+      const db = await getDb();
+      const now = new Date();
+      const rows = await db
+        .update(tasks)
+        .set({
+          status: "in_progress",
+          recoveryActive: true,
+          recoveryAttempt: sql`${tasks.recoveryAttempt} + 1`,
+          recoveryStartedAt: sql`coalesce(${tasks.recoveryStartedAt}, ${now})`,
+          lastProgressAt: now,
+          needsYouAction: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, taskId),
+            eq(tasks.recoveryActive, false),
+            inArray(tasks.status, ["in_progress", "failed"]),
+            lt(tasks.recoveryAttempt, maxAttempts),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async listFailedTasks() {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.status, "failed")))
+        .orderBy(asc(tasks.createdAt));
+      return sortTasks(rows.map(hydrateTask));
     },
 
     async listActiveTasks() {

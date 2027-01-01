@@ -3,6 +3,7 @@ import {
   listPublicTaskScreenshots,
 } from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
+import { recoveringState } from "@/lib/needs-you-action";
 import { TaskUpdateError, updateTaskFields } from "@/lib/task-updates";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { patchTaskSchema } from "@/lib/validation";
@@ -39,7 +40,7 @@ export async function GET(
     const events = await db.listTaskEvents(task.id);
     return Response.json(
       {
-        task: { ...task, attachments, screenshots },
+        task: { ...task, attachments, screenshots, recovering: recoveringState(task) },
         parent,
         children,
         events: events.map((event) => ({

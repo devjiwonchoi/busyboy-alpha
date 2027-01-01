@@ -56,3 +56,23 @@ export async function runWithUserModels<T>(
     ),
   );
 }
+
+export async function runWithWorkerModel<T>(
+  userId: string,
+  workerModel: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  const settings = await getUserModelSettings(userId).catch(() =>
+    resolveEffectiveModels({}),
+  );
+  return runWithUserGatewayKey(userId, () =>
+    modelStore.run(
+      {
+        mainModel: settings.effectiveMainModel,
+        workerModel,
+        role: "worker",
+      },
+      work,
+    ),
+  );
+}

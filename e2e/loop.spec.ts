@@ -98,7 +98,7 @@ test.describe("post-approval loop 390x844", () => {
     await expect
       .poll(async () => {
         const current = await taskByIntention(page, "stuck CI");
-        return current?.status === "failed" && Boolean(current.loopError);
+        return current?.status === "needs_you" && Boolean(current.loopError);
       }, { timeout: 45_000 })
       .toBe(true);
     const task = await taskByIntention(page, "stuck CI");
@@ -106,7 +106,7 @@ test.describe("post-approval loop 390x844", () => {
     expect(task?.loopError).toBeTruthy();
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-loop-error")).toBeVisible();
-    await expect(page.getByTestId("task-status")).toHaveText("Failed");
+    await expect(page.getByTestId("task-status")).toHaveText("Needs You");
     } finally {
       await holdTasksMatching(page, "stuck CI");
     }

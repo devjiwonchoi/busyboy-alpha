@@ -44,7 +44,6 @@ import {
 } from "@/lib/client-api";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
 import {
-  canRetryTask,
   confirmationDecision,
   isConfirmationDecision,
   isOpenConfirmationDecision,
@@ -237,7 +236,6 @@ export function ChatApp({
     openTurns.map((turn) => [turn.userMessageId, turn]),
   );
   const workingTasks = tasks.filter((task) => task.status === "in_progress");
-  const retryableFailedTasks = tasks.filter((task) => canRetryTask(task));
   const selectedTask = route.taskRouteId
     ? matchTaskRouteId(tasks, route.taskRouteId)
     : null;
@@ -1420,34 +1418,6 @@ export function ChatApp({
                     loopPhase: taskActivity[task.id]?.loopPhase ?? task.loopPhase ?? null,
                   })}
                 />
-              ))}
-              {retryableFailedTasks.map((task) => (
-                <div
-                  key={`task-retry-${task.id}`}
-                  className="flex flex-col items-start gap-2"
-                  data-testid="chat-failed-task"
-                  data-task-id={task.id}
-                >
-                  {task.loopError || task.result ? (
-                    <p
-                      data-testid="chat-failed-task-error"
-                      role="alert"
-                      className="text-sm leading-relaxed text-[var(--ui-destructive)]"
-                    >
-                      {task.loopError || task.result}
-                    </p>
-                  ) : null}
-                  <button
-                    type="button"
-                    data-testid="chat-task-retry"
-                    className="min-h-11 cursor-pointer rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 text-sm font-medium"
-                    style={{ minHeight: 44 }}
-                    disabled={retryingTaskId === task.id}
-                    onClick={() => void retryTask(task.id)}
-                  >
-                    {retryingTaskId === task.id ? "Retrying…" : "Retry"}
-                  </button>
-                </div>
               ))}
               <div ref={bottomRef} className="h-px w-full shrink-0" />
             </div>

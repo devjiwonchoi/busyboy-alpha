@@ -57,7 +57,7 @@ describe("live task updates", () => {
       [{ ...baseTask, status: "in_progress" }],
       { taskId: "task-1", type: "stalled" },
     );
-    expect(stalled[0]?.status).toBe("failed");
+    expect(stalled[0]?.status).toBe("in_progress");
   });
 
   it("merges a fetched task into the current list", () => {

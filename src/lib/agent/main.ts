@@ -245,6 +245,10 @@ export async function applyConfirmation(
     await startApprovedTask(userId, taskId);
     return db.getTask(taskId);
   }
+  if (task.status === "needs_you" && task.needsYouAction) {
+    const { executeNeedsYouAction } = await import("../task-recovery");
+    return executeNeedsYouAction(userId, taskId);
+  }
   if (task.status !== "needs_you" && task.status !== "todo") {
     throw new Error(`Cannot approve a task in status ${task.status}`);
   }

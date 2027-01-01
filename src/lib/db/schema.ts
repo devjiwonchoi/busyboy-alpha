@@ -12,6 +12,27 @@ import {
 } from "drizzle-orm/pg-core";
 import type { TaskPriority, TaskStatus } from "../task-model";
 
+export type NeedsYouActionKind =
+  | "reconnect_github"
+  | "add_env_var"
+  | "switch_runner"
+  | "approve_scope"
+  | "custom";
+
+export type NeedsYouAttempt = {
+  what: string;
+  outcome: string;
+  at: string;
+};
+
+export type NeedsYouAction = {
+  label: string;
+  kind: NeedsYouActionKind;
+  payload: Record<string, unknown>;
+  reason: string;
+  attempts: NeedsYouAttempt[];
+};
+
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -210,6 +231,14 @@ export const tasks = pgTable(
     headCommit: text("head_commit"),
     lastProgressAt: timestamp("last_progress_at", { withTimezone: true }),
     workflowRunId: text("workflow_run_id"),
+    recoveryAttempt: integer("recovery_attempt").notNull().default(0),
+    recoveryActive: boolean("recovery_active").notNull().default(false),
+    recoveryStartedAt: timestamp("recovery_started_at", { withTimezone: true }),
+    recoveryStrategy: text("recovery_strategy"),
+    preferredRunner: text("preferred_runner"),
+    recoveryWorkerModel: text("recovery_worker_model"),
+    recoveryFreshSandbox: boolean("recovery_fresh_sandbox").notNull().default(false),
+    needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

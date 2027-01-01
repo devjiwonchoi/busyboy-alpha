@@ -50,6 +50,10 @@ export type TaskDetailModel = {
   prUrl?: string | null;
   ciState?: string | null;
   loopError?: string | null;
+  needsYouAction?: {
+    kind?: string | null;
+    payload?: Record<string, unknown> | null;
+  } | null;
   headBranch?: string | null;
   screenshots?: PublicAttachment[];
 };

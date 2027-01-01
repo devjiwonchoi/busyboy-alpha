@@ -178,6 +178,7 @@ async function reconcileStaleNeedsYou(userId: string) {
       status: "failed",
       result: detail,
       loopError: task.loopError || detail,
+      recoveryActive: false,
     });
     await db.insertTaskEvent({
       taskId: task.id,
@@ -186,6 +187,8 @@ async function reconcileStaleNeedsYou(userId: string) {
     });
     const { cancelNeedsYouReminders } = await import("./notifications/emit");
     await cancelNeedsYouReminders(userId, { taskId: task.id });
+    const { scheduleTaskRecovery } = await import("./task-recovery");
+    scheduleTaskRecovery(userId, task.id, detail);
   }
 }
 
@@ -198,12 +201,29 @@ export async function reconcileUserTasks(userId: string, now = Date.now()) {
     const silentFor = now - lastProgressMs(task);
     if (runState === "alive" && silentFor < timeout) continue;
     if (runState !== "dead" && silentFor < timeout) continue;
-    await markTaskFailed({
+    const failed = await markTaskFailed({
       userId,
       taskId: task.id,
       reason: runState === "dead" ? TASK_DEAD_RUN_ERROR : TASK_STALL_ERROR,
       eventType: "stalled",
     });
+    if (failed) {
+      const { scheduleTaskRecovery } = await import("./task-recovery");
+      scheduleTaskRecovery(
+        userId,
+        task.id,
+        runState === "dead" ? TASK_DEAD_RUN_ERROR : TASK_STALL_ERROR,
+      );
+    }
+  }
+  const failedTasks = await db.listFailedTasks();
+  for (const task of failedTasks) {
+    const { scheduleTaskRecovery } = await import("./task-recovery");
+    scheduleTaskRecovery(
+      userId,
+      task.id,
+      task.loopError || task.result || "The task could not be finished.",
+    );
   }
   await reconcileStaleNeedsYou(userId);
 }

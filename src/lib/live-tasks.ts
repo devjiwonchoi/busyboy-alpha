@@ -44,7 +44,9 @@ const EVENT_STATUS: Record<
   held: { status: "todo", editRequested: false },
   failed: { status: "failed", editRequested: false },
   incomplete: { status: "failed", editRequested: false },
-  stalled: { status: "failed", editRequested: false },
+  stalled: { status: "in_progress", editRequested: false },
+  recovery_attempt: { status: "in_progress", editRequested: false },
+  recovery_exhausted: { status: "needs_you", editRequested: false },
   edit_requested: { status: "needs_you", editRequested: true },
 };
 

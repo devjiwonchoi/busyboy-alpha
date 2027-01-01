@@ -4,6 +4,8 @@ import { GET as getEvents } from "@/app/api/events/route";
 import { GET as getMessages, POST as postMessages } from "@/app/api/messages/route";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
+import { POST as postNeedsYouAction } from "@/app/api/tasks/[id]/needs-you-action/route";
+import { POST as retryTask } from "@/app/api/tasks/[id]/retry/route";
 import { GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
 import { GET as getSession } from "@/app/api/session/route";
 import { GET as getUsage } from "@/app/api/usage/route";
@@ -88,6 +90,19 @@ describe("unauthenticated API and SSE routes", () => {
       params: Promise.resolve({ id: "abc" }),
     });
     expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for retry and needs-you action", async () => {
+    const retry = await retryTask(
+      new Request("http://localhost/api/tasks/abc/retry", { method: "POST" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    const action = await postNeedsYouAction(
+      new Request("http://localhost/api/tasks/abc/needs-you-action", { method: "POST" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(retry.status).toBe(401);
+    expect(action.status).toBe(401);
   });
 
   it("returns 401 for task detail and patch", async () => {

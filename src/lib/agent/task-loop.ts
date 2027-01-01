@@ -323,6 +323,9 @@ export async function monitorPullRequestLoop(input: {
               loopError: verified.note,
               result: `${verified.note}\n\n${verified.detail || detail}`,
             });
+            await createScopedDb(input.userId).updateTask(input.task.id, {
+              recoveryActive: false,
+            });
             return {
               status: "failed",
               chat,
@@ -444,6 +447,9 @@ export async function monitorPullRequestLoop(input: {
           loopAttempt: attempt,
           loopError: reason,
           result: `${reason}\n\n${detail}`,
+        });
+        await createScopedDb(input.userId).updateTask(input.task.id, {
+          recoveryActive: false,
         });
         return { status: "failed", chat, detail: `${reason}\n\n${detail}`, structured };
       }

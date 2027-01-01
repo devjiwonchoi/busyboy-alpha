@@ -87,7 +87,11 @@ async function waitForRunnableRoute(input: {
     }
     await ensureCloudRunner(input.userId);
     const runners = (await db.listRunners()).map(asRunnerRecord);
-    const decision = chooseRunner(runners, input.now?.() ?? new Date());
+    const decision = chooseRunner(
+      runners,
+      input.now?.() ?? new Date(),
+      task.preferredRunner,
+    );
     if (decision.action === "run") {
       if (task.loopError?.startsWith("Waiting for the local runner subscription limit")) {
         await db.updateTask(input.taskId, { loopError: null });

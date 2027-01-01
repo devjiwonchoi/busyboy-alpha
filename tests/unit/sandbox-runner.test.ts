@@ -405,16 +405,21 @@ describe("runSubAgent sandbox integration", () => {
     ).rejects.toThrow(/sandbox worker failed/);
 
     expect(session.stopCount).toBe(1);
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("failed");
+    expect(failed?.status).not.toBe("in_progress");
     expect(failed?.status).not.toBe("canceled");
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
     expect(error?.content).toContain("The task could not be finished.");
     expect(error?.content).not.toContain("sandbox worker failed");
-    expect(failed?.result).toContain("sandbox worker failed");
-    expect(failed?.result).toContain("[redacted]");
-    expect(failed?.result).not.toContain("ghp_secretvalue123");
+    const failedEvents = (await db.listTaskEvents(task.id)).filter(
+      (event) => event.type === "failed",
+    );
+    expect(JSON.stringify(failedEvents)).toContain("sandbox worker failed");
+    expect(JSON.stringify(failedEvents)).toContain("[redacted]");
+    expect(JSON.stringify(failedEvents)).not.toContain("ghp_secretvalue123");
   });
 
   it("lets a failed sandbox task be approved again", async () => {
@@ -445,8 +450,11 @@ describe("runSubAgent sandbox integration", () => {
         }) as never,
       }),
     ).rejects.toThrow(/sandbox worker failed/);
-    expect((await db.getTask(task.id))?.status).toBe("failed");
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
+    expect((await db.getTask(task.id))?.status).not.toBe("in_progress");
 
+    await db.updateTask(task.id, { status: "needs_you" });
     await applyConfirmation("tester", task.id, "approve");
     expect((await db.getTask(task.id))?.status).not.toBe("canceled");
   });

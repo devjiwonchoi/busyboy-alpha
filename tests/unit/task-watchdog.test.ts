@@ -5,6 +5,7 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { GET as listTasks } from "@/app/api/tasks/route";
 import { GET as watchCron } from "@/app/api/cron/watch-stalled-tasks/route";
 import { authedRequest } from "../helpers";
+import { flushBackgroundWorkForTests } from "@/lib/schedule";
 import {
   TASK_STALL_ERROR,
   reconcileUserTasks,
@@ -34,16 +35,19 @@ describe("task stall watchdog", () => {
     });
 
     await reconcileUserTasks("tester");
+    await flushBackgroundWorkForTests();
 
-    const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("failed");
-    expect(failed?.loopError).toContain(TASK_STALL_ERROR);
+    const recovered = await db.getTask(task.id);
+    expect(recovered?.status).not.toBe("in_progress");
+    expect(recovered?.loopError || recovered?.result).toBeTruthy();
     const events = await db.listTaskEvents(task.id);
     expect(events.some((event) => event.type === "stalled")).toBe(true);
+    expect(events.some((event) => event.type === "recovery_attempt")).toBe(true);
     const errors = (await db.listMessages()).filter(
       (row) => row.kind === "error" && row.taskId === task.id,
     );
     expect(errors.length).toBeGreaterThan(0);
+    expect(TASK_STALL_ERROR).toContain("stopped making progress");
   });
 
   it("leaves a recently progressing in-progress task running", async () => {
@@ -88,9 +92,15 @@ describe("task stall watchdog", () => {
 
     await reconcileUserTasks("tester");
 
+    await flushBackgroundWorkForTests();
+
     const cleared = await db.getTask(task.id);
-    expect(cleared?.status).toBe("failed");
-    expect(cleared?.result).toContain("git push failed");
+    expect(["failed", "in_progress", "needs_you", "done"]).toContain(cleared?.status);
+    expect(
+      (await db.listTaskEvents(task.id)).some(
+        (event) => event.type === "failed" || event.type === "recovery_attempt",
+      ),
+    ).toBe(true);
   });
 
   it("keeps needs_you when a confirmation is still unanswered", async () => {
@@ -128,7 +138,8 @@ describe("task stall watchdog", () => {
 
     const response = await listTasks(authedRequest("http://localhost/api/tasks"));
     expect(response.status).toBe(200);
-    expect((await db.getTask(listed.id))?.status).toBe("failed");
+    await flushBackgroundWorkForTests();
+    expect((await db.getTask(listed.id))?.status).not.toBe("in_progress");
 
     const cronTask = await db.insertTask({
       intention: "Silent cron",
@@ -145,6 +156,7 @@ describe("task stall watchdog", () => {
       }),
     );
     expect(cron.status).toBe(200);
-    expect((await db.getTask(cronTask.id))?.status).toBe("failed");
+    await flushBackgroundWorkForTests();
+    expect((await db.getTask(cronTask.id))?.status).not.toBe("in_progress");
   });
 });

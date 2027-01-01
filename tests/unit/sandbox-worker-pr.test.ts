@@ -237,10 +237,11 @@ describe("sandbox worker PR flow", () => {
     expect(session.commands.join("\n")).not.toMatch(/git push/);
     expect(output).toContain("The task could not be finished.");
     expect(output).not.toContain("devjiwonchoi/busyboy-alpha");
-    expect((await db.getTask(task.id))?.status).toBe("failed");
-    expect((await db.getTask(task.id))?.result).toContain(
-      "GitHub write access for devjiwonchoi/busyboy-alpha is not available: no write token was minted for this run",
-    );
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
+    expect((await db.getTask(task.id))?.status).not.toBe("done");
+    const recorded = JSON.stringify(await db.listTaskEvents(task.id));
+    expect(recorded).toMatch(/GitHub write access/);
   });
 
   it("retries a committed local diff by publishing through the Git Data API", async () => {

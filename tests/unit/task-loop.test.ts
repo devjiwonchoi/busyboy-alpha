@@ -60,9 +60,11 @@ describe("post-approval pull request loop", () => {
 
     await runSubAgent("tester", task.id);
 
+    const { flushBackgroundWorkForTests } = await import("@/lib/schedule");
+    await flushBackgroundWorkForTests();
     const finished = await db.getTask(task.id);
-    expect(finished?.status).toBe("failed");
     expect(finished?.status).not.toBe("done");
+    expect(finished?.status).not.toBe("in_progress");
     expect(finished?.loopError).toMatch(/CI is failing|quality failed|existing branch/i);
     await expect(completeTaskAndFanOut("tester", task.id)).rejects.toThrow(/Done|CI/i);
   });

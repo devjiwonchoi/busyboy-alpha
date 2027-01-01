@@ -72,6 +72,7 @@ export const FORCE_ROUTER_ERROR_MESSAGE = "__BUSYBOY_FORCE_ROUTER_ERROR__";
 export const FORCE_WORKER_ERROR_INTENTION = "__BUSYBOY_FORCE_WORKER_ERROR__";
 export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
 export const FORCE_STALL_TASK_INTENTION = "__BUSYBOY_STALL_TASK__";
+export const FORCE_STALL_EXHAUST_INTENTION = "__BUSYBOY_STALL_EXHAUST__";
 export const FORCE_SLOW_PLAN_INTENTION = "__BUSYBOY_SLOW_PLAN__";
 export const FORCE_PR_RESULT_INTENTION = "__BUSYBOY_PR_RESULT__";
 export const FORCE_SCREENSHOT_RESULT_INTENTION = "__BUSYBOY_SCREENSHOT_RESULT__";
@@ -144,17 +145,29 @@ export const mockProvider: AgentProvider = {
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
     }
-    if (intention.includes(FORCE_STALL_TASK_INTENTION) && taskId && userId) {
+    if (
+      (intention.includes(FORCE_STALL_TASK_INTENTION) ||
+        intention.includes(FORCE_STALL_EXHAUST_INTENTION)) &&
+      taskId &&
+      userId
+    ) {
       const { createScopedDb } = await import("../db/scoped");
       const db = createScopedDb(userId);
       const events = await db.listTaskEvents(taskId);
-      const retried = events.some((event) => event.type === "retried");
-      if (!retried) {
+      const recovered = events.some((event) => event.type === "recovery_attempt");
+      const exhaust = intention.includes(FORCE_STALL_EXHAUST_INTENTION);
+      if (exhaust || !recovered) {
         await db.updateTask(taskId, { loopPhase: "implement" });
         const started = Date.now();
+        const initial = await db.getTask(taskId);
+        const startAttempt = initial?.recoveryAttempt ?? 0;
         while (Date.now() - started < 50_000) {
           const current = await db.getTask(taskId);
-          if (!current || current.status !== "in_progress") {
+          if (
+            !current ||
+            current.status !== "in_progress" ||
+            (current.recoveryAttempt ?? 0) > startAttempt
+          ) {
             return {
               summary: "Stopped after the run stalled.",
               finding: undefined,
