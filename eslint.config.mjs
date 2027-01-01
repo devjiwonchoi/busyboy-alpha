@@ -61,6 +61,7 @@ const eslintConfig = defineConfig([
             "sr-only",
             "pb-safe",
             "h-safe",
+            "skip-undo-toast",
             "status-icon",
             "status-done",
             "status-running",
