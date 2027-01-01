@@ -4,7 +4,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { FormError } from "@/components/form-error";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
@@ -15,9 +15,15 @@ export function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   return (
     <form
+      method="post"
       className="flex flex-col gap-3"
       onSubmit={async (event) => {
         event.preventDefault();
@@ -50,7 +56,7 @@ export function SignInForm() {
         />
       </Field>
       {error ? <FormError data-testid="sign-in-error">{error}</FormError> : null}
-      <Button type="submit" className="min-h-11">
+      <Button type="submit" className="min-h-11" disabled={!hydrated}>
         Continue
       </Button>
     </form>
