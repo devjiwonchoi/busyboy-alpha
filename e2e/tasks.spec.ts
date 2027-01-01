@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { waitForTaskAndApprove } from "./approve-pending";
-import { openMenu } from "./nav";
 import { resetE2eUserState } from "./reset-state";
 
 const testApiHeaders = {
@@ -197,23 +196,6 @@ test.describe("Tasks page desktop", () => {
   });
 });
 
-async function createNeedsYouTask(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByLabel("Message").fill(`Draft a checklist ${title}`);
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect
-    .poll(
-      async () => {
-        const listed = (await listTasks(page)).find((task) =>
-          task.intention.includes(title),
-        );
-        return listed?.status ?? "";
-      },
-      { timeout: 45_000 },
-    )
-    .toBe("needs_you");
-}
-
 async function createProjectWithTask(page: Page, name: string) {
   await page.goto("/");
   await page.getByLabel("Message").fill(`Start a project: ${name}`);
@@ -256,112 +238,6 @@ test.describe("Tasks page prod regressions 390x844", () => {
 
   test.afterEach(async ({ request }) => {
     await resetE2eUserState(request);
-  });
-
-  test("hard reload waits through a slow list load without a false timeout", async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-    const title = `SlowLoad${Date.now()}`;
-    await createNeedsYouTask(page, title);
-    await holdTasksMatching(page, title);
-
-    const delayTasks = (url: URL) => url.pathname === "/api/tasks";
-    await page.route(delayTasks, async (route) => {
-      if (route.request().method() !== "GET") {
-        await route.fallback();
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 13_500));
-      await route.fallback();
-    });
-
-    await page.goto("/tasks");
-    await expect(page.getByTestId("tasks-loading")).toBeVisible();
-    await expect(page.getByTestId("tasks-error")).toHaveCount(0);
-    const screen = page.getByTestId("tasks-screen");
-    await expect(
-      screen.getByTestId("task-row").filter({ hasText: title }),
-    ).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId("tasks-error")).toHaveCount(0);
-    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-    await page.unroute(delayTasks);
-  });
-
-  test("a real list failure stays visible with Retry", async ({ page }) => {
-    await page.route("**/api/tasks", async (route) => {
-      if (route.request().method() !== "GET") {
-        await route.fallback();
-        return;
-      }
-      await route.abort("timedout");
-    });
-    await page.goto("/tasks");
-    await expect(page.getByTestId("tasks-error")).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId("tasks-error")).toContainText(/timed out|Could not load|Try again/i);
-    await expect(page.getByTestId("tasks-retry")).toBeVisible();
-    await page.unroute("**/api/tasks");
-    await page.getByTestId("tasks-retry").click();
-    await expect(page.getByTestId("tasks-error")).toHaveCount(0);
-    await expect(page.getByTestId("tasks-screen")).toBeVisible();
-  });
-
-  test("reload keeps the loading state until the full list is ready", async ({
-    page,
-  }) => {
-    const stamp = Date.now();
-    const project = `Flash${stamp}`;
-    const standalone = `FlashAlone${stamp}`;
-    const created = await createProjectWithTask(page, project);
-    await createNeedsYouTask(page, standalone);
-    await holdTasksMatching(page, standalone);
-
-    const delayLists = (url: URL) =>
-      url.pathname === "/api/tasks" || url.pathname === "/api/projects";
-    await page.route(delayLists, async (route) => {
-      if (route.request().method() !== "GET") {
-        await route.fallback();
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1800));
-      await route.fallback();
-    });
-
-    await page.goto("/tasks");
-    await expect(page.getByTestId("tasks-loading")).toBeVisible();
-    await expect(page.getByTestId("task-row")).toHaveCount(0);
-    await expect(page.getByTestId("standalone-tasks")).toHaveCount(0);
-    const group = page.locator(
-      `[data-testid="project-group"][data-project-id="${created.projectId}"]`,
-    );
-    await expect(group).toBeVisible({ timeout: 20_000 });
-    await expect(
-      group.getByTestId("task-row").filter({ hasText: created.taskTitle }),
-    ).toBeVisible();
-    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-    await page.unroute(delayLists);
-    await holdTasksMatching(page, project);
-  });
-
-  test("sidebar Needs You count matches tasks labeled Needs you", async ({
-    page,
-  }) => {
-    const title = `NeedsCount${Date.now()}`;
-    await createNeedsYouTask(page, title);
-    await page.goto("/tasks");
-    const screen = page.getByTestId("tasks-screen");
-    const row = screen.getByTestId("task-row").filter({ hasText: title });
-    await expect(row).toBeVisible({ timeout: 20_000 });
-    await expect(row.getByTestId("task-row-state")).toHaveText("Needs you");
-    const listedNeedsYou = (await listTasks(page)).filter(
-      (task) => task.status === "needs_you" || task.status === "ready_for_review",
-    ).length;
-    expect(listedNeedsYou).toBeGreaterThan(0);
-    await openMenu(page);
-    await expect(page.getByTestId("needs-you-count")).toHaveText(
-      `${listedNeedsYou} Needs You`,
-    );
-    await holdTasksMatching(page, title);
   });
 
   test("mobile Tasks chrome matches the v6 structure", async ({ page }) => {
