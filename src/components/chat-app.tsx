@@ -2,7 +2,15 @@
 
 import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { ComposerAttachments } from "@/components/composer-attachments";
+import {
+  ComposerAttachments,
+  ComposerSendButton,
+} from "@/components/composer-attachments";
+import {
+  DECISION_CARD_CLASS,
+  PRIMARY_ACTION_CLASS,
+  SECONDARY_ACTION_CLASS,
+} from "@/components/action-styles";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { isPublicHttpUrl } from "@/lib/public-http-url";
@@ -1197,6 +1205,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   ];
   const pendingCount = pendingItems.length;
   const pushed = view !== "chat";
+  const showHeaderBack =
+    pushed && !(desktopNav && (view === "tasks" || view === "memory"));
   const selectedProjectName =
     view === "project"
       ? (projectDetail?.project.name ??
@@ -1337,10 +1347,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </AppDrawer>
       )}
 
-      <div className="mx-auto flex min-h-0 min-w-0 flex-1 flex-col md:max-w-3xl">
+      <div className="mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col md:max-w-3xl">
         <AppHeader
           title={headerTitle}
-          pushed={pushed}
+          pushed={showHeaderBack}
           pendingCount={pendingCount}
           right={view === "chat" ? "new-chat" : view === "memory" ? "search" : "none"}
           backTestId={backTestId}
@@ -1552,39 +1562,46 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
         {view === "project" ? (
           <form
-            className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             onSubmit={(event) => {
               event.preventDefault();
               const text = projectDraft.trim();
               if (!text || projectSending) return;
+              if (composerAttachments.length > 0) {
+                setAttachmentError("Send attachments from Jarvis chat.");
+                return;
+              }
               setProjectSending(true);
               void sendProjectMessage(text)
                 .then(() => setProjectDraft(""))
                 .finally(() => setProjectSending(false));
             }}
           >
-            <div className="flex items-end gap-2">
+            <ComposerAttachments
+              items={composerAttachments}
+              error={attachmentError}
+              pasteTarget={() =>
+                document.querySelector('textarea[aria-label="Project message"]')
+              }
+              onAdd={addComposerFiles}
+              onRemove={removeComposerAttachment}
+              onReject={setAttachmentError}
+            >
               <Textarea
                 aria-label="Project message"
-                className="min-h-11 flex-1"
+                className="composer-field min-h-11 flex-1"
                 style={{ minHeight: 44 }}
                 value={projectDraft}
                 onValueChange={setProjectDraft}
                 submitShortcut="enter"
                 placeholder={composerPlaceholder}
               />
-              <Button
-                type="submit"
-                className="min-h-11 min-w-11"
-                style={{ minHeight: 44, minWidth: 44 }}
-              >
-                Send
-              </Button>
-            </div>
+              <ComposerSendButton disabled={projectSending} />
+            </ComposerAttachments>
           </form>
         ) : (
           <form
-            className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
@@ -1604,20 +1621,14 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             >
               <Textarea
                 aria-label="Message"
-                className="min-h-11 flex-1"
+                className="composer-field min-h-11 flex-1"
                 style={{ minHeight: 44 }}
                 value={draft}
                 onValueChange={setDraft}
                 submitShortcut="enter"
                 placeholder={composerPlaceholder}
               />
-              <Button
-                type="submit"
-                className="min-h-11 min-w-11"
-                style={{ minHeight: 44, minWidth: 44 }}
-              >
-                Send
-              </Button>
+              <ComposerSendButton />
             </ComposerAttachments>
           </form>
         )}
@@ -1881,7 +1892,7 @@ function ConnectorConfirmationCard({
   const showActions = !decision;
   return (
     <section
-      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className={DECISION_CARD_CLASS}
       data-testid="connector-confirmation-card"
       data-action-id={actionId}
       data-message-id={message.id}
@@ -1902,7 +1913,7 @@ function ConnectorConfirmationCard({
       {showActions ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="connector-confirm-approve"
             onClick={() => onConfirm(actionId, "approve")}
@@ -1910,7 +1921,7 @@ function ConnectorConfirmationCard({
             Approve
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="connector-confirm-hold"
             onClick={() => onConfirm(actionId, "hold")}
@@ -1957,7 +1968,7 @@ function ProjectPlanCard({
   const showActions = !decision;
   return (
     <section
-      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className={DECISION_CARD_CLASS}
       data-testid="project-plan-card"
       data-plan-id={planId}
     >
@@ -1978,7 +1989,7 @@ function ProjectPlanCard({
       {showActions ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="project-plan-approve"
             onClick={() => onConfirm(planId, "approve")}
@@ -1986,7 +1997,7 @@ function ProjectPlanCard({
             Approve
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="project-plan-edit"
             onClick={() => onConfirm(planId, "edit")}
@@ -2060,7 +2071,7 @@ function ConfirmationCard({
 
   return (
     <section
-      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className={DECISION_CARD_CLASS}
       data-testid="confirmation-card"
       data-task-id={taskId}
       data-message-id={message.id}
@@ -2077,7 +2088,7 @@ function ConfirmationCard({
       {showActions ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="confirm-approve"
             onClick={() => onConfirm(taskId, "approve")}
@@ -2085,7 +2096,7 @@ function ConfirmationCard({
             Approve
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="confirm-edit"
             onClick={() => onConfirm(taskId, "edit")}
@@ -2093,7 +2104,7 @@ function ConfirmationCard({
             Request Edit
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="confirm-hold"
             onClick={() => onConfirm(taskId, "hold")}

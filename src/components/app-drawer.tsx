@@ -22,6 +22,75 @@ function statusDotClass(project: ProjectListItem) {
   return "border border-zinc-400 bg-transparent";
 }
 
+function DrawerIcon({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-[var(--ui-foreground)]"
+    >
+      {children}
+    </span>
+  );
+}
+
+function JarvisIcon() {
+  return (
+    <DrawerIcon>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H12l-4 4v-4H7.5A2.5 2.5 0 0 1 5 12.5Z" />
+      </svg>
+    </DrawerIcon>
+  );
+}
+
+function OverviewIcon() {
+  return (
+    <DrawerIcon>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
+      </svg>
+    </DrawerIcon>
+  );
+}
+
+function MemoryIcon() {
+  return (
+    <DrawerIcon>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m12 4 8 4-8 4-8-4 8-4Z" />
+        <path d="m4 12 8 4 8-4" />
+        <path d="m4 16 8 4 8-4" />
+      </svg>
+    </DrawerIcon>
+  );
+}
+
+function SettingsIcon() {
+  return (
+    <DrawerIcon>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.8l1.6 1.6M17.6 15.6l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.2l1.6-1.6M17.6 8.4l1.6-1.6" />
+      </svg>
+    </DrawerIcon>
+  );
+}
+
+function UsageIcon() {
+  return (
+    <DrawerIcon>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 19V10" />
+        <path d="M12 19V5" />
+        <path d="M19 19v-7" />
+      </svg>
+    </DrawerIcon>
+  );
+}
+
 function AgentAvatar({ name }: { name: string }) {
   return (
     <span
@@ -86,30 +155,35 @@ export function DrawerBody({
               testId="drawer-jarvis"
               selected={view === "chat"}
               label="Jarvis"
+              icon={<JarvisIcon />}
               onClick={onJarvis}
             />
             <DrawerRow
               testId="drawer-overview"
               selected={view === "tasks"}
               label="Overview"
+              icon={<OverviewIcon />}
               onClick={onOverview}
             />
             <DrawerRow
               testId="memory-link"
               selected={view === "memory"}
               label="Memory"
+              icon={<MemoryIcon />}
               onClick={onMemory}
             />
             <DrawerRow
               testId="settings-link"
               selected={view === "settings"}
               label="Settings"
+              icon={<SettingsIcon />}
               onClick={onSettings}
             />
             <DrawerRow
               testId="usage-link"
               selected={view === "usage"}
               label="Usage"
+              icon={<UsageIcon />}
               onClick={onUsage}
             />
           </div>
@@ -218,11 +292,13 @@ function DrawerRow({
   testId,
   selected,
   label,
+  icon,
   onClick,
 }: {
   testId: string;
   selected: boolean;
   label: string;
+  icon: ReactNode;
   onClick: () => void;
 }) {
   return (
@@ -230,12 +306,13 @@ function DrawerRow({
       type="button"
       data-testid={testId}
       aria-current={selected ? "page" : undefined}
-      className={`flex min-h-11 w-full items-center rounded-xl px-3 text-left text-base ${
+      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-base ${
         selected ? "bg-[var(--ui-background)] font-semibold" : "font-medium"
       }`}
       style={{ minHeight: 44 }}
       onClick={onClick}
     >
+      {icon}
       {label}
     </button>
   );

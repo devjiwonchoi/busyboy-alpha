@@ -1559,6 +1559,8 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("project-task-row").first().click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("detail-back")).toBeVisible();
+    await expect(page.getByTestId("task-loop-stepper")).toBeVisible();
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
     await expect(page.getByTestId("project-screen")).toBeVisible();
@@ -1575,6 +1577,9 @@ test.describe("mobile chat 390x844", () => {
       timeout: 45_000,
     });
     await expect(page.getByTestId("menu-decision-count")).toBeVisible();
+    const decisionReply = page.getByTestId("chat-bubble-agent").last();
+    await expect(decisionReply).toContainText("Approve the merge card to continue.");
+    await expect(decisionReply.getByTestId("web-search-sources")).toHaveCount(0);
     await shot(page, "after-05-decision-in-chat.png", { fullPage: false, scale: "css" });
 
     await openMenu(page);
@@ -1612,5 +1617,20 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "after-02-drawer-open.png", { fullPage: false });
     await closeMenu(page);
     await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
+  });
+
+  test("desktop sidebar hides Back on Overview and Memory", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openChat(page);
+    await expect(page.getByTestId("app-drawer")).toBeVisible();
+    await expect(page.getByTestId("open-menu")).toBeHidden();
+    await page.getByTestId("drawer-overview").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await expect(page.getByTestId("tasks-back")).toHaveCount(0);
+    await page.getByTestId("memory-link").click();
+    await expect(page.getByTestId("memory-screen")).toBeVisible();
+    await expect(page.getByTestId("memory-back")).toHaveCount(0);
+    await page.getByTestId("settings-link").click();
+    await expect(page.getByTestId("settings-back")).toBeVisible();
   });
 });

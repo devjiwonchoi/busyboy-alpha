@@ -68,6 +68,13 @@ function clockDateFromSystem(system?: string): string | null {
   return match?.[1] ?? null;
 }
 
+function mockNeedsPublicWeb(message: string): boolean {
+  if (/\bmerge\b/i.test(message) && /github\.com\/.+\/pull\/\d+/i.test(message)) {
+    return false;
+  }
+  return /\b(search|latest|look up|today|news)\b|검색|최신|오늘|뉴스/i.test(message);
+}
+
 export async function runMockMainModel(input: {
   message: string;
   tools: Record<string, ExecutableTool>;
@@ -78,10 +85,7 @@ export async function runMockMainModel(input: {
   const message = input.message.trim();
   const clockDate = clockDateFromSystem(input.system);
   if (input.phase === "web") {
-    if (
-      /https?:\/\/\S+/i.test(message) ||
-      /\b(search|latest|look up|today|news)\b|검색|최신|오늘|뉴스/i.test(message)
-    ) {
+    if (mockNeedsPublicWeb(message)) {
       await callTool(input.tools, "web_search", {
         query: message.slice(0, 128),
         ...(clockDate && /\b(today|news|latest)\b|오늘|뉴스|최신/i.test(message)
@@ -228,7 +232,7 @@ export async function runMockMainModel(input: {
     return status.reply ?? "No tasks yet.";
   }
 
-  if (/https?:\/\/\S+/i.test(message) || /\b(search|latest|look up|today|news)\b|검색|최신|오늘|뉴스/i.test(message)) {
+  if (mockNeedsPublicWeb(message)) {
     if (input.tools.web_search) {
       const search = (await callTool(input.tools, "web_search", {
         query: message.slice(0, 128),
