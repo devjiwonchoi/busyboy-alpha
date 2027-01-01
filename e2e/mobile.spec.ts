@@ -1089,8 +1089,16 @@ test.describe("mobile chat 390x844", () => {
     await openOverview(page);
     await expect(page).toHaveURL(/\/tasks/);
     await page.getByTestId("tasks-view-all").click();
-    await page.getByTestId("closed-toggle").click();
-    await page.getByTestId("task-row").filter({ hasText: goal }).click();
+    await expect(page.getByTestId("tasks-view-all")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
+    const usageRow = page.getByTestId("task-row").filter({ hasText: goal });
+    if ((await usageRow.count()) === 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await usageRow.click();
     await expect(page).toHaveURL(/\/tasks\/\d+$/);
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("task-usage")).toContainText("$");
