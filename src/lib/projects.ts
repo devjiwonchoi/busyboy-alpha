@@ -23,6 +23,11 @@ import {
 import { extractGithubRepoFullName } from "./agent/sandbox-security";
 import { resolveProjectRepoFullName } from "./github-read";
 import type { ProjectRoadmapPlan } from "./agent/project-roadmap";
+import {
+  hashProjectPlanScope,
+  projectPlanScopesEqual,
+  type ProjectPlanScope,
+} from "./agent/project-plan-scope";
 
 export async function createProjectFromChat(
   userId: string,
@@ -91,7 +96,9 @@ export async function insertProjectPlanCard(
     name: string;
     goal: string;
     completionCriterion: string;
-    milestones: Array<{ title: string; tasks: Array<{ intention: string }> }>;
+    milestones: ProjectRoadmapPlan["milestones"];
+    repoFullName?: string | null;
+    reviewHash?: string | null;
     inReplyTo?: string;
     started?: boolean;
     tainted?: boolean;
@@ -121,6 +128,8 @@ export async function insertProjectPlanCard(
           goal: input.goal,
           completionCriterion: input.completionCriterion,
           milestones: input.milestones,
+          repoFullName: input.repoFullName ?? null,
+          reviewHash: input.reviewHash ?? null,
           status: "needs_you",
         })
       : {
@@ -130,6 +139,8 @@ export async function insertProjectPlanCard(
           goal: input.goal,
           completionCriterion: input.completionCriterion,
           milestones: input.milestones,
+          repoFullName: input.repoFullName ?? null,
+          reviewHash: input.reviewHash ?? null,
           status: "needs_you",
         },
   });
@@ -142,11 +153,28 @@ export async function insertProjectPlanCard(
   });
 }
 
+function planScopeFromStored(
+  plan: {
+    goal: string;
+    completionCriterion: string;
+    milestones: ProjectPlanScope["milestones"];
+  },
+  repoFullName: string | null,
+): ProjectPlanScope {
+  return {
+    goal: plan.goal,
+    completionCriterion: plan.completionCriterion,
+    repoFullName,
+    milestones: plan.milestones,
+  };
+}
+
 export async function applyProjectPlanConfirmation(
   userId: string,
   planId: string,
   action: "approve" | "edit" | "hold",
   inReplyTo?: string,
+  reviewHash?: string,
 ) {
   const db = createScopedDb(userId);
   const plan = await db.getProjectPlan(planId);
@@ -181,12 +209,48 @@ export async function applyProjectPlanConfirmation(
   }
 
   if (plan.status === "approved") return plan;
+  const currentScope = planScopeFromStored(plan, project.repoFullName ?? null);
+  const currentHash = hashProjectPlanScope(currentScope);
+  if (plan.reviewHash && plan.reviewHash !== currentHash) {
+    throw new Error("The project plan changed after it was shown for review.");
+  }
+  if (reviewHash && reviewHash !== currentHash) {
+    throw new Error("The approved roadmap does not match the reviewed plan.");
+  }
+  const card = (await db.listMainMessages()).find(
+    (row) => row.kind === "confirmation" && row.payload?.projectPlanId === planId,
+  );
+  const cardMilestones = Array.isArray(card?.payload?.milestones)
+    ? (card?.payload?.milestones as ProjectPlanScope["milestones"])
+    : null;
+  if (
+    cardMilestones &&
+    !projectPlanScopesEqual(currentScope, {
+      goal: typeof card?.payload?.goal === "string" ? card.payload.goal : plan.goal,
+      completionCriterion:
+        typeof card?.payload?.completionCriterion === "string"
+          ? card.payload.completionCriterion
+          : plan.completionCriterion,
+      repoFullName:
+        typeof card?.payload?.repoFullName === "string" || card?.payload?.repoFullName === null
+          ? (card.payload.repoFullName as string | null)
+          : project.repoFullName ?? null,
+      milestones: cardMilestones,
+    })
+  ) {
+    throw new Error("The approved roadmap does not match the reviewed plan card.");
+  }
   const claimed = await db.claimProjectPlanApproval(planId);
   if (!claimed) {
     const current = await db.getProjectPlan(planId);
     if (current?.status === "approved") return current;
     throw new Error(`Cannot approve a project plan in status ${current?.status ?? "missing"}`);
   }
+  await db.updateProjectPlan(planId, {
+    reviewHash: currentHash,
+    approvedHash: currentHash,
+    approvedSnapshot: plan.milestones,
+  });
   await db.setProjectPlanDecision(planId, "approve");
   await cancelNeedsYouReminders(userId, { projectPlanId: planId });
   await wakeProjectAgent(userId, project.id, {

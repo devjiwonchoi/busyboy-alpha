@@ -26,6 +26,7 @@ import {
   gatherRepoCodeContext,
 } from "../github-read";
 import { historyHasTaint, repoContextIsUntrusted } from "./taint";
+import { hashProjectPlanScope } from "./project-plan-scope";
 
 export type ProjectAgentEvent =
   | { type: "user_message"; message: string; thread: "main" | "project" }
@@ -114,6 +115,11 @@ async function designRoadmap(
   });
   const tainted = repoContextIsUntrusted(code);
   const repoContext = formatRepoCodeContext(code);
+  // Repo files are attacker-controlled. When this planner reads them, private
+  // memories stay out of the prompt so injected README/AGENTS text cannot steer
+  // the model into copying those memories into task end states that later land
+  // in a pull request. The user reviews the full task bodies on the plan card.
+  const planningMemories = tainted ? [] : memories;
   const testDesigner = getRoadmapDesignerForTests();
   if (testDesigner) {
     return {
@@ -121,7 +127,7 @@ async function designRoadmap(
       roadmap: await testDesigner({
         projectName,
         message,
-        memories,
+        memories: planningMemories,
         repoContext,
       }),
     };
@@ -136,7 +142,7 @@ async function designRoadmap(
     prompt: [
       `Project name: ${projectName}`,
       `User request: ${message}`,
-      `Memories:\n${memories.join("\n") || "(none)"}`,
+      `Memories:\n${planningMemories.join("\n") || "(none)"}`,
       repoContext,
     ].join("\n"),
   });
@@ -207,6 +213,12 @@ export async function wakeProjectAgent(
       goal: roadmap.goal,
       completionCriterion: roadmap.completionCriterion,
       milestones: roadmap.milestones,
+      reviewHash: hashProjectPlanScope({
+        goal: roadmap.goal,
+        completionCriterion: roadmap.completionCriterion,
+        repoFullName: project.repoFullName ?? null,
+        milestones: roadmap.milestones,
+      }),
     });
     return { plan, roadmap, tainted: planTainted };
   }
@@ -214,10 +226,26 @@ export async function wakeProjectAgent(
   if (event.type === "plan_approved") {
     const plan = await db.getProjectPlan(event.planId);
     if (!plan) throw new Error("Project plan not found");
+    const snapshot = plan.approvedSnapshot ?? plan.milestones;
+    const currentHash = hashProjectPlanScope({
+      goal: plan.goal,
+      completionCriterion: plan.completionCriterion,
+      repoFullName: project.repoFullName ?? null,
+      milestones: plan.milestones,
+    });
+    const snapshotHash = hashProjectPlanScope({
+      goal: plan.goal,
+      completionCriterion: plan.completionCriterion,
+      repoFullName: project.repoFullName ?? null,
+      milestones: snapshot,
+    });
+    if (!plan.approvedHash || plan.approvedHash !== currentHash || plan.approvedHash !== snapshotHash) {
+      throw new Error("The project plan changed after approval, so tasks were not started.");
+    }
     const createdTaskIds: string[] = [];
     const keyToTaskId = new Map<string, string>();
 
-    for (const [index, milestone] of plan.milestones.entries()) {
+    for (const [index, milestone] of snapshot.entries()) {
       const row = await db.insertMilestone({
         projectId,
         title: milestone.title,

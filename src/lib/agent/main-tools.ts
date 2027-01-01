@@ -346,6 +346,8 @@ export function createMainTools(ctx: MainToolContext) {
             goal: created.plan.goal,
             completionCriterion: created.plan.completionCriterion,
             milestones: created.plan.milestones,
+            repoFullName: created.project.repoFullName,
+            reviewHash: created.plan.reviewHash,
             inReplyTo: ctx.messageId,
             started: selfApprove,
             tainted: !selfApprove,

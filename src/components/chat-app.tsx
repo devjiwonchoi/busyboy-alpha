@@ -1046,10 +1046,17 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       );
     });
     try {
+      const reviewHash = [...messages]
+        .reverse()
+        .find((row) => row.kind === "confirmation" && row.payload?.projectPlanId === planId)
+        ?.payload?.reviewHash;
       const response = await clientFetch(`/api/projects/plans/${planId}/confirm`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({
+          action,
+          ...(typeof reviewHash === "string" ? { reviewHash } : {}),
+        }),
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -2008,10 +2015,22 @@ function ProjectPlanCard({
 }) {
   const planId = String(message.payload?.projectPlanId ?? "");
   const name = typeof message.payload?.name === "string" ? message.payload.name : "Project";
+  const goal = typeof message.payload?.goal === "string" ? message.payload.goal : "";
+  const completionCriterion =
+    typeof message.payload?.completionCriterion === "string"
+      ? message.payload.completionCriterion
+      : "";
+  const repoFullName =
+    typeof message.payload?.repoFullName === "string" ? message.payload.repoFullName : "";
   const milestones = Array.isArray(message.payload?.milestones)
     ? (message.payload?.milestones as Array<{
         title?: string;
-        tasks?: Array<{ intention?: string }>;
+        completionCriterion?: string;
+        tasks?: Array<{
+          intention?: string;
+          endState?: string;
+          steps?: string[];
+        }>;
       }>)
     : [];
   const decision =
@@ -2027,16 +2046,56 @@ function ProjectPlanCard({
       data-plan-id={planId}
     >
       <strong className="text-[15px]">{name}</strong>
+      {goal ? <p className="text-sm">{goal}</p> : null}
+      {completionCriterion ? (
+        <p className="text-sm text-zinc-600">Done when: {completionCriterion}</p>
+      ) : null}
+      {repoFullName ? (
+        <p className="text-sm text-zinc-600">Repository: {repoFullName}</p>
+      ) : null}
       <ol className="flex flex-col gap-2">
         {milestones.map((milestone, index) => (
-          <li key={milestone.title} className="flex items-baseline justify-between gap-3 text-sm">
-            <span>
-              {index + 1}  {milestone.title}
-            </span>
-            <span className="shrink-0 text-zinc-500">
-              {(milestone.tasks ?? []).length} task
-              {(milestone.tasks ?? []).length === 1 ? "" : "s"}
-            </span>
+          <li key={`${milestone.title}-${index}`} className="text-sm">
+            <details open={milestones.length === 1}>
+              <summary className="flex cursor-pointer items-baseline justify-between gap-3">
+                <span>
+                  {index + 1}  {milestone.title}
+                </span>
+                <span className="shrink-0 text-zinc-500">
+                  {(milestone.tasks ?? []).length} task
+                  {(milestone.tasks ?? []).length === 1 ? "" : "s"}
+                </span>
+              </summary>
+              {milestone.completionCriterion ? (
+                <p className="mt-2 text-zinc-600">{milestone.completionCriterion}</p>
+              ) : null}
+              <ul className="mt-2 flex flex-col gap-2">
+                {(milestone.tasks ?? []).map((task, taskIndex) => (
+                  <li
+                    key={`${task.intention ?? "task"}-${taskIndex}`}
+                    className="rounded-lg bg-zinc-50 px-3 py-2"
+                    data-testid="project-plan-task"
+                  >
+                    <p className="font-medium">{task.intention}</p>
+                    {task.endState ? (
+                      <p className="mt-1 text-zinc-600">End state: {task.endState}</p>
+                    ) : null}
+                    {(task.steps ?? []).length > 0 ? (
+                      <ol className="mt-1 list-decimal pl-4 text-zinc-600">
+                        {(task.steps ?? []).map((step) => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ol>
+                    ) : null}
+                    {repoFullName ? (
+                      <p className="mt-1 text-zinc-500">
+                        Pull request target: {repoFullName}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </li>
         ))}
       </ol>

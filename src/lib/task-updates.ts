@@ -36,6 +36,7 @@ export async function promoteDependentTodos(userId: string, parentTaskId: string
       editRequested: false,
     });
     if (!updated) continue;
+    await db.setLatestConfirmationDecision(child.id, "approve");
     await db.insertTaskEvent({
       taskId: child.id,
       type: "unblocked",

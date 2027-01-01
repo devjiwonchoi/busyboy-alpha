@@ -1019,6 +1019,8 @@ export async function runSubAgent(
     if (task.status !== "in_progress") {
       throw new UnapprovedTaskError(taskId, task.status);
     }
+    const { assertApprovedTaskScope } = await import("./approved-task-scope");
+    await assertApprovedTaskScope(userId, taskId);
 
     const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
 
