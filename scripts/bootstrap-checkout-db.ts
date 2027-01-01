@@ -96,6 +96,9 @@ async function runMigrations(ddl: DdlModule, query: QueryFn): Promise<void> {
   await runSqlList(query, asSqlList(ddl.CONNECTOR_CONNECTION_GENERATION_SQL));
   await runSql(query, asSql(ddl.USER_SETTINGS_AI_GATEWAY_KEY_SQL));
   await runSql(query, asSql(ddl.USER_SETTINGS_REMINDER_MINUTES_SQL));
+  await runSql(query, asSql(ddl.USER_SETTINGS_TIMEZONE_SQL));
+  await runSql(query, asSql(ddl.USER_SETTINGS_SHARED_CREDIT_CAP_SQL));
+  await runSql(query, asSql(ddl.USAGE_LOGS_CREDIT_SOURCE_SQL));
   await runSql(query, asSql(ddl.ATTACHMENTS_TABLE_SQL));
   await runSqlList(query, asSqlList(ddl.ATTACHMENTS_INDEX_SQL));
   await runSql(query, asSql(ddl.TASK_RETROS_TABLE_SQL));

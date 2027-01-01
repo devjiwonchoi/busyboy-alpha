@@ -30,6 +30,11 @@ export function getCapturedUserGatewayApiKey(): string | undefined {
   return key ? key : undefined;
 }
 
+export function getCapturedUserGatewayUserId(): string | undefined {
+  const userId = userGatewayKeyStore.getStore()?.userId?.trim();
+  return userId ? userId : undefined;
+}
+
 export function normalizeAiGatewayApiKey(
   value: string | null | undefined,
 ): string | null {

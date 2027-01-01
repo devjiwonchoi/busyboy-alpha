@@ -10,6 +10,7 @@ import { NotificationsSettings } from "@/components/notifications-settings";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
+import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
 
 type CatalogModel = {
   id: string;
@@ -24,6 +25,11 @@ type SettingsPayload = {
   effectiveWorkerModel: string;
   aiGatewayKeyConfigured: boolean;
   aiGatewayKeySuffix: string | null;
+  sharedCredit?: {
+    applies: boolean;
+    spentUsd: number;
+    capUsd: number;
+  };
 };
 
 const AI_GATEWAY_KEY_CREATE_URL =
@@ -172,7 +178,9 @@ export function SettingsView({
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
   const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
   const [modelRowOpen, setModelRowOpen] = useState(false);
-  const [gatewayRowOpen, setGatewayRowOpen] = useState(false);
+  const [gatewayRowOpen, setGatewayRowOpen] = useState(
+    () => typeof window !== "undefined" && window.location.hash === "#ai-gateway-key",
+  );
   const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -188,6 +196,7 @@ export function SettingsView({
   const [connectorError, setConnectorError] = useState("");
   const [connectorBusyId, setConnectorBusyId] = useState("");
   const settingsEpoch = useRef(0);
+  const gatewaySectionRef = useRef<HTMLElement | null>(null);
 
   async function loadConnectors() {
     const response = await fetch("/api/connectors", { headers }).catch(() => null);
@@ -244,6 +253,19 @@ export function SettingsView({
     setGithub(parsed);
     setGithubError("");
   }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.hash !== "#ai-gateway-key") return;
+    const timer = window.setTimeout(() => {
+      gatewaySectionRef.current?.scrollIntoView({ block: "center" });
+      const input = document.querySelector<HTMLInputElement>(
+        '[data-testid="settings-gateway-key-input"]',
+      );
+      input?.focus();
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -539,6 +561,17 @@ export function SettingsView({
               {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
             </span>
           </button>
+          {settings?.sharedCredit?.applies ? (
+            <p
+              data-testid="settings-shared-credit-usage"
+              className="border-b border-[var(--ui-border)] py-3 text-sm text-[var(--ui-muted-foreground)]"
+            >
+              {formatIncludedCreditUsage(
+                settings.sharedCredit.spentUsd,
+                settings.sharedCredit.capUsd,
+              )}
+            </p>
+          ) : null}
         </div>
 
         <nav data-testid="settings-nav-links" className="mb-8 flex flex-col">
@@ -708,6 +741,8 @@ export function SettingsView({
         </section>
 
         <section
+          ref={gatewaySectionRef}
+          id="ai-gateway-key"
           data-testid="settings-gateway-key"
           className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
             gatewayRowOpen ? "" : "hidden"

@@ -8,6 +8,7 @@ import {
 } from "@/components/composer-attachments";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { SharedCreditCapNotice } from "@/components/shared-credit-cap-notice";
 import { MessageAttachments } from "@/components/message-attachments";
 import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
@@ -1947,6 +1948,14 @@ function ChatRow({
     );
   }
 
+  if (message.payload?.sharedCreditCap === true && !message.taskId) {
+    return (
+      <div data-message-id={message.id}>
+        <SharedCreditCapNotice message={message.content} />
+      </div>
+    );
+  }
+
   const eventType =
     typeof message.payload?.eventType === "string" ? message.payload.eventType : "";
   const eventUrl = safeChatHref(
@@ -2512,6 +2521,28 @@ function RecoveryDecisionCard({
   onEditReply: () => void;
 }) {
   const payload = message.payload ?? {};
+  const needsYouKind =
+    payload.needsYouAction &&
+    typeof payload.needsYouAction === "object" &&
+    "kind" in payload.needsYouAction
+      ? String((payload.needsYouAction as { kind?: unknown }).kind ?? "")
+      : "";
+  if (needsYouKind === "add_gateway_key" || payload.sharedCreditCap === true) {
+    return (
+      <div data-message-id={message.id} data-task-id={message.taskId ?? undefined}>
+        <SharedCreditCapNotice
+          message={
+            typeof payload.needsYouAction === "object" &&
+            payload.needsYouAction &&
+            "reason" in payload.needsYouAction &&
+            typeof (payload.needsYouAction as { reason?: unknown }).reason === "string"
+              ? (payload.needsYouAction as { reason: string }).reason
+              : message.content
+          }
+        />
+      </div>
+    );
+  }
   const task = message.taskId
     ? tasks.find((row) => row.id === message.taskId)
     : undefined;

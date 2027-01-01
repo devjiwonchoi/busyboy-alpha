@@ -185,6 +185,15 @@ export async function failRunningTask(
   if (!current || current.status !== "in_progress") {
     return;
   }
+  const { isSharedCreditCapError, parkTaskForSharedCredit } = await import("../shared-credit");
+  if (isSharedCreditCapError(error)) {
+    await parkTaskForSharedCredit({
+      userId,
+      taskId,
+      capUsd: error instanceof Error && "capUsd" in error ? Number((error as { capUsd?: number }).capUsd) : undefined,
+    });
+    return;
+  }
   const formatted = formatErrorForUser(error);
   const structured = structuredResult({
     kind: "failed",
@@ -1141,6 +1150,12 @@ export async function runSubAgent(
     const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
 
     try {
+      const { getSharedCreditStatus, parkTaskForSharedCredit } = await import("../shared-credit");
+      const credit = await getSharedCreditStatus(userId);
+      if (credit.blocked) {
+        await parkTaskForSharedCredit({ userId, taskId, capUsd: credit.capUsd });
+        return "";
+      }
       const { assertApprovedTaskScope } = await import("./approved-task-scope");
       await assertApprovedTaskScope(userId, taskId);
       const startedAttempt = task.recoveryAttempt ?? 0;

@@ -113,6 +113,9 @@ export async function runPublicWebPhase(input: {
 }): Promise<PublicWebRetrieval> {
   if (testDriver) return emptyRetrieval();
 
+  const { assertSharedCreditAvailable } = await import("../shared-credit");
+  await assertSharedCreditAvailable(input.userId);
+
   const clock = formatClockContext(await getUserTimeZone(input.userId));
   const ctx: MainToolContext = {
     userId: input.userId,
@@ -278,6 +281,9 @@ export async function runMainLoop(input: {
       input.historyTainted === true ||
       input.recentMessages.some((row) => row.tainted === true),
   };
+  const { assertSharedCreditAvailable } = await import("../shared-credit");
+  await assertSharedCreditAvailable(input.userId);
+
   if (testDriver) {
     const tools = await createRuntimeMainTools(ctx);
     const text = await testDriver({

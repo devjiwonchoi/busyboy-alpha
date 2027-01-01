@@ -43,6 +43,7 @@ export type RecordUsageInput = {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  creditSource?: "user" | "shared";
 };
 
 type PricingCache = {
@@ -82,10 +83,17 @@ function readGatewayCost(result: unknown): number | null {
   if (!metadata || typeof metadata !== "object") return null;
   const gateway = (metadata as { gateway?: unknown }).gateway;
   if (!gateway || typeof gateway !== "object") return null;
-  const cost = (gateway as { cost?: unknown }).cost;
-  const parsed = asFiniteNumber(cost);
-  if (parsed == null || parsed < 0) return null;
-  return parsed;
+  const record = gateway as {
+    cost?: unknown;
+    generationCost?: unknown;
+    totalCost?: unknown;
+    gatewayCost?: unknown;
+  };
+  for (const value of [record.cost, record.generationCost, record.totalCost, record.gatewayCost]) {
+    const parsed = asFiniteNumber(value);
+    if (parsed != null && parsed >= 0) return parsed;
+  }
+  return null;
 }
 
 function readUsageTokens(result: unknown): {
@@ -226,6 +234,8 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
   const costUsd = asCost(input.costUsd);
   const taskId = input.taskId?.trim() ? input.taskId.trim() : null;
   const model = input.model.trim() || "unknown";
+  const { currentCreditSource } = await import("./shared-credit");
+  const creditSource = input.creditSource ?? currentCreditSource();
 
   const db = await getDb();
   await db.insert(usageLogs).values({
@@ -238,6 +248,7 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
     outputTokens,
     totalTokens,
     costUsd,
+    creditSource,
     createdAt: new Date(),
   });
 
