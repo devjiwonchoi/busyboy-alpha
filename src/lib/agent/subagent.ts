@@ -45,6 +45,7 @@ import {
 import { generateTaskOutcome } from "./outcome";
 import {
   FORCE_PR_RESULT_INTENTION,
+  FORCE_BROWSER_RESULT_INTENTION,
   FORCE_SCREENSHOT_RESULT_INTENTION,
 } from "./mock-provider";
 import {
@@ -382,10 +383,119 @@ async function finishMockPullRequestLoop(
   return monitored.chat;
 }
 
+async function runMockBrowserWorker(userId: string, taskId: string) {
+  const db = createScopedDb(userId);
+  const task = await db.getTask(taskId);
+  if (!task) throw new Error("Task not found");
+  await db.insertTaskEvent({
+    taskId,
+    type: "started",
+    payload: { mode: "browser", steps: task.steps.length },
+  });
+
+  const { createLocalBrowserSession } = await import("./browser-session");
+  const { createBrowserTools } = await import("./browser-tools");
+  const screenshots: Array<{
+    filename: string;
+    bytes: Buffer;
+    mediaType?: string;
+    route: string;
+    viewport: "mobile" | "desktop";
+    width: number;
+    height: number;
+  }> = [];
+  const origin = (process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+  const fixtureUrl = `${origin}/browser-fixture`;
+  const session = createLocalBrowserSession({
+    allowLocalPreview: true,
+    allowTestLocal: true,
+  });
+  const commandsRun: string[] = [];
+  try {
+    const tools = createBrowserTools({
+      session,
+      screenshots: screenshots as never,
+      onCommand: (command) => {
+        commandsRun.push(command);
+      },
+    });
+    const exec = { toolCallId: "browser", messages: [], context: {} };
+    const opened = (await tools.browser_open.execute?.(
+      { url: fixtureUrl, viewport: "mobile" },
+      exec,
+    )) as { ok?: boolean; error?: string };
+    if (!opened?.ok) {
+      throw new Error(opened?.error || "Browser fixture did not open");
+    }
+    await tools.browser_click.execute?.({ selector: "#verify-flow" }, exec);
+    const page = (await tools.browser_read.execute?.({}, exec)) as {
+      ok?: boolean;
+      text?: string;
+      error?: string;
+    };
+    if (!page?.text?.includes("verified")) {
+      throw new Error(page?.error || "Browser fixture flow did not verify");
+    }
+    const shot = (await tools.browser_screenshot.execute?.({}, exec)) as {
+      ok?: boolean;
+      error?: string;
+    };
+    if (!shot?.ok) {
+      throw new Error(shot?.error || "Browser screenshot failed");
+    }
+    const persisted = await persistTaskScreenshots({
+      userId,
+      taskId,
+      screenshots,
+    });
+    const chatScreenshot = persisted[0] ?? null;
+    const detail = [
+      "Browser verification finished.",
+      `Opened ${fixtureUrl}`,
+      `Clicked #verify-flow`,
+      page.text ? `Page text: ${page.text}` : "",
+      commandsRun.length > 0 ? `Commands run: ${commandsRun.join("; ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const structured = structuredResult({ kind: "done" });
+    const summary = composeChatTaskResult(structured);
+    await completeTaskAndFanOut(userId, taskId, detail);
+    await db.insertTaskEvent({
+      taskId,
+      type: "completed",
+      payload: { result: summary, detail, structured, screenshots: persisted },
+    });
+    const resultMessage = await db.insertMessage({
+      role: "assistant",
+      kind: "result",
+      content: summary,
+      taskId,
+      tainted: true,
+      payload: {
+        end_state: task.endState,
+        result: summary,
+        structured,
+        ...(chatScreenshot ? { attachments: [chatScreenshot] } : {}),
+      },
+    });
+    if (chatScreenshot) {
+      await db.bindAttachmentsToMessage([chatScreenshot.id], resultMessage.id);
+    }
+    return summary;
+  } finally {
+    await session.close();
+  }
+}
+
 async function runMockSubAgent(userId: string, taskId: string) {
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task) throw new Error("Task not found");
+
+  if (task.intention.includes(FORCE_BROWSER_RESULT_INTENTION)) {
+    return runMockBrowserWorker(userId, taskId);
+  }
 
   const provider = getAgentProvider();
   const startedAt = Date.now();
@@ -852,6 +962,29 @@ async function runSandboxSubAgent(
       fetchFn: options.fetchFn,
       detail: detailResult,
       selfReviewPassed: true,
+      verifyPreview: async ({ headSha }) => {
+        const { verifyPullRequestPreview } = await import("./verify-preview");
+        const verified = await verifyPullRequestPreview({
+          userId,
+          taskId,
+          intention: task.intention,
+          endState: task.endState,
+          prUrl: result.prUrl!,
+          headSha,
+          repoUrl,
+          githubToken,
+          githubReadToken,
+          fetchFn: options.fetchFn,
+          sandboxFactory: options.sandboxFactory,
+          generateTextFn: options.generateTextFn,
+          model: options.model,
+        });
+        return {
+          ok: verified.ok,
+          note: verified.note,
+          detail: [detailResult, verified.note].filter(Boolean).join("\n\n"),
+        };
+      },
       fixCi: async (logs) => {
         const { taskApprovalStillActive } = await import("./task-loop");
         if (!(await taskApprovalStillActive(userId, taskId))) {

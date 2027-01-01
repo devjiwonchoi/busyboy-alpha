@@ -323,6 +323,11 @@ describe("runSubAgent sandbox integration", () => {
         instructions: string;
       }) => {
         expect(Object.keys(tools).sort()).toEqual([
+          "browser_click",
+          "browser_open",
+          "browser_read",
+          "browser_screenshot",
+          "browser_type",
           "github_ci_logs",
           "github_issue",
           "github_pr_checks",

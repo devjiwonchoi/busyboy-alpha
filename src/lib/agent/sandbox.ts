@@ -7,6 +7,7 @@ import {
   MAX_IMAGE_READ_BYTES,
   SANDBOX_DEFAULT_CWD,
   SANDBOX_PREVIEW_DIR,
+  SANDBOX_BROWSER_NETWORK_POLICY,
   SANDBOX_SETUP_NETWORK_POLICY,
   SANDBOX_WORKER_NETWORK_POLICY,
   assertSafeArgv,
@@ -46,7 +47,29 @@ export type SandboxSession = {
   writePreviewFile?(filename: string, bytes: Buffer): Promise<string>;
   readPreviewFile?(filename: string, maxBytes: number): Promise<Buffer | null>;
   startBackground?(command: string): Promise<void>;
+  startBrowserServer?(command: string): Promise<void>;
   stopPreview?(): Promise<void>;
+  stopBrowser?(): Promise<void>;
+  allowBrowserNetwork?(): Promise<void>;
+  runBrowserAction?(action: {
+    action: "open" | "click" | "type" | "read" | "screenshot";
+    url?: string;
+    viewport?: "mobile" | "desktop";
+    selector?: string;
+    text?: string;
+  }): Promise<{
+    ok: boolean;
+    url?: string;
+    title?: string;
+    text?: string;
+    status?: number | null;
+    viewport?: "mobile" | "desktop";
+    width?: number;
+    height?: number;
+    mediaType?: "image/png";
+    bytes?: Buffer;
+    error?: string;
+  }>;
   captureScreenshot?(input: {
     route: string;
     viewport: "mobile" | "desktop";
@@ -207,6 +230,8 @@ export async function createVercelSandboxSession(opts: {
   let stopped = false;
   let previewCommand: { kill: (signal?: "SIGTERM" | "SIGKILL") => Promise<void> } | null =
     null;
+  let browserCommand: { kill: (signal?: "SIGTERM" | "SIGKILL") => Promise<void> } | null =
+    null;
 
   return {
     workspaceRoot,
@@ -287,6 +312,24 @@ export async function createVercelSandboxSession(opts: {
       });
       previewCommand = started;
     },
+    async startBrowserServer(command: string) {
+      if (browserCommand) {
+        try {
+          await browserCommand.kill("SIGTERM");
+        } catch {
+          // Restarting the browser server should replace the previous process.
+        }
+        browserCommand = null;
+      }
+      const safeCommand = assertSafeShellCommand(command);
+      const started = await sandbox.runCommand({
+        cmd: "bash",
+        args: ["-c", safeCommand],
+        cwd: workspaceRoot,
+        detached: true,
+      });
+      browserCommand = started;
+    },
     async stopPreview() {
       if (previewCommand) {
         try {
@@ -313,6 +356,32 @@ export async function createVercelSandboxSession(opts: {
         // Best-effort process cleanup before the VM stops.
       }
     },
+    async stopBrowser() {
+      if (browserCommand) {
+        try {
+          await browserCommand.kill("SIGTERM");
+        } catch {
+          try {
+            await browserCommand.kill("SIGKILL");
+          } catch {
+            // The browser process may already have exited.
+          }
+        }
+        browserCommand = null;
+      }
+      try {
+        await sandbox.runCommand({
+          cmd: "bash",
+          args: [
+            "-c",
+            "pkill -f 'browser-server.cjs' >/dev/null 2>&1 || true",
+          ],
+          timeoutMs: 10_000,
+        });
+      } catch {
+        // Best-effort process cleanup before the VM stops.
+      }
+    },
     async restrictNetwork() {
       if (typeof sandbox.update !== "function") {
         throw new Error("Sandbox cannot apply the worker network policy");
@@ -321,9 +390,25 @@ export async function createVercelSandboxSession(opts: {
         networkPolicy: SANDBOX_WORKER_NETWORK_POLICY,
       });
     },
+    async allowBrowserNetwork() {
+      if (typeof sandbox.update !== "function") {
+        throw new Error("Sandbox cannot apply the browser network policy");
+      }
+      await sandbox.update({
+        networkPolicy: SANDBOX_BROWSER_NETWORK_POLICY,
+      });
+    },
     async stop() {
       if (stopped) return;
       stopped = true;
+      if (browserCommand) {
+        try {
+          await browserCommand.kill("SIGTERM");
+        } catch {
+          // Browser shutdown must not block VM stop.
+        }
+        browserCommand = null;
+      }
       if (previewCommand) {
         try {
           await previewCommand.kill("SIGTERM");

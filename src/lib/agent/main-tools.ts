@@ -46,10 +46,17 @@ import { cancelNeedsYouReminders, emitTaskNeedsYou } from "../notifications/emit
 import { matchTaskByRef } from "../task-model";
 import type { ProviderAttachment, RecentMessage } from "./provider";
 import { formatErrorForUser } from "../format-error";
+import { createBrowserTools } from "./browser-tools";
+import type { BrowserSession } from "./browser-session";
 
 export const MAIN_TOOL_NAMES = [
   "web_search",
   "read_web_page",
+  "browser_open",
+  "browser_click",
+  "browser_type",
+  "browser_screenshot",
+  "browser_read",
   "list_repo_tree",
   "read_repo_file",
   "search_repo_code",
@@ -88,6 +95,7 @@ export type MainToolContext = {
   sources: WebSource[];
   toolErrors: string[];
   untrustedContent: boolean;
+  browser?: BrowserSession;
 };
 
 export function markUntrustedContent(ctx: MainToolContext) {
@@ -262,6 +270,17 @@ export function createMainTools(ctx: MainToolContext) {
           ctx.sources.push(...extractWebSources({ toolResults: [{ output: page }] }));
           return page;
         }),
+    }),
+    ...createBrowserTools({
+      session: ctx.browser ?? {
+        open: async () => ({ ok: false, error: "Browser session is not available" }),
+        click: async () => ({ ok: false, error: "Browser session is not available" }),
+        type: async () => ({ ok: false, error: "Browser session is not available" }),
+        read: async () => ({ ok: false, error: "Browser session is not available" }),
+        screenshot: async () => ({ ok: false, error: "Browser session is not available" }),
+        close: async () => undefined,
+      },
+      onUntrusted: () => markUntrustedContent(ctx),
     }),
     list_repo_tree: tool({
       description: "List files in the connected GitHub repository.",

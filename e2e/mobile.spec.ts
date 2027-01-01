@@ -430,6 +430,31 @@ test.describe("mobile chat 390x844", () => {
     ).toHaveLength(1);
   });
 
+  test("browser tool verification stores a screenshot in the work log", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a browser fixture check ${Date.now()} __BUSYBOY_BROWSER_RESULT__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, goal);
+    const result = page.getByTestId("result-card").last();
+    await expect(result).toBeVisible({ timeout: 45_000 });
+    await expect(result.getByTestId("result-screenshot")).toBeVisible();
+
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ intention: string; refNumber: number }>;
+    };
+    const task = payload.tasks.find((row) => row.intention.includes(goal));
+    expect(task).toBeTruthy();
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-screenshots")).toBeVisible();
+    await page.getByTestId("task-work-log-toggle").click();
+    await expect(page.getByTestId("task-work-log")).toContainText("browser_screenshot");
+    await expect(page.getByTestId("task-work-log")).toContainText("verify-flow");
+  });
+
   test("screenshot evidence appears on the result card and task detail", async ({
     page,
   }) => {
