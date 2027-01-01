@@ -14,6 +14,29 @@ export function isIosDevice(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent);
 }
 
+export function needsIosHomeScreenInstall(): boolean {
+  return isIosDevice() && !isStandaloneDisplay();
+}
+
+export function pushDeviceLabel(): string {
+  if (typeof navigator === "undefined") return "This device";
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua)) return "iPad";
+  if (/Android/.test(ua)) return "Android";
+  if (/Mac/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "Windows";
+  if (/Linux/.test(ua)) return "Linux";
+  return "Browser";
+}
+
+export function notificationDeniedHint(): string {
+  if (isIosDevice()) {
+    return "Re-enable in iOS Settings → Notifications → BusyBoy.";
+  }
+  return "Re-enable notifications in your browser settings.";
+}
+
 export function isStandaloneDisplay(): boolean {
   if (typeof window === "undefined") return false;
   const media = window.matchMedia("(display-mode: standalone)").matches;
@@ -204,6 +227,14 @@ export async function subscribeToPush(
     };
   }
   rememberPushEndpoint(json.endpoint ?? subscription.endpoint);
+  const session = await fetch("/api/session", { headers, cache: "no-store" }).catch(
+    () => null,
+  );
+  const sessionBody = (await session?.json().catch(() => null)) as
+    | { user?: { id?: string } }
+    | null;
+  const userId = sessionBody?.user?.id?.trim() ?? "";
+  if (userId) await writePushAccount(userId);
   return { ok: true };
 }
 
@@ -220,9 +251,6 @@ export function pushSupportError(): string | null {
   if (typeof window === "undefined") return "Push notifications are not supported.";
   if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
     return "Push notifications are not supported in this browser.";
-  }
-  if (isIosDevice() && !isStandaloneDisplay()) {
-    return "On iPhone, add BusyBoy to the Home Screen, then enable notifications.";
   }
   return null;
 }

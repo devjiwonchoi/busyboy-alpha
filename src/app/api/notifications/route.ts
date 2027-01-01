@@ -11,9 +11,10 @@ import { withAuth } from "@/lib/with-auth";
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     const db = createScopedDb(user.id);
-    const [settings, subscriptions] = await Promise.all([
+    const [settings, subscriptions, needsYouCount] = await Promise.all([
       db.getUserSettings(),
       db.listPushSubscriptions(),
+      db.countNeedsYouItems(),
     ]);
     const configured = isPushConfigured();
     if (!configured && isProductionRuntime()) {
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
       publicKey: configured ? vapidPublicKey() : null,
       subscribed: subscriptions.length > 0,
       subscriptionCount: subscriptions.length,
+      needsYouCount,
       reminderMinutes: clampReminderMinutes(
         settings?.reminderMinutes ?? DEFAULT_REMINDER_MINUTES,
       ),

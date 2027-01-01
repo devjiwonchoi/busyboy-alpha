@@ -103,13 +103,56 @@ describe("push trigger rules", () => {
       expect(first?.delivered).toBe(true);
       expect(second?.delivered).toBe(false);
       expect(receiver.received).toHaveLength(1);
-      expect(receiver.received[0]?.payload.title).toBe("Needs you");
+      expect(receiver.received[0]?.payload.title).toBe("Ship the patch");
       expect(receiver.received[0]?.payload.body).toBe(
         "CI is failing after 2 fix attempts.",
       );
       expect(receiver.received[0]?.payload.tag).toBe(`${task.id}:needs_you`);
       expect(receiver.received[0]?.payload.badge).toBe(1);
       expect(String(receiver.received[0]?.payload.url)).toMatch(/^\/tasks\//);
+    } finally {
+      await receiver.close();
+    }
+  });
+
+  it("uses Reconnect GitHub as the lock-screen title when GitHub access is missing", async () => {
+    const receiver = await startPushReceiver();
+    try {
+      await subscribe(
+        authedRequest("http://localhost/api/notifications/subscribe", {
+          method: "POST",
+          body: JSON.stringify({
+            endpoint: receiver.endpoint,
+            keys: receiver.subscription.keys,
+          }),
+        }),
+      );
+      const db = createScopedDb("tester");
+      const task = await db.insertTask({
+        intention: "Send daily task summary",
+        endState: "The summary is sent",
+        steps: ["summarize"],
+        status: "needs_you",
+      });
+      await db.updateTask(task.id, {
+        loopError:
+          "GitHub write access is missing, so the pull request loop could not start.",
+      });
+      const sent = await emitTaskNeedsYou({
+        userId: "tester",
+        taskId: task.id,
+        refNumber: task.refNumber,
+        title: "Reconnect GitHub",
+        detail: "Send daily task summary is blocked. Tap to fix.",
+      });
+      expect(sent?.delivered).toBe(true);
+      expect(receiver.received[0]?.payload.title).toBe("Reconnect GitHub");
+      expect(receiver.received[0]?.payload.body).toBe(
+        "Send daily task summary is blocked. Tap to fix.",
+      );
+      expect(String(receiver.received[0]?.payload.url)).toBe(
+        `/tasks/${task.refNumber}`,
+      );
     } finally {
       await receiver.close();
     }
@@ -153,6 +196,9 @@ describe("push trigger rules", () => {
       expect(receiver.received).toHaveLength(1);
       expect(receiver.received[0]?.payload.tag).toBe(`${task.id}:pr_ready`);
       expect(receiver.received[0]?.payload.eventType).toBe("pr_ready");
+      expect(receiver.received[0]?.payload.title).toBe("PR ready for review");
+      expect(receiver.received[0]?.payload.body).toBe("Open the pull request");
+      expect(String(receiver.received[0]?.payload.url)).toMatch(/^\/tasks\//);
     } finally {
       await receiver.close();
     }

@@ -251,8 +251,9 @@ async function finishMockPullRequestLoop(
     await emitTaskNeedsYou({
       userId,
       taskId: task.id,
-      title: "Needs you",
-      detail: reason,
+      refNumber: task.refNumber,
+      title: "Reconnect GitHub",
+      detail: `${task.intention} is blocked. Tap to fix.`,
     });
     return reason;
   }
