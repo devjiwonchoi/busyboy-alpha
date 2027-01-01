@@ -383,6 +383,27 @@ test.describe("Tasks list screenshots", () => {
     test.setTimeout(180_000);
     const stamp = Date.now();
     await page.goto("/");
+    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp} __BUSYBOY_SLOW_TASK__`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, `shot${stamp}`);
+    await expect
+      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("in_progress");
+    const running = await taskByIntention(page, `shot${stamp}`);
+
+    for (const viewport of [
+      { name: "mobile", width: 390, height: 844 },
+      { name: "desktop", width: 1280, height: 800 },
+    ] as const) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto(`/tasks/${running!.refNumber}`);
+      await expect(page.getByTestId("task-detail")).toBeVisible();
+      await shot(page, `tasks-detail-${viewport.name}-running.png`);
+    }
+
+    await page.goto("/");
     await page.getByLabel("Message").fill(`Write a PR that documents reviewshot ${stamp}`);
     await page.getByRole("button", { name: "Send" }).click();
     await expect
@@ -407,16 +428,6 @@ test.describe("Tasks list screenshots", () => {
       .toBe("retry");
     const failed = await taskByIntention(page, `failshot ${stamp}`);
 
-    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp} __BUSYBOY_SLOW_TASK__`);
-    await page.getByRole("button", { name: "Send" }).click();
-    await waitForTaskAndApprove(page, `shot${stamp}`);
-    await expect
-      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.status ?? "", {
-        timeout: 45_000,
-      })
-      .toBe("in_progress");
-    const running = await taskByIntention(page, `shot${stamp}`);
-
     for (const viewport of [
       { name: "mobile", width: 390, height: 844 },
       { name: "desktop", width: 1280, height: 800 },
@@ -430,18 +441,9 @@ test.describe("Tasks list screenshots", () => {
       await shot(page, `tasks-list-${viewport.name}-needs-you.png`);
       await shot(page, `tasks-list-${viewport.name}-exhausted.png`);
 
-      await page.goto(`/tasks/${running!.refNumber}`);
-      await expect(page.getByTestId("task-detail")).toBeVisible();
-      await shot(page, `tasks-detail-${viewport.name}-running.png`);
-    }
-
-    for (const viewport of [
-      { name: "mobile", width: 390, height: 844 },
-      { name: "desktop", width: 1280, height: 800 },
-    ] as const) {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto(`/tasks/${review!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
+      await expect(page.getByTestId("task-primary-action")).toHaveText("Review PR");
       await shot(page, `tasks-detail-${viewport.name}-needs-you.png`);
 
       await page.goto(`/tasks/${failed!.refNumber}`);
@@ -449,6 +451,7 @@ test.describe("Tasks list screenshots", () => {
       await expect(
         page.getByTestId("task-primary-action").or(page.getByTestId("task-retry")),
       ).toBeVisible();
+      await expect(page.getByText("Automatic recovery ran out of attempts")).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-exhausted.png`);
     }
   });

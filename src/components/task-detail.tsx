@@ -26,7 +26,11 @@ import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import { PageBackLink } from "@/components/page-back-link";
 import type { PublicAttachment } from "@/lib/attachments/limits";
-import { loopStepperIndex, type NeedsYouAction } from "@/lib/task-progress-model";
+import {
+  deriveNeedsYouAction,
+  loopStepperIndex,
+  type NeedsYouAction,
+} from "@/lib/task-progress-model";
 import Link from "next/link";
 
 export type TaskStepProgress = {
@@ -132,12 +136,16 @@ export function TaskDetail({
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
   const recovering = Boolean(task.recovering);
+  const action = task.needsYouAction ?? deriveNeedsYouAction(task);
+  const storedAction = Boolean(
+    action?.stored || (action as { kind?: string } | null)?.kind,
+  );
   const failed =
     status === "failed" ||
+    storedAction ||
     (status === "needs_you" && canRetryTask(task)) ||
-    Boolean(task.needsYouAction?.stored) ||
-    task.needsYouAction?.type === "retry" ||
-    task.needsYouAction?.type === "reconnect_github";
+    action?.type === "retry" ||
+    action?.type === "reconnect_github";
   const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
   const lifecycle = loopStepperIndex(task.loopPhase, status);
   const steps =
@@ -167,14 +175,15 @@ export function TaskDetail({
             id: `${task.id}-check-0`,
             sortOrder: 0,
             criterion: task.endState,
-            status: status === "done" || status === "ready_for_review" ? "pass" : "pending",
+            status:
+              status === "done" || status === "ready_for_review"
+                ? "pass"
+                : failed
+                  ? "fail"
+                  : "pending",
             checker: "auto",
           },
         ];
-  const action = task.needsYouAction ?? null;
-  const storedAction = Boolean(
-    action?.stored || (action as { kind?: string } | null)?.kind,
-  );
   const showAlign =
     status === "needs_you" &&
     !task.editRequested &&
@@ -329,7 +338,7 @@ export function TaskDetail({
                       <Link
                         href={taskHref(task, `/checks/${check.id}`)}
                         data-testid="task-check-row"
-                        className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+                        className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
                       >
                         {inner}
                         <RowChevron />
@@ -378,7 +387,7 @@ export function TaskDetail({
                       <Link
                         href={taskHref(task, `/steps/${step.id}`)}
                         data-testid="task-step-row"
-                        className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+                        className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
                       >
                         {inner}
                         <RowChevron />
@@ -398,7 +407,7 @@ export function TaskDetail({
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="tap-row -mx-2 flex min-h-[30px] items-center gap-2 rounded-lg px-2 text-[14px] hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))]"
+                className="tap-row -mx-2 flex min-h-[30px] items-center gap-2 rounded-lg px-2 text-[14px] no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))]"
               >
                 <span className="font-semibold text-[var(--ui-running)]">PR #{prLink.number}</span>
                 {task.ciState ? (
