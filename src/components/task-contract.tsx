@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+
 import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import {
   CLIENT_GET_TIMEOUT_MS,
@@ -68,27 +69,24 @@ export function TaskContract({
   taskHref?: (suffix: string) => string;
   live?: boolean;
 }) {
-  const [liveTask, setLiveTask] = useState(task);
+  const [fetched, setFetched] = useState<TaskContractSource | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fetchedLive = useRef(false);
-
-  useEffect(() => {
-    setLiveTask((current) => {
-      if (current.id !== task.id) {
-        fetchedLive.current = false;
-        return task;
-      }
-      if (live && fetchedLive.current) return current;
-      return mergeLiveTask(current, task);
-    });
-  }, [live, task]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const liveTask =
+    fetched && fetched.id === task.id ? mergeLiveTask(task, fetched) : task;
+  const liveStatus = liveTask.status;
+  const recovering = Boolean(liveTask.recovering);
 
   useEffect(() => {
     if (!live || !task.id) return;
     let cancelled = false;
     const taskId = task.id;
+    const active = liveStatus === "in_progress" || recovering;
 
     async function refresh() {
+      const root = rootRef.current;
+      if (document.visibilityState !== "visible") return;
+      if (root && root.offsetParent === null) return;
       try {
         const response = await clientFetch(
           `/api/tasks/${encodeURIComponent(taskId)}`,
@@ -104,12 +102,7 @@ export function TaskContract({
         }
         const data = (await response.json()) as { task?: TaskContractSource };
         if (cancelled || !data.task) return;
-        fetchedLive.current = true;
-        setLiveTask((current) =>
-          current.id === data.task!.id
-            ? mergeLiveTask(current, data.task!)
-            : data.task!,
-        );
+        setFetched(data.task);
         setError(null);
       } catch (caught) {
         if (cancelled) return;
@@ -118,11 +111,16 @@ export function TaskContract({
     }
 
     void refresh();
+    if (!active) {
+      return () => {
+        cancelled = true;
+      };
+    }
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      void refresh();
     }, 4000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+      void refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -130,13 +128,13 @@ export function TaskContract({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [live, task.id]);
+  }, [live, liveStatus, recovering, task.id]);
 
   const checks = taskContractChecks(liveTask);
   const steps = taskContractSteps(liveTask);
 
   return (
-    <div data-testid="task-contract" className="flex flex-col gap-6">
+    <div ref={rootRef} data-testid="task-contract" className="flex flex-col gap-6">
       {error ? (
         <p
           data-testid="task-contract-error"
