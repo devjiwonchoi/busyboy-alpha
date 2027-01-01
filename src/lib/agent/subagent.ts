@@ -899,30 +899,33 @@ async function runSandboxSubAgent(
           return { published: false, detail: detailResult };
         }
         const latest = await db.getTask(taskId);
-        const retried = await runLeasedTaskStep({
-          userId,
-          taskId,
-          createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
-          step: {
-            intention: task.intention,
-            endState: task.endState,
-            steps: task.steps,
-            context: {
-              projectMemory: shared,
-              repoUrl,
-              repoFullName,
-              attachments,
-              reuseExisting: true,
-              prNumber:
-                publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
-              ciLogs: logs,
+        const { withTaskHeartbeat } = await import("../task-watchdog");
+        const retried = await withTaskHeartbeat(userId, taskId, () =>
+          runLeasedTaskStep({
+            userId,
+            taskId,
+            createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
+            step: {
+              intention: task.intention,
+              endState: task.endState,
+              steps: task.steps,
+              context: {
+                projectMemory: shared,
+                repoUrl,
+                repoFullName,
+                attachments,
+                reuseExisting: true,
+                prNumber:
+                  publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
+                ciLogs: logs,
+              },
+              checkpoint: {
+                branch: result.branch || publishTarget.branch,
+                commit: latest?.headCommit ?? result.commit ?? null,
+              },
             },
-            checkpoint: {
-              branch: result.branch || publishTarget.branch,
-              commit: latest?.headCommit ?? result.commit ?? null,
-            },
-          },
-        });
+          }),
+        );
         return {
           published: Boolean(retried.prUrl),
           detail: retried.detail || detailResult,
