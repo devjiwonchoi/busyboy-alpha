@@ -3,7 +3,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CheckStatusIcon, ChevronIcon } from "@/components/status-icons";
-import { Button, Page, Row, Section, Text } from "@/ui/layout";
+import { Button, Row, Section, Text } from "@/ui/layout";
+import { Subpage } from "@/ui/shell";
 
 export type SubpageStatusTone = "passed" | "failed" | "running" | "needs" | "pending";
 
@@ -13,27 +14,32 @@ export function SubpageShell({
   status,
   children,
   action,
+  backHref,
+  backLabel = "Task",
+  backTestId,
 }: {
   testId: string;
   title: string;
-  status: ReactNode;
-  backHref?: string;
-  backTestId?: string;
+  status?: ReactNode;
+  backHref: string;
+  backLabel?: string;
+  backTestId: string;
   children: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background text-foreground">
-      <Page testId={testId} contentClassName="pb-ui-4">
-        <div className="mt-ui-3">{status}</div>
-        <div className="mt-ui-8 flex flex-col">{children}</div>
-      </Page>
-      {action ? (
-        <div className="sticky bottom-0 bg-background px-ui-4 py-ui-3 md:px-ui-8">
-          <div className="mx-auto w-full max-w-ui-page">{action}</div>
-        </div>
-      ) : null}
-    </div>
+    <Subpage
+      testId={testId}
+      title={title}
+      titleSentence
+      backHref={backHref}
+      backLabel={backLabel}
+      backTestId={backTestId}
+      status={status}
+      action={action}
+    >
+      {children}
+    </Subpage>
   );
 }
 

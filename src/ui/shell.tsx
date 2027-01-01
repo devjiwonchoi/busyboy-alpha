@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CaretLeftIcon } from "@/ui/icons";
+import { CaretLeftIcon, GearIcon } from "@/ui/icons";
 
 export function Column({
   children,
@@ -30,6 +30,20 @@ export function AppShell({
       <div className="app-main">{children}</div>
       {nav}
     </div>
+  );
+}
+
+export function SettingsAction() {
+  return (
+    <Link
+      href="/settings"
+      data-testid="settings-link"
+      aria-label="Settings"
+      title="Settings"
+      className="page-header-action"
+    >
+      <GearIcon size={24} />
+    </Link>
   );
 }
 
@@ -68,10 +82,7 @@ export function PageHeader({
             </Link>
           ) : null}
         </div>
-        <p
-          className="page-header-title"
-          data-testid="app-header-title"
-        >
+        <p className="page-header-title" data-testid="app-header-title">
           {barLabel ?? ""}
         </p>
         <div>{action}</div>
@@ -89,27 +100,32 @@ export function PageHeader({
 export function Subpage({
   testId,
   title,
+  titleSentence = false,
   backHref,
   backLabel,
   backTestId,
   status,
   children,
   action,
+  titleAction,
 }: {
   testId: string;
   title: string;
+  titleSentence?: boolean;
   backHref: string;
   backLabel: string;
   backTestId: string;
   status?: ReactNode;
   children: ReactNode;
   action?: ReactNode;
+  titleAction?: ReactNode;
 }) {
   return (
     <div className="subpage flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <PageHeader
         title={title}
-        titleSentence
+        titleSentence={titleSentence}
+        titleAction={titleAction}
         backHref={backHref}
         backLabel={backLabel}
         backTestId={backTestId}

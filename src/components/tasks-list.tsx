@@ -10,6 +10,7 @@ import {
   visibleListTasks,
 } from "@/lib/task-model";
 import { useMemo, useState } from "react";
+import { PageHeader, SettingsAction } from "@/ui/shell";
 
 export type TaskListItem = {
   id: string;
@@ -142,6 +143,7 @@ export function TasksList({
       data-testid="tasks-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
+      <PageHeader title="Tasks" action={<SettingsAction />} />
       <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-2 pb-2">
         <label className="sr-only" htmlFor="projects-search">
           Search projects

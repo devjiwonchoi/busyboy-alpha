@@ -4,12 +4,12 @@ import { FormError } from "@/components/form-error";
 import { GatewayCreditNotice } from "@/components/gateway-credit-notice";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { isGatewayInsufficientFundsText } from "@/lib/format-error";
-import { PageBackLink } from "@/components/page-back-link";
 import { taskHref } from "@/lib/app-routes";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { taskTitle } from "@/lib/task-model";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/ui/shell";
 
 type ProjectTask = {
   id: string;
@@ -107,8 +107,13 @@ export function ProjectDetail({
       data-testid="project-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
+      <PageHeader
+        title={detail?.project.name}
+        backHref="/tasks"
+        backLabel="Tasks"
+        backTestId="project-tasks-back"
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-4">
-        <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
         {loading ? (
           <div
             data-testid="project-loading"

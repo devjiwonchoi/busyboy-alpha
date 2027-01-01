@@ -2,6 +2,7 @@
 
 import { formatTokenCount, formatUsd } from "@/lib/usage-format";
 import { Page, Section, Text } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 
 export type UsageWindowView = {
   costUsd: number;
@@ -59,6 +60,13 @@ export function UsagePanel({
   loading: boolean;
 }) {
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Usage"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="usage-back"
+      />
     <Page
       testId="usage-panel"
     >
@@ -118,5 +126,6 @@ export function UsagePanel({
         </div>
       ) : null}
     </Page>
+    </div>
   );
 }

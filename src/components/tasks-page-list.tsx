@@ -19,6 +19,7 @@ import {
 } from "@/lib/tasks-list-data";
 import { parseTasksView, type TasksView } from "@/lib/tasks-view";
 import { useMemo, useState } from "react";
+import { PageHeader, SettingsAction } from "@/ui/shell";
 
 type TasksPageItem = TaskListItem & {
   refNumber?: number | null;
@@ -290,8 +291,10 @@ export function TasksPageList({
       data-testid="tasks-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-[540px] flex-1 flex-col overflow-y-auto px-5 pt-4 pb-8">
-        <div className="mb-5 flex items-center gap-3">
+      <PageHeader
+        title="Tasks"
+        action={<SettingsAction />}
+        titleAction={
           <nav
             aria-label="Task views"
             className="ml-auto flex items-center rounded-full bg-[var(--ui-muted)] p-1 text-sm"
@@ -321,8 +324,9 @@ export function TasksPageList({
               All
             </NavLink>
           </nav>
-        </div>
-
+        }
+      />
+      <div className="mx-auto flex min-h-0 w-full max-w-[540px] flex-1 flex-col overflow-y-auto px-5 pt-4 pb-8">
         {loading ? (
           <p data-testid="tasks-loading" className="py-6 text-sm text-[var(--ui-muted-foreground)]">
             Loading tasks…

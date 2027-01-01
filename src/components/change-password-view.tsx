@@ -6,6 +6,7 @@ import { FormError } from "@/components/form-error";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { Button, Page, Text } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -59,6 +60,13 @@ export function ChangePasswordView() {
   const [saving, setSaving] = useState(false);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Password"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="password-back"
+      />
     <Page
       testId="password-screen"
     >
@@ -155,5 +163,6 @@ export function ChangePasswordView() {
           </Button>
         </form>
     </Page>
+    </div>
   );
 }

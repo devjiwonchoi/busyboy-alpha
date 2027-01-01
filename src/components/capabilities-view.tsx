@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
 import { Page, Section, Text } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 
 type CapabilityTool = {
   name: string;
@@ -148,6 +149,13 @@ export function CapabilitiesView({
   }, [headers]);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Capabilities"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="capabilities-back"
+      />
     <Page
       testId="capabilities-screen"
     >
@@ -239,5 +247,6 @@ export function CapabilitiesView({
         </>
       ) : null}
     </Page>
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { Input } from "@ui-sdk/react/input";
 import { FormError } from "@/components/form-error";
 import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
 import { Page } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 import { useMemo, useState } from "react";
 
 export type MemoryRow = {
@@ -60,6 +61,13 @@ export function MemoryView({
   }, [memories, query]);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Memory"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="memory-back"
+      />
     <Page
       testId="memory-screen"
       header={
@@ -182,5 +190,6 @@ export function MemoryView({
         </ul>
       )}
     </Page>
+    </div>
   );
 }

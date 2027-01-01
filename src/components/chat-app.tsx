@@ -23,8 +23,7 @@ import type { TaskContractSource } from "@/lib/task-contract-view";
 import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
 import { BottomNav } from "@/components/bottom-nav";
-import { AppShell, PageHeader } from "@/ui/shell";
-import { GearIcon } from "@/ui/icons";
+import { AppShell, PageHeader, SettingsAction } from "@/ui/shell";
 import { ChatBubble } from "@/components/chat-bubble";
 import { DecisionCard } from "@/components/decision-card";
 import {
@@ -220,7 +219,6 @@ export function ChatApp({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
-  const [subpageTitle, setSubpageTitle] = useState("");
   const [desktop, setDesktop] = useState(false);
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
@@ -1648,83 +1646,6 @@ export function ChatApp({
       : pendingCards.map((card) => pendingDecisionItem(card, tasks))
   );
   const listNeedsYou = tasksReady ? taskNeedsYou.length : listNeedsYouCount(tasks);
-  const isTasksPage = pathname === "/tasks";
-  const pushed = view !== "chat";
-  const topLevelPage = view === "chat" || isTasksPage;
-  const headerBarLabel = view === "chat" ? "BusyBoy" : "";
-  const headerTitle =
-    view === "tasks"
-      ? "Tasks"
-      : view === "settings"
-        ? "Settings"
-        : view === "memory" || view === "memories"
-          ? "Memory"
-          : view === "usage"
-            ? "Usage"
-            : view === "capabilities"
-              ? "Capabilities"
-              : view === "password"
-                ? "Password"
-                : view === "detail" && selectedTask
-                  ? selectedTask.shortTitle?.trim() || selectedTask.intention
-                  : view === "project"
-                    ? projectDetail?.project.name ?? ""
-                    : view === "check" || view === "session"
-                      ? subpageTitle
-                      : "";
-  const showHeaderBack = pushed && !topLevelPage;
-  const headerBackHref =
-    view === "check" || view === "session"
-      ? route.taskRouteId
-        ? `/tasks/${encodeURIComponent(route.taskRouteId)}`
-        : "/tasks"
-      : view === "project" || view === "detail"
-        ? "/tasks"
-        : view === "capabilities" ||
-            view === "password" ||
-            view === "memory" ||
-            view === "memories" ||
-            view === "usage"
-          ? "/settings"
-          : "/";
-  const headerBackLabel =
-    view === "check" || view === "session"
-      ? "Task"
-      : view === "project" || view === "detail"
-        ? "Tasks"
-        : view === "capabilities" ||
-            view === "password" ||
-            view === "memory" ||
-            view === "memories" ||
-            view === "usage"
-          ? "Settings"
-          : view === "settings"
-            ? "Chat"
-            : "Back";
-  const backTestId =
-    view === "tasks"
-      ? "tasks-back"
-      : view === "project"
-        ? "project-back"
-        : view === "detail"
-          ? "detail-back"
-          : view === "check"
-            ? "check-back"
-            : view === "session"
-              ? "session-back"
-          : view === "settings"
-            ? "settings-back"
-            : view === "capabilities"
-              ? "capabilities-back"
-            : view === "password"
-              ? "password-back"
-            : view === "usage"
-              ? "usage-back"
-              : view === "memories"
-            ? "memories-back"
-            : view === "memory"
-              ? "memory-back"
-              : "nav-back";
   const composerPlaceholder =
     view === "project"
       ? `Message ${projectDetail?.agent?.name ?? "the project agent"}…`
@@ -1745,32 +1666,6 @@ export function ChatApp({
         />
       }
     >
-        <PageHeader
-          barLabel={headerBarLabel}
-          title={headerTitle || undefined}
-          backHref={showHeaderBack ? headerBackHref : undefined}
-          backLabel={headerBackLabel}
-          backTestId={
-            view === "detail"
-              ? "task-tasks-back"
-              : view === "project"
-                ? "project-tasks-back"
-                : backTestId
-          }
-          action={
-            view === "chat" || view === "tasks" ? (
-              <Link
-                href="/settings"
-                data-testid="settings-link"
-                aria-label="Settings"
-                title="Settings"
-                className="page-header-action"
-              >
-                <GearIcon size={24} />
-              </Link>
-            ) : null
-          }
-        />
         {copiedRef ? (
           <span
             data-testid="ref-copied"
@@ -1786,6 +1681,7 @@ export function ChatApp({
           }
           hidden={view !== "chat"}
         >
+          {view === "chat" ? <PageHeader barLabel="BusyBoy" action={<SettingsAction />} /> : null}
           <main
             ref={streamRef}
             data-testid="chat-stream"
@@ -1907,7 +1803,7 @@ export function ChatApp({
         </div>
 
         {desktop && (view === "tasks" || view === "detail") ? (
-          <div className="panes column column-wide" data-testid="tasks-panes">
+          <div className="panes" data-testid="tasks-panes">
             <div className="pane pane-list">
               <TasksPageList
                 tasks={tasks}
@@ -1941,7 +1837,10 @@ export function ChatApp({
                   retrying={retryingTaskId === selectedTask.id}
                 />
               ) : (
-                <p className="page-title-row">Select a task</p>
+                <>
+                  <PageHeader barLabel="Task" />
+                  <p className="page-title-row column">Select a task</p>
+                </>
               )}
             </div>
           </div>
@@ -2007,7 +1906,7 @@ export function ChatApp({
         ) : null}
 
         {view === "settings" ? (
-          <SettingsView headers={headers} onBack={() => router.push("/")} />
+          <SettingsView headers={headers} />
         ) : null}
 
         {view === "capabilities" ? (
@@ -2081,7 +1980,6 @@ export function ChatApp({
             key={`${route.taskRouteId}:${route.checkRouteId}`}
             taskRouteId={route.taskRouteId}
             checkId={route.checkRouteId}
-            onTitle={setSubpageTitle}
           />
         ) : null}
 
@@ -2090,7 +1988,6 @@ export function ChatApp({
             key={`${route.taskRouteId}:${route.stepRouteId}`}
             taskRouteId={route.taskRouteId}
             stepId={route.stepRouteId}
-            onTitle={setSubpageTitle}
           />
         ) : null}
 
@@ -2119,6 +2016,12 @@ export function ChatApp({
             data-testid="task-missing"
             className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
           >
+            <PageHeader
+              title="Task"
+              backHref="/tasks"
+              backLabel="Tasks"
+              backTestId="task-tasks-back"
+            />
             {detailError && detailSettledFor === route.taskRouteId ? (
               <div className="flex flex-col items-start gap-2 px-4 py-3">
                 <FormError data-testid="task-load-error">{detailError}</FormError>

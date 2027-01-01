@@ -42,7 +42,7 @@ import { LOOP_PHASE_LABELS, LOOP_PHASES } from "@/lib/loop-model";
 import { isTaskResearchBrief } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
-import { PageBackLink } from "@/components/page-back-link";
+import { PageHeader } from "@/ui/shell";
 import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import {
@@ -181,9 +181,12 @@ export function TaskDetail({
       data-task-id={task.id}
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <div className="px-5 pt-4">
-        <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
-      </div>
+      <PageHeader
+        title={title}
+        backHref="/tasks"
+        backLabel="Tasks"
+        backTestId="task-tasks-back"
+      />
       <div className="sr-only">
         <StatusPill status={status} />
       </div>
@@ -203,10 +206,7 @@ export function TaskDetail({
 
           <header className="flex flex-col gap-4">
             <div className="flex items-start gap-2">
-              <h1
-                data-testid="task-detail-title"
-                className="min-w-0 flex-1 text-[28px] leading-8 font-[750] tracking-[-0.035em] break-words md:text-[36px] md:leading-10"
-              >
+              <h1 data-testid="task-detail-title" className="sr-only">
                 {title}
               </h1>
               {onCancel || onDelete ? (

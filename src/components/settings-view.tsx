@@ -13,6 +13,7 @@ import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
 import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
 import { Button, Page, Stack } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 
 type CatalogModel = {
   id: string;
@@ -167,10 +168,8 @@ function repoCountLabel(installation: GithubInstallationView) {
 
 export function SettingsView({
   headers,
-  onBack,
 }: {
   headers: Record<string, string>;
-  onBack: () => void;
 }) {
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
@@ -501,6 +500,13 @@ export function SettingsView({
   }
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Settings"
+        backHref="/"
+        backLabel="Chat"
+        backTestId="settings-back"
+      />
     <Page testId="settings-screen">
         {loading ? (
           <p
@@ -963,9 +969,7 @@ export function SettingsView({
           ) : null}
         </section>
 
-        <button type="button" className="sr-only" onClick={onBack}>
-          Back to chat
-        </button>
     </Page>
+    </div>
   );
 }

@@ -31,7 +31,7 @@ import {
   type PublicSessionArtifact,
 } from "@/lib/step-session-view";
 import { ExportIcon, XIcon } from "@/ui/icons";
-import { Page, Text } from "@/ui/layout";
+import { Text } from "@/ui/layout";
 
 type SessionPayload = {
   task: {
@@ -72,11 +72,9 @@ function isMedia(artifact: PublicSessionArtifact) {
 export function StepSessionScreen({
   taskRouteId,
   stepId,
-  onTitle,
 }: {
   taskRouteId: string;
   stepId: string;
-  onTitle?: (title: string) => void;
 }) {
   const [data, setData] = useState<SessionPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,17 +107,6 @@ export function StepSessionScreen({
       setLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (!data) return;
-    const nextTitle =
-      data.session.stepTitle ||
-      (typeof data.session.stepIndex === "number"
-        ? data.task.steps[data.session.stepIndex]
-        : null) ||
-      "Step session";
-    onTitle?.(nextTitle);
-  }, [data, onTitle]);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,19 +157,31 @@ export function StepSessionScreen({
     return sessionTimeline(data.session.thread, data.session.artifacts);
   }, [data]);
 
+  const taskHref = `/tasks/${encodeURIComponent(taskRouteId)}`;
+
   if (loading && !data) {
     return (
-      <Page>
+      <SubpageShell
+        testId="step-session"
+        title="Session"
+        backHref={taskHref}
+        backTestId="session-back"
+      >
         <Text variant="meta">Loading session…</Text>
-      </Page>
+      </SubpageShell>
     );
   }
 
   if (error || !data) {
     return (
-      <Page testId="session-missing">
+      <SubpageShell
+        testId="session-missing"
+        title="Session"
+        backHref={taskHref}
+        backTestId="session-back"
+      >
         <FormError data-testid="session-load-error">{error || "Session not found."}</FormError>
-      </Page>
+      </SubpageShell>
     );
   }
 
@@ -217,8 +216,8 @@ export function StepSessionScreen({
       <SubpageShell
         testId="step-session"
         title={title}
-        backHref={`/tasks/${encodeURIComponent(taskRouteId)}`}
-        backTestId="session-task-back-desktop"
+        backHref={taskHref}
+        backTestId="session-back"
         status={
           <SubpageStatus
             tone={running ? "running" : "passed"}

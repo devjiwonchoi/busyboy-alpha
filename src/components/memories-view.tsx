@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/ui/shell";
+
 export type MemoryView = {
   id: string;
   scope: string;
@@ -34,6 +36,12 @@ export function MemoriesView({
       data-testid="memories-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
+      <PageHeader
+        title="Memory"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="memories-back"
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {loading ? (
           <p className="py-4 text-sm text-[var(--ui-muted-foreground)]">Loading memory…</p>

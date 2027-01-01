@@ -67,7 +67,11 @@ test.describe("design rules harness", () => {
           const violations = await page.evaluate(collectDesignViolations, label);
           found.push(...violations);
           const header = await page.evaluate(() => {
-            const bar = document.querySelector("[data-testid='page-header-bar']");
+            const bars = [...document.querySelectorAll("[data-testid='page-header-bar']")];
+            const bar = bars.find((node) => {
+              const rect = node.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0;
+            });
             if (!bar) return null;
             const style = getComputedStyle(bar);
             return {
