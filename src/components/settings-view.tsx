@@ -623,6 +623,7 @@ export function SettingsView({
               placeholder="Search models"
               value={mainQuery}
               onValueChange={setMainQuery}
+              className="min-h-11"
             />
           </Field>
           <div className="mt-ui-2 flex flex-col">
@@ -685,6 +686,7 @@ export function SettingsView({
               placeholder="Search models"
               value={workerQuery}
               onValueChange={setWorkerQuery}
+              className="min-h-11"
             />
           </Field>
           <div className="mt-ui-2 flex flex-col">
@@ -751,7 +753,7 @@ export function SettingsView({
               <a
                 href={AI_GATEWAY_KEY_CREATE_URL}
                 data-testid="settings-gateway-key-create"
-                className="underline"
+                className="inline-flex min-h-11 items-center underline"
                 target="_blank"
                 rel="noreferrer"
               >

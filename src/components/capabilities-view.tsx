@@ -161,6 +161,9 @@ export function CapabilitiesView({
         </div>
       }
     >
+      <Text variant="title" className="mb-ui-3">
+        Capabilities
+      </Text>
       <Text variant="meta" className="mb-ui-3">
         Everything the connected model can use. This list is read-only.
       </Text>
