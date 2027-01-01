@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resetE2eUserState } from "./reset-state";
+import { openSettings } from "./nav";
 
 test.describe("GitHub App API 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -56,7 +57,7 @@ test.describe("GitHub App API 390x844", () => {
       fallbackPatConfigured: false,
     });
 
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     const github = page.getByTestId("settings-github");
@@ -86,7 +87,7 @@ test.describe("GitHub App API 390x844", () => {
     });
 
     await page.goto("/");
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page.getByTestId("settings-github-connect")).toBeVisible();
     await expect(page.getByTestId("settings-github-connect")).toHaveAttribute(
       "href",
@@ -136,7 +137,7 @@ test.describe("GitHub App API 390x844", () => {
     });
 
     await page.goto("/");
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     const installation = page.getByTestId("settings-github-installation");
     await expect(installation).toBeVisible();
     await expect(page.getByTestId("settings-github-account")).toHaveText("acme");
@@ -171,7 +172,7 @@ test.describe("GitHub App API 390x844", () => {
     });
 
     await page.goto("/");
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByText("Main router model")).toBeVisible();
     const error = page.getByTestId("settings-github-error");
@@ -200,7 +201,7 @@ test.describe("GitHub App API 390x844", () => {
     });
 
     await page.goto("/");
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page.getByTestId("settings-github-unconfigured")).toBeVisible();
     await expect(page.getByTestId("settings-github-fallback")).toContainText(
       "A fallback GitHub token is configured for the default repository.",

@@ -11,7 +11,9 @@ import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import { AppTabBar } from "@/components/app-tab-bar";
+import { AppDrawer, DrawerBody, type RecentThread } from "@/components/app-drawer";
+import { AppHeader } from "@/components/app-header";
+import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
@@ -34,7 +36,6 @@ import {
   taskFromConfirmation,
 } from "@/lib/live-tasks";
 import {
-  needsYouTaskCount,
   workingTaskCount,
   type TaskPriority,
   type TaskStatus,
@@ -86,6 +87,7 @@ function messageAttachments(message: ChatMessage): PublicAttachment[] {
 type TaskRow = TaskDetailModel & {
   editRequested?: boolean;
   createdAt?: string | Date | null;
+  projectId?: string | null;
 };
 
 function isUserMessage(message: ChatMessage) {
@@ -164,6 +166,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [taskActivity, setTaskActivity] = useState<
     Record<string, { type?: string | null; loopPhase?: string | null }>
   >({});
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desktopNav, setDesktopNav] = useState(false);
+  const [accountName, setAccountName] = useState("You");
+  const [projectDraft, setProjectDraft] = useState("");
+  const [projectSending, setProjectSending] = useState(false);
   const lastSeq = useRef(0);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
@@ -196,7 +203,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [testAuth]);
 
   const working = workingTaskCount(tasks);
-  const needsYou = needsYouTaskCount(tasks);
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
     openTurns.map((turn) => [turn.userMessageId, turn]),
@@ -298,6 +304,42 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       document.cookie = "busyboy_test_user=tester; path=/";
     }
   }, [testAuth]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const sync = () => setDesktopNav(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAccount() {
+      try {
+        const response = await clientFetch("/api/session", {
+          headers,
+          timeoutMs: CLIENT_GET_TIMEOUT_MS,
+        });
+        if (cancelled || !response.ok) return;
+        const data = (await response.json()) as {
+          user?: { name?: string; email?: string };
+        };
+        const name = data.user?.name?.trim() || data.user?.email?.trim();
+        if (name) setAccountName(name);
+      } catch {
+        // Account label is decorative; settings still works without it.
+      }
+    }
+    void loadAccount();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers]);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -785,10 +827,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     await refreshTasks();
   }
 
-  function openTasks() {
-    router.push("/tasks");
-  }
-
   function openProjects() {
     router.push("/projects");
   }
@@ -804,16 +842,38 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     router.push("/usage");
   }
 
-  function openMemories() {
-    router.push("/memories");
-  }
-
   function openMemory() {
     router.push("/memory");
   }
 
   function openProject(projectId: string) {
     router.push(`/projects/${projectId}`);
+  }
+
+  function goHome() {
+    router.push("/");
+  }
+
+  function startNewChat() {
+    setDrawerOpen(false);
+    router.push("/");
+    window.setTimeout(() => {
+      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus();
+    }, 0);
+  }
+
+  function jumpToPendingDecision() {
+    const card = [...messages]
+      .reverse()
+      .find(
+        (row) =>
+          row.kind === "confirmation" &&
+          !isConfirmationDecision(row.payload?.decision) &&
+          !decidedMessages[row.id],
+      );
+    focusedCard.current = false;
+    pinnedToBottom.current = false;
+    router.push(card ? `/?card=${encodeURIComponent(card.id)}` : "/");
   }
 
   const refreshProject = useCallback(async () => {
@@ -1102,340 +1162,466 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     copiedTimer.current = window.setTimeout(() => setCopiedRef(null), 1600);
   }
 
+  const pendingCards = messages.filter(
+    (row) =>
+      row.kind === "confirmation" &&
+      !isConfirmationDecision(row.payload?.decision) &&
+      !decidedMessages[row.id],
+  );
+  const pendingItems: NeedsYouItem[] = [
+    ...needsYouItems,
+    ...pendingCards.flatMap((card) => {
+      const planId =
+        typeof card.payload?.projectPlanId === "string"
+          ? card.payload.projectPlanId
+          : null;
+      if (planId && needsYouItems.some((item) => item.id === planId)) return [];
+      if (card.taskId && needsYouItems.some((item) => item.taskId === card.taskId)) {
+        return [];
+      }
+      const title =
+        (typeof card.payload?.summary === "string" && card.payload.summary.trim()) ||
+        card.content.trim() ||
+        "Decision needed";
+      return [
+        {
+          id: card.id,
+          kind: planId ? ("plan" as const) : ("task" as const),
+          title,
+          subtitle: "Needs you",
+          projectId: null,
+          taskId: card.taskId ?? null,
+        },
+      ];
+    }),
+  ];
+  const pendingCount = pendingItems.length;
+  const pushed = view !== "chat";
+  const selectedProjectName =
+    view === "project"
+      ? (projectDetail?.project.name ??
+        projects.find((project) => project.id === route.projectRouteId)?.name ??
+        "Project")
+      : selectedTask?.projectId
+        ? (projects.find((project) => project.id === selectedTask.projectId)?.name ??
+          "Task")
+        : null;
+  const headerTitle =
+    view === "chat"
+      ? "Jarvis"
+      : view === "tasks"
+        ? "Overview"
+        : view === "project"
+          ? selectedProjectName ?? "Project"
+          : view === "detail"
+            ? (selectedProjectName ?? "Task")
+            : view === "memory" || view === "memories"
+              ? "Memory"
+              : view === "settings"
+                ? "Settings"
+                : view === "usage"
+                  ? "Usage"
+                  : "Jarvis";
+  const backTestId =
+    view === "tasks"
+      ? "tasks-back"
+      : view === "project"
+        ? "project-back"
+        : view === "detail"
+          ? "detail-back"
+          : view === "settings"
+            ? "settings-back"
+            : view === "usage"
+              ? "usage-back"
+              : view === "memories"
+            ? "memories-back"
+            : view === "memory"
+              ? "memory-back"
+              : "nav-back";
+  const recentThreads: RecentThread[] = messages
+    .filter(isUserMessage)
+    .slice(-6)
+    .reverse()
+    .map((message) => ({
+      id: message.id,
+      title: message.content.trim() || "Attachment",
+    }));
+  const composerPlaceholder =
+    view === "project"
+      ? `Message ${projectDetail?.agent?.name ?? "the project agent"}…`
+      : view === "memory"
+        ? "Ask Jarvis about memory…"
+        : view === "detail" && selectedTask
+          ? `Message Jarvis about #${selectedTask.refNumber}…`
+          : "Message Jarvis…";
+
+  function handleBack() {
+    const projectId = selectedTask?.projectId;
+    if (
+      view === "detail" &&
+      projectId &&
+      projects.some((project) => project.id === projectId)
+    ) {
+      router.push(`/projects/${projectId}`);
+      return;
+    }
+    if (view === "project" || view === "detail") {
+      router.push("/projects");
+      return;
+    }
+    router.push("/");
+  }
+
+  const drawer = (
+    <DrawerBody
+      view={view}
+      projects={projects}
+      needsYou={pendingItems}
+      needsYouCount={needsYouItems.length}
+      workingCount={working}
+      recentThreads={recentThreads}
+      accountName={accountName}
+      onJarvis={() => {
+        setDrawerOpen(false);
+        goHome();
+      }}
+      onOverview={() => {
+        setDrawerOpen(false);
+        openProjects();
+      }}
+      onMemory={() => {
+        setDrawerOpen(false);
+        openMemory();
+      }}
+      onSettings={() => {
+        setDrawerOpen(false);
+        router.push("/settings");
+      }}
+      onUsage={() => {
+        setDrawerOpen(false);
+        openUsage();
+      }}
+      onPending={() => {
+        setDrawerOpen(false);
+        jumpToPendingDecision();
+      }}
+      onProject={(projectId) => {
+        setDrawerOpen(false);
+        openProject(projectId);
+      }}
+      onThread={(thread) => {
+        setDrawerOpen(false);
+        focusedCard.current = false;
+        pinnedToBottom.current = false;
+        router.push(`/?card=${encodeURIComponent(thread.id)}`);
+      }}
+      onAccount={() => {
+        setDrawerOpen(false);
+        router.push("/settings");
+      }}
+    />
+  );
+
   return (
     <div
-      className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-x-hidden bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+      className="flex h-dvh w-full overflow-x-hidden bg-[var(--ui-background)] text-[var(--ui-foreground)]"
       style={{ height: "100dvh" }}
     >
-      <div
-        className={
-          view === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"
-        }
-        hidden={view !== "chat"}
-      >
-        <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-          <span className="font-medium">BusyBoy</span>
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            {copiedRef ? (
-              <span
-                data-testid="ref-copied"
-                className="text-xs text-[var(--ui-muted-foreground)]"
-              >
-                #{copiedRef} Referenced ✓
-              </span>
-            ) : null}
-            <button
-              type="button"
-              data-testid="memory-link"
-              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-              style={{ minHeight: 44 }}
-              onClick={openMemory}
-            >
-              Memory
-            </button>
-            <button
-              type="button"
-              data-testid="usage-link"
-              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-              style={{ minHeight: 44 }}
-              onClick={openUsage}
-            >
-              Usage
-            </button>
-            <button
-              type="button"
-              data-testid="memories-link"
-              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-              style={{ minHeight: 44 }}
-              onClick={openMemories}
-            >
-              Memory
-            </button>
-            <button
-              type="button"
-              data-testid="settings-link"
-              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-              style={{ minHeight: 44 }}
-              onClick={() => router.push("/settings")}
-            >
-              Settings
-            </button>
-            <button
-              type="button"
-              data-testid="working-link"
-              className="min-h-11 px-2 text-sm text-[var(--ui-muted-foreground)]"
-              style={{ minHeight: 44 }}
-              onClick={openTasks}
-            >
-              <span data-testid="working-count">{working} working</span>
-              <span aria-hidden="true"> · </span>
-              <span data-testid="needs-you-count">{needsYou} Needs You</span>
-              <span aria-hidden="true"> ›</span>
-            </button>
-          </div>
-        </header>
+      {desktopNav ? (
+        <AppDrawer open desktop onOpenChange={setDrawerOpen}>
+          {drawer}
+        </AppDrawer>
+      ) : (
+        <AppDrawer open={drawerOpen} desktop={false} onOpenChange={setDrawerOpen}>
+          {drawer}
+        </AppDrawer>
+      )}
 
-        <main
-          ref={streamRef}
-          data-testid="chat-stream"
-          className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
-        >
-          <div ref={streamContentRef} className="flex flex-col gap-2.5">
-            {messages.map((message) => {
-              if (isReplyProgressMessage(message)) return null;
-              const openTurn = isUserMessage(message)
-                ? openTurnByUserId.get(message.id)
-                : undefined;
-              return (
-                <Fragment key={message.id}>
-                  <ChatRow
-                    message={message}
-                    messages={messages}
-                    tasks={tasks}
-                    tasksReady={tasksReady}
-                    pendingDecisions={pendingDecisions}
-                    decidedMessages={decidedMessages}
-                    onConfirm={confirm}
-                    onConfirmConnector={confirmConnector}
-                    onConfirmIrreversible={confirmIrreversible}
-                    onConfirmProjectPlan={confirmProjectPlan}
-                  />
-                  {openTurn ? (
-                    <ReplyStatusRow
-                      label={openTurn.label}
-                      searching={openTurn.searching}
-                      error={sendErrors[message.id] ?? null}
-                    />
-                  ) : sendErrors[message.id] ? (
-                    <ReplyStatusRow
-                      label=""
-                      error={sendErrors[message.id]}
-                    />
-                  ) : null}
-                </Fragment>
-              );
-            })}
-            {workingTasks.map((task) => (
-              <ReplyStatusRow
-                key={`task-progress-${task.id}`}
-                label={statusFromTaskActivity({
-                  eventType: taskActivity[task.id]?.type,
-                  loopPhase: taskActivity[task.id]?.loopPhase ?? task.loopPhase ?? null,
-                })}
-              />
-            ))}
-            <div ref={bottomRef} className="h-px w-full shrink-0" />
-          </div>
-        </main>
-
-        <form
-          className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send(draft);
-          }}
-        >
-          <ComposerAttachments
-            items={composerAttachments}
-            error={attachmentError}
-            pasteTarget={() =>
-              document.querySelector('textarea[aria-label="Message"]')
-            }
-            onAdd={addComposerFiles}
-            onRemove={removeComposerAttachment}
-            onReject={setAttachmentError}
+      <div className="mx-auto flex min-h-0 min-w-0 flex-1 flex-col md:max-w-3xl">
+        <AppHeader
+          title={headerTitle}
+          pushed={pushed}
+          pendingCount={pendingCount}
+          right={view === "chat" ? "new-chat" : view === "memory" ? "search" : "none"}
+          backTestId={backTestId}
+          onMenu={() => setDrawerOpen(true)}
+          onBack={handleBack}
+          onNewChat={startNewChat}
+        />
+        {copiedRef ? (
+          <span
+            data-testid="ref-copied"
+            className="px-3 pt-1 text-sm text-[var(--ui-muted-foreground)]"
           >
-            <Textarea
-              aria-label="Message"
-              className="min-h-11 flex-1"
-              style={{ minHeight: 44 }}
-              value={draft}
-              onValueChange={setDraft}
-              submitShortcut="enter"
-              placeholder="Send a goal or a note"
-            />
-            <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
-              Send
-            </Button>
-          </ComposerAttachments>
-        </form>
-        <AppTabBar
-          active="chat"
-          onChat={() => router.push("/")}
-          onProjects={openProjects}
-          onMemory={openMemory}
-        />
-      </div>
+            #{copiedRef} Referenced ✓
+          </span>
+        ) : null}
 
-      {view === "tasks" ? (
-        <>
-        <TasksList
-          tasks={tasks}
-          projects={projects}
-          needsYou={needsYouItems}
-          stats={projectStats ?? undefined}
-          loading={!tasksReady}
-          error={tasksReady ? tasksError : null}
-          showClosed={showClosed}
-          onBack={() => router.push("/")}
-          onOpen={openDetail}
-          onOpenProject={openProject}
-          onOpenNeedsYou={(item) => {
-            if (item.kind === "task" && item.taskId) {
-              openDetail(item.taskId);
-              return;
-            }
-            if (item.projectId) {
-              router.push("/");
-              return;
-            }
-            router.push("/");
-          }}
-          onToggleClosed={() => setShowClosed((current) => !current)}
-          onRetry={() => {
-            setTasksReady(false);
-            setTasksError(null);
-            void refreshTasks().finally(() => setTasksReady(true));
-          }}
-        />
-        <AppTabBar
-          active="projects"
-          onChat={() => router.push("/")}
-          onProjects={openProjects}
-          onMemory={openMemory}
-        />
-        </>
-      ) : null}
-
-      {view === "usage" ? (
-        <UsagePanel
-          summary={usage}
-          loading={usageLoading}
-          onBack={() => router.push("/")}
-        />
-      ) : null}
-
-      {view === "memories" ? (
-        <MemoriesView
-          memories={retroMemories}
-          retros={retros}
-          loading={memoriesLoading}
-          error={memoriesError}
-          onBack={() => router.push("/")}
-        />
-      ) : null}
-
-      {view === "settings" ? (
-        <SettingsView headers={headers} onBack={() => router.push("/")} />
-      ) : null}
-
-      {view === "memory" ? (
-        <>
-        <MemoryView
-          memories={memories}
-          projects={memoryProjects}
-          loading={memoryLoading}
-          error={memoryError}
-          layer={memoryLayer}
-          projectId={memoryProjectId}
-          onLayer={setMemoryLayer}
-          onProject={setMemoryProjectId}
-          onDelete={(memoryId) => void deleteMemory(memoryId)}
-          onRetry={() => void refreshMemories()}
-        />
-        <AppTabBar
-          active="memory"
-          onChat={() => router.push("/")}
-          onProjects={openProjects}
-          onMemory={openMemory}
-        />
-        </>
-      ) : null}
-
-      {view === "project" ? (
-        <>
-        <ProjectDetail
-          detail={
-            projectSettledFor === route.projectRouteId ? projectDetail : null
-          }
-          loading={
-            projectLoading || projectSettledFor !== route.projectRouteId
-          }
-          error={
-            projectSettledFor === route.projectRouteId ? projectError : null
-          }
-          onBack={() => router.push("/projects")}
-          onOpenTask={openDetail}
-          onSend={sendProjectMessage}
-          onRetry={() => void refreshProject()}
-        />
-        <AppTabBar
-          active="projects"
-          onChat={() => router.push("/")}
-          onProjects={openProjects}
-          onMemory={openMemory}
-        />
-        </>
-      ) : null}
-
-      {view === "detail" && selectedTask ? (
-        <TaskDetail
-          task={selectedTask}
-          parent={parentTask}
-          childTasks={childTasks}
-          copied={copiedRef === selectedTask.refNumber}
-          onBack={() => router.push("/tasks")}
-          onOpen={openDetail}
-          onReference={() => void referenceTask(selectedTask)}
-          onStatus={(status) => void patchTask(selectedTask.id, { status })}
-          onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
-          onRetry={() => void retryTask(selectedTask.id)}
-          retrying={retryingTaskId === selectedTask.id}
-        />
-      ) : null}
-
-      {view === "detail" && !selectedTask ? (
         <div
-          data-testid="task-missing"
-          className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+          className={
+            view === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"
+          }
+          hidden={view !== "chat"}
         >
-          <header className="flex shrink-0 items-center px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-            <button
-              type="button"
-              data-testid="detail-back"
-              className="min-h-11 px-2 text-left"
-              style={{ minHeight: 44 }}
-              onClick={() => router.push("/tasks")}
-            >
-              ‹ Tasks
-            </button>
-          </header>
-          {detailError && detailSettledFor === route.taskRouteId ? (
-            <div className="flex flex-col items-start gap-2 px-4 py-3">
-              <FormError data-testid="task-load-error">{detailError}</FormError>
-              <button
-                type="button"
-                data-testid="task-load-retry"
-                className="min-h-11 text-sm text-[var(--ui-foreground)]"
-                style={{ minHeight: 44 }}
-                onClick={() => {
-                  setDetailError(null);
-                  setDetailSettledFor(null);
-                  setDetailNonce((current) => current + 1);
-                }}
-              >
-                Retry
-              </button>
+          <main
+            ref={streamRef}
+            data-testid="chat-stream"
+            className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
+          >
+            <div ref={streamContentRef} className="flex flex-col gap-2.5">
+              {messages.map((message) => {
+                if (isReplyProgressMessage(message)) return null;
+                const openTurn = isUserMessage(message)
+                  ? openTurnByUserId.get(message.id)
+                  : undefined;
+                return (
+                  <Fragment key={message.id}>
+                    <ChatRow
+                      message={message}
+                      messages={messages}
+                      tasks={tasks}
+                      tasksReady={tasksReady}
+                      pendingDecisions={pendingDecisions}
+                      decidedMessages={decidedMessages}
+                      onConfirm={confirm}
+                      onConfirmConnector={confirmConnector}
+                      onConfirmIrreversible={confirmIrreversible}
+                      onConfirmProjectPlan={confirmProjectPlan}
+                    />
+                    {openTurn ? (
+                      <ReplyStatusRow
+                        label={openTurn.label}
+                        searching={openTurn.searching}
+                        error={sendErrors[message.id] ?? null}
+                      />
+                    ) : sendErrors[message.id] ? (
+                      <ReplyStatusRow
+                        label=""
+                        error={sendErrors[message.id]}
+                      />
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+              {workingTasks.map((task) => (
+                <ReplyStatusRow
+                  key={`task-progress-${task.id}`}
+                  label={statusFromTaskActivity({
+                    eventType: taskActivity[task.id]?.type,
+                    loopPhase: taskActivity[task.id]?.loopPhase ?? task.loopPhase ?? null,
+                  })}
+                />
+              ))}
+              <div ref={bottomRef} className="h-px w-full shrink-0" />
             </div>
-          ) : (
-            <p className="px-4 py-3 text-sm text-[var(--ui-muted-foreground)]">
-              {detailSettledFor === route.taskRouteId
-                ? "Task not found."
-                : "Loading task…"}
-            </p>
-          )}
+          </main>
         </div>
-      ) : null}
+
+        {view === "tasks" ? (
+          <TasksList
+            tasks={tasks}
+            projects={projects}
+            needsYou={needsYouItems}
+            stats={projectStats ?? undefined}
+            loading={!tasksReady}
+            error={tasksReady ? tasksError : null}
+            showClosed={showClosed}
+            onOpen={openDetail}
+            onOpenProject={openProject}
+            onOpenNeedsYou={(item) => {
+              if (item.kind === "task" && item.taskId) {
+                openDetail(item.taskId);
+                return;
+              }
+              jumpToPendingDecision();
+            }}
+            onToggleClosed={() => setShowClosed((current) => !current)}
+            onRetry={() => {
+              setTasksReady(false);
+              setTasksError(null);
+              void refreshTasks().finally(() => setTasksReady(true));
+            }}
+          />
+        ) : null}
+
+        {view === "usage" ? (
+          <UsagePanel summary={usage} loading={usageLoading} />
+        ) : null}
+
+        {view === "memories" ? (
+          <MemoriesView
+            memories={retroMemories}
+            retros={retros}
+            loading={memoriesLoading}
+            error={memoriesError}
+          />
+        ) : null}
+
+        {view === "settings" ? (
+          <SettingsView headers={headers} onBack={() => router.push("/")} />
+        ) : null}
+
+        {view === "memory" ? (
+          <MemoryView
+            memories={memories}
+            projects={memoryProjects}
+            loading={memoryLoading}
+            error={memoryError}
+            layer={memoryLayer}
+            projectId={memoryProjectId}
+            onLayer={setMemoryLayer}
+            onProject={setMemoryProjectId}
+            onDelete={(memoryId) => void deleteMemory(memoryId)}
+            onRetry={() => void refreshMemories()}
+          />
+        ) : null}
+
+        {view === "project" ? (
+          <ProjectDetail
+            detail={
+              projectSettledFor === route.projectRouteId ? projectDetail : null
+            }
+            loading={
+              projectLoading || projectSettledFor !== route.projectRouteId
+            }
+            error={
+              projectSettledFor === route.projectRouteId ? projectError : null
+            }
+            onOpenTask={openDetail}
+            onMessageAgent={() => {
+              document
+                .querySelector<HTMLTextAreaElement>(
+                  'textarea[aria-label="Project message"]',
+                )
+                ?.focus();
+            }}
+            onRetry={() => void refreshProject()}
+          />
+        ) : null}
+
+        {view === "detail" && selectedTask ? (
+          <TaskDetail
+            task={selectedTask}
+            parent={parentTask}
+            childTasks={childTasks}
+            copied={copiedRef === selectedTask.refNumber}
+            onOpen={openDetail}
+            onReference={() => void referenceTask(selectedTask)}
+            onStatus={(status) => void patchTask(selectedTask.id, { status })}
+            onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
+            onRetry={() => void retryTask(selectedTask.id)}
+            retrying={retryingTaskId === selectedTask.id}
+          />
+        ) : null}
+
+        {view === "detail" && !selectedTask ? (
+          <div
+            data-testid="task-missing"
+            className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+          >
+            {detailError && detailSettledFor === route.taskRouteId ? (
+              <div className="flex flex-col items-start gap-2 px-4 py-3">
+                <FormError data-testid="task-load-error">{detailError}</FormError>
+                <button
+                  type="button"
+                  data-testid="task-load-retry"
+                  className="min-h-11 text-sm text-[var(--ui-foreground)]"
+                  style={{ minHeight: 44 }}
+                  onClick={() => {
+                    setDetailError(null);
+                    setDetailSettledFor(null);
+                    setDetailNonce((current) => current + 1);
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <p className="px-4 py-3 text-sm text-[var(--ui-muted-foreground)]">
+                {detailSettledFor === route.taskRouteId
+                  ? "Task not found."
+                  : "Loading task…"}
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        {pushed ? (
+          <PendingDecisionBanner count={pendingCount} onView={jumpToPendingDecision} />
+        ) : null}
+
+        {view === "project" ? (
+          <form
+            className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const text = projectDraft.trim();
+              if (!text || projectSending) return;
+              setProjectSending(true);
+              void sendProjectMessage(text)
+                .then(() => setProjectDraft(""))
+                .finally(() => setProjectSending(false));
+            }}
+          >
+            <div className="flex items-end gap-2">
+              <Textarea
+                aria-label="Project message"
+                className="min-h-11 flex-1"
+                style={{ minHeight: 44 }}
+                value={projectDraft}
+                onValueChange={setProjectDraft}
+                submitShortcut="enter"
+                placeholder={composerPlaceholder}
+              />
+              <Button
+                type="submit"
+                className="min-h-11 min-w-11"
+                style={{ minHeight: 44, minWidth: 44 }}
+              >
+                Send
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <form
+            className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(draft).then(() => {
+                if (view !== "chat") router.push("/");
+              });
+            }}
+          >
+            <ComposerAttachments
+              items={composerAttachments}
+              error={attachmentError}
+              pasteTarget={() =>
+                document.querySelector('textarea[aria-label="Message"]')
+              }
+              onAdd={addComposerFiles}
+              onRemove={removeComposerAttachment}
+              onReject={setAttachmentError}
+            >
+              <Textarea
+                aria-label="Message"
+                className="min-h-11 flex-1"
+                style={{ minHeight: 44 }}
+                value={draft}
+                onValueChange={setDraft}
+                submitShortcut="enter"
+                placeholder={composerPlaceholder}
+              />
+              <Button
+                type="submit"
+                className="min-h-11 min-w-11"
+                style={{ minHeight: 44, minWidth: 44 }}
+              >
+                Send
+              </Button>
+            </ComposerAttachments>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
@@ -1498,7 +1684,7 @@ function ChatRow({
 
   return (
     <article className="flex w-full flex-col items-start gap-1" data-message-id={message.id}>
-      <span className="px-1 text-xs text-[var(--ui-muted-foreground)]">BusyBoy</span>
+      <span className="px-1 text-sm text-[var(--ui-muted-foreground)]">Jarvis</span>
       {eventType ? (
         <section
           data-testid="event-card"
@@ -1647,7 +1833,7 @@ function WebSearchSources({
   return (
     <p
       data-testid="web-search-sources"
-      className="mt-2 text-xs text-[var(--ui-muted-foreground)]"
+      className="mt-2 text-sm text-[var(--ui-muted-foreground)]"
     >
       Sources:{" "}
       {sources.map((source, index) => (

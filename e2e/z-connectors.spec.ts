@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resetE2eUserState } from "./reset-state";
+import { openSettings } from "./nav";
 
 test.describe("connectors 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -23,7 +24,7 @@ test.describe("connectors 390x844", () => {
 
   test("settings lists Notion connect and Slack not configured", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/);
     const connections = page.getByTestId("settings-connections");
     await expect(connections).toBeVisible();

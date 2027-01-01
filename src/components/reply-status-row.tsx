@@ -20,7 +20,7 @@ export function ReplyStatusRow({
       >
         <Avatar
           data-testid="reply-status-avatar"
-          className="mt-0.5 flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--ui-muted)] text-[11px] font-medium text-[var(--ui-muted-foreground)]"
+          className="mt-0.5 flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--ui-muted)] text-sm font-medium text-[var(--ui-muted-foreground)]"
           style={{ width: 24, height: 24 }}
         >
           <AvatarFallback>B</AvatarFallback>
@@ -28,7 +28,7 @@ export function ReplyStatusRow({
         <p
           data-testid="chat-bubble-error"
           role="alert"
-          className="min-w-0 flex-1 text-[13px] leading-relaxed text-red-600"
+          className="min-w-0 flex-1 text-sm leading-relaxed text-red-600"
         >
           <span className="font-medium">Error</span>
           <span aria-hidden="true"> · </span>
@@ -47,14 +47,14 @@ export function ReplyStatusRow({
     >
       <Avatar
         data-testid="reply-status-avatar"
-        className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--ui-muted)] text-[11px] font-medium text-[var(--ui-muted-foreground)]"
+        className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--ui-muted)] text-sm font-medium text-[var(--ui-muted-foreground)]"
         style={{ width: 24, height: 24 }}
       >
         <AvatarFallback>B</AvatarFallback>
       </Avatar>
       <p
         data-testid="reply-status-text"
-        className="reply-status-text min-w-0 text-[13px] leading-relaxed text-[var(--ui-muted-foreground)]"
+        className="reply-status-text min-w-0 text-sm leading-relaxed text-[var(--ui-muted-foreground)]"
       >
         {searching ? (
           <span data-testid="web-search-status">{label}</span>

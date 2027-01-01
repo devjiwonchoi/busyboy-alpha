@@ -1,11 +1,9 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
-import { Textarea } from "@ui-sdk/react/textarea";
 import { FormError } from "@/components/form-error";
 import { StatusPill } from "@/components/status-pill";
 import { taskTitle } from "@/lib/task-model";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 type ProjectTask = {
   id: string;
@@ -81,24 +79,19 @@ export function ProjectDetail({
   detail,
   loading,
   error,
-  onBack,
   onOpenTask,
-  onSend,
+  onMessageAgent,
   onRetry,
 }: {
   detail: ProjectDetailModel | null;
   loading: boolean;
   error: string | null;
-  onBack: () => void;
   onOpenTask: (taskId: string) => void;
-  onSend: (content: string) => Promise<void>;
+  onMessageAgent: () => void;
   onRetry: () => void;
 }) {
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [showThread, setShowThread] = useState(false);
   const [showMore, setShowMore] = useState(false);
-  const composerRef = useRef<HTMLDivElement | null>(null);
   const completed = detail?.project.milestoneCompleted ?? 0;
   const total = detail?.project.milestoneTotal ?? detail?.milestones.length ?? 0;
   const agentName = detail?.agent?.name ?? "Project agent";
@@ -108,18 +101,6 @@ export function ProjectDetail({
       data-testid="project-screen"
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <header className="flex shrink-0 items-center px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1">
-        <button
-          type="button"
-          data-testid="project-back"
-          className="min-h-11 px-2 text-left text-sm"
-          style={{ minHeight: 44 }}
-          onClick={onBack}
-        >
-          ‹ Projects
-        </button>
-      </header>
-
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {loading ? (
           <p data-testid="project-loading" className="px-1 py-6 text-sm text-zinc-500">
@@ -143,8 +124,7 @@ export function ProjectDetail({
         ) : (
           <div className="flex flex-col gap-4">
             <section>
-              <h1 className="text-2xl font-semibold">{detail.project.name}</h1>
-              <p data-testid="project-goal" className="mt-1 text-sm text-zinc-500">
+              <p data-testid="project-goal" className="text-[15px] text-zinc-600 dark:text-zinc-300">
                 {detail.project.goal || "No goal yet."}
               </p>
               <div className="mt-3 flex h-1 gap-1" aria-hidden>
@@ -183,7 +163,7 @@ export function ProjectDetail({
                 style={{ minHeight: 44 }}
                 onClick={() => {
                   setShowThread(true);
-                  composerRef.current?.querySelector("textarea")?.focus();
+                  onMessageAgent();
                 }}
               >
                 Message
@@ -276,37 +256,6 @@ export function ProjectDetail({
         )}
       </div>
 
-      {!loading && !error && (showThread || (detail?.thread.length ?? 0) > 0) ? (
-        <form
-          className="flex shrink-0 gap-2 px-3 pt-2 pb-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const text = draft.trim();
-            if (!text || sending) return;
-            setSending(true);
-            void onSend(text)
-              .then(() => setDraft(""))
-              .finally(() => setSending(false));
-          }}
-        >
-          <div ref={composerRef} className="min-w-0 flex-1">
-            <Textarea
-              aria-label="Project message"
-              className="min-h-11 flex-1"
-              style={{ minHeight: 44 }}
-              value={draft}
-              onValueChange={setDraft}
-              submitShortcut="enter"
-              placeholder="Message the project agent"
-            />
-          </div>
-          <Button type="submit" className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }}>
-            Send
-          </Button>
-        </form>
-      ) : (
-        <div ref={composerRef} />
-      )}
     </div>
   );
 }

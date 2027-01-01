@@ -62,20 +62,16 @@ export function MemoryView({
       data-testid="memory-screen"
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-        <h1 className="text-2xl font-semibold">Memory</h1>
+      <div className="flex shrink-0 flex-col gap-3 px-4 py-2">
         <input
           data-testid="memory-search"
           aria-label="Search memory"
-          className="min-h-11 w-28 rounded-full border border-black/8 bg-white px-3 text-sm dark:border-white/10 dark:bg-zinc-900"
+          className="min-h-11 w-full rounded-full border border-black/8 bg-white px-3 text-sm dark:border-white/10 dark:bg-zinc-900"
           style={{ minHeight: 44 }}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search"
         />
-      </header>
-
-      <div className="flex shrink-0 flex-col gap-3 px-4 py-2">
         <div className="grid grid-cols-3 rounded-full bg-zinc-100 p-1 dark:bg-zinc-900">
           {layers.map((value) => (
             <button

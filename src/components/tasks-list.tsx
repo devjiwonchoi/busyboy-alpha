@@ -86,7 +86,6 @@ export function TasksList({
   loading = false,
   error = null,
   showClosed,
-  onBack,
   onOpen,
   onOpenProject,
   onOpenNeedsYou,
@@ -100,7 +99,6 @@ export function TasksList({
   loading?: boolean;
   error?: string | null;
   showClosed: boolean;
-  onBack: () => void;
   onOpen: (taskId: string) => void;
   onOpenProject?: (projectId: string) => void;
   onOpenNeedsYou?: (item: NeedsYouItem) => void;
@@ -135,32 +133,20 @@ export function TasksList({
       data-testid="tasks-screen"
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-        <button
-          type="button"
-          data-testid="tasks-back"
-          className="min-h-11 text-sm text-zinc-500"
+      <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-2 pb-2">
+        <label className="sr-only" htmlFor="projects-search">
+          Search projects
+        </label>
+        <input
+          id="projects-search"
+          data-testid="projects-search"
+          className="min-h-11 w-full rounded-full border border-black/8 bg-white px-3 text-sm dark:border-white/10 dark:bg-zinc-900"
           style={{ minHeight: 44 }}
-          onClick={onBack}
-        >
-          ‹ Chat
-        </button>
-        <h1 className="text-2xl font-semibold">Projects</h1>
-        <div className="flex items-center gap-1">
-          <label className="sr-only" htmlFor="projects-search">
-            Search projects
-          </label>
-          <input
-            id="projects-search"
-            data-testid="projects-search"
-            className="min-h-11 w-24 rounded-full border border-black/8 bg-white px-3 text-sm dark:border-white/10 dark:bg-zinc-900"
-            style={{ minHeight: 44 }}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search"
-          />
-        </div>
-      </header>
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search"
+        />
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {loading ? (

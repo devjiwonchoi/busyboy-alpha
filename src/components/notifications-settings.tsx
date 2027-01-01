@@ -265,7 +265,7 @@ export function NotificationsSettings({
       className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
     >
       <h2 className="text-sm font-medium">Notifications</h2>
-      <p className="mt-1 text-xs text-[var(--ui-muted-foreground)]">
+      <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
         Get a push when a task needs you, a plan changes, a task fails, or a pull
         request is ready, merged, or closed.
       </p>
@@ -284,7 +284,7 @@ export function NotificationsSettings({
       ) : null}
       <p
         data-testid="settings-notifications-status"
-        className="mt-2 text-xs text-[var(--ui-muted-foreground)]"
+        className="mt-2 text-sm text-[var(--ui-muted-foreground)]"
       >
         {!loaded
           ? "Loading…"

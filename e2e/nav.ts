@@ -1,0 +1,56 @@
+import { expect, type Page } from "@playwright/test";
+
+async function drawerWidth(page: Page) {
+  const drawer = page.getByTestId("app-drawer");
+  if ((await drawer.count()) === 0) return 0;
+  return (await drawer.boundingBox())?.width ?? 0;
+}
+
+export async function openMenu(page: Page) {
+  const drawer = page.getByTestId("app-drawer");
+  if ((await drawerWidth(page)) < 200) {
+    if ((await drawer.count()) === 0) {
+      await page.getByTestId("open-menu").click();
+    }
+    await expect(drawer).toBeVisible();
+    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await expect.poll(async () => drawerWidth(page)).toBeGreaterThan(200);
+    await expect
+      .poll(async () => (await drawer.boundingBox())?.x ?? -999)
+      .toBeGreaterThanOrEqual(0);
+  }
+}
+
+export async function closeMenu(page: Page) {
+  const drawer = page.getByTestId("app-drawer");
+  if ((await drawer.count()) === 0) return;
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+}
+
+export async function openSettings(page: Page) {
+  if (!page.url().match(/\/$/)) {
+    await page.goto("/");
+  }
+  await expect(page.getByLabel("Message")).toBeVisible();
+  await openMenu(page);
+  await page.getByTestId("settings-link").click();
+}
+
+export async function openOverview(page: Page) {
+  await openMenu(page);
+  await page.getByTestId("drawer-overview").click();
+  await expect(page.getByTestId("tasks-screen")).toBeVisible();
+}
+
+export async function openMemory(page: Page) {
+  await openMenu(page);
+  await page.getByTestId("memory-link").click();
+  await expect(page.getByTestId("memory-screen")).toBeVisible();
+}
+
+export async function openUsage(page: Page) {
+  await openMenu(page);
+  await page.getByTestId("usage-link").click();
+  await expect(page.getByTestId("usage-panel")).toBeVisible();
+}
