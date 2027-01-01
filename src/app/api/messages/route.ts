@@ -11,6 +11,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
 import { resolveStalePendingReplies } from "@/lib/stale-replies";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
+import { quoteFromMessage } from "@/lib/reply-quote";
 import { postMessageSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
@@ -53,11 +54,26 @@ export async function POST(request: Request) {
     }
 
     const publicAttachments = owned.map(toPublicAttachment);
+    let replyTo = null;
+    if (parsed.data.replyToMessageId) {
+      const quoted = await db.getMessage(parsed.data.replyToMessageId);
+      if (!quoted) {
+        return Response.json({ error: "Quoted message not found" }, { status: 400 });
+      }
+      replyTo = quoteFromMessage(quoted);
+    }
+    const payload =
+      publicAttachments.length > 0 || replyTo
+        ? {
+            ...(publicAttachments.length > 0 ? { attachments: publicAttachments } : {}),
+            ...(replyTo ? { replyTo } : {}),
+          }
+        : null;
     const message = await db.insertMessage({
       role: "user",
       kind: "user",
       content: parsed.data.content,
-      payload: publicAttachments.length > 0 ? { attachments: publicAttachments } : null,
+      payload,
       tainted: publicAttachments.length > 0,
     });
     if (attachmentIds.length > 0) {

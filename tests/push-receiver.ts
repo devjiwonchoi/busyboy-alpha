@@ -74,6 +74,7 @@ function createLocalCert() {
 
 export async function startPushReceiver(
   subscriptionFactory?: (endpoint: string) => TestPushSubscription,
+  options?: { statusCode?: number },
 ) {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
   const received: ReceivedPush[] = [];
@@ -93,7 +94,7 @@ export async function startPushReceiver(
           payload: decryptPushPayload(raw, subscription),
           raw,
         });
-        response.writeHead(201);
+        response.writeHead(options?.statusCode ?? 201);
         response.end();
       } catch (error) {
         response.writeHead(400);

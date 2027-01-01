@@ -12,6 +12,7 @@ const isolatedSpecs = new Set([
   "notifications.spec.ts",
   "projects.spec.ts",
   "runners.spec.ts",
+  "redesign.spec.ts",
   "tasks.spec.ts",
   "detail-screens.spec.ts",
   "web-search.spec.ts",

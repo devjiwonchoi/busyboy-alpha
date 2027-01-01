@@ -59,7 +59,7 @@ export async function queueIrreversibleAction(input: {
 export async function applyIrreversibleDecision(input: {
   userId: string;
   messageId: string;
-  decision: "approve" | "hold";
+  decision: "approve" | "hold" | "edit";
 }) {
   const db = createScopedDb(input.userId);
   const message = await db.getMessage(input.messageId);
@@ -71,8 +71,22 @@ export async function applyIrreversibleDecision(input: {
   if (action !== "merge_to_main" && action !== "delete_memory") {
     throw new Error("Irreversible action not found");
   }
-  if (message.payload?.decision === "approve" || message.payload?.decision === "hold") {
+  if (
+    message.payload?.decision === "approve" ||
+    message.payload?.decision === "hold" ||
+    message.payload?.decision === "edit"
+  ) {
     return message;
+  }
+
+  if (input.decision === "edit") {
+    await db.updateMessagePayload(message.id, {
+      ...(message.payload ?? {}),
+      decision: "edit",
+      status: "edit_requested",
+    });
+    await cancelNeedsYouReminders(input.userId, { messageId: message.id });
+    return db.getMessage(message.id);
   }
 
   if (input.decision === "hold") {

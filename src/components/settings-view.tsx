@@ -513,6 +513,8 @@ export function SettingsView({
           <FormError data-testid="settings-error">{saveError}</FormError>
         ) : null}
 
+        <NotificationsSettings headers={headers} />
+
         <div className="mb-2 flex flex-col">
           <button
             type="button"
@@ -861,7 +863,6 @@ export function SettingsView({
 
         <LocalRunnerSettings headers={headers} />
 
-        <NotificationsSettings headers={headers} />
 
         <section
           data-testid="settings-github"

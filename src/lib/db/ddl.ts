@@ -610,11 +610,15 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   auth text NOT NULL,
   user_agent text,
   expiration_time timestamptz,
+  last_success_at timestamptz,
+  failure_count integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 )`;
 
 export const PUSH_SUBSCRIPTIONS_INDEX_SQL = [
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS last_success_at timestamptz`,
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS failure_count integer NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS push_subscriptions_user_id_idx ON push_subscriptions(user_id)`,
   `DELETE FROM push_subscriptions
      WHERE id IN (

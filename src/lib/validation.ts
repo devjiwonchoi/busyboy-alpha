@@ -5,6 +5,7 @@ export const postMessageSchema = z
   .object({
     content: z.string().trim().max(8000).optional().default(""),
     attachmentIds: z.array(z.string().trim().min(1).max(80)).max(8).optional().default([]),
+    replyToMessageId: z.string().trim().min(1).max(80).optional(),
   })
   .refine(
     (value) => value.content.length > 0 || value.attachmentIds.length > 0,

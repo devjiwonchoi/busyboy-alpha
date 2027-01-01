@@ -44,7 +44,7 @@ Until those env vars are set, Settings shows Slack as **Not configured**.
 
 ## Notifications
 
-BusyBoy is an installable PWA. Settings can enable Web Push for Needs You cards, plan changes, task failures, and pull request ready/merged/closed events. Generate VAPID keys with `pnpm exec web-push generate-vapid-keys` and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the deployment. If those values are missing, Settings shows **Notifications not configured**.
+BusyBoy is an installable PWA. Settings has a Notifications toggle. On iPhone Safari, that toggle explains Add to Home Screen first; in the installed app or other browsers it asks for permission and can send a test notification. Generate VAPID keys with `pnpm exec web-push generate-vapid-keys` and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the deployment. If those values are missing in production, the server logs the gap and the push APIs return 503.
 
 ## MacBook local runner
 

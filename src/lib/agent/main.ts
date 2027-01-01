@@ -20,6 +20,10 @@ import { runWithUserGatewayKey } from "../ai-gateway-key";
 import { insertReplyProgress } from "./reply-progress";
 import { isReplyProgressMessage, withInReplyTo } from "../reply-progress";
 import { runMainLoop, runPublicWebPhase } from "./main-loop";
+import {
+  formatQuotedUserMessage,
+  replyQuoteFromPayload,
+} from "../reply-quote";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -50,9 +54,12 @@ function recentHistory(window: StoredHistoryMessage[]): RecentMessage[] {
     .map((row) => ({
       role: row.role,
       kind: row.kind,
-      content: messageTextWithAttachments(
-        row.content,
-        attachmentsFromPayload(row.payload),
+      content: formatQuotedUserMessage(
+        messageTextWithAttachments(
+          row.content,
+          attachmentsFromPayload(row.payload),
+        ),
+        replyQuoteFromPayload(row.payload),
       ),
       taskId: row.taskId,
       tainted: row.tainted === true,
@@ -151,10 +158,14 @@ async function routeMainMessage(
     await db.markMessageTainted(message.id);
     message.tainted = true;
   }
+  const quoted = replyQuoteFromPayload(message.payload);
   const loop = await runMainLoop({
     userId,
     messageId: message.id,
     message: content,
+    quotedContext: quoted
+      ? formatQuotedUserMessage(content, quoted)
+      : undefined,
     recentMessages,
     attachments,
     retrieval,

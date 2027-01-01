@@ -11,11 +11,20 @@ const PUSH_HOST_SUFFIXES = [
   "web.push.apple.com",
 ];
 
-function hostnameAllowed(hostname: string): boolean {
+function hostnameAllowed(hostname: string, pathname: string): boolean {
   const host = hostname.trim().toLowerCase();
   if (!host) return false;
-  return PUSH_HOST_SUFFIXES.some(
-    (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+  if (
+    PUSH_HOST_SUFFIXES.some(
+      (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+    )
+  ) {
+    return true;
+  }
+  // Chromium now issues FCM endpoints on per-shard google.com hosts.
+  return (
+    (host === "google.com" || host.endsWith(".google.com")) &&
+    pathname.startsWith("/fcm/send/")
   );
 }
 
@@ -34,7 +43,7 @@ export function validatePushEndpoint(endpoint: string): string | null {
     return "Invalid push endpoint";
   }
   if (url.username || url.password) return "Invalid push endpoint";
-  if (url.protocol === "https:" && hostnameAllowed(url.hostname)) {
+  if (url.protocol === "https:" && hostnameAllowed(url.hostname, url.pathname)) {
     return null;
   }
   if (

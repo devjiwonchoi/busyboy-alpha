@@ -1,0 +1,133 @@
+"use client";
+
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
+import type { PendingDecisionItem } from "@/lib/pending-decision-items";
+
+function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
+  if (tone === "failed") {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--ui-destructive)] text-[11px] font-semibold text-[var(--ui-background)]"
+      >
+        ×
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--ui-warning)] text-[11px] font-semibold text-[var(--ui-background)]"
+    >
+      !
+    </span>
+  );
+}
+
+export function PinnedNeedsYouStrip({
+  items,
+  sheetOpen,
+  onSheetOpenChange,
+  onJump,
+}: {
+  items: PendingDecisionItem[];
+  sheetOpen: boolean;
+  onSheetOpenChange: (open: boolean) => void;
+  onJump: (messageId: string) => void;
+}) {
+  if (items.length === 0) return null;
+  const single = items.length === 1 ? items[0] : null;
+
+  return (
+    <div
+      data-testid="pinned-needs-you-strip"
+      className="mx-auto w-full max-w-[760px] shrink-0 px-4 md:px-10"
+    >
+      {single ? (
+        <button
+          type="button"
+          data-testid="pinned-needs-you-single"
+          className="flex min-h-11 w-full items-center gap-2 rounded-2xl bg-[var(--ui-muted)] px-3 text-left text-[15px] font-medium text-[var(--ui-foreground)]"
+          style={{ minHeight: 44 }}
+          onClick={() => onJump(single.messageId)}
+        >
+          <ToneIcon tone={single.tone} />
+          <span className="min-w-0 flex-1 truncate">{single.label}</span>
+          <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+            ›
+          </span>
+        </button>
+      ) : (
+        <Dialog open={sheetOpen} onOpenChange={onSheetOpenChange}>
+          <button
+            type="button"
+            data-testid="pinned-needs-you-multi"
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            className="flex min-h-11 w-full items-center gap-2 rounded-2xl bg-[var(--ui-muted)] px-3 text-left text-[15px] font-medium text-[var(--ui-foreground)]"
+            style={{ minHeight: 44 }}
+            onClick={() => onSheetOpenChange(true)}
+          >
+            <span className="flex items-center -space-x-1">
+              {items.slice(0, 3).map((item) => (
+                <ToneIcon key={item.messageId} tone={item.tone} />
+              ))}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{items.length} need you</span>
+            <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+              ›
+            </span>
+          </button>
+          <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
+          <DialogContent
+            data-testid="pinned-needs-you-sheet"
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-t-3xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-foreground)] shadow-lg"
+          >
+            <div className="mx-auto h-1 w-10 rounded-full bg-[var(--ui-border)]" />
+            <div className="flex items-center justify-between gap-3">
+              <DialogTitle className="text-lg font-semibold">Needs you</DialogTitle>
+              <DialogClose
+                aria-label="Close"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ui-muted-foreground)]"
+                style={{ minHeight: 44, minWidth: 44 }}
+              >
+                ×
+              </DialogClose>
+            </div>
+            <div className="flex flex-col">
+              {items.map((item) => (
+                <button
+                  key={item.messageId}
+                  type="button"
+                  data-testid="pinned-needs-you-row"
+                  className="flex min-h-14 w-full items-center gap-3 border-t border-[var(--ui-border)] py-2 text-left"
+                  onClick={() => {
+                    onSheetOpenChange(false);
+                    onJump(item.messageId);
+                  }}
+                >
+                  <ToneIcon tone={item.tone} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{item.label}</span>
+                    <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
+                      {item.taskTitle}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+                    ›
+                  </span>
+                </button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
