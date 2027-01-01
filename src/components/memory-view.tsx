@@ -4,7 +4,7 @@ import { Input } from "@ui-sdk/react/input";
 import { FormError } from "@/components/form-error";
 import { PageBackLink } from "@/components/page-back-link";
 import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
-import { Page, Text } from "@/ui/layout";
+import { Page } from "@/ui/layout";
 import { useMemo, useState } from "react";
 
 export type MemoryRow = {
@@ -130,15 +130,12 @@ export function MemoryView({
       }
       contentClassName="px-ui-4 pb-ui-3 pt-ui-0 md:px-ui-4 md:pt-ui-0"
     >
-      <Text variant="title" className="mb-ui-4">
-        Memory
-      </Text>
       {loading ? (
-        <p data-testid="memory-loading" className="px-ui-1 py-ui-6 text-ui-meta text-muted-foreground">
+        <p data-testid="memory-loading" className="py-ui-6 text-ui-meta text-muted-foreground">
           Loading memories…
         </p>
       ) : error ? (
-        <div className="flex flex-col items-start gap-ui-2 px-ui-1 py-ui-6">
+        <div className="flex flex-col items-start gap-ui-2 py-ui-6">
           <FormError data-testid="memory-error">{error}</FormError>
           <button
             type="button"
@@ -149,7 +146,7 @@ export function MemoryView({
           </button>
         </div>
       ) : visible.length === 0 ? (
-        <p data-testid="memory-empty" className="px-ui-1 py-ui-6 text-ui-meta text-muted-foreground">
+        <p data-testid="memory-empty" className="py-ui-6 text-ui-meta text-muted-foreground">
           No memories in this layer yet.
         </p>
       ) : (
