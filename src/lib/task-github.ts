@@ -114,8 +114,6 @@ export async function userMayUseOwnerDefaultRepo(userId: string): Promise<boolea
 
 export async function userHasGithubConnection(userId: string): Promise<boolean> {
   if (isTestGithubDisconnected(userId)) return false;
-  const { isGithubMockEnabled } = await import("./github-mock");
-  if (isGithubMockEnabled()) return true;
   if (process.env.VITEST === "true") return true;
   const installations = await createScopedDb(userId).listGithubInstallations();
   if (installations.length > 0) return true;
@@ -135,12 +133,11 @@ export async function resolveTaskRepoFullName(
   const repos = await listAccessibleGithubRepos(userId);
   if (repos[0]?.fullName) return repos[0].fullName;
 
+  if ((await userMayUseOwnerDefaultRepo(userId)) || process.env.VITEST === "true") {
+    return githubRepoFullName(parseGithubHttpsRepo(getDefaultRepoUrl()));
+  }
   const { isGithubMockEnabled } = await import("./github-mock");
-  if (
-    isGithubMockEnabled() ||
-    (await userMayUseOwnerDefaultRepo(userId)) ||
-    process.env.VITEST === "true"
-  ) {
+  if (isGithubMockEnabled() && !isTestGithubDisconnected(userId)) {
     return githubRepoFullName(parseGithubHttpsRepo(getDefaultRepoUrl()));
   }
   return null;

@@ -111,7 +111,11 @@ function CheckRow({
     </>
   );
   return (
-    <li data-end-state={endState(check.status)} className="min-h-[30px]">
+    <li
+      data-end-state={endState(check.status)}
+      data-check-status={check.status}
+      className="min-h-[30px]"
+    >
       {!interactive || !href ? (
         <div className="flex min-h-[30px] items-center gap-3">{inner}</div>
       ) : (

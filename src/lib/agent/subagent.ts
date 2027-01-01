@@ -12,6 +12,7 @@ import {
 } from "../env";
 import {
   githubHttpsRepoUrl,
+  githubWriteAccessUnavailable,
   parseGithubRepoFullName,
 } from "./sandbox-security";
 import { judgeTaskEndState, unmetPublishEndState } from "./task-end-state";
@@ -94,7 +95,12 @@ async function workerMayContinue(
   startedAttempt?: number,
 ) {
   const current = await db.getTask(taskId);
-  if (!current || current.status !== "in_progress" || current.editRequested) {
+  if (
+    !current ||
+    current.deletedAt ||
+    current.status !== "in_progress" ||
+    current.editRequested
+  ) {
     return false;
   }
   if (
@@ -115,7 +121,7 @@ async function readRunningTask(
   if (!current) {
     throw new UnapprovedTaskError(taskId, "missing");
   }
-  if (isStoppedStatus(current.status)) {
+  if (current.deletedAt || isStoppedStatus(current.status)) {
     return { stopped: true as const, task: current };
   }
   if (current.status !== "in_progress") {
@@ -291,8 +297,7 @@ async function finishMockPullRequestLoop(
       repo: repo.repo,
     })) ?? (isGithubMockEnabled() ? "ghs_mock_token" : null);
   if (!token) {
-    const reason =
-      "GitHub write access is missing, so the pull request loop could not start.";
+    const reason = githubWriteAccessUnavailable(repoFullName, "missing token");
     const current = await db.getTask(task.id);
     if (!current || current.status !== "in_progress") {
       return reason;

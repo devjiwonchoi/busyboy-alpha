@@ -108,6 +108,27 @@ describe("task GitHub targeting", () => {
     expect(result.detail).toContain("The h1 is Example Domain.");
   });
 
+  it("uses the mock default repo for connected test users", async () => {
+    const previousVitest = process.env.VITEST;
+    const previousMock = process.env.BUSYBOY_GITHUB_MOCK;
+    process.env.VITEST = "false";
+    process.env.BUSYBOY_GITHUB_MOCK = "1";
+    try {
+      const { resolveTaskRepoFullName } = await import("@/lib/task-github");
+      await expect(
+        resolveTaskRepoFullName("e2e-user", {
+          intention: "Open a pull request that documents local setup",
+          endState: "PR is open",
+          steps: ["Open a pull request"],
+        }),
+      ).resolves.toBe("devjiwonchoi/busyboy-alpha");
+    } finally {
+      process.env.VITEST = previousVitest;
+      if (previousMock === undefined) delete process.env.BUSYBOY_GITHUB_MOCK;
+      else process.env.BUSYBOY_GITHUB_MOCK = previousMock;
+    }
+  });
+
   it("does not give invited users the owner default repo outside unit shims", async () => {
     const previous = process.env.VITEST;
     process.env.VITEST = "false";

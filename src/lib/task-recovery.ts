@@ -175,12 +175,17 @@ async function chooseNeedsYouAction(input: {
   repoFullName?: string | null;
   attempts: NeedsYouAttempt[];
 }): Promise<NeedsYouAction> {
+  const { userHasGithubConnection, alignGithubNeedsYouAction } = await import(
+    "./github-connection"
+  );
+  const githubConnected = await userHasGithubConnection(input.userId);
   const fallback = heuristicNeedsYouAction({
     error: input.error,
     intention: input.intention,
     endState: input.endState,
     repoFullName: input.repoFullName,
     attempts: input.attempts,
+    githubConnected,
   });
   if (process.env.VITEST === "true" || process.env.BUSYBOY_AGENT_PROVIDER === "mock") {
     return fallback;
@@ -211,6 +216,7 @@ async function chooseNeedsYouAction(input: {
     if (parsed.kind === "reconnect_github" && fallback.kind !== "reconnect_github") {
       return fallback;
     }
+    const aligned = alignGithubNeedsYouAction(parsed, githubConnected);
     if (
       parsed.kind === "custom" &&
       parsed.payload.retry === true &&
@@ -219,8 +225,8 @@ async function chooseNeedsYouAction(input: {
       return fallback;
     }
     return {
-      ...parsed,
-      payload: sanitizeNeedsYouPayload(parsed.kind, parsed.payload),
+      ...aligned,
+      payload: sanitizeNeedsYouPayload(aligned.kind, aligned.payload),
       attempts: fallback.attempts,
     };
   } catch (error) {
@@ -288,7 +294,8 @@ export async function exhaustTaskRecovery(input: {
 }) {
   const db = createScopedDb(input.userId);
   const task = await db.getTask(input.taskId);
-  if (!task) return null;
+  if (!task || task.deletedAt) return null;
+  if (task.status === "canceled" || task.status === "done") return task;
   if (task.status === "needs_you" && task.needsYouAction) return task;
   if (task.status !== "in_progress" && task.status !== "failed") return task;
 
@@ -315,6 +322,14 @@ export async function exhaustTaskRecovery(input: {
     result: task.result || input.error,
     workflowRunId: null,
   });
+  const previousCards = await db.listMainMessages();
+  for (const card of previousCards) {
+    if (card.kind !== "confirmation" || card.taskId !== task.id) continue;
+    const payload =
+      card.payload && typeof card.payload === "object" ? card.payload : {};
+    if (payload.decision || payload.superseded === true) continue;
+    await db.updateMessagePayload(card.id, { ...payload, superseded: true });
+  }
   const message = await db.insertMessage({
     role: "assistant",
     kind: "confirmation",
@@ -422,7 +437,8 @@ async function applyStrategy(
 export async function runTaskRecovery(userId: string, taskId: string, reason: string) {
   const db = createScopedDb(userId);
   const current = await db.getTask(taskId);
-  if (!current) return;
+  if (!current || current.deletedAt) return;
+  if (current.status === "canceled" || current.status === "done") return;
   if (current.status === "needs_you") return;
   if (current.status !== "in_progress" && current.status !== "failed") return;
   if (current.recoveryActive) return;

@@ -51,11 +51,22 @@ export function structuredGithubNeedsYouAction(input: {
   error: string;
   repoFullName?: string | null;
   attempts?: NeedsYouAttempt[];
+  githubConnected?: boolean;
 }): NeedsYouAction | null {
   if (!input.repoFullName?.trim()) return null;
   const lower = input.error.toLowerCase();
   const attempts = input.attempts ?? [];
+  const connected = input.githubConnected === true;
   if (/could not resolve github\.com/.test(lower)) {
+    if (!connected) {
+      return {
+        label: "Connect GitHub",
+        kind: "reconnect_github",
+        payload: { href: "/settings" },
+        reason: "GitHub is not connected.",
+        attempts,
+      };
+    }
     return {
       label: "Restore GitHub read access",
       kind: "reconnect_github",
@@ -75,10 +86,12 @@ export function structuredGithubNeedsYouAction(input: {
   }
   if (/github write access for \S+ is not available/.test(lower)) {
     return {
-      label: "Reconnect GitHub",
+      label: connected ? "Reconnect GitHub" : "Connect GitHub",
       kind: "reconnect_github",
       payload: { href: "/settings" },
-      reason: "GitHub rejected the current credentials.",
+      reason: connected
+        ? "GitHub rejected the current credentials."
+        : "GitHub is not connected.",
       attempts,
     };
   }
@@ -91,6 +104,7 @@ export function heuristicNeedsYouAction(input: {
   endState?: string;
   repoFullName?: string | null;
   attempts?: NeedsYouAttempt[];
+  githubConnected?: boolean;
 }): NeedsYouAction {
   const error = input.error.trim() || "The task could not be finished.";
   const combined = [error, input.intention ?? "", input.endState ?? ""]
@@ -128,6 +142,7 @@ export function heuristicNeedsYouAction(input: {
     error: combined,
     repoFullName: input.repoFullName,
     attempts,
+    githubConnected: input.githubConnected,
   });
   if (githubAction) return githubAction;
 
