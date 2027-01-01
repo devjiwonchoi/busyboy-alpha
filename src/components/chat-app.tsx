@@ -2,7 +2,15 @@
 
 import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { ComposerAttachments } from "@/components/composer-attachments";
+import {
+  ComposerAttachments,
+  ComposerSendButton,
+} from "@/components/composer-attachments";
+import {
+  DECISION_CARD_CLASS,
+  PRIMARY_ACTION_CLASS,
+  SECONDARY_ACTION_CLASS,
+} from "@/components/action-styles";
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { isPublicHttpUrl } from "@/lib/public-http-url";
@@ -23,6 +31,7 @@ import {
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
+import { parseGithubPullUrl } from "@/lib/task-result";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import {
   confirmationDecision,
@@ -1197,6 +1206,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   ];
   const pendingCount = pendingItems.length;
   const pushed = view !== "chat";
+  const showHeaderBack =
+    pushed && !(desktopNav && (view === "tasks" || view === "memory"));
   const selectedProjectName =
     view === "project"
       ? (projectDetail?.project.name ??
@@ -1337,10 +1348,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </AppDrawer>
       )}
 
-      <div className="mx-auto flex min-h-0 min-w-0 flex-1 flex-col md:max-w-3xl">
+      <div className="mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col md:max-w-3xl">
         <AppHeader
           title={headerTitle}
-          pushed={pushed}
+          pushed={showHeaderBack}
           pendingCount={pendingCount}
           right={view === "chat" ? "new-chat" : view === "memory" ? "search" : "none"}
           backTestId={backTestId}
@@ -1552,39 +1563,47 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
         {view === "project" ? (
           <form
-            className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             onSubmit={(event) => {
               event.preventDefault();
               const text = projectDraft.trim();
               if (!text || projectSending) return;
+              if (composerAttachments.length > 0) {
+                setAttachmentError("Send attachments from Jarvis chat.");
+                return;
+              }
               setProjectSending(true);
               void sendProjectMessage(text)
                 .then(() => setProjectDraft(""))
                 .finally(() => setProjectSending(false));
             }}
           >
-            <div className="flex items-end gap-2">
+            <ComposerAttachments
+              items={composerAttachments}
+              error={attachmentError}
+              pasteTarget={() =>
+                document.querySelector('textarea[aria-label="Project message"]')
+              }
+              onAdd={addComposerFiles}
+              onRemove={removeComposerAttachment}
+              onReject={setAttachmentError}
+            >
               <Textarea
                 aria-label="Project message"
-                className="min-h-11 flex-1"
-                style={{ minHeight: 44 }}
+                className="composer-field flex-1"
+                rows={1}
+                autoResize
                 value={projectDraft}
                 onValueChange={setProjectDraft}
                 submitShortcut="enter"
                 placeholder={composerPlaceholder}
               />
-              <Button
-                type="submit"
-                className="min-h-11 min-w-11"
-                style={{ minHeight: 44, minWidth: 44 }}
-              >
-                Send
-              </Button>
-            </div>
+              <ComposerSendButton disabled={projectSending} />
+            </ComposerAttachments>
           </form>
         ) : (
           <form
-            className="mt-auto flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
@@ -1604,20 +1623,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             >
               <Textarea
                 aria-label="Message"
-                className="min-h-11 flex-1"
-                style={{ minHeight: 44 }}
+                className="composer-field flex-1"
+                rows={1}
+                autoResize
                 value={draft}
                 onValueChange={setDraft}
                 submitShortcut="enter"
                 placeholder={composerPlaceholder}
               />
-              <Button
-                type="submit"
-                className="min-h-11 min-w-11"
-                style={{ minHeight: 44, minWidth: 44 }}
-              >
-                Send
-              </Button>
+              <ComposerSendButton />
             </ComposerAttachments>
           </form>
         )}
@@ -1656,7 +1670,7 @@ function ChatRow({
       <article className="flex w-full justify-end" data-message-id={message.id}>
         <div
           data-testid="chat-bubble-user"
-          className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--ui-primary)] px-3.5 py-2.5 text-[var(--ui-primary-foreground)] ${
+          className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[#efefec] px-3.5 py-2.5 text-[#1c1c1c] ${
             message.pending ? "opacity-80" : ""
           }`}
         >
@@ -1682,9 +1696,10 @@ function ChatRow({
   const eventType =
     typeof message.payload?.eventType === "string" ? message.payload.eventType : "";
 
+  const resultPr = resultPullRequest(message, tasks);
+
   return (
     <article className="flex w-full flex-col items-start gap-1" data-message-id={message.id}>
-      <span className="px-1 text-sm text-[var(--ui-muted-foreground)]">Jarvis</span>
       {eventType ? (
         <section
           data-testid="event-card"
@@ -1760,22 +1775,47 @@ function ChatRow({
         <section
           data-testid="result-card"
           data-task-id={message.taskId ?? undefined}
-          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+          className="flex w-full min-w-0 flex-col gap-2 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-3.5 py-3"
         >
-          <strong className="text-sm">Result</strong>
-          <MarkdownMessage className="mt-1 leading-relaxed">
-            {message.content}
+          <strong className="text-[15px]">Result</strong>
+          <MarkdownMessage className="leading-relaxed">
+            {resultPr
+              ? message.content
+                  .replace(
+                    /\n?\[PR #\d+\]\(https:\/\/github\.com\/[^)]+\)\n?/g,
+                    "\n",
+                  )
+                  .trim()
+              : message.content}
           </MarkdownMessage>
-          {messageAttachments(message).length > 0 ? (
-            <div data-testid="result-screenshot">
-              <MessageAttachments attachments={messageAttachments(message).slice(0, 1)} />
+          {resultPr || messageAttachments(message).length > 0 ? (
+            <div className="flex items-start justify-between gap-3">
+              {resultPr ? (
+                <a
+                  data-testid="pr-link"
+                  href={resultPr.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3 text-sm font-medium"
+                  style={{ minHeight: 44 }}
+                >
+                  PR #{resultPr.number}
+                </a>
+              ) : (
+                <span />
+              )}
+              {messageAttachments(message).length > 0 ? (
+                <div data-testid="result-screenshot" className="max-w-28">
+                  <MessageAttachments attachments={messageAttachments(message).slice(0, 1)} />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>
       ) : (
         <div
           data-testid="chat-bubble-agent"
-          className="w-full max-w-[90%] min-w-0 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5"
+          className="w-full min-w-0 px-1"
         >
           <MarkdownMessage className="leading-relaxed">
             {message.content.replace(/\n{0,2}Sources:\s[\s\S]*$/i, "").trim()}
@@ -1784,6 +1824,25 @@ function ChatRow({
         </div>
       )}
     </article>
+  );
+}
+
+function resultPullRequest(
+  message: ChatMessage,
+  tasks: TaskRow[],
+): { url: string; number: number } | null {
+  const payloadUrl =
+    typeof message.payload?.prUrl === "string" ? message.payload.prUrl : null;
+  const taskUrl = message.taskId
+    ? tasks.find((task) => task.id === message.taskId)?.prUrl
+    : null;
+  const fromText = message.content.match(
+    /https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+/,
+  )?.[0];
+  return (
+    parseGithubPullUrl(payloadUrl) ??
+    parseGithubPullUrl(taskUrl) ??
+    parseGithubPullUrl(fromText)
   );
 }
 
@@ -1881,7 +1940,7 @@ function ConnectorConfirmationCard({
   const showActions = !decision;
   return (
     <section
-      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className={DECISION_CARD_CLASS}
       data-testid="connector-confirmation-card"
       data-action-id={actionId}
       data-message-id={message.id}
@@ -1902,7 +1961,7 @@ function ConnectorConfirmationCard({
       {showActions ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="connector-confirm-approve"
             onClick={() => onConfirm(actionId, "approve")}
@@ -1910,7 +1969,7 @@ function ConnectorConfirmationCard({
             Approve
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="connector-confirm-hold"
             onClick={() => onConfirm(actionId, "hold")}
@@ -1957,7 +2016,7 @@ function ProjectPlanCard({
   const showActions = !decision;
   return (
     <section
-      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className={DECISION_CARD_CLASS}
       data-testid="project-plan-card"
       data-plan-id={planId}
     >
@@ -1978,7 +2037,7 @@ function ProjectPlanCard({
       {showActions ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="project-plan-approve"
             onClick={() => onConfirm(planId, "approve")}
@@ -1986,7 +2045,7 @@ function ProjectPlanCard({
             Approve
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="project-plan-edit"
             onClick={() => onConfirm(planId, "edit")}
@@ -2060,7 +2119,7 @@ function ConfirmationCard({
 
   return (
     <section
-      className="flex w-full max-w-[90%] min-w-0 flex-col gap-2 rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+      className={DECISION_CARD_CLASS}
       data-testid="confirmation-card"
       data-task-id={taskId}
       data-message-id={message.id}
@@ -2077,7 +2136,7 @@ function ConfirmationCard({
       {showActions ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="confirm-approve"
             onClick={() => onConfirm(taskId, "approve")}
@@ -2085,7 +2144,7 @@ function ConfirmationCard({
             Approve
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="confirm-edit"
             onClick={() => onConfirm(taskId, "edit")}
@@ -2093,7 +2152,7 @@ function ConfirmationCard({
             Request Edit
           </Button>
           <Button
-            className="min-h-11 min-w-11 px-3"
+            className={SECONDARY_ACTION_CLASS}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid="confirm-hold"
             onClick={() => onConfirm(taskId, "hold")}

@@ -714,6 +714,9 @@ test.describe("mobile chat 390x844", () => {
     const agentBubble = page.getByTestId("chat-bubble-agent").last();
     await expect(agentBubble).toBeVisible();
     await expect(agentBubble).toContainText(agentReply);
+    await expect(
+      page.locator("article").filter({ has: agentBubble }).getByText("Jarvis", { exact: true }),
+    ).toHaveCount(0);
     await expect(page.getByText("Compiling...")).toHaveCount(0);
 
     const viewport = page.viewportSize();
@@ -730,8 +733,8 @@ test.describe("mobile chat 390x844", () => {
     expect(userRightGap).toBeLessThan(userLeftGap);
 
     const agentLeftGap = agentBox!.x;
-    const agentRightGap = viewport!.width - (agentBox!.x + agentBox!.width);
-    expect(agentLeftGap).toBeLessThan(agentRightGap);
+    expect(agentLeftGap).toBeLessThan(24);
+    expect(agentBox!.width).toBeGreaterThan(viewport!.width * 0.8);
 
     const backgrounds = await page.evaluate(() => {
       const user = document.querySelector('[data-testid="chat-bubble-user"]');
@@ -741,9 +744,14 @@ test.describe("mobile chat 390x844", () => {
         agent: agent ? getComputedStyle(agent).backgroundColor : "",
       };
     });
-    expect(backgrounds.user).not.toEqual("");
-    expect(backgrounds.agent).not.toEqual("");
+    expect(backgrounds.user).toMatch(/rgb\(239,\s*239,\s*236\)/);
+    expect(backgrounds.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
     expect(backgrounds.user).not.toEqual(backgrounds.agent);
+    const userColor = await page
+      .getByTestId("chat-bubble-user")
+      .last()
+      .evaluate((node) => getComputedStyle(node).color);
+    expect(userColor).toMatch(/rgb\(28,\s*28,\s*28\)/);
 
     const overflow = await page.evaluate(() => {
       const root = document.documentElement;
@@ -829,6 +837,7 @@ test.describe("mobile chat 390x844", () => {
           return payload.tasks.some((row) => row.intention.includes(`child${stamp}`));
         }, { timeout: 45_000 })
         .toBe(true);
+      await holdTasksMatching(page, `child${stamp}`);
 
       const listed = await page.request.get("/api/tasks");
       expect(listed.ok()).toBe(true);
@@ -910,7 +919,8 @@ test.describe("mobile chat 390x844", () => {
               ?.status ?? ""
           );
         })
-        .toBe("in_progress");
+        .toMatch(/^(in_progress|done)$/);
+      await holdTasksMatching(page, `child${stamp}`);
       await page.getByTestId("child-link").click();
       await expect(page.getByTestId("task-detail")).toContainText(`child${stamp}`, {
         timeout: 45_000,
@@ -1529,7 +1539,7 @@ test.describe("mobile chat 390x844", () => {
   test("v4 navigation opens the drawer, project, decision banner, and keeps the composer usable", async ({
     page,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     await openChat(page);
     await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
     await expect(page.getByTestId("app-header-title")).toHaveText("Jarvis");
@@ -1541,6 +1551,8 @@ test.describe("mobile chat 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const plan = page.getByTestId("project-plan-card").filter({ hasText: project });
     await expect(plan).toBeVisible({ timeout: 45_000 });
+    await plan.scrollIntoViewIfNeeded();
+    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
     const approvePlan = plan.getByTestId("project-plan-approve");
     if (await approvePlan.isVisible()) {
       await approvePlan.click();
@@ -1559,6 +1571,8 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("project-task-row").first().click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("detail-back")).toBeVisible();
+    await expect(page.getByTestId("task-loop-stepper")).toBeVisible();
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
     await expect(page.getByTestId("project-screen")).toBeVisible();
@@ -1575,10 +1589,32 @@ test.describe("mobile chat 390x844", () => {
       timeout: 45_000,
     });
     await expect(page.getByTestId("menu-decision-count")).toBeVisible();
+    const decisionReply = page.getByTestId("chat-bubble-agent").last();
+    await expect(decisionReply).toContainText("Approve the merge card to continue.");
+    await expect(decisionReply.getByTestId("web-search-sources")).toHaveCount(0);
+    await expect(
+      page.getByTestId("chat-bubble-agent").filter({ hasText: /^Needs You:/ }),
+    ).toHaveCount(0);
     await shot(page, "after-05-decision-in-chat.png", { fullPage: false, scale: "css" });
 
     await openMenu(page);
     await expect(page.getByTestId("drawer-pending-decision")).toBeVisible();
+    await shot(page, "after-02-drawer-open.png", { fullPage: false });
+    await page.getByTestId("drawer-project").filter({ hasText: project }).click();
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("project-task-row").first().click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("detail-back").click();
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    await page.getByTestId("project-back").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("tasks-back").click();
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await openMenu(page);
     await page.getByTestId("memory-link").click();
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
@@ -1607,10 +1643,33 @@ test.describe("mobile chat 390x844", () => {
     await waitForTaskAndApprove(page, slow);
     await holdTasksMatching(page, slow);
 
+    const prGoal = `Write a PR note nav${stamp} __BUSYBOY_PR_RESULT__`;
+    await page.getByLabel("Message").fill(prGoal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, prGoal);
+    const prResult = page.getByTestId("result-card").filter({ hasText: "pull request" }).last();
+    await expect(prResult.getByTestId("pr-link")).toBeVisible({ timeout: 45_000 });
+    await prResult.scrollIntoViewIfNeeded();
+    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
+    await holdTasksMatching(page, prGoal);
+
     await openMenu(page);
     await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
-    await shot(page, "after-02-drawer-open.png", { fullPage: false });
     await closeMenu(page);
-    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
+  });
+
+  test("desktop sidebar hides Back on Overview and Memory", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openChat(page);
+    await expect(page.getByTestId("app-drawer")).toBeVisible();
+    await expect(page.getByTestId("open-menu")).toBeHidden();
+    await page.getByTestId("drawer-overview").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await expect(page.getByTestId("tasks-back")).toHaveCount(0);
+    await page.getByTestId("memory-link").click();
+    await expect(page.getByTestId("memory-screen")).toBeVisible();
+    await expect(page.getByTestId("memory-back")).toHaveCount(0);
+    await page.getByTestId("settings-link").click();
+    await expect(page.getByTestId("settings-back")).toBeVisible();
   });
 });

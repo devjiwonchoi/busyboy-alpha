@@ -55,7 +55,7 @@ export function MessageAttachments({
             download={item.filename}
             className={`inline-flex min-h-11 items-center rounded-full border px-3 text-sm ${
               tone === "user"
-                ? "border-white/30"
+                ? "border-black/15"
                 : "border-[var(--ui-border)]"
             }`}
             style={{ minHeight: 44 }}

@@ -103,9 +103,19 @@ export function ProjectDetail({
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {loading ? (
-          <p data-testid="project-loading" className="px-1 py-6 text-sm text-zinc-500">
-            Loading project…
-          </p>
+          <div
+            data-testid="project-loading"
+            className="flex flex-col gap-3 px-1 py-4"
+            aria-busy="true"
+            aria-label="Loading project"
+          >
+            <div className="h-4 w-3/4 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-1 w-full animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-12 w-full animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-10 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-900" />
+            <div className="h-10 w-full animate-pulse rounded bg-zinc-100 dark:bg-zinc-900" />
+            <div className="h-10 w-5/6 animate-pulse rounded bg-zinc-100 dark:bg-zinc-900" />
+          </div>
         ) : error ? (
           <div className="flex flex-col items-start gap-2 px-1 py-6">
             <FormError data-testid="project-error">{error}</FormError>
@@ -243,7 +253,7 @@ export function ProjectDetail({
                     }
                     className={`mb-2 max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm ${
                       message.role === "user"
-                        ? "ml-auto bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)]"
+                        ? "ml-auto bg-[#efefec] text-[#1c1c1c]"
                         : "border border-[var(--ui-border)] bg-[var(--ui-muted)]"
                     }`}
                   >

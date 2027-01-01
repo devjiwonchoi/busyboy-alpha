@@ -25,6 +25,21 @@ export async function closeMenu(page: Page) {
   const drawer = page.getByTestId("app-drawer");
   if ((await drawer.count()) === 0) return;
   await page.keyboard.press("Escape");
+  const closed = await drawer
+    .waitFor({ state: "detached", timeout: 4_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (closed) return;
+  await page.keyboard.press("Escape");
+  const closedAgain = await drawer
+    .waitFor({ state: "detached", timeout: 4_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (closedAgain) return;
+  const backdrop = page.locator('[data-slot="drawer-backdrop"]');
+  if ((await backdrop.count()) > 0) {
+    await backdrop.click({ position: { x: 360, y: 420 }, force: true });
+  }
   await expect(drawer).toHaveCount(0);
 }
 

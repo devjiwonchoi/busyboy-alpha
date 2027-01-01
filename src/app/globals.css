@@ -18,6 +18,8 @@
   --color-primary-foreground: var(--ui-primary-foreground);
   --color-sidebar: var(--ui-muted);
   --color-sidebar-foreground: var(--ui-foreground);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
 }
 
 html,
@@ -25,6 +27,13 @@ body {
   height: 100dvh;
   margin: 0;
   overflow-x: hidden;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+}
+
+:root {
+  --ui-font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
 }
 
 .markdown-message,
@@ -42,6 +51,57 @@ body {
 
 .reply-status-text {
   font-size: 14px;
+}
+
+.composer-pill {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-background);
+  padding: 2px 4px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.composer-pill:focus-within {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 0;
+}
+
+.composer-pill [data-testid="attach-button"],
+.composer-pill [aria-label="Send"] {
+  display: inline-flex;
+  height: 44px;
+  width: 44px;
+  min-height: 44px;
+  min-width: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+}
+
+.composer-field[data-slot="textarea"] {
+  min-height: 24px;
+  height: auto;
+  max-height: 8rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  resize: none;
+  padding: 0 6px;
+  font-size: 15px;
+  line-height: 24px;
+  box-shadow: none;
+  outline: none;
+}
+
+.composer-field[data-slot="textarea"]:focus-visible {
+  outline: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {

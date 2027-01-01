@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 export function AppHeader({
   title,
   pushed,
@@ -19,22 +21,35 @@ export function AppHeader({
   onBack: () => void;
   onNewChat: () => void;
 }) {
+  const menuRef = useRef<HTMLButtonElement>(null);
   const menuLabel =
     pendingCount > 0
       ? `Open menu, ${pendingCount} needs you`
       : "Open menu";
 
+  useEffect(() => {
+    const blurIfFocused = () => {
+      const menu = menuRef.current;
+      if (menu && document.activeElement === menu) {
+        menu.blur();
+      }
+    };
+    blurIfFocused();
+    const frame = window.requestAnimationFrame(blurIfFocused);
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
   return (
     <header
       data-testid="app-header"
-      className="grid h-14 shrink-0 grid-cols-[52px_1fr_52px] items-center border-b border-[var(--ui-border)] bg-[var(--ui-background)] px-2 pt-[env(safe-area-inset-top)]"
+      className="grid h-14 w-full shrink-0 grid-cols-[52px_1fr_52px] items-center border-b border-[var(--ui-border)] bg-[var(--ui-background)] px-3 pt-[env(safe-area-inset-top)]"
     >
       {pushed ? (
         <button
           type="button"
           data-testid={backTestId ?? "nav-back"}
           aria-label="Back"
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ui-foreground)]"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ui-foreground)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-ring-border)]"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={onBack}
         >
@@ -54,10 +69,11 @@ export function AppHeader({
         </button>
       ) : (
         <button
+          ref={menuRef}
           type="button"
           data-testid="open-menu"
           aria-label={menuLabel}
-          className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ui-foreground)] md:hidden"
+          className="relative flex h-11 w-11 items-center justify-center rounded-xl border-0 bg-transparent text-[var(--ui-foreground)] shadow-none outline-none focus:outline-none focus-visible:outline-none md:hidden"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={onMenu}
         >
@@ -77,7 +93,7 @@ export function AppHeader({
           {pendingCount > 0 ? (
             <span
               data-testid="menu-decision-count"
-              className="absolute top-0.5 right-0 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--ui-primary)] px-1 text-sm font-semibold text-[var(--ui-primary-foreground)]"
+              className="absolute top-0.5 right-0 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#3154d5] px-1 text-sm font-semibold text-white"
             >
               {pendingCount}
             </span>
@@ -95,7 +111,7 @@ export function AppHeader({
           type="button"
           data-testid="new-chat"
           aria-label="New chat"
-          className="flex h-11 w-11 items-center justify-center justify-self-end rounded-xl text-[var(--ui-foreground)]"
+          className="flex h-11 w-11 items-center justify-center justify-self-end rounded-xl text-[var(--ui-foreground)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-ring-border)]"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={onNewChat}
         >
@@ -119,7 +135,7 @@ export function AppHeader({
           type="button"
           data-testid="memory-search-button"
           aria-label="Search memory"
-          className="flex h-11 w-11 items-center justify-center justify-self-end rounded-xl text-[var(--ui-foreground)]"
+          className="flex h-11 w-11 items-center justify-center justify-self-end rounded-xl text-[var(--ui-foreground)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-ring-border)]"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={() => {
             document

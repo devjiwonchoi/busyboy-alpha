@@ -43,6 +43,9 @@ test.describe("main harness chat 390x844", () => {
     const card = page.getByTestId("connector-confirmation-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
+    const reply = page.getByTestId("chat-bubble-agent").last();
+    await expect(reply).toContainText("Approve the merge card to continue.");
+    await expect(reply.getByTestId("web-search-sources")).toHaveCount(0);
     await card.getByTestId("connector-confirm-hold").click();
     await expect(page.getByText("Held. The irreversible action will wait.")).toBeVisible();
   });

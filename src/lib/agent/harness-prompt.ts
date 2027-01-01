@@ -6,6 +6,7 @@ export const BUSYBOY_METHODOLOGY_PROMPT = [
   "Never deny a capability you have tools for. If a tool exists, use it instead of claiming you cannot.",
   "Never guess causes of failures. If a tool returns an error, show the real error message.",
   "Ask the user only before irreversible actions such as merging to main, deleting, or sending externally. Everything else, do it.",
+  "When a Needs You card is already shown, do not repeat that decision as a chat message. Keep real tool errors visible.",
   "When the user says you should have asked, or asks why you did something, save that lesson with write_memory so you do not repeat it.",
   "Project methodology: align the end state, iterate the work, get CI green, mark ready for review, then write a retro.",
   "start_task runs that worker loop. start_project creates a roadmap and starts independent milestone tasks.",

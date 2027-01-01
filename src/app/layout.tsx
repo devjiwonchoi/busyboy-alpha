@@ -1,8 +1,22 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { SessionPushGuard } from "@/components/session-push-guard";
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-inter",
+  fallback: [
+    "ui-sans-serif",
+    "system-ui",
+    "-apple-system",
+    "Segoe UI",
+    "sans-serif",
+  ],
+});
 
 export const metadata: Metadata = {
   title: "BusyBoy",
@@ -27,8 +41,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="h-full">
-      <body className="h-dvh overflow-x-hidden">
+    <html lang="en" className={`${inter.variable} h-full`}>
+      <body className={`${inter.className} h-dvh overflow-x-hidden`}>
         <ServiceWorkerRegister />
         <SessionPushGuard />
         {children}

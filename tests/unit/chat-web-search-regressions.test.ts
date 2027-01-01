@@ -71,6 +71,20 @@ describe("chat web search regressions", () => {
     }
   });
 
+  it("does not attach sources when a merge request only contains a URL", async () => {
+    const { messages } = await sendChat(
+      "Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main",
+    );
+    const reply = [...messages]
+      .reverse()
+      .find((row) => row.kind === "assistant");
+    expect(reply?.content).toContain("Approve the merge card to continue.");
+    const sources = reply?.payload?.sources;
+    expect(sources == null || (Array.isArray(sources) && sources.length === 0)).toBe(
+      true,
+    );
+  });
+
   it("turns a stale pending reply into a visible error", async () => {
     const seeded = await seedStalePending(
       authedRequest("http://localhost/api/messages/test-stale-pending", {

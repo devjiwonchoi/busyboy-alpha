@@ -20,7 +20,11 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
-import { LOOP_PHASE_LABELS, normalizeLoopPhase } from "@/lib/loop-model";
+import {
+  LOOP_PHASE_LABELS,
+  normalizeLoopPhase,
+  type LoopPhase,
+} from "@/lib/loop-model";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
@@ -51,6 +55,92 @@ export type TaskDetailModel = {
 
 const PICKER_CLASS =
   "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-black/8 bg-white px-2.5 dark:border-white/10 dark:bg-zinc-900";
+
+const LOOP_STEPS = [
+  { id: "align", label: "Align", phases: ["align"] },
+  { id: "iterate", label: "Iterate", phases: ["implement", "self_review", "publish"] },
+  { id: "ci", label: "CI", phases: ["monitor", "fix_ci"] },
+  { id: "ready", label: "Ready", phases: ["ready_for_review"] },
+  { id: "retro", label: "Retro", phases: ["retro"] },
+] as const;
+
+function loopStepIndex(phase: LoopPhase | null, status: string): number {
+  if (status === "done") return LOOP_STEPS.length;
+  if (!phase) return 0;
+  const index = LOOP_STEPS.findIndex((step) =>
+    (step.phases as readonly string[]).includes(phase),
+  );
+  return index < 0 ? 0 : index;
+}
+
+function LoopStepper({
+  phase,
+  status,
+  ciState,
+}: {
+  phase: string | null | undefined;
+  status: string;
+  ciState?: string | null;
+}) {
+  const normalized = normalizeLoopPhase(phase);
+  const current = loopStepIndex(normalized, status);
+  const phaseLabel =
+    status === "done"
+      ? "Retro"
+      : normalized
+        ? LOOP_PHASE_LABELS[normalized]
+        : "Align";
+  return (
+    <div
+      data-testid="task-loop-stepper"
+      className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 py-3"
+    >
+      <ol className="flex items-center justify-between gap-1">
+        {LOOP_STEPS.map((step, index) => {
+          const done = index < current || status === "done";
+          const active = index === current && status !== "done";
+          return (
+            <li key={step.id} className="flex min-w-0 flex-1 items-center">
+              <span
+                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                  done
+                    ? "bg-[#3154d5] text-white"
+                    : active
+                      ? "border-2 border-[#3154d5] text-[#3154d5]"
+                      : "border border-zinc-300 text-zinc-400"
+                }`}
+                aria-current={active ? "step" : undefined}
+              >
+                {done ? "✓" : ""}
+              </span>
+              {index < LOOP_STEPS.length - 1 ? (
+                <span
+                  aria-hidden
+                  className={`mx-1 h-0.5 min-w-2 flex-1 ${
+                    index < current ? "bg-[#3154d5]" : "bg-zinc-200"
+                  }`}
+                />
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-2 flex justify-between gap-1 text-sm text-[var(--ui-muted-foreground)]">
+        {LOOP_STEPS.map((step) => (
+          <span key={step.id} className="min-w-0 flex-1 text-center">
+            {step.label}
+          </span>
+        ))}
+      </div>
+      <p data-testid="task-loop-phase" className="mt-2 text-center text-sm">
+        <span className="font-medium text-[#3154d5]">{phaseLabel}</span>
+        {ciState ? (
+          <span className="text-[var(--ui-muted-foreground)]"> · CI {ciState}</span>
+        ) : null}
+      </p>
+    </div>
+  );
+}
 
 export function TaskDetail({
   task,
@@ -99,7 +189,7 @@ export function TaskDetail({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <section className="flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
+        <section className="flex flex-col gap-3">
           {parent ? (
             <button
               type="button"
@@ -112,9 +202,15 @@ export function TaskDetail({
             </button>
           ) : null}
 
-          <h2 className="text-2xl leading-snug font-medium break-words">
+          <h2 className="text-[28px] leading-tight font-semibold break-words">
             {taskTitle(task)}
           </h2>
+
+          <LoopStepper
+            phase={task.loopPhase}
+            status={status}
+            ciState={task.ciState}
+          />
 
           <div
             data-testid="status-priority-line"
@@ -178,17 +274,11 @@ export function TaskDetail({
             {task.endState}
           </MarkdownMessage>
 
-          {task.loopPhase || task.prUrl || task.loopError ? (
+          {task.headBranch || task.ciState || prLink || task.loopError ? (
             <div
               data-testid="task-loop"
               className="flex flex-col gap-1 rounded-xl border border-black/8 bg-zinc-50 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-950/60"
             >
-              <p data-testid="task-loop-phase">
-                Loop:{" "}
-                {normalizeLoopPhase(task.loopPhase)
-                  ? LOOP_PHASE_LABELS[normalizeLoopPhase(task.loopPhase)!]
-                  : task.loopPhase || "Align"}
-              </p>
               {task.headBranch ? (
                 <p data-testid="task-loop-branch">Branch: {task.headBranch}</p>
               ) : null}
@@ -199,11 +289,12 @@ export function TaskDetail({
                 <a
                   data-testid="task-loop-pr"
                   href={prLink.url}
-                  className="underline"
+                  className="inline-flex min-h-11 w-fit items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 text-sm font-medium no-underline"
+                  style={{ minHeight: 44 }}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {prLink.url}
+                  PR #{prLink.number}
                 </a>
               ) : null}
               {task.loopError ? (
@@ -241,7 +332,7 @@ export function TaskDetail({
           ) : null}
         </section>
 
-        <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
+        <section className="mt-4 flex flex-col gap-3">
           <ol data-testid="task-steps" className="flex flex-col gap-2">
             {task.steps.map((step, index) => (
               <li key={`${step}-${index}`} className="flex gap-2 leading-relaxed">

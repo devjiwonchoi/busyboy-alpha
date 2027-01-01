@@ -85,6 +85,9 @@ test.describe("post-approval loop 390x844", () => {
     expect(task?.status).not.toBe("done");
     expect(task?.ciState).toBe("passing");
     await expect(page.getByTestId("result-card").last()).toContainText("ready for review");
+    await expect(
+      page.getByTestId("result-card").last().getByTestId("pr-link"),
+    ).toBeVisible();
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-loop")).toBeVisible();
     await expect(page.getByTestId("task-loop-phase")).toContainText("Ready for review");
