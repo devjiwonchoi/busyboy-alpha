@@ -22,7 +22,6 @@ import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppDrawer, DrawerBody } from "@/components/app-drawer";
 import { AppHeader } from "@/components/app-header";
 import { PageBackLink } from "@/components/page-back-link";
-import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { TasksPageList } from "@/components/tasks-page-list";
@@ -191,8 +190,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   >({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopNav, setDesktopNav] = useState(false);
-  const [projectDraft, setProjectDraft] = useState("");
-  const [projectSending, setProjectSending] = useState(false);
   const lastSeq = useRef(0);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
@@ -872,14 +869,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     router.push(`/projects/${projectId}`);
   }
 
-  function startNewChat() {
-    setDrawerOpen(false);
-    router.push("/");
-    window.setTimeout(() => {
-      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus();
-    }, 0);
-  }
-
   function jumpToPendingDecision() {
     const card = [...messages]
       .reverse()
@@ -1049,17 +1038,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     }
   }
 
-  async function sendProjectMessage(content: string) {
-    const projectId = route.projectRouteId;
-    if (!projectId) return;
-    await clientFetch(`/api/projects/${encodeURIComponent(projectId)}/messages`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ content }),
-    });
-    await refreshProject();
-  }
-
   async function deleteMemory(memoryId: string) {
     const response = await clientFetch(`/api/memories/${memoryId}`, {
       method: "DELETE",
@@ -1212,45 +1190,27 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const listNeedsYou = tasksReady ? listNeedsYouCount(tasks) : 0;
   const isTasksPage = pathname === "/tasks";
   const pushed = view !== "chat";
-  const topLevelPage =
-    view === "chat" ||
-    isTasksPage ||
-    view === "settings" ||
-    view === "memory" ||
-    view === "usage";
-  const showHeaderBack =
-    pushed &&
-    !topLevelPage &&
-    !(desktopNav && view === "tasks");
-  const selectedProjectName =
-    view === "project"
-      ? (projectDetail?.project.name ??
-        projects.find((project) => project.id === route.projectRouteId)?.name ??
-        "Project")
-      : selectedTask?.projectId
-        ? (projects.find((project) => project.id === selectedTask.projectId)?.name ??
-          "Task")
-        : null;
-  const headerTitle =
-    view === "chat"
-      ? "BusyBoy"
-      : view === "tasks"
-        ? pathname === "/tasks"
-          ? "Tasks"
-          : "Overview"
-        : view === "project"
-          ? selectedProjectName ?? "Project"
-          : view === "detail"
-            ? (selectedProjectName ?? "Task")
-            : view === "memory" || view === "memories"
-              ? "Memory"
-              : view === "settings"
-                ? "Settings"
-                : view === "capabilities"
-                  ? "Capabilities"
-                : view === "usage"
-                  ? "Usage"
-                  : "BusyBoy";
+  const topLevelPage = view === "chat" || isTasksPage;
+  const showHeaderBack = pushed && !topLevelPage;
+  const headerTitle = view === "chat" ? "BusyBoy" : "";
+  const headerBackHref =
+    view === "project" || view === "detail"
+      ? "/tasks"
+      : view === "capabilities" ||
+          view === "memory" ||
+          view === "memories" ||
+          view === "usage"
+        ? "/settings"
+        : "/";
+  const headerBackLabel =
+    view === "project" || view === "detail"
+      ? "Tasks"
+      : view === "capabilities" ||
+          view === "memory" ||
+          view === "memories" ||
+          view === "usage"
+        ? "Settings"
+        : "";
   const backTestId =
     view === "tasks"
       ? "tasks-back"
@@ -1278,27 +1238,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           ? `Message BusyBoy about #${selectedTask.refNumber}…`
           : "Message BusyBoy…";
 
-  function handleBack() {
-    const projectId = selectedTask?.projectId;
-    if (
-      view === "detail" &&
-      projectId &&
-      projects.some((project) => project.id === projectId)
-    ) {
-      router.push(`/projects/${projectId}`);
-      return;
-    }
-    if (view === "project" || view === "detail") {
-      router.push("/projects");
-      return;
-    }
-    if (view === "capabilities") {
-      router.push("/settings");
-      return;
-    }
-    router.push("/");
-  }
-
   const drawer = (
     <DrawerBody
       view={view}
@@ -1322,21 +1261,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </AppDrawer>
       )}
 
-      <div
-        className={`mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${
-          isTasksPage ? "md:max-w-5xl" : "md:max-w-3xl"
-        }`}
-      >
-        {desktopNav && isTasksPage ? null : (
+      <div className="mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col">
+        {desktopNav ? null : (
           <AppHeader
             title={headerTitle}
             pushed={showHeaderBack}
             pendingCount={pendingCount}
-            right={view === "chat" ? "new-chat" : view === "memory" ? "search" : "none"}
+            backHref={headerBackHref}
+            backLabel={headerBackLabel}
             backTestId={backTestId}
             onMenu={() => setDrawerOpen(true)}
-            onBack={handleBack}
-            onNewChat={startNewChat}
           />
         )}
         {copiedRef ? (
@@ -1357,9 +1291,12 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           <main
             ref={streamRef}
             data-testid="chat-stream"
-            className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
+            className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-5 py-4 md:px-10"
           >
-            <div ref={streamContentRef} className="flex flex-col gap-2.5">
+            <div
+              ref={streamContentRef}
+              className="mx-auto mt-auto flex w-full max-w-[720px] flex-col gap-4"
+            >
               {!messagesReady ? (
                 <div
                   data-testid="chat-history-skeleton"
@@ -1597,53 +1534,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           </div>
         ) : null}
 
-        {pushed ? (
-          <PendingDecisionBanner count={pendingCount} onView={jumpToPendingDecision} />
-        ) : null}
-
-        {isTasksPage ? null : view === "project" ? (
+        {view === "chat" ? (
           <form
-            className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const text = projectDraft.trim();
-              if (!text || projectSending) return;
-              if (composerAttachments.length > 0) {
-                setAttachmentError("Send attachments from BusyBoy chat.");
-                return;
-              }
-              setProjectSending(true);
-              void sendProjectMessage(text)
-                .then(() => setProjectDraft(""))
-                .finally(() => setProjectSending(false));
-            }}
-          >
-            <ComposerAttachments
-              items={composerAttachments}
-              error={attachmentError}
-              pasteTarget={() =>
-                document.querySelector('textarea[aria-label="Project message"]')
-              }
-              onAdd={addComposerFiles}
-              onRemove={removeComposerAttachment}
-              onReject={setAttachmentError}
-            >
-              <Textarea
-                aria-label="Project message"
-                className="composer-field flex-1"
-                rows={1}
-                autoResize
-                value={projectDraft}
-                onValueChange={setProjectDraft}
-                submitShortcut="enter"
-                placeholder={composerPlaceholder}
-              />
-              <ComposerSendButton disabled={projectSending} />
-            </ComposerAttachments>
-          </form>
-        ) : (
-          <form
-            className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-3 md:px-10"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
@@ -1674,7 +1567,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               <ComposerSendButton />
             </ComposerAttachments>
           </form>
-        )}
+        ) : null}
+
       </div>
     </div>
   );
@@ -1710,7 +1604,7 @@ function ChatRow({
       <article className="flex w-full justify-end" data-message-id={message.id}>
         <div
           data-testid="chat-bubble-user"
-          className={`max-w-[85%] rounded-2xl rounded-br-sm bg-[#efefec] px-3.5 py-2.5 text-[#1c1c1c] ${
+          className={`max-w-[78%] rounded-[22px] bg-[#efefec] px-4 py-2.5 text-[16px] leading-[1.45] text-[#191919] ${
             message.pending ? "opacity-80" : ""
           }`}
         >
@@ -1857,7 +1751,7 @@ function ChatRow({
           data-testid="chat-bubble-agent"
           className="w-full min-w-0 px-1"
         >
-          <MarkdownMessage className="leading-relaxed">
+          <MarkdownMessage className="text-[16px] leading-[1.5] text-[#191919]">
             {message.content}
           </MarkdownMessage>
         </div>

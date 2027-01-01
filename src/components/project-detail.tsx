@@ -103,7 +103,9 @@ export function ProjectDetail({
       data-testid="project-screen"
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
+      <div className="hidden px-5 pt-6 md:block md:px-10">
+        <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {loading ? (
           <div

@@ -177,7 +177,9 @@ export function TaskDetail({
       data-task-id={task.id}
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
+      <div className="hidden px-5 pt-6 md:block md:px-10">
+        <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
+      </div>
       <div className="flex shrink-0 justify-end px-4 pt-2">
         <button
           type="button"
