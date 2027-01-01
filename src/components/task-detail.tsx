@@ -65,7 +65,7 @@ const LOOP_STEPS = [
 ] as const;
 
 function loopStepIndex(phase: LoopPhase | null, status: string): number {
-  if (status === "done") return LOOP_STEPS.length - 1;
+  if (status === "done") return LOOP_STEPS.length;
   if (!phase) return 0;
   const index = LOOP_STEPS.findIndex((step) =>
     (step.phases as readonly string[]).includes(phase),
@@ -84,7 +84,12 @@ function LoopStepper({
 }) {
   const normalized = normalizeLoopPhase(phase);
   const current = loopStepIndex(normalized, status);
-  const phaseLabel = normalized ? LOOP_PHASE_LABELS[normalized] : "Align";
+  const phaseLabel =
+    status === "done"
+      ? "Retro"
+      : normalized
+        ? LOOP_PHASE_LABELS[normalized]
+        : "Align";
   return (
     <div
       data-testid="task-loop-stepper"

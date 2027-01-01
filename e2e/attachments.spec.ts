@@ -40,8 +40,12 @@ test.describe("chat attachments 390x844", () => {
     await expect(page.getByLabel("Message")).toBeEnabled();
     await expect(page.getByTestId("attach-button")).toBeVisible();
     const send = page.getByRole("button", { name: "Send" });
-    const sendBorder = await send.evaluate((node) => getComputedStyle(node).borderTopWidth);
-    expect(Number.parseFloat(sendBorder)).toBeGreaterThan(0);
+    const sendBox = await send.boundingBox();
+    expect(sendBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(sendBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    const attachBox = await page.getByTestId("attach-button").boundingBox();
+    expect(attachBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect((attachBox?.x ?? 0) < (sendBox?.x ?? 0)).toBe(true);
     const composerBox = page.locator("form").filter({ has: page.getByLabel("Message") });
     const dropzone = composerBox.locator("[data-slot='file-input-dropzone']");
     const dropBorder = await dropzone.evaluate(

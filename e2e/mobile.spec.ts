@@ -1541,6 +1541,8 @@ test.describe("mobile chat 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const plan = page.getByTestId("project-plan-card").filter({ hasText: project });
     await expect(plan).toBeVisible({ timeout: 45_000 });
+    await plan.scrollIntoViewIfNeeded();
+    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
     const approvePlan = plan.getByTestId("project-plan-approve");
     if (await approvePlan.isVisible()) {
       await approvePlan.click();
@@ -1584,6 +1586,22 @@ test.describe("mobile chat 390x844", () => {
 
     await openMenu(page);
     await expect(page.getByTestId("drawer-pending-decision")).toBeVisible();
+    await shot(page, "after-02-drawer-open.png", { fullPage: false });
+    await page.getByTestId("drawer-project").filter({ hasText: project }).click();
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("project-task-row").first().click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("detail-back").click();
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    await page.getByTestId("project-back").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("tasks-back").click();
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await openMenu(page);
     await page.getByTestId("memory-link").click();
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
@@ -1614,9 +1632,7 @@ test.describe("mobile chat 390x844", () => {
 
     await openMenu(page);
     await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
-    await shot(page, "after-02-drawer-open.png", { fullPage: false });
     await closeMenu(page);
-    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
   });
 
   test("desktop sidebar hides Back on Overview and Memory", async ({ page }) => {

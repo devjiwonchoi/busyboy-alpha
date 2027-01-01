@@ -28,10 +28,15 @@ export function AppHeader({
       : "Open menu";
 
   useEffect(() => {
-    const menu = menuRef.current;
-    if (menu && document.activeElement === menu) {
-      menu.blur();
-    }
+    const blurIfFocused = () => {
+      const menu = menuRef.current;
+      if (menu && document.activeElement === menu) {
+        menu.blur();
+      }
+    };
+    blurIfFocused();
+    const frame = window.requestAnimationFrame(blurIfFocused);
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   return (
@@ -68,7 +73,7 @@ export function AppHeader({
           type="button"
           data-testid="open-menu"
           aria-label={menuLabel}
-          className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ui-foreground)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-ring-border)] md:hidden"
+          className="relative flex h-11 w-11 items-center justify-center rounded-xl border-0 bg-transparent text-[var(--ui-foreground)] shadow-none outline-none focus:outline-none focus-visible:outline-none md:hidden"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={onMenu}
         >
