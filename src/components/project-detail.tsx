@@ -1,7 +1,9 @@
 "use client";
 
 import { FormError } from "@/components/form-error";
+import { GatewayCreditNotice } from "@/components/gateway-credit-notice";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { isGatewayInsufficientFundsText } from "@/lib/format-error";
 import { PageBackLink } from "@/components/page-back-link";
 import { taskHref } from "@/lib/app-routes";
 import { parseGithubPullUrl } from "@/lib/task-result";
@@ -57,6 +59,7 @@ export type ProjectDetailModel = {
     role: string;
     kind: string;
     content: string;
+    payload?: Record<string, unknown> | null;
   }>;
 };
 
@@ -320,25 +323,58 @@ export function ProjectDetail({
             </section>
             {showThread || detail.thread.length > 0 ? (
               <section data-testid="project-thread" className="mt-6">
-                {detail.thread.map((message) => (
-                  <div
-                    key={message.id}
-                    data-testid={
-                      message.role === "user"
-                        ? "project-bubble-user"
-                        : message.kind === "error"
-                          ? "project-bubble-error"
-                          : "project-bubble-agent"
-                    }
-                    className={`mb-2 max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm ${
-                      message.role === "user"
-                        ? "ml-auto bg-[var(--ui-muted)] text-[var(--ui-foreground)]"
-                        : "border border-[var(--ui-border)] bg-[var(--ui-background)]"
-                    }`}
-                  >
-                    <MarkdownMessage>{message.content}</MarkdownMessage>
-                  </div>
-                ))}
+                {detail.thread.map((message) => {
+                  const gatewayCredit =
+                    message.payload?.gatewayInsufficientFunds === true ||
+                    (message.kind === "error" &&
+                      (message.payload?.statusCode === 402 ||
+                        isGatewayInsufficientFundsText(message.content)));
+                  return (
+                    <div
+                      key={message.id}
+                      data-testid={
+                        message.role === "user"
+                          ? "project-bubble-user"
+                          : message.kind === "error"
+                            ? "project-bubble-error"
+                            : "project-bubble-agent"
+                      }
+                      className={`mb-2 max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                        message.role === "user"
+                          ? "ml-auto bg-[var(--ui-muted)] text-[var(--ui-foreground)]"
+                          : "border border-[var(--ui-border)] bg-[var(--ui-background)]"
+                      }`}
+                    >
+                      {gatewayCredit ? (
+                        <GatewayCreditNotice
+                          message={
+                            message.payload?.gatewayInsufficientFunds === true
+                              ? message.content
+                              : undefined
+                          }
+                          href={
+                            typeof message.payload?.recoveryHref === "string"
+                              ? message.payload.recoveryHref
+                              : undefined
+                          }
+                          label={
+                            typeof message.payload?.recoveryLabel === "string"
+                              ? message.payload.recoveryLabel
+                              : undefined
+                          }
+                          creditSource={
+                            message.payload?.creditSource === "user" ||
+                            message.payload?.creditSource === "shared"
+                              ? message.payload.creditSource
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <MarkdownMessage>{message.content}</MarkdownMessage>
+                      )}
+                    </div>
+                  );
+                })}
               </section>
             ) : null}
             <div className="sr-only">
