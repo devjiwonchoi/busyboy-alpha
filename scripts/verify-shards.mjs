@@ -37,7 +37,7 @@ const mobile = listE2eTests("mobile").map((test) => test.key);
 assertCoverage(
   "e2e-mobile",
   mobile,
-  4,
+  6,
   readJson(path.resolve("scripts/durations/e2e.json"), {}),
 );
 

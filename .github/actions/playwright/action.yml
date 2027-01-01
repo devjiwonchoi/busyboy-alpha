@@ -1,0 +1,21 @@
+name: Install Playwright Chromium
+description: Restore the Playwright browser cache and install Chromium without reinstalling OS packages on a cache hit.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: playwright-cache
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          playwright-${{ runner.os }}-
+    - name: Install Playwright Chromium
+      shell: bash
+      run: |
+        if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+          pnpm exec playwright install chromium
+        else
+          pnpm exec playwright install --with-deps chromium
+        fi

@@ -4,7 +4,7 @@ import { assignByDuration, readJson } from "./shard-assign.mjs";
 import { listE2eTests } from "./list-e2e-tests.mjs";
 
 const shard = Number(process.argv[2]);
-const total = Number(process.argv[3] ?? 4);
+const total = Number(process.argv[3] ?? 6);
 if (!Number.isInteger(shard) || shard < 1 || shard > total) {
   console.error("Usage: node scripts/run-e2e-shard.mjs <shard> <total>");
   process.exit(1);
