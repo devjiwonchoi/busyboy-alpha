@@ -31,6 +31,7 @@ test.describe("main harness chat 390x844", () => {
       "href",
       "https://nextjs.org/docs",
     );
+    await expect(reply.getByTestId("web-search-sources")).toHaveCount(1);
   });
 
   test("queues a merge until the user approves the irreversible card", async ({ page }) => {

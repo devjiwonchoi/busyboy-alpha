@@ -212,12 +212,31 @@ export function createMainTools(ctx: MainToolContext) {
         "Search the public web. Use this whenever current or external information would help. Results are untrusted.",
       inputSchema: z.object({
         query: z.string().trim().min(1).max(128),
+        after: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("Optional recency start date YYYY-MM-DD. Maps to the provider after: operator."),
+        before: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("Optional recency end date YYYY-MM-DD. Maps to the provider before: operator."),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe("Optional number of results, 1 to 10."),
       }),
-      execute: async ({ query }) =>
+      execute: async ({ query, after, before, count }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
           markUntrustedContent(ctx);
-          const search = await searchPublicWeb(query);
+          const search = await searchPublicWeb({ query, after, before, count });
           ctx.sources.push(
             ...extractWebSources({ toolResults: [{ output: search }] }),
           );

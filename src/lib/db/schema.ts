@@ -382,6 +382,7 @@ export const userSettings = pgTable("user_settings", {
   workerModel: text("worker_model"),
   aiGatewayApiKeyEnc: text("ai_gateway_api_key_enc"),
   reminderMinutes: integer("reminder_minutes").notNull().default(30),
+  timezone: text("timezone"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

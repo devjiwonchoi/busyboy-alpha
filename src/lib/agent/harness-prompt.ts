@@ -20,12 +20,14 @@ export function assembleMainSystemPrompt(input: {
   globalMemories: string[];
   projectMemories: string[];
   agentNotes: string[];
+  clock?: string;
 }): string {
   const sections = [
     BUSYBOY_METHODOLOGY_PROMPT,
+    input.clock?.trim() || "",
     `Global memories:\n${input.globalMemories.join("\n") || "(none)"}`,
     `Project and agent memories:\n${input.projectMemories.join("\n") || "(none)"}`,
     `Agent notes:\n${input.agentNotes.join("\n") || "(none)"}`,
-  ];
+  ].filter(Boolean);
   return sections.join("\n\n");
 }
