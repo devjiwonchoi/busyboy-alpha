@@ -169,7 +169,12 @@ export async function POST(request: Request) {
       status: "in_progress",
       repoFullName: "example/busyboy",
     });
-    await db.updateTask(task.id, { currentStep: 2 });
+    // Chat loads GET /api/tasks/:id, which stalls silent in_progress runs.
+    // Hold lastProgressAt ahead of the e2e stall window so this fixture stays live.
+    await db.updateTask(task.id, {
+      currentStep: 2,
+      lastProgressAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
     await db.insertTaskEvent({ taskId: task.id, type: "started", payload: {} });
 
     const passedImage = await storeTaskFile(db, user.id, task.id, {
