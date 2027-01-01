@@ -11,7 +11,9 @@ import {
 import { EMAIL_VERIFIED_TYPE_SQL, OWNER_USER_ID } from "@/lib/db/ddl";
 import { provisionPasswordUser } from "@/lib/provision-user";
 import { getSessionUser } from "@/lib/session";
+import { EMAIL_NOT_INVITED_CODE, EMAIL_NOT_INVITED_ERROR } from "@/lib/sign-in-flow";
 import { GET as getMessages } from "@/app/api/messages/route";
+import { GET as getSession } from "@/app/api/session/route";
 import { POST as postAuth } from "@/app/api/auth/[...all]/route";
 
 const ALLOWED_EMAIL = "tester@example.com";
@@ -108,6 +110,71 @@ describe("Better Auth email sign-up and sign-in", () => {
       .from(schema.user)
       .where(eq(schema.user.email, ALLOWED_EMAIL));
     expect(stored).toHaveLength(0);
+  });
+
+  it("rejects sign-in for a provisioned email that is not on ALLOWED_EMAILS", async () => {
+    await provisionPasswordUser({
+      email: BLOCKED_EMAIL,
+      password: PASSWORD,
+      name: "Blocked",
+      emailVerified: true,
+    });
+
+    const response = await postAuth(
+      new Request("http://localhost/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: BLOCKED_EMAIL,
+          password: PASSWORD,
+        }),
+      }),
+    );
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { message?: string; code?: string };
+    expect(body.message).toBe(EMAIL_NOT_INVITED_ERROR);
+    expect(body.code).toBe(EMAIL_NOT_INVITED_CODE);
+
+    const cookie = cookieHeaderFrom(response.headers);
+    expect(cookie).not.toMatch(/session_token=/);
+
+    const db = await getDb();
+    const sessions = await db.select().from(schema.session);
+    expect(sessions).toHaveLength(0);
+
+    const user = await getSessionUser(
+      new Request("http://localhost/api/session", {
+        headers: { cookie },
+      }),
+    );
+    expect(user).toBeNull();
+
+    const session = await getSession(
+      new Request("http://localhost/api/session", {
+        headers: { cookie },
+      }),
+    );
+    expect(session.status).toBe(401);
+  });
+
+  it("still returns 401 for a wrong password on a non-allowlisted email", async () => {
+    await provisionPasswordUser({
+      email: BLOCKED_EMAIL,
+      password: PASSWORD,
+      name: "Blocked",
+      emailVerified: true,
+    });
+    const response = await postAuth(
+      new Request("http://localhost/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: BLOCKED_EMAIL,
+          password: "wrong-password-value",
+        }),
+      }),
+    );
+    expect(response.status).toBe(401);
   });
 
   it("rejects sign-up for an email that is not on ALLOWED_EMAILS", async () => {
