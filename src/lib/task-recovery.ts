@@ -427,6 +427,13 @@ export async function runTaskRecovery(userId: string, taskId: string, reason: st
     await parkTaskForSharedCredit({ userId, taskId });
     return;
   }
+  const { isNonRetryableGithubConnectFailure, parkTaskForGithubConnect } = await import(
+    "./task-github"
+  );
+  if (isNonRetryableGithubConnectFailure(reason)) {
+    await parkTaskForGithubConnect({ userId, taskId });
+    return;
+  }
   const credit = await getSharedCreditStatus(userId);
   if (credit.blocked) {
     await parkTaskForSharedCredit({ userId, taskId, capUsd: credit.capUsd });

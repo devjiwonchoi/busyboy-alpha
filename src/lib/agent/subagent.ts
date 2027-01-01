@@ -6,13 +6,11 @@ import {
   getAttachmentBytes,
 } from "../attachments/storage";
 import {
-  getDefaultRepoUrl,
   getSandboxMaxSteps,
   getSandboxTimeoutMs,
   isSandboxEnabled,
 } from "../env";
 import {
-  extractGithubRepoFullName,
   githubHttpsRepoUrl,
   parseGithubRepoFullName,
 } from "./sandbox-security";
@@ -194,6 +192,13 @@ export async function failRunningTask(
     });
     return;
   }
+  const { isGithubConnectRequiredError, parkTaskForGithubConnect } = await import(
+    "../task-github"
+  );
+  if (isGithubConnectRequiredError(error)) {
+    await parkTaskForGithubConnect({ userId, taskId });
+    return;
+  }
   const formatted = formatErrorForUser(error);
   const structured = structuredResult({
     kind: "failed",
@@ -265,7 +270,14 @@ async function finishMockPullRequestLoop(
   },
 ) {
   const db = createScopedDb(userId);
-  const repoFullName = task.repoFullName?.trim() || "devjiwonchoi/busyboy-alpha";
+  const { resolveTaskRepoFullName } = await import("../task-github");
+  const repoFullName =
+    (await resolveTaskRepoFullName(userId, task)) || task.repoFullName?.trim() || null;
+  if (!repoFullName) {
+    const { parkTaskForGithubConnect } = await import("../task-github");
+    await parkTaskForGithubConnect({ userId, taskId: task.id });
+    return "Connect GitHub to run this repository task.";
+  }
   const repo = parseGithubRepoFullName(repoFullName);
   const token =
     (await resolveSandboxGithubToken({
@@ -669,15 +681,13 @@ async function runSandboxSubAgent(
     payload: { index: 0, sharedMemories: shared, mode: "sandbox" },
   });
 
-  const repoFullName =
-    task.repoFullName?.trim() ||
-    extractGithubRepoFullName(
-      [task.intention, task.endState, ...task.steps].join("\n"),
-    ) ||
-    (isGithubMockEnabled() ? "devjiwonchoi/busyboy-alpha" : null);
+  const { resolveTaskRepoFullName, taskTargetsRepository } = await import("../task-github");
+  const repoFullName = taskTargetsRepository(task)
+    ? await resolveTaskRepoFullName(userId, task)
+    : null;
   const repoUrl = repoFullName
     ? githubHttpsRepoUrl(parseGithubRepoFullName(repoFullName))
-    : getDefaultRepoUrl();
+    : undefined;
   const events = await db.listTaskEvents(taskId);
   const project = task.projectId ? await db.getProject(task.projectId) : null;
   const typedRequest = [
@@ -711,40 +721,38 @@ async function runSandboxSubAgent(
       contentType: row.contentType,
     });
   }
+  const parsedRepo = repoFullName ? parseGithubRepoFullName(repoFullName) : null;
   const githubToken =
-    options.githubToken === undefined
-      ? await resolveSandboxGithubToken({
-          userId,
-          owner: parseGithubRepoFullName(
-            repoFullName || "devjiwonchoi/busyboy-alpha",
-          ).owner,
-          repo: parseGithubRepoFullName(
-            repoFullName || "devjiwonchoi/busyboy-alpha",
-          ).repo,
-          fetchFn: options.fetchFn,
-        })
-      : options.githubToken;
-  const githubReadToken =
-    options.githubReadToken !== undefined
+    !parsedRepo
+      ? null
+      : options.githubToken === undefined
+        ? await resolveSandboxGithubToken({
+            userId,
+            owner: parsedRepo.owner,
+            repo: parsedRepo.repo,
+            fetchFn: options.fetchFn,
+          })
+        : options.githubToken;
+  const githubReadToken = !parsedRepo
+    ? null
+    : options.githubReadToken !== undefined
       ? options.githubReadToken
       : options.githubToken !== undefined
         ? options.githubToken
         : await resolveSandboxGithubReadToken({
             userId,
-            owner: parseGithubRepoFullName(
-              repoFullName || "devjiwonchoi/busyboy-alpha",
-            ).owner,
-            repo: parseGithubRepoFullName(
-              repoFullName || "devjiwonchoi/busyboy-alpha",
-            ).repo,
+            owner: parsedRepo.owner,
+            repo: parsedRepo.repo,
             fetchFn: options.fetchFn,
           }).catch(() => null);
-  const publishTarget = await resolvePublishBranch({
-    task: { ...task, repoFullName },
-    token: githubReadToken ?? githubToken,
-    fetchFn: options.fetchFn,
-    defaultBranch: sandboxBranchName(taskId),
-  });
+  const publishTarget = parsedRepo
+    ? await resolvePublishBranch({
+        task: { ...task, repoFullName },
+        token: githubReadToken ?? githubToken,
+        fetchFn: options.fetchFn,
+        defaultBranch: sandboxBranchName(taskId),
+      })
+    : { branch: sandboxBranchName(taskId), reuseExisting: false, prNumber: null, prUrl: null };
   await db.updateTask(taskId, {
     loopPhase: "implement",
     headBranch: publishTarget.branch,
@@ -957,7 +965,7 @@ async function runSandboxSubAgent(
           endState: task.endState,
           prUrl: result.prUrl!,
           headSha,
-          repoUrl,
+          repoUrl: repoUrl ?? "",
           githubToken,
           githubReadToken,
           fetchFn: options.fetchFn,
@@ -1158,6 +1166,11 @@ export async function runSubAgent(
       }
       const { assertApprovedTaskScope } = await import("./approved-task-scope");
       await assertApprovedTaskScope(userId, taskId);
+      const { ensureTaskGithubAccess } = await import("../task-github");
+      const githubAccess = await ensureTaskGithubAccess(userId, task);
+      if (githubAccess.blocked) {
+        return "";
+      }
       const startedAttempt = task.recoveryAttempt ?? 0;
       if (useSandbox) {
         const sandboxResult = await runWithUsageContext(
