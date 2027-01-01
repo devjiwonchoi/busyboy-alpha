@@ -7,6 +7,7 @@ export function isExhaustedRecoveryMessage(message: {
   if (message.kind !== "confirmation") return false;
   if (message.payload?.recoveryExhausted === true) return true;
   if (message.payload?.recoveryState === "exhausted") return true;
+  if (message.payload?.recoveryExhausted === false) return false;
   return Boolean(parseNeedsYouAction(message.payload?.needsYouAction));
 }
 
