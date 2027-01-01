@@ -10,8 +10,12 @@ export async function closeMenu(page: Page) {
 
 export async function openSettings(page: Page) {
   if (!page.url().match(/\/settings(?:\/|$|\?)/)) {
-    await expect(page.getByTestId("settings-link")).toBeVisible();
-    await page.getByTestId("settings-link").click();
+    const settings = page.getByTestId("settings-link");
+    if (!(await settings.isVisible().catch(() => false))) {
+      await page.goto("/");
+    }
+    await expect(settings).toBeVisible();
+    await settings.click();
   }
   await expect(page.getByTestId("settings-screen")).toBeVisible();
 }
