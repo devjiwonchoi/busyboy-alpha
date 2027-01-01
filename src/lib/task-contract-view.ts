@@ -110,18 +110,12 @@ export function taskContractSteps(task: TaskContractSource): TaskContractStep[] 
 export function taskContractChecks(task: TaskContractSource): TaskContractCheck[] {
   if (task.checks && task.checks.length > 0) return task.checks;
   const status = normalizeStatus(task.status);
-  const failed = taskContractFailed(task);
   const criteria = splitEndStateChecks(task.endState);
   return criteria.map((criterion, index) => ({
     id: `${task.id}-check-${index}`,
     sortOrder: index,
     criterion,
-    status:
-      status === "done" || status === "ready_for_review"
-        ? "pass"
-        : failed
-          ? "fail"
-          : "pending",
+    status: status === "done" ? "pass" : "pending",
     checker: "auto",
   }));
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
+import { connectMockGithub } from "./github-connect";
 
 export type E2eUser = {
   id: string;
@@ -25,7 +26,12 @@ function createE2eUser(): E2eUser {
   };
 }
 
-export const test = base.extend<{ e2eUser: E2eUser }>({
+export const test = base.extend<{
+  e2eUser: E2eUser;
+  githubConnected: boolean;
+  githubSetup: void;
+}>({
+  githubConnected: [true, { option: true }],
   e2eUser: [
     async ({ context, baseURL }, provide) => {
       const user = createE2eUser();
@@ -56,6 +62,15 @@ export const test = base.extend<{ e2eUser: E2eUser }>({
     await provide(request);
     await request.dispose();
   },
+  githubSetup: [
+    async ({ page, githubConnected }, provide) => {
+      if (githubConnected) {
+        await connectMockGithub(page);
+      }
+      await provide();
+    },
+    { auto: true },
+  ],
 });
 
 export { expect };

@@ -3,7 +3,11 @@ import "server-only";
 import { createScopedDb } from "@/lib/db/scoped";
 import { resolveGithubReadToken } from "@/lib/github-app";
 import { readPullRequestStatus } from "@/lib/github-pr-status";
-import { fallbackShortTitle, normalizeShortTitle } from "@/lib/short-title";
+import {
+  fallbackShortTitle,
+  normalizeShortTitle,
+  shouldRefreshShortTitle,
+} from "@/lib/short-title";
 import { completeTaskAndFanOut } from "@/lib/task-updates";
 import { parseGithubPullUrl, type PrState } from "@/lib/task-result";
 import {
@@ -58,6 +62,8 @@ export async function syncTasksForList(userId: string): Promise<{
   needsYou: NeedsYouRow[];
 }> {
   const db = createScopedDb(userId);
+  const { reconcileActionCards } = await import("@/lib/task-lifecycle");
+  await reconcileActionCards(userId);
   const [listed, messages, plans, projects] = await Promise.all([
     db.listTasks(),
     db.listMainMessages(),
@@ -69,7 +75,7 @@ export async function syncTasksForList(userId: string): Promise<{
   for (const task of listed) {
     let next: SyncTask = { ...task };
     const storedTitle = task.shortTitle?.trim() ?? "";
-    if (!storedTitle) {
+    if (!storedTitle || shouldRefreshShortTitle(storedTitle, task)) {
       const shortTitle = fallbackShortTitle(task);
       await db.updateTask(task.id, { shortTitle });
       next = { ...next, shortTitle };
@@ -127,8 +133,33 @@ export async function syncTasksForList(userId: string): Promise<{
   const classified = synced.map((task) =>
     classifyListTask(task, messages),
   );
+  const { isOpenConfirmationDecision } = await import("@/lib/confirmation-card");
+  const taskById = new Map(classified.map((task) => [task.id, task]));
+  const openTaskIds = new Set<string>();
+  const taskedCardIds = new Set<string>();
+  for (const message of messages) {
+    if (message.kind !== "confirmation" || !message.taskId) continue;
+    taskedCardIds.add(message.taskId);
+    const task = taskById.get(message.taskId);
+    if (
+      isOpenConfirmationDecision({
+        kind: message.kind,
+        payload: message.payload,
+        taskId: message.taskId,
+        task: task
+          ? { status: task.status, editRequested: task.editRequested }
+          : { status: "canceled" },
+      })
+    ) {
+      openTaskIds.add(message.taskId);
+    }
+  }
   const needsYou = sortNeedsYouRows([
-    ...needsYouRowsFromTasks(classified),
+    ...needsYouRowsFromTasks(classified).filter((row) => {
+      if (!row.taskId) return true;
+      if (!taskedCardIds.has(row.taskId)) return true;
+      return openTaskIds.has(row.taskId);
+    }),
     ...extraNeedsYouRows({
       plans,
       projects: projects.map((project) => ({ id: project.id, name: project.name })),

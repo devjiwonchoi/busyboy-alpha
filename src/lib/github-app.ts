@@ -62,7 +62,23 @@ export class GithubAppError extends Error {
 type FetchFn = typeof fetch;
 
 function githubAppFetch(): FetchFn {
-  return fetch;
+  return async (input, init) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+    const { isGithubMockEnabled, mockGithubFetch } = await import("./github-mock");
+    if (
+      isGithubMockEnabled() &&
+      (url.startsWith("https://api.github.com") ||
+        url.startsWith("https://github.com/login/oauth/access_token"))
+    ) {
+      return mockGithubFetch(url, init);
+    }
+    return fetch(input, init);
+  };
 }
 
 export function normalizeGithubAppPrivateKey(raw: string): string {
