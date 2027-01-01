@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import "../helpers";
-import { formatErrorForUser } from "@/lib/format-error";
+import {
+  formatErrorForUser,
+  isGatewayInsufficientFundsError,
+  isGatewayInsufficientFundsText,
+} from "@/lib/format-error";
 
 describe("formatErrorForUser", () => {
   it("includes the error name, status, message, and cause", () => {
@@ -56,5 +60,19 @@ describe("formatErrorForUser", () => {
     expect(formatted.content).toContain(
       "Add your AI Gateway key in Settings or pick a free-tier model.",
     );
+  });
+
+  it("detects Gateway 402 insufficient_funds as a structured error", () => {
+    const error = new Error(
+      "AI Gateway requires a positive credit balance for all requests (including BYOK requests).",
+    );
+    error.name = "GatewayInternalServerError";
+    (error as Error & { statusCode: number; type: string }).statusCode = 402;
+    (error as Error & { statusCode: number; type: string }).type = "insufficient_funds";
+
+    const formatted = formatErrorForUser(error);
+    expect(formatted.statusCode).toBe(402);
+    expect(isGatewayInsufficientFundsError(error, formatted)).toBe(true);
+    expect(isGatewayInsufficientFundsText(formatted.content)).toBe(true);
   });
 });

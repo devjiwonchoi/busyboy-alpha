@@ -31,6 +31,8 @@ export function notificationTitle(type: UserEventType | "reminder"): string {
       return "PR merged";
     case "pr_closed":
       return "PR closed";
+    case "gateway_credit":
+      return "Shared Gateway credit empty";
     case "reminder":
       return "Still waiting on you";
   }
@@ -55,6 +57,8 @@ export function notificationBody(input: {
       return clip(`The pull request for ${label} was merged.`);
     case "pr_closed":
       return clip(`The pull request for ${label} was closed.`);
+    case "gateway_credit":
+      return clip(input.detail?.trim() || "BusyBoy's shared Gateway balance is empty.");
     case "reminder":
       return clip(`${label} is still waiting for your answer.`);
   }
@@ -67,6 +71,7 @@ export function notificationUrl(input: {
   messageId?: string | null;
 }): string {
   if (input.type === "test") return "/settings";
+  if (input.type === "gateway_credit") return "https://vercel.com/dashboard";
   if (typeof input.refNumber === "number" && input.refNumber > 0) {
     return `/tasks/${input.refNumber}`;
   }
@@ -93,6 +98,7 @@ const EVENT_TYPES = new Set([
   "pr_ready",
   "pr_merged",
   "pr_closed",
+  "gateway_credit",
   "reminder",
 ]);
 
@@ -123,6 +129,8 @@ export function statusLineTone(eventType?: string | null, error?: boolean): Stat
       return "success";
     case "pr_closed":
       return "muted";
+    case "gateway_credit":
+      return "warning";
     case "task_failed":
       return "error";
     default:

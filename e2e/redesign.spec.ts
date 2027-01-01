@@ -225,6 +225,9 @@ test.describe("chat redesign isolated flows", () => {
     });
   });
 
+  test.describe("disconnected GitHub recovery cards", () => {
+    test.use({ githubConnected: false });
+
   test("exhausted recovery card and recovering status stay quiet until a decision", async ({
     page,
   }) => {
@@ -304,5 +307,6 @@ test.describe("chat redesign isolated flows", () => {
     await expect(
       page.getByTestId("recovery-decision-card").last().getByTestId("recovery-confirm-decided"),
     ).toHaveText("Approved", { timeout: 20_000 });
+  });
   });
 });

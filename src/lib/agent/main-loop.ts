@@ -252,6 +252,8 @@ export async function runPublicWebPhase(input: {
     };
   } catch (error) {
     if (isTurnDeadlineError(error) || getTurnDeadline()?.expired()) throw error;
+    const { isGatewayInsufficientFundsError } = await import("../format-error");
+    if (isGatewayInsufficientFundsError(error)) throw error;
     const message = error instanceof Error ? error.message : "Web search failed";
     return {
       searched: true,
