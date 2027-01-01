@@ -79,6 +79,10 @@ describe("production schema upgrade", () => {
     expect(added.has("tasks.pr_url")).toBe(true);
     expect(added.has("tasks.milestone_id")).toBe(true);
     expect(added.has("tasks.typed_request")).toBe(true);
+    expect(added.has("tasks.leased_by")).toBe(true);
+    expect(added.has("tasks.lease_expires_at")).toBe(true);
+    expect(added.has("tasks.attempt")).toBe(true);
+    expect(added.has("tasks.head_commit")).toBe(true);
     expect(added.has("projects.typed_request")).toBe(true);
     expect(added.has("messages.project_id")).toBe(true);
     expect(added.has("messages.tainted")).toBe(true);
@@ -136,6 +140,10 @@ describe("production schema upgrade", () => {
         "typed_request",
         "loop_phase",
         "approved_hash",
+        "leased_by",
+        "lease_expires_at",
+        "attempt",
+        "head_commit",
       ]),
     );
     await db.close();
@@ -226,6 +234,8 @@ describe("production schema upgrade", () => {
         "milestone_id",
         "loop_phase",
         "typed_request",
+        "leased_by",
+        "head_commit",
       ]),
     );
     expect(await columnNames(db, "messages")).toEqual(
@@ -324,7 +334,26 @@ describe("production schema upgrade", () => {
     const db = new PGlite();
     await bootstrapPglite(db);
     expect(await columnNames(db, "tasks")).toEqual(
-      expect.arrayContaining(["pr_url", "milestone_id", "typed_request", "parent_task_id"]),
+      expect.arrayContaining([
+        "pr_url",
+        "milestone_id",
+        "typed_request",
+        "parent_task_id",
+        "leased_by",
+        "lease_expires_at",
+        "attempt",
+        "head_commit",
+      ]),
+    );
+    expect(await columnNames(db, "runner")).toEqual(
+      expect.arrayContaining([
+        "id",
+        "user_id",
+        "kind",
+        "name",
+        "last_heartbeat_at",
+        "capabilities",
+      ]),
     );
     expect(await columnNames(db, "projects")).toEqual(
       expect.arrayContaining(["kind", "typed_request", "updated_at"]),

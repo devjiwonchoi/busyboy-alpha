@@ -275,8 +275,29 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS milestone_id text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS typed_request text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS approved_hash text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS leased_by text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS lease_expires_at timestamptz`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS attempt integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS head_commit text`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
   `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
+] as const;
+
+export const RUNNER_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS runner (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  kind text NOT NULL,
+  name text NOT NULL,
+  last_heartbeat_at timestamptz,
+  capabilities jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const RUNNER_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS runner_user_id_idx ON runner(user_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS runner_user_kind_name_idx ON runner(user_id, kind, name)`,
 ] as const;
 
 export const TASK_RETROS_TABLE_SQL = `

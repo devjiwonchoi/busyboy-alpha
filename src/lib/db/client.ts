@@ -34,6 +34,8 @@ import {
   TASK_REF_CONSTRAINT_SQL,
   TASK_RETROS_INDEX_SQL,
   TASK_RETROS_TABLE_SQL,
+  RUNNER_TABLE_SQL,
+  RUNNER_INDEX_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
   MESSAGE_TAINTED_ADD_SQL,
@@ -214,6 +216,10 @@ async function runMigrations(
     console.error("[busyboy] Legacy approved-plan backfill failed", error);
   }
   await migrateMessageTainted(query);
+  await query(RUNNER_TABLE_SQL);
+  for (const statement of RUNNER_INDEX_SQL) {
+    await query(statement);
+  }
 }
 
 async function migrateMessageTainted(
