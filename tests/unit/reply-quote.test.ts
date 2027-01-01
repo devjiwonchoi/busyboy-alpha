@@ -14,7 +14,12 @@ import {
   statusLineText,
   statusLineTitle,
 } from "@/lib/notifications/copy";
-import { planCardSummary, planCardTitle } from "@/lib/plan-card-summary";
+import { planCardTitle } from "@/lib/plan-card-summary";
+import {
+  contractEndStateLines,
+  endStateMark,
+  stepMark,
+} from "@/lib/task-contract";
 import { parseNeedsYouAction } from "@/lib/needs-you-action";
 import { recoveryAttempts, recoveryTitle } from "@/lib/recovery-chat";
 import { pendingDecisionItem } from "@/lib/pending-decision-items";
@@ -80,16 +85,16 @@ describe("status copy", () => {
 });
 
 describe("plan and recovery cards", () => {
-  it("summarizes steps and end-state lines", () => {
+  it("titles the plan card and marks live contract progress", () => {
     expect(planCardTitle("Write local setup guide")).toBe(
       "Start: Write local setup guide",
     );
-    expect(
-      planCardSummary({
-        steps: ["a", "b", "c", "d", "e"],
-        endState: "One.\nTwo.",
-      }),
-    ).toBe("Steps 5 · End state 2");
+    expect(contractEndStateLines("One.\nTwo.")).toEqual(["One.", "Two."]);
+    expect(endStateMark("needs_you")).toBe("pending");
+    expect(endStateMark("done")).toBe("complete");
+    expect(stepMark(0, 0, "in_progress", 3)).toBe("running");
+    expect(stepMark(0, 1, "in_progress", 3)).toBe("complete");
+    expect(stepMark(1, 1, "in_progress", 3)).toBe("running");
   });
 
   it("reads the structured needs-you action", () => {

@@ -14,6 +14,7 @@ import { ProjectDetail, type ProjectDetailModel } from "@/components/project-det
 import { CapabilitiesView } from "@/components/capabilities-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
+import { TaskContract } from "@/components/task-contract";
 import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
 import { ChatBubble } from "@/components/chat-bubble";
@@ -42,7 +43,8 @@ import {
 } from "@/lib/recovery-chat";
 import { safeChatHref } from "@/lib/public-http-url";
 import { pendingDecisionItem } from "@/lib/pending-decision-items";
-import { planCardSummary, planCardTitle } from "@/lib/plan-card-summary";
+import { planCardTitle } from "@/lib/plan-card-summary";
+import { contractFromTask, contractSteps } from "@/lib/task-contract";
 import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
@@ -2379,19 +2381,21 @@ function TaskDecisionCard({
   onEditReply: () => void;
   onReply: () => void;
 }) {
-  const steps = Array.isArray(message.payload?.steps)
-    ? (message.payload?.steps as string[])
-    : [];
-  const endState =
-    typeof message.payload?.end_state === "string"
-      ? message.payload.end_state
-      : message.content;
-  const intention =
-    typeof message.payload?.intention === "string" && message.payload.intention.trim()
-      ? message.payload.intention
-      : taskIntention(message, tasks);
   const taskId = message.taskId ?? "";
   const task = tasks.find((row) => row.id === taskId);
+  const contract = contractFromTask(task, {
+    intention:
+      typeof message.payload?.intention === "string" && message.payload.intention.trim()
+        ? message.payload.intention
+        : taskIntention(message, tasks),
+    endState:
+      typeof message.payload?.end_state === "string"
+        ? message.payload.end_state
+        : message.content,
+    steps: contractSteps(message.payload?.steps),
+    currentStep: 0,
+    status: "needs_you",
+  });
   const latestConfirmationId = [...messages]
     .reverse()
     .find((row) => row.kind === "confirmation" && row.taskId === taskId)?.id;
@@ -2432,22 +2436,24 @@ function TaskDecisionCard({
       }}
       onReply={onReply}
     >
-      <strong className="text-[16px]">{planCardTitle(intention)}</strong>
-      <div className="flex items-baseline justify-between gap-3">
-        <p
-          data-testid="plan-card-summary"
-          className="text-sm text-[var(--ui-muted-foreground)]"
-        >
-          {planCardSummary({ steps, endState })}
-        </p>
-        <Link
-          href={href}
-          data-testid="plan-card-view"
-          className="shrink-0 text-sm font-medium text-[var(--ui-primary)]"
-        >
-          View plan ›
-        </Link>
-      </div>
+      <Link
+        href={href}
+        data-testid="plan-card-open"
+        className="-mx-1.5 -mt-1 flex flex-col gap-3 rounded-xl px-1.5 py-1 no-underline active:bg-[var(--ui-muted)]"
+      >
+        <span className="flex items-start justify-between gap-3">
+          <strong className="text-[16px] leading-[1.3] text-[var(--ui-foreground)]">
+            {planCardTitle(contract.intention)}
+          </strong>
+          <span
+            aria-hidden="true"
+            className="mt-0.5 shrink-0 text-[18px] leading-none text-[var(--ui-muted-foreground)]"
+          >
+            ›
+          </span>
+        </span>
+        <TaskContract task={contract} />
+      </Link>
     </DecisionCard>
   );
 }

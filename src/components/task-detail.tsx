@@ -28,6 +28,7 @@ import {
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import { PageBackLink } from "@/components/page-back-link";
+import { TaskContract } from "@/components/task-contract";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import Link from "next/link";
 
@@ -126,8 +127,16 @@ export function TaskDetail({
           <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
             {taskTitle(task)}
           </h1>
-          <div className="mt-3 text-[16px] leading-[1.45] text-[var(--ui-muted-foreground)]">
-            <MarkdownMessage>{task.endState}</MarkdownMessage>
+          <div className="mt-5">
+            <TaskContract
+              task={{
+                intention: task.intention,
+                endState: task.endState,
+                steps: task.steps,
+                currentStep: task.currentStep,
+                status: task.status,
+              }}
+            />
           </div>
 
           <p className="mt-8 text-[16px] font-semibold">{statusLabel(status)}</p>
@@ -263,12 +272,6 @@ export function TaskDetail({
               {retrying ? "Retrying…" : "Retry"}
             </button>
           ) : null}
-
-          <ol data-testid="task-steps" className="sr-only">
-            {task.steps.map((step, index) => (
-              <li key={`${step}-${index}`}>{step}</li>
-            ))}
-          </ol>
 
           {task.result ? (
             <details data-testid="task-work-log" className="mt-6">

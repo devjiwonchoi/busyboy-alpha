@@ -124,28 +124,56 @@ test.describe("chat redesign isolated flows", () => {
     await expect(sent.getByTestId("message-quote")).toContainText("You");
   });
 
-  test("plan card summarizes steps and links to the task detail page", async ({
+  test("plan card shows the full contract and opens the task detail page", async ({
     page,
   }) => {
     await page.goto("/");
-    const seeded = await page.request.post("/api/tasks/test-recovery-fixture", {
-      headers: { "content-type": "application/json" },
-      data: { extraPlan: true },
-    });
-    expect(seeded.ok()).toBe(true);
-    const body = (await seeded.json()) as { planMessageId: string };
-    await page.reload();
-    const card = page.locator(
-      `[data-testid="confirmation-card"][data-message-id="${body.planMessageId}"]`,
+    const goal = `Write a plan card contract ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("confirmation-card").last();
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    await expect(card.getByTestId("plan-card-open")).toBeVisible();
+    await expect(card.getByTestId("task-contract-intention")).toContainText(goal);
+    await expect(card.getByTestId("task-contract-end-state")).toContainText("It should");
+    await expect(card.getByTestId("task-steps")).toContainText("Align the end state");
+    await expect(card.getByTestId("task-steps")).toContainText("Carry out the work");
+    await expect(card.getByTestId("task-steps")).toContainText(
+      "Verify the result against the end state",
     );
-    await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(card.getByTestId("plan-card-summary")).toHaveText(
-      "Steps 5 · End state 2",
-    );
-    const view = card.getByTestId("plan-card-view");
-    await expect(view).toHaveAttribute("href", /\/tasks\//);
     await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(card.getByText("View plan")).toHaveCount(0);
+
+    const cardIntention = await card.getByTestId("task-contract-intention").innerText();
+    const cardEnd = await card.getByTestId("task-contract-end-state").innerText();
+    const cardSteps = await card.getByTestId("task-steps").innerText();
+
+    await card.getByTestId("plan-card-open").click();
+    await expect(page).toHaveURL(/\/tasks\//);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-contract-intention")).toHaveText(cardIntention);
+    await expect(page.getByTestId("task-contract-end-state")).toHaveText(cardEnd);
+    await expect(page.getByTestId("task-steps")).toHaveText(cardSteps);
+  });
+
+  test("approved plan card updates step progress live without reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a live plan card ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("confirmation-card").last();
+    await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
+    await expect(card.locator('[data-step-state="pending"]')).toHaveCount(3);
+    await card.getByTestId("confirm-approve").click();
+    await expect(
+      card.locator('[data-step-state="running"], [data-step-state="complete"]').first(),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(card.locator('[data-end-state="complete"]').first()).toBeVisible({
+      timeout: 45_000,
+    });
   });
 
   test("exhausted recovery card and recovering status stay quiet until a decision", async ({
