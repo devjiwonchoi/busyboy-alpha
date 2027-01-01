@@ -84,13 +84,33 @@ function isStoppedStatus(status: string) {
     status === "canceled" ||
     status === "todo" ||
     status === "ready_for_review" ||
-    status === "failed"
+    status === "failed" ||
+    status === "needs_you"
   );
+}
+
+async function workerMayContinue(
+  db: ReturnType<typeof createScopedDb>,
+  taskId: string,
+  startedAttempt?: number,
+) {
+  const current = await db.getTask(taskId);
+  if (!current || current.status !== "in_progress" || current.editRequested) {
+    return false;
+  }
+  if (
+    startedAttempt !== undefined &&
+    (current.recoveryAttempt ?? 0) !== startedAttempt
+  ) {
+    return false;
+  }
+  return true;
 }
 
 async function readRunningTask(
   db: ReturnType<typeof createScopedDb>,
   taskId: string,
+  startedAttempt?: number,
 ) {
   const current = await db.getTask(taskId);
   if (!current) {
@@ -101,6 +121,12 @@ async function readRunningTask(
   }
   if (current.status !== "in_progress") {
     throw new UnapprovedTaskError(taskId, current.status);
+  }
+  if (
+    startedAttempt !== undefined &&
+    (current.recoveryAttempt ?? 0) !== startedAttempt
+  ) {
+    return { stopped: true as const, task: current };
   }
   return { stopped: false as const, task: current };
 }
@@ -205,6 +231,11 @@ export async function failRunningTask(
     refNumber: current.refNumber,
     detail: current.intention,
   });
+  await db.clearTaskLease(taskId);
+  const latest = await db.getTask(taskId);
+  if (latest?.status === "needs_you") {
+    return;
+  }
   await db.updateTask(taskId, { recoveryActive: false });
   const { scheduleTaskRecovery } = await import("../task-recovery");
   scheduleTaskRecovery(userId, taskId, formatted.content);
@@ -236,6 +267,11 @@ async function finishMockPullRequestLoop(
   if (!token) {
     const reason =
       "GitHub write access is missing, so the pull request loop could not start.";
+    const current = await db.getTask(task.id);
+    if (!current || current.status !== "in_progress") {
+      return reason;
+    }
+    await db.clearTaskLease(task.id);
     await db.updateTask(task.id, {
       status: "failed",
       loopError: reason,
@@ -401,7 +437,11 @@ async function runMockSubAgent(userId: string, taskId: string) {
   const startedAt = Date.now();
   let tokens = task.tokensUsed;
   const steps = task.steps.slice(0, WORKER_CAPS.maxSteps);
+  const startedAttempt = task.recoveryAttempt ?? 0;
 
+  if (!(await workerMayContinue(db, taskId, startedAttempt))) {
+    return task.result ?? "";
+  }
   await db.insertTaskEvent({
     taskId,
     type: "started",
@@ -409,7 +449,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
   });
 
   for (let index = task.currentStep; index < steps.length; index += 1) {
-    const running = await readRunningTask(db, taskId);
+    const running = await readRunningTask(db, taskId, startedAttempt);
     if (running.stopped) {
       return running.task.result ?? "";
     }
@@ -418,6 +458,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
 
     const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
+    if (!(await workerMayContinue(db, taskId, startedAttempt))) {
+      return current.result ?? "";
+    }
     await db.insertTaskEvent({
       taskId,
       type: "step_boundary",
@@ -437,7 +480,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
       taskId,
       userId,
     });
-    const afterStep = await readRunningTask(db, taskId);
+    const afterStep = await readRunningTask(db, taskId, startedAttempt);
     if (afterStep.stopped) {
       return afterStep.task.result ?? "";
     }
@@ -474,7 +517,7 @@ async function runMockSubAgent(userId: string, taskId: string) {
     });
   }
 
-  const finishedState = await readRunningTask(db, taskId);
+  const finishedState = await readRunningTask(db, taskId, startedAttempt);
   if (finishedState.stopped) {
     return finishedState.task.result ?? "";
   }
@@ -582,6 +625,10 @@ async function runSandboxSubAgent(
   const task = await db.getTask(taskId);
   if (!task) throw new Error("Task not found");
 
+  const startedAttempt = task.recoveryAttempt ?? 0;
+  if (!(await workerMayContinue(db, taskId, startedAttempt))) {
+    return task.result ?? "";
+  }
   await db.insertTaskEvent({
     taskId,
     type: "started",
@@ -604,6 +651,9 @@ async function runSandboxSubAgent(
   const retrieval = await retrievePublicWeb(typedRequestForRetrieval);
 
   const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
+  if (!(await workerMayContinue(db, taskId, startedAttempt))) {
+    return task.result ?? "";
+  }
   await db.insertTaskEvent({
     taskId,
     type: "step_boundary",
@@ -737,7 +787,7 @@ async function runSandboxSubAgent(
     await writeProjectFinding(db, task.projectId, result.memoryNote, taskId);
   }
 
-  const afterSandbox = await readRunningTask(db, taskId);
+  const afterSandbox = await readRunningTask(db, taskId, startedAttempt);
   if (afterSandbox.stopped) {
     return afterSandbox.task.result ?? "";
   }
@@ -799,6 +849,11 @@ async function runSandboxSubAgent(
     });
     const chatError = composeChatTaskResult(structured);
     const detailError = [unmet, detailResult].filter(Boolean).join("\n\n");
+    await db.clearTaskLease(taskId);
+    const afterUnmet = await db.getTask(taskId);
+    if (!afterUnmet || afterUnmet.status !== "in_progress") {
+      return chatError;
+    }
     await db.updateTask(taskId, {
       status: "failed",
       result: detailError,
@@ -1088,12 +1143,16 @@ export async function runSubAgent(
     try {
       const { assertApprovedTaskScope } = await import("./approved-task-scope");
       await assertApprovedTaskScope(userId, taskId);
+      const startedAttempt = task.recoveryAttempt ?? 0;
       if (useSandbox) {
         const sandboxResult = await runWithUsageContext(
           { userId, taskId, role: "sandbox" },
           () => runSandboxSubAgent(userId, taskId, options),
         );
-        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+        const latest = await db.getTask(taskId);
+        if (latest && latest.recoveryAttempt === startedAttempt) {
+          await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+        }
         return sandboxResult;
       }
       const result = await runWithUsageContext(
@@ -1105,7 +1164,10 @@ export async function runSubAgent(
             run: () => runMockSubAgent(userId, taskId),
           }),
       );
-      await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+      const latest = await db.getTask(taskId);
+      if (latest && latest.recoveryAttempt === startedAttempt) {
+        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+      }
       return result;
     } catch (error) {
       await failRunningTask(userId, taskId, error);
