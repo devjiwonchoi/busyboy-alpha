@@ -108,18 +108,23 @@ export async function syncTaskProgress(userId: string, taskId: string) {
         ? `Recovering · ${recovering.description.replace(/\.$/, "").replace(/^./, (ch) => ch.toLowerCase())} (attempt ${recovering.attempt})`
         : null;
     if (!current) {
-      await sql.insert(taskSteps).values({
-        id: newId(),
-        userId,
-        taskId,
-        sortOrder: index,
-        title,
-        status: nextStatus,
-        recoveryNote,
-        startedAt: nextStatus === "pending" ? null : now,
-        finishedAt: nextStatus === "done" || nextStatus === "failed" ? now : null,
-        updatedAt: now,
-      });
+      await sql
+        .insert(taskSteps)
+        .values({
+          id: newId(),
+          userId,
+          taskId,
+          sortOrder: index,
+          title,
+          status: nextStatus,
+          recoveryNote,
+          startedAt: nextStatus === "pending" ? null : now,
+          finishedAt: nextStatus === "done" || nextStatus === "failed" ? now : null,
+          updatedAt: now,
+        })
+        .onConflictDoNothing({
+          target: [taskSteps.taskId, taskSteps.sortOrder],
+        });
       continue;
     }
     if (
@@ -156,19 +161,24 @@ export async function syncTaskProgress(userId: string, taskId: string) {
     const derived = checkStatusFor({ checker, taskStatus: status, failed });
     const current = existingChecks.find((row) => row.sortOrder === index);
     if (!current) {
-      await sql.insert(taskProgressChecks).values({
-        id: newId(),
-        userId,
-        taskId,
-        sortOrder: index,
-        criterion,
-        status: derived.status,
-        checker,
-        checkedAt: derived.checkedAt,
-        howChecked: derived.howChecked,
-        evidenceRefs: [],
-        updatedAt: now,
-      });
+      await sql
+        .insert(taskProgressChecks)
+        .values({
+          id: newId(),
+          userId,
+          taskId,
+          sortOrder: index,
+          criterion,
+          status: derived.status,
+          checker,
+          checkedAt: derived.checkedAt,
+          howChecked: derived.howChecked,
+          evidenceRefs: [],
+          updatedAt: now,
+        })
+        .onConflictDoNothing({
+          target: [taskProgressChecks.taskId, taskProgressChecks.sortOrder],
+        });
       continue;
     }
     if (current.criterion !== criterion || current.checker !== checker) {
