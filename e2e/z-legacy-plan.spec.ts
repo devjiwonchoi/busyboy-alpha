@@ -154,8 +154,22 @@ test.describe("legacy plan approval stall", () => {
     };
     expect(body.task.status).toBe("needs_you");
     expect(body.task.result).toMatch(/changed after approval/i);
-    expect(body.events.some((event) => event.type === "failed")).toBe(true);
+    expect(body.events.filter((event) => event.type === "failed")).toHaveLength(1);
+    const messages = await page.request.get(`/api/messages?ts=${Date.now()}`, { headers });
+    const messagePayload = (await messages.json()) as {
+      messages: Array<{ kind: string; taskId?: string | null }>;
+    };
+    expect(
+      messagePayload.messages.filter(
+        (row) => row.kind === "error" && row.taskId === seeded.taskId,
+      ),
+    ).toHaveLength(1);
     await page.reload();
-    await expect(page.getByText(/could not be finished/i)).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.locator(`[data-task-id="${seeded.taskId}"]`).getByTestId("chat-bubble-error"),
+    ).toHaveCount(1);
+    await expect(
+      page.locator(`[data-task-id="${seeded.taskId}"]`).getByTestId("chat-bubble-error"),
+    ).toContainText(/could not be finished/i);
   });
 });

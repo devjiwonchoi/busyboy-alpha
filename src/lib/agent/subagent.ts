@@ -166,7 +166,10 @@ export async function failRunningTask(
     kind: "failed",
   });
   const chat = composeChatTaskResult(structured);
-  await db.updateTask(taskId, { status: "needs_you", result: formatted.content });
+  const claimed = await db.claimTaskFailure(taskId, formatted.content);
+  if (!claimed) {
+    return;
+  }
   await db.insertTaskEvent({
     taskId,
     type: "failed",

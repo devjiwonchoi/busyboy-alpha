@@ -2,9 +2,16 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { isProductionRuntime, isTestAuthEnabled } from "@/lib/env";
 import { withAuth } from "@/lib/with-auth";
 
+function fixtureRouteEnabled() {
+  return !isProductionRuntime() && isTestAuthEnabled();
+}
+
 export async function POST(request: Request) {
+  if (!fixtureRouteEnabled()) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
   return withAuth(request, async (user) => {
-    if (isProductionRuntime() || !isTestAuthEnabled()) {
+    if (!fixtureRouteEnabled()) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     const json = (await request.json().catch(() => null)) as {
@@ -17,7 +24,11 @@ export async function POST(request: Request) {
     if (!projectId) {
       return Response.json({ error: "projectId is required" }, { status: 400 });
     }
-    const plans = await db.listProjectPlans(projectId);
+    const project = await db.getProject(projectId);
+    if (!project) {
+      return Response.json({ error: "Approved plan not found" }, { status: 404 });
+    }
+    const plans = await db.listProjectPlans(project.id);
     const approved = [...plans].reverse().find((plan) => plan.status === "approved");
     if (!approved) {
       return Response.json({ error: "Approved plan not found" }, { status: 404 });
@@ -46,7 +57,7 @@ export async function POST(request: Request) {
         approvedSnapshot: null,
       });
     }
-    const tasks = (await db.listTasks()).filter((task) => task.projectId === projectId);
+    const tasks = (await db.listTasks()).filter((task) => task.projectId === project.id);
     const task =
       (json?.taskId ? tasks.find((row) => row.id === json.taskId) : null) ??
       tasks.find((row) => !row.parentTaskId) ??
