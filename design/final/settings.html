@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Settings · BusyBoy final mock</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="primitives.css">
+<link rel="stylesheet" href="components.css">
+<script>const t=new URLSearchParams(location.search).get("theme");if(t)document.documentElement.dataset.theme=t;</script>
+</head>
+<body>
+<div class="app-shell subpage" data-screen="settings">
+  <div class="app-main">
+    <header class="page-header header-anchor">
+  <div class="page-header-bar column">
+    <div><a class="page-header-back" href="chat.html"><span class="icon i-caret-left icon-lg" aria-hidden="true"></span><span>Chat</span></a></div>
+    <p class="page-header-title"></p>
+    <div></div>
+  </div>
+  <div class="page-title-row column"><h1 class="page-title">Settings</h1></div>
+</header>
+    <main class="page-body">
+      <div class="column sections">
+        <div class="stack stack-1">
+          <a class="list-row" href="#"><span class="icon i-key muted" aria-hidden="true"></span><span class="t-body grow">AI Gateway key</span><span class="trail"><span class="t-body muted">••••••</span><span class="icon i-caret-right muted" aria-hidden="true"></span></span></a>
+          <a class="list-row" href="#"><span class="icon i-cpu muted" aria-hidden="true"></span><span class="t-body grow">Model</span><span class="trail"><span class="t-body muted">GPT-5</span><span class="icon i-caret-right muted" aria-hidden="true"></span></span></a>
+          <a class="list-row" href="#"><span class="icon i-lock-key muted" aria-hidden="true"></span><span class="t-body grow">Password</span><span class="trail"><span class="icon i-caret-right muted" aria-hidden="true"></span></span></a>
+          <a class="list-row" href="#"><span class="icon i-bookmark-simple muted" aria-hidden="true"></span><span class="t-body grow">Memory</span><span class="trail"><span class="icon i-caret-right muted" aria-hidden="true"></span></span></a>
+          <a class="list-row" href="#"><span class="icon i-chart-bar muted" aria-hidden="true"></span><span class="t-body grow">Usage</span><span class="trail"><span class="t-body muted">$1.23 of $5.00</span><span class="icon i-caret-right muted" aria-hidden="true"></span></span></a>
+          <div class="list-row is-static"><span class="icon i-bell muted" aria-hidden="true"></span><span class="t-body grow">Notifications</span><span class="trail"><button class="switch-hit" type="button" role="switch" aria-checked="true" aria-label="Notifications"><span class="switch" aria-hidden="true"></span></button></span></div>
+        </div>
+        <p class="t-meta muted">Included credit resets monthly. Add your own key to go beyond $5.00.</p>
+      </div>
+    </main>
+  </div>
+  <nav class="app-nav" aria-label="Main">
+  <a class="nav-item" href="chat.html" aria-label="Chat"><span class="icon i-chat-circle icon-lg" aria-hidden="true"></span></a>
+  <a class="nav-item" href="tasks.html" aria-label="Tasks"><span class="icon i-list-checks icon-lg" aria-hidden="true"></span><span class="nav-badge" aria-hidden="true"></span></a>
+</nav>
+</div>
+</body>
+</html>

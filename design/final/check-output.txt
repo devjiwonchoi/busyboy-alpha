@@ -1,0 +1,43 @@
+PASS chat 390x844 light: 0 violation(s)
+PASS tasks 390x844 light: 0 violation(s)
+PASS detail 390x844 light: 0 violation(s)
+PASS evidence 390x844 light: 0 violation(s)
+PASS session 390x844 light: 0 violation(s)
+PASS settings 390x844 light: 0 violation(s)
+PASS chat 390x844 dark: 0 violation(s)
+PASS tasks 390x844 dark: 0 violation(s)
+PASS detail 390x844 dark: 0 violation(s)
+PASS evidence 390x844 dark: 0 violation(s)
+PASS session 390x844 dark: 0 violation(s)
+PASS settings 390x844 dark: 0 violation(s)
+PASS chat 768x1024 light: 0 violation(s)
+PASS tasks 768x1024 light: 0 violation(s)
+PASS detail 768x1024 light: 0 violation(s)
+PASS evidence 768x1024 light: 0 violation(s)
+PASS session 768x1024 light: 0 violation(s)
+PASS settings 768x1024 light: 0 violation(s)
+PASS chat 768x1024 dark: 0 violation(s)
+PASS tasks 768x1024 dark: 0 violation(s)
+PASS detail 768x1024 dark: 0 violation(s)
+PASS evidence 768x1024 dark: 0 violation(s)
+PASS session 768x1024 dark: 0 violation(s)
+PASS settings 768x1024 dark: 0 violation(s)
+PASS chat 1280x800 light: 0 violation(s)
+PASS tasks 1280x800 light: 0 violation(s)
+PASS detail 1280x800 light: 0 violation(s)
+PASS evidence 1280x800 light: 0 violation(s)
+PASS session 1280x800 light: 0 violation(s)
+PASS settings 1280x800 light: 0 violation(s)
+PASS chat 1280x800 dark: 0 violation(s)
+PASS tasks 1280x800 dark: 0 violation(s)
+PASS detail 1280x800 dark: 0 violation(s)
+PASS evidence 1280x800 dark: 0 violation(s)
+PASS session 1280x800 dark: 0 violation(s)
+PASS settings 1280x800 dark: 0 violation(s)
+
+PageHeader consistency (bar height, bar padding, column gutter) per breakpoint:
+  PASS 390px: identical across 12 headers — bar=56 pad=0px 0px gutter=16px
+  PASS 768px: identical across 12 headers — bar=56 pad=0px 0px gutter=24px
+  PASS 1280px: identical across 14 headers — bar=56 pad=0px 0px gutter=32px
+
+TOTAL violations: 0

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat · BusyBoy final mock</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="primitives.css">
+<link rel="stylesheet" href="components.css">
+<script>const t=new URLSearchParams(location.search).get("theme");if(t)document.documentElement.dataset.theme=t;</script>
+</head>
+<body>
+<div class="app-shell" data-screen="chat">
+  <div class="app-main">
+    <header class="page-header header-anchor">
+  <div class="page-header-bar column">
+    <div></div>
+    <p class="page-header-title">BusyBoy</p>
+    <div><a class="page-header-action" href="settings.html" aria-label="Settings"><span class="icon i-gear-six icon-lg" aria-hidden="true"></span></a></div>
+  </div>
+  
+</header>
+    <main class="page-body">
+      <div class="column chat-scroll">
+        <div class="msg msg-user">
+          <div class="bubble bubble-user">Write a local setup guide for new contributors.</div>
+          <button class="reply" type="button" aria-label="Reply to your message"><span class="icon i-arrow-bend-up-left icon-sm" aria-hidden="true"></span><span>Reply</span></button>
+        </div>
+        <div class="msg msg-assistant">
+          <div class="bubble bubble-assistant">Sure. I drafted a plan for the setup guide. Review it and approve to start.</div>
+          <button class="reply" type="button" aria-label="Reply to BusyBoy"><span class="icon i-arrow-bend-up-left icon-sm" aria-hidden="true"></span><span>Reply</span></button>
+        </div>
+
+        <section class="card" aria-label="Plan approval">
+          <div class="card-head"><h2 class="t-section grow">Start: Write local setup guide</h2></div>
+          <div class="card-block">
+            <h3 class="card-label">Intention</h3>
+            <p class="t-body">Help new contributors run the project locally.</p>
+          </div>
+          <div class="card-block">
+            <h3 class="card-label">End state</h3>
+            <ul class="check-list">
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">It should run the app locally.</span></li>
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">It should be easy to follow.</span></li>
+            </ul>
+          </div>
+          <div class="card-block">
+            <h3 class="card-label">Steps</h3>
+            <ul class="check-list">
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Check existing instructions</span></li>
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Document installation</span></li>
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Document running the app</span></li>
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Verify setup on a clean machine</span></li>
+              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Open a pull request</span></li>
+            </ul>
+          </div>
+          <div class="btn-pair">
+            <button class="btn btn-secondary" type="button">Edit</button>
+            <button class="btn btn-primary" type="button" data-primary>Approve</button>
+          </div>
+
+        </section>
+
+        <section class="action-card" aria-label="Action">
+          <span class="icon i-warning-circle c-needs icon-lg" aria-hidden="true"></span>
+          <div class="grow stack stack-1">
+            <p class="t-body strong">Connect Slack notifications</p>
+            <p class="t-meta muted">Needs you · Workspace access</p>
+          </div>
+          <button class="icon-btn" type="button" aria-label="Skip"><span class="icon i-x " aria-hidden="true"></span></button>
+        </section>
+      </div>
+    </main>
+    <div class="page-footer">
+      <div class="column chat-footer stack stack-2">
+        <a class="needs-strip" href="tasks.html">
+          <span class="icon i-pause-circle c-needs" aria-hidden="true"></span>
+          <span class="t-body strong grow">2 tasks need you</span>
+          <span class="icon i-caret-right muted" aria-hidden="true"></span>
+        </a>
+        <form class="composer">
+          <button class="icon-btn" type="button" aria-label="Add attachment"><span class="icon i-plus icon-lg" aria-hidden="true"></span></button>
+          <label class="placeholder" for="msg">Message BusyBoy…</label>
+          <button class="send" type="submit" aria-label="Send"><span class="icon i-arrow-up icon-lg" aria-hidden="true"></span></button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <nav class="app-nav" aria-label="Main">
+  <a class="nav-item" href="chat.html" aria-label="Chat" aria-current="page"><span class="icon i-chat-circle icon-lg" aria-hidden="true"></span></a>
+  <a class="nav-item" href="tasks.html" aria-label="Tasks"><span class="icon i-list-checks icon-lg" aria-hidden="true"></span><span class="nav-badge" aria-hidden="true"></span></a>
+</nav>
+</div>
+</body>
+</html>
