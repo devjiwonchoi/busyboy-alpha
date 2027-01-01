@@ -1804,6 +1804,73 @@ function ConnectorConfirmationCard({
       ? message.payload.decision
       : localDecision);
   const showActions = !decision;
+  const irreversibleAction =
+    typeof message.payload?.irreversibleAction === "string"
+      ? message.payload.irreversibleAction
+      : "";
+  const mergeArgs =
+    message.payload?.irreversibleArgs &&
+    typeof message.payload.irreversibleArgs === "object"
+      ? (message.payload.irreversibleArgs as Record<string, unknown>)
+      : null;
+  const mergePr = parseGithubPullUrl(
+    typeof mergeArgs?.prUrl === "string" ? mergeArgs.prUrl : null,
+  );
+  if (irreversibleAction === "merge_to_main") {
+    return (
+      <section
+        className="flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-[#e6e6e1] bg-white px-4 py-3"
+        data-testid="connector-confirmation-card"
+        data-action-id={actionId}
+        data-message-id={message.id}
+      >
+        <p className="min-w-0 flex-1 text-[16px] font-medium text-[#191919]">
+          Merge{" "}
+          {mergePr ? (
+            <a
+              href={mergePr.url}
+              target="_blank"
+              rel="noreferrer"
+              className="cursor-pointer text-[#3154d5] no-underline hover:underline"
+            >
+              PR #{mergePr.number}
+            </a>
+          ) : (
+            "PR"
+          )}
+        </p>
+        {showActions ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="connector-confirm-hold"
+              className="min-h-11 cursor-pointer px-2 text-[16px] text-[#191919] hover:opacity-70"
+              style={{ minHeight: 44 }}
+              onClick={() => onConfirm(actionId, "hold")}
+            >
+              Hold
+            </button>
+            <button
+              type="button"
+              data-testid="connector-confirm-approve"
+              className="min-h-11 cursor-pointer rounded-xl bg-[#3154d5] px-4 text-[15px] font-semibold text-white hover:bg-[#2746b8]"
+              style={{ minHeight: 44 }}
+              onClick={() => onConfirm(actionId, "approve")}
+            >
+              Approve
+            </button>
+          </div>
+        ) : (
+          <p
+            data-testid="connector-confirm-decided"
+            className="text-sm font-medium text-[#777772]"
+          >
+            {decision === "approve" ? "Approved" : "Held"}
+          </p>
+        )}
+      </section>
+    );
+  }
   return (
     <section
       className={DECISION_CARD_CLASS}
