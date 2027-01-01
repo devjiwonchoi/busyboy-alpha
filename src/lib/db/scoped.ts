@@ -631,6 +631,9 @@ export function createScopedDb(userId: string) {
           status: "failed",
           result,
           loopError: result,
+          recoveryActive: false,
+          leasedBy: null,
+          leaseExpiresAt: null,
           lastProgressAt: new Date(),
           updatedAt: new Date(),
         })
@@ -641,6 +644,20 @@ export function createScopedDb(userId: string) {
             eq(tasks.status, "in_progress"),
           ),
         )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async clearTaskLease(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .update(tasks)
+        .set({
+          leasedBy: null,
+          leaseExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
         .returning();
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
@@ -696,7 +713,11 @@ export function createScopedDb(userId: string) {
       return rows[0] ? hydrateTask(rows[0]) : null;
     },
 
-    async claimTaskRecovery(taskId: string, maxAttempts: number) {
+    async claimTaskRecovery(
+      taskId: string,
+      maxAttempts: number,
+      expectedAttempt: number,
+    ) {
       const db = await getDb();
       const now = new Date();
       const rows = await db
@@ -706,6 +727,7 @@ export function createScopedDb(userId: string) {
           recoveryActive: true,
           recoveryAttempt: sql`${tasks.recoveryAttempt} + 1`,
           recoveryStartedAt: sql`coalesce(${tasks.recoveryStartedAt}, ${now})`,
+          workflowRunId: null,
           lastProgressAt: now,
           needsYouAction: null,
           updatedAt: now,
@@ -715,8 +737,14 @@ export function createScopedDb(userId: string) {
             eq(tasks.userId, uid),
             eq(tasks.id, taskId),
             eq(tasks.recoveryActive, false),
+            eq(tasks.recoveryAttempt, expectedAttempt),
             inArray(tasks.status, ["in_progress", "failed"]),
             lt(tasks.recoveryAttempt, maxAttempts),
+            or(
+              isNull(tasks.leasedBy),
+              isNull(tasks.leaseExpiresAt),
+              lt(tasks.leaseExpiresAt, now),
+            ),
           ),
         )
         .returning();

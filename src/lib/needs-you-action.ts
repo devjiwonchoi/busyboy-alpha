@@ -24,14 +24,68 @@ export function isNeedsYouActionKind(value: unknown): value is NeedsYouActionKin
   );
 }
 
+const GENERIC_EXHAUSTION_REASON =
+  /automatic recovery ran out of attempts|could not be finished|recovery exhausted/i;
+
+export function isGenericNeedsYouReason(reason: string): boolean {
+  return GENERIC_EXHAUSTION_REASON.test(reason.trim());
+}
+
+function closedPullRequestNumber(text: string): string | null {
+  const match = text.match(/\b(?:PR|pull request)\s*#(\d+)\b/i);
+  return match?.[1] ?? null;
+}
+
+function remainingWorkHint(intention?: string): string {
+  const text = intention?.trim() ?? "";
+  if (/readme/i.test(text)) return "the README section";
+  if (text) {
+    const clipped = text.replace(/\s+/g, " ").slice(0, 80);
+    return clipped;
+  }
+  return "the remaining work";
+}
+
 export function heuristicNeedsYouAction(input: {
   error: string;
   intention?: string;
+  endState?: string;
   attempts?: NeedsYouAttempt[];
 }): NeedsYouAction {
   const error = input.error.trim() || "The task could not be finished.";
-  const lower = error.toLowerCase();
+  const combined = [error, input.intention ?? "", input.endState ?? ""]
+    .filter(Boolean)
+    .join("\n");
+  const lower = combined.toLowerCase();
   const attempts = input.attempts ?? [];
+  const closedPr = closedPullRequestNumber(combined);
+  if (
+    closedPr &&
+    /(closed|cannot be checked|refus(?:e|ed) to duplicate|left the workspace unchanged|do not duplicate|avoid duplicating)/.test(
+      lower,
+    )
+  ) {
+    return {
+      label: `Open a new pull request for ${remainingWorkHint(input.intention)}`,
+      kind: "custom",
+      payload: {},
+      reason: `PR #${closedPr} was closed; open a new PR for ${remainingWorkHint(input.intention)}.`,
+      attempts,
+    };
+  }
+
+  if (
+    /github/.test(lower) &&
+    /(read access|could not resolve github\.com|github read)/.test(lower)
+  ) {
+    return {
+      label: "Restore GitHub read access",
+      kind: "reconnect_github",
+      payload: { href: "/settings" },
+      reason: "GitHub read access failed, so the worker could not inspect the existing pull request.",
+      attempts,
+    };
+  }
 
   if (
     /github/.test(lower) &&
@@ -88,13 +142,22 @@ export function heuristicNeedsYouAction(input: {
     };
   }
 
+  if (/scope|too large|end state/.test(lower)) {
+    return {
+      label: "Approve a smaller scope",
+      kind: "approve_scope",
+      payload: {},
+      reason: "The current scope is larger than this run could finish.",
+      attempts,
+    };
+  }
+
   return {
     label: "Approve a smaller scope",
     kind: "approve_scope",
     payload: {},
-    reason: /scope|too large|end state/.test(lower)
-      ? "The current scope is larger than this run could finish."
-      : "Automatic recovery ran out of attempts for this failure.",
+    reason:
+      "Diagnosis could not name a closed pull request, missing credential, runner, model, or env var from the failure and attempts.",
     attempts,
   };
 }

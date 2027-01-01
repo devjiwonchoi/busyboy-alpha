@@ -84,8 +84,17 @@ function isStoppedStatus(status: string) {
     status === "canceled" ||
     status === "todo" ||
     status === "ready_for_review" ||
-    status === "failed"
+    status === "failed" ||
+    status === "needs_you"
   );
+}
+
+async function workerMayContinue(
+  db: ReturnType<typeof createScopedDb>,
+  taskId: string,
+) {
+  const current = await db.getTask(taskId);
+  return Boolean(current && current.status === "in_progress" && !current.editRequested);
 }
 
 async function readRunningTask(
@@ -205,6 +214,11 @@ export async function failRunningTask(
     refNumber: current.refNumber,
     detail: current.intention,
   });
+  await db.clearTaskLease(taskId);
+  const latest = await db.getTask(taskId);
+  if (latest?.status === "needs_you") {
+    return;
+  }
   await db.updateTask(taskId, { recoveryActive: false });
   const { scheduleTaskRecovery } = await import("../task-recovery");
   scheduleTaskRecovery(userId, taskId, formatted.content);
@@ -236,6 +250,11 @@ async function finishMockPullRequestLoop(
   if (!token) {
     const reason =
       "GitHub write access is missing, so the pull request loop could not start.";
+    const current = await db.getTask(task.id);
+    if (!current || current.status !== "in_progress") {
+      return reason;
+    }
+    await db.clearTaskLease(task.id);
     await db.updateTask(task.id, {
       status: "failed",
       loopError: reason,
@@ -402,6 +421,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
   let tokens = task.tokensUsed;
   const steps = task.steps.slice(0, WORKER_CAPS.maxSteps);
 
+  if (!(await workerMayContinue(db, taskId))) {
+    return task.result ?? "";
+  }
   await db.insertTaskEvent({
     taskId,
     type: "started",
@@ -418,6 +440,9 @@ async function runMockSubAgent(userId: string, taskId: string) {
     assertWithinBudget({ steps: index + 1, tokens, startedAt });
 
     const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
+    if (!(await workerMayContinue(db, taskId))) {
+      return current.result ?? "";
+    }
     await db.insertTaskEvent({
       taskId,
       type: "step_boundary",
@@ -582,6 +607,9 @@ async function runSandboxSubAgent(
   const task = await db.getTask(taskId);
   if (!task) throw new Error("Task not found");
 
+  if (!(await workerMayContinue(db, taskId))) {
+    return task.result ?? "";
+  }
   await db.insertTaskEvent({
     taskId,
     type: "started",
@@ -604,6 +632,9 @@ async function runSandboxSubAgent(
   const retrieval = await retrievePublicWeb(typedRequestForRetrieval);
 
   const shared = await syncProjectMemoryAtStepBoundary(db, taskId);
+  if (!(await workerMayContinue(db, taskId))) {
+    return task.result ?? "";
+  }
   await db.insertTaskEvent({
     taskId,
     type: "step_boundary",
@@ -799,6 +830,11 @@ async function runSandboxSubAgent(
     });
     const chatError = composeChatTaskResult(structured);
     const detailError = [unmet, detailResult].filter(Boolean).join("\n\n");
+    await db.clearTaskLease(taskId);
+    const afterUnmet = await db.getTask(taskId);
+    if (!afterUnmet || afterUnmet.status !== "in_progress") {
+      return chatError;
+    }
     await db.updateTask(taskId, {
       status: "failed",
       result: detailError,
@@ -1088,12 +1124,16 @@ export async function runSubAgent(
     try {
       const { assertApprovedTaskScope } = await import("./approved-task-scope");
       await assertApprovedTaskScope(userId, taskId);
+      const startedAttempt = task.recoveryAttempt ?? 0;
       if (useSandbox) {
         const sandboxResult = await runWithUsageContext(
           { userId, taskId, role: "sandbox" },
           () => runSandboxSubAgent(userId, taskId, options),
         );
-        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+        const latest = await db.getTask(taskId);
+        if (latest && latest.recoveryAttempt === startedAttempt) {
+          await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+        }
         return sandboxResult;
       }
       const result = await runWithUsageContext(
@@ -1105,7 +1145,10 @@ export async function runSubAgent(
             run: () => runMockSubAgent(userId, taskId),
           }),
       );
-      await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+      const latest = await db.getTask(taskId);
+      if (latest && latest.recoveryAttempt === startedAttempt) {
+        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+      }
       return result;
     } catch (error) {
       await failRunningTask(userId, taskId, error);
