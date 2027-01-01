@@ -24,6 +24,11 @@ import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
 import { ChatBubble } from "@/components/chat-bubble";
 import { DecisionCard } from "@/components/decision-card";
+import {
+  cardOptionAction,
+  resolveCardOptions,
+  type CardOption,
+} from "@/lib/card-options";
 import { PinnedNeedsYouStrip } from "@/components/pinned-needs-you-strip";
 import { SkipUndoToast } from "@/components/skip-undo-toast";
 import { ReplyChip } from "@/components/reply-quote-block";
@@ -947,6 +952,67 @@ export function ChatApp({
     }
   }
 
+  async function answerCardOption(message: ChatMessage, option: CardOption) {
+    setDecisionError(null);
+    tasksEpoch.current += 1;
+    setDecidedMessages((current) => ({ ...current, [message.id]: "approve" }));
+    setMessages((current) =>
+      current.map((row) =>
+        row.id === message.id
+          ? {
+              ...row,
+              payload: {
+                ...(row.payload ?? {}),
+                decision: "approve",
+                answer: { label: option.label, value: option.value ?? option.label },
+              },
+            }
+          : row,
+      ),
+    );
+    setTaskNeedsYou((current) =>
+      current.filter(
+        (row) =>
+          row.id !== message.id &&
+          row.taskId !== message.taskId &&
+          !row.actionHref.includes(message.id),
+      ),
+    );
+    try {
+      const response = await clientFetch("/api/action-cards/choose", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          messageId: message.id,
+          label: option.label,
+          ...(option.value ? { value: option.value } : {}),
+        }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setDecisionError(body?.error ?? "Could not save that choice.");
+        await Promise.all([refreshTasks(), refreshMessages()]);
+        return;
+      }
+      const sent = await clientFetch("/api/messages", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          content: option.label,
+          replyToMessageId: message.id,
+        }),
+      });
+      if (!sent.ok) {
+        const body = (await sent.json().catch(() => null)) as { error?: string } | null;
+        setDecisionError(body?.error ?? "Could not send that choice.");
+      }
+      await Promise.all([refreshTasks(), refreshMessages()]);
+    } catch (error) {
+      setDecisionError(friendlyClientError(error, "Could not save that choice."));
+      await Promise.all([refreshTasks(), refreshMessages()]);
+    }
+  }
+
   function beginReply(message: ChatMessage) {
     setReplyTarget(quoteFromMessage(message));
     if (view !== "chat") router.push("/");
@@ -1749,6 +1815,7 @@ export function ChatApp({
                       onConfirmProjectPlan={confirmProjectPlan}
                       onConfirmNeedsYou={confirmNeedsYou}
                       onReply={beginReply}
+                      onAnswer={answerCardOption}
                       onRetryTask={retryTask}
                       onSkip={(message) =>
                         void skipActionCard({
@@ -2132,6 +2199,7 @@ function ChatRow({
   onConfirmProjectPlan,
   onConfirmNeedsYou,
   onReply,
+  onAnswer,
   onRetryTask,
   onSkip,
   hideRecovering,
@@ -2160,6 +2228,7 @@ function ChatRow({
   ) => Promise<void>;
   onConfirmNeedsYou: (messageId: string, taskId: string | null) => Promise<void>;
   onReply: (message: ChatMessage) => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
   onRetryTask: (taskId: string) => Promise<void>;
   onSkip: (message: ChatMessage) => void;
   hideRecovering?: boolean;
@@ -2242,6 +2311,7 @@ function ChatRow({
           onApprove={() => void onConfirmNeedsYou(message.id, message.taskId ?? null)}
           onEditReply={() => onReply(message)}
           onSkip={() => onSkip(message)}
+          onAnswer={onAnswer}
         />
       ) : message.kind === "confirmation" &&
         typeof message.payload?.irreversibleAction === "string" ? (
@@ -2254,6 +2324,7 @@ function ChatRow({
           onEditReply={() => onReply(message)}
           onReply={() => onReply(message)}
           onSkip={() => onSkip(message)}
+          onAnswer={onAnswer}
         />
       ) : message.kind === "confirmation" &&
         typeof message.payload?.connectorActionId === "string" ? (
@@ -2268,6 +2339,7 @@ function ChatRow({
           onEditReply={() => onReply(message)}
           onReply={() => onReply(message)}
           onSkip={() => onSkip(message)}
+          onAnswer={onAnswer}
         />
       ) : message.kind === "confirmation" &&
         typeof message.payload?.projectPlanId === "string" ? (
@@ -2282,6 +2354,7 @@ function ChatRow({
           onEditReply={() => onReply(message)}
           onReply={() => onReply(message)}
           onSkip={() => onSkip(message)}
+          onAnswer={onAnswer}
         />
       ) : message.kind === "confirmation" && message.taskId ? (
         <TaskDecisionCard
@@ -2296,6 +2369,17 @@ function ChatRow({
           onEditReply={() => onReply(message)}
           onReply={() => onReply(message)}
           onSkip={() => onSkip(message)}
+          onAnswer={onAnswer}
+        />
+      ) : message.kind === "confirmation" ? (
+        <QuestionDecisionCard
+          message={message}
+          pendingDecision={pendingDecisions[message.id] ?? null}
+          localDecision={decidedMessages[message.id] ?? null}
+          highlighted={highlighted}
+          onReply={() => onReply(message)}
+          onSkip={() => onSkip(message)}
+          onAnswer={onAnswer}
         />
       ) : message.kind === "result" ? (
         <section
@@ -2397,6 +2481,7 @@ function ConnectorDecisionCard({
   onEditReply,
   onReply,
   onSkip,
+  onAnswer,
 }: {
   message: ChatMessage;
   pendingDecision: ConfirmationDecision | null;
@@ -2406,6 +2491,7 @@ function ConnectorDecisionCard({
   onEditReply: () => void;
   onReply: () => void;
   onSkip: () => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
 }) {
   const actionId = String(message.payload?.connectorActionId ?? "");
   const destination =
@@ -2435,9 +2521,19 @@ function ConnectorDecisionCard({
       showActions={showActions}
       decision={decision}
       highlighted={highlighted}
-      onApprove={() => void onConfirm(actionId, "approve")}
-      onEdit={() => {
-        void onConfirm(actionId, "edit").then(onEditReply);
+      payload={message.payload}
+      options={resolveCardOptions(message.payload)}
+      onChoose={(option) => {
+        const action = cardOptionAction(option);
+        if (action === "edit") {
+          void onConfirm(actionId, "edit").then(onEditReply);
+          return;
+        }
+        if (action === "approve") {
+          void onConfirm(actionId, "approve");
+          return;
+        }
+        void onAnswer(message, option);
       }}
       onReply={onReply}
       onSkip={onSkip}
@@ -2471,6 +2567,7 @@ function IrreversibleDecisionCard({
   onEditReply,
   onReply,
   onSkip,
+  onAnswer,
 }: {
   message: ChatMessage;
   pendingDecision: ConfirmationDecision | null;
@@ -2480,6 +2577,7 @@ function IrreversibleDecisionCard({
   onEditReply: () => void;
   onReply: () => void;
   onSkip: () => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
 }) {
   const summary =
     typeof message.payload?.summary === "string"
@@ -2518,9 +2616,19 @@ function IrreversibleDecisionCard({
           : "Irreversible · This memory cannot be restored."
       }
       highlighted={highlighted}
-      onApprove={() => void onConfirm(message.id, "approve")}
-      onEdit={() => {
-        void onConfirm(message.id, "edit").then(onEditReply);
+      payload={message.payload}
+      options={resolveCardOptions(message.payload)}
+      onChoose={(option) => {
+        const action = cardOptionAction(option);
+        if (action === "edit") {
+          void onConfirm(message.id, "edit").then(onEditReply);
+          return;
+        }
+        if (action === "approve") {
+          void onConfirm(message.id, "approve");
+          return;
+        }
+        void onAnswer(message, option);
       }}
       onReply={onReply}
       onSkip={onSkip}
@@ -2571,6 +2679,7 @@ function ProjectPlanDecisionCard({
   onEditReply,
   onReply,
   onSkip,
+  onAnswer,
 }: {
   message: ChatMessage;
   pendingDecision: ConfirmationDecision | null;
@@ -2580,6 +2689,7 @@ function ProjectPlanDecisionCard({
   onEditReply: () => void;
   onReply: () => void;
   onSkip: () => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
 }) {
   const planId = String(message.payload?.projectPlanId ?? "");
   const name = typeof message.payload?.name === "string" ? message.payload.name : "Project";
@@ -2624,9 +2734,19 @@ function ProjectPlanDecisionCard({
       showActions={showActions}
       decision={decision}
       highlighted={highlighted}
-      onApprove={() => void onConfirm(planId, "approve")}
-      onEdit={() => {
-        void onConfirm(planId, "edit").then(onEditReply);
+      payload={message.payload}
+      options={resolveCardOptions(message.payload)}
+      onChoose={(option) => {
+        const action = cardOptionAction(option);
+        if (action === "edit") {
+          void onConfirm(planId, "edit").then(onEditReply);
+          return;
+        }
+        if (action === "approve") {
+          void onConfirm(planId, "approve");
+          return;
+        }
+        void onAnswer(message, option);
       }}
       onReply={onReply}
       onSkip={onSkip}
@@ -2673,6 +2793,7 @@ function TaskDecisionCard({
   onEditReply,
   onReply,
   onSkip,
+  onAnswer,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
@@ -2685,6 +2806,7 @@ function TaskDecisionCard({
   onEditReply: () => void;
   onReply: () => void;
   onSkip: () => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
 }) {
   const taskId = message.taskId ?? "";
   const task = tasks.find((row) => row.id === taskId);
@@ -2741,9 +2863,19 @@ function TaskDecisionCard({
       showActions={showActions}
       decision={showDecided ? decision : showActions ? null : decision}
       highlighted={highlighted}
-      onApprove={() => void onConfirm(taskId, "approve")}
-      onEdit={() => {
-        void onConfirm(taskId, "edit").then(onEditReply);
+      payload={message.payload}
+      options={resolveCardOptions(message.payload)}
+      onChoose={(option) => {
+        const action = cardOptionAction(option);
+        if (action === "edit") {
+          void onConfirm(taskId, "edit").then(onEditReply);
+          return;
+        }
+        if (action === "approve") {
+          void onConfirm(taskId, "approve");
+          return;
+        }
+        void onAnswer(message, option);
       }}
       onReply={onReply}
       onSkip={onSkip}
@@ -2777,6 +2909,48 @@ function taskIntention(message: ChatMessage, tasks: TaskRow[]): string {
   return task?.intention || message.content;
 }
 
+function QuestionDecisionCard({
+  message,
+  pendingDecision,
+  localDecision,
+  highlighted,
+  onReply,
+  onSkip,
+  onAnswer,
+}: {
+  message: ChatMessage;
+  pendingDecision: ConfirmationDecision | null;
+  localDecision: ConfirmationDecision | null;
+  highlighted: boolean;
+  onReply: () => void;
+  onSkip: () => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
+}) {
+  const decision = cardDecision(message, pendingDecision, localDecision);
+  const showActions = !decision;
+  return (
+    <DecisionCard
+      testId="question-decision-card"
+      extraTestIds={{ "data-message-id": message.id }}
+      decidedTestId="question-confirm-decided"
+      approveTestId="question-confirm-approve"
+      editTestId="question-confirm-edit"
+      showActions={showActions}
+      decision={decision}
+      highlighted={highlighted}
+      payload={message.payload}
+      options={resolveCardOptions(message.payload)}
+      onChoose={(option) => {
+        void onAnswer(message, option);
+      }}
+      onReply={onReply}
+      onSkip={onSkip}
+    >
+      <strong className="text-[16px]">{message.content}</strong>
+    </DecisionCard>
+  );
+}
+
 function RecoveryDecisionCard({
   message,
   tasks,
@@ -2787,6 +2961,7 @@ function RecoveryDecisionCard({
   onApprove,
   onEditReply,
   onSkip,
+  onAnswer,
 }: {
   message: ChatMessage;
   tasks: TaskRow[];
@@ -2797,6 +2972,7 @@ function RecoveryDecisionCard({
   onApprove: () => void;
   onEditReply: () => void;
   onSkip: () => void;
+  onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
 }) {
   const payload = message.payload ?? {};
   const needsYouKind =
@@ -2865,8 +3041,20 @@ function RecoveryDecisionCard({
       highlighted={highlighted}
       failed
       error={error}
-      onApprove={onApprove}
-      onEdit={onEditReply}
+      payload={message.payload}
+      options={resolveCardOptions(message.payload)}
+      onChoose={(option) => {
+        const action = cardOptionAction(option);
+        if (action === "edit") {
+          onEditReply();
+          return;
+        }
+        if (action === "approve") {
+          onApprove();
+          return;
+        }
+        void onAnswer(message, option);
+      }}
       onReply={onEditReply}
       onSkip={onSkip}
     >
