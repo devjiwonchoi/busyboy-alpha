@@ -234,7 +234,11 @@ export function TasksPageList({
                 projectTasks.filter((task) => isDoneTask(task.status)),
               );
               return (
-                <section key={project.id} data-testid="project-group">
+                <section
+                  key={project.id}
+                  data-testid="project-group"
+                  data-project-id={project.id}
+                >
                   <NavLink
                     href={`/projects/${project.id}`}
                     data-testid="project-row"
