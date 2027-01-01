@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 test.describe("gateway 402 recovery 390x844", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  test.use({ viewport: { width: 390, height: 844 }, githubConnected: false });
 
   test("shows a shared-credit recovery action when Gateway returns 402", async ({
     page,
