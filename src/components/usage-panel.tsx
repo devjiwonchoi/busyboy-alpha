@@ -44,7 +44,7 @@ function WindowStat({
   return (
     <div data-testid={testId} className="flex min-h-11 flex-col gap-ui-1 py-ui-2">
       <Text variant="meta">{label}</Text>
-      <strong className="text-ui-section">{formatUsd(window.costUsd)}</strong>
+      <Text variant="section">{formatUsd(window.costUsd)}</Text>
       <Text variant="meta">
         {formatTokenCount(window.totalTokens)} tokens · {window.calls} calls
       </Text>
@@ -63,12 +63,14 @@ export function UsagePanel({
     <Page
       testId="usage-panel"
       header={
-        <div className="hidden px-ui-5 pt-ui-6 md:block">
+        <div className="hidden px-ui-4 pt-ui-6 md:block">
           <PageBackLink href="/settings" label="Settings" testId="usage-settings-back" />
         </div>
       }
-      contentClassName="pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
+      <Text variant="title" className="mb-ui-4">
+        Usage
+      </Text>
       {loading && !summary ? (
         <p className="py-ui-4 text-ui-meta text-muted-foreground">Loading usage…</p>
       ) : null}
@@ -90,7 +92,7 @@ export function UsagePanel({
                 {summary.byModel.map((row) => (
                   <li
                     key={row.model}
-                    className="flex min-h-11 items-center justify-between gap-ui-3 border-b border-border py-ui-2"
+                    className="flex min-h-11 items-center justify-between gap-ui-3 py-ui-2"
                   >
                     <span className="min-w-0 truncate text-ui-body">{row.model}</span>
                     <span className="shrink-0 text-ui-meta text-muted-foreground">
@@ -108,7 +110,7 @@ export function UsagePanel({
                 {summary.recentTasks.map((task) => (
                   <li
                     key={task.id}
-                    className="flex min-h-11 items-center justify-between gap-ui-3 border-b border-border py-ui-2"
+                    className="flex min-h-11 items-center justify-between gap-ui-3 py-ui-2"
                   >
                     <span className="min-w-0 truncate text-ui-body">
                       #{task.refNumber} {task.intention}
