@@ -355,6 +355,12 @@ CREATE TABLE IF NOT EXISTS task_step_session (
   thread jsonb NOT NULL,
   commit_sha text,
   job_id text,
+  step_index integer,
+  step_title text,
+  status text NOT NULL DEFAULT 'done',
+  started_at timestamptz,
+  finished_at timestamptz,
+  commit_message text,
   created_at timestamptz NOT NULL DEFAULT now()
 )`;
 
@@ -362,6 +368,45 @@ export const TASK_STEP_SESSION_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS task_step_session_user_id_idx ON task_step_session(user_id)`,
   `CREATE INDEX IF NOT EXISTS task_step_session_task_id_idx ON task_step_session(task_id)`,
   `CREATE INDEX IF NOT EXISTS task_step_session_job_id_idx ON task_step_session(job_id)`,
+] as const;
+
+export const TASK_STEP_SESSION_ADD_COLUMNS_SQL = [
+  `ALTER TABLE task_step_session ADD COLUMN IF NOT EXISTS step_index integer`,
+  `ALTER TABLE task_step_session ADD COLUMN IF NOT EXISTS step_title text`,
+  `ALTER TABLE task_step_session ADD COLUMN IF NOT EXISTS status text`,
+  `ALTER TABLE task_step_session ADD COLUMN IF NOT EXISTS started_at timestamptz`,
+  `ALTER TABLE task_step_session ADD COLUMN IF NOT EXISTS finished_at timestamptz`,
+  `ALTER TABLE task_step_session ADD COLUMN IF NOT EXISTS commit_message text`,
+  `UPDATE task_step_session SET status = 'done' WHERE status IS NULL`,
+  `ALTER TABLE task_step_session ALTER COLUMN status SET DEFAULT 'done'`,
+  `ALTER TABLE task_step_session ALTER COLUMN status SET NOT NULL`,
+  `UPDATE task_step_session SET started_at = created_at WHERE started_at IS NULL`,
+  `CREATE INDEX IF NOT EXISTS task_step_session_task_step_idx ON task_step_session(task_id, step_index)`,
+] as const;
+
+export const TASK_CHECKS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS task_checks (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  task_id text NOT NULL,
+  text text NOT NULL,
+  kind text NOT NULL,
+  status text NOT NULL,
+  checked_at timestamptz,
+  how_checked text,
+  failure text,
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+  session_id text,
+  step_id text,
+  edit_request text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const TASK_CHECKS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_checks_user_id_idx ON task_checks(user_id)`,
+  `CREATE INDEX IF NOT EXISTS task_checks_task_id_idx ON task_checks(task_id)`,
+  `CREATE INDEX IF NOT EXISTS task_checks_session_id_idx ON task_checks(session_id)`,
 ] as const;
 
 export const TASK_STEP_ARTIFACT_TABLE_SQL = `

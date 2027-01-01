@@ -7,51 +7,85 @@ describe("app routes", () => {
       view: "chat",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/settings")).toEqual({
       view: "settings",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/settings/capabilities")).toEqual({
       view: "capabilities",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/usage")).toEqual({
       view: "usage",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/memory")).toEqual({
       view: "memory",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/tasks")).toEqual({
       view: "tasks",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/projects")).toEqual({
       view: "tasks",
       taskRouteId: null,
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/tasks/8")).toEqual({
       view: "detail",
       taskRouteId: "8",
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
     });
     expect(parseAppPath("/tasks/%238")).toEqual({
       view: "detail",
       taskRouteId: "#8",
       projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
+    });
+    expect(parseAppPath("/tasks/8/checks/abc")).toEqual({
+      view: "check",
+      taskRouteId: "8",
+      projectRouteId: null,
+      checkRouteId: "abc",
+      stepRouteId: null,
+    });
+    expect(parseAppPath("/tasks/8/steps/0")).toEqual({
+      view: "session",
+      taskRouteId: "8",
+      projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: "0",
     });
     expect(parseAppPath("/projects/abc")).toEqual({
       view: "project",
       taskRouteId: null,
       projectRouteId: "abc",
+      checkRouteId: null,
+      stepRouteId: null,
     });
   });
 

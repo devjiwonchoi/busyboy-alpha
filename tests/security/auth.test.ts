@@ -14,6 +14,12 @@ import { GET as getRunners } from "@/app/api/runners/route";
 import { GET as getTaskSessions } from "@/app/api/tasks/[id]/sessions/route";
 import { GET as getTaskSession } from "@/app/api/tasks/[id]/sessions/[sessionId]/route";
 import { GET as getTaskSessionArtifact } from "@/app/api/tasks/[id]/sessions/[sessionId]/artifacts/[artifactId]/route";
+import { GET as getTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/route";
+import { GET as getTaskStep } from "@/app/api/tasks/[id]/steps/[stepId]/route";
+import { POST as seedDetailFixture } from "@/app/api/tasks/test-detail-fixture/route";
+import { POST as approveTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/approve/route";
+import { POST as editTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/edit/route";
+import { POST as retryTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/retry/route";
 import { POST as startRunnerPair } from "@/app/api/runners/pair/start/route";
 import { POST as runnerHeartbeat } from "@/app/api/runners/heartbeat/route";
 import { GET as getRunnerJobs } from "@/app/api/runners/jobs/route";
@@ -120,6 +126,57 @@ describe("unauthenticated API and SSE routes", () => {
           artifactId: "ghi",
         }),
       },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for GET /api/tasks/:id/checks/:checkId", async () => {
+    const response = await getTaskCheck(
+      new Request("http://localhost/api/tasks/abc/checks/chk"),
+      { params: Promise.resolve({ id: "abc", checkId: "chk" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for GET /api/tasks/:id/steps/:stepId", async () => {
+    const response = await getTaskStep(
+      new Request("http://localhost/api/tasks/abc/steps/0"),
+      { params: Promise.resolve({ id: "abc", stepId: "0" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for POST /api/tasks/test-detail-fixture", async () => {
+    const response = await seedDetailFixture(
+      new Request("http://localhost/api/tasks/test-detail-fixture", { method: "POST" }),
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for POST /api/tasks/:id/checks/:checkId/approve", async () => {
+    const response = await approveTaskCheck(
+      new Request("http://localhost/api/tasks/abc/checks/chk/approve", { method: "POST" }),
+      { params: Promise.resolve({ id: "abc", checkId: "chk" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for POST /api/tasks/:id/checks/:checkId/edit", async () => {
+    const response = await editTaskCheck(
+      new Request("http://localhost/api/tasks/abc/checks/chk/edit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "change this" }),
+      }),
+      { params: Promise.resolve({ id: "abc", checkId: "chk" }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for POST /api/tasks/:id/checks/:checkId/retry", async () => {
+    const response = await retryTaskCheck(
+      new Request("http://localhost/api/tasks/abc/checks/chk/retry", { method: "POST" }),
+      { params: Promise.resolve({ id: "abc", checkId: "chk" }) },
     );
     expect(response.status).toBe(401);
   });
