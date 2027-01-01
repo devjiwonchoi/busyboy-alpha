@@ -1011,6 +1011,24 @@ export function ChatApp({
     await refreshTasks();
   }
 
+  async function cancelSelectedTask(taskId: string) {
+    await clientFetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, {
+      method: "POST",
+      headers,
+    });
+    await Promise.all([refreshTasks(), refreshMessages()]);
+    setDetailNonce((current) => current + 1);
+  }
+
+  async function deleteSelectedTask(taskId: string) {
+    await clientFetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: "DELETE",
+      headers,
+    });
+    await Promise.all([refreshTasks(), refreshMessages()]);
+    router.push("/tasks");
+  }
+
   function openDetail(taskId: string) {
     const task = tasks.find((row) => row.id === taskId);
     setCopiedRef(null);
@@ -1897,6 +1915,8 @@ export function ChatApp({
             onNeedsYouAction={() => void retryTask(selectedTask.id, true)}
             onApprove={() => void confirm(selectedTask.id, "approve")}
             onEdit={() => void confirm(selectedTask.id, "edit")}
+            onCancel={() => void cancelSelectedTask(selectedTask.id)}
+            onDelete={() => void deleteSelectedTask(selectedTask.id)}
             retrying={retryingTaskId === selectedTask.id}
           />
         ) : null}
