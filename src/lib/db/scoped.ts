@@ -19,6 +19,7 @@ import {
   pushSubscriptions,
   runner,
   streamMeta,
+  taskChecks,
   taskEvents,
   taskRetros,
   tasks,
@@ -35,6 +36,9 @@ import {
   type ProjectStatus,
   type RunnerCapabilities,
   type RunnerKind,
+  type TaskCheckEvidenceRef,
+  type TaskCheckKind,
+  type TaskCheckStatus,
   type TaskPriority,
   type TaskStatus,
 } from "./schema";
@@ -2317,6 +2321,85 @@ export function createScopedDb(userId: string) {
         )
         .returning();
       return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async insertTaskCheck(input: {
+      id?: string;
+      taskId: string;
+      text: string;
+      kind: TaskCheckKind;
+      status: TaskCheckStatus;
+      checkedAt?: Date | null;
+      howChecked?: string | null;
+      failure?: string | null;
+      evidence?: TaskCheckEvidenceRef[];
+      sessionId?: string | null;
+      stepId?: string | null;
+      editRequest?: string | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .insert(taskChecks)
+        .values({
+          id: input.id ?? newId(),
+          userId: uid,
+          taskId: input.taskId,
+          text: input.text,
+          kind: input.kind,
+          status: input.status,
+          checkedAt: input.checkedAt ?? null,
+          howChecked: input.howChecked ?? null,
+          failure: input.failure ?? null,
+          evidence: input.evidence ?? [],
+          sessionId: input.sessionId ?? null,
+          stepId: input.stepId ?? null,
+          editRequest: input.editRequest ?? null,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async listTaskChecks(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.taskId, taskId)))
+        .orderBy(asc(taskChecks.createdAt));
+    },
+
+    async getTaskCheck(checkId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.id, checkId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async updateTaskCheck(
+      checkId: string,
+      patch: Partial<{
+        text: string;
+        kind: TaskCheckKind;
+        status: TaskCheckStatus;
+        checkedAt: Date | null;
+        howChecked: string | null;
+        failure: string | null;
+        evidence: TaskCheckEvidenceRef[];
+        sessionId: string | null;
+        stepId: string | null;
+        editRequest: string | null;
+      }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(taskChecks)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.id, checkId)))
+        .returning();
+      return rows[0] ?? null;
     },
   };
 }

@@ -361,6 +361,23 @@ describe("production schema upgrade", () => {
         "needs_you_action",
       ]),
     );
+    expect(await columnNames(db, "task_checks")).toEqual(
+      expect.arrayContaining([
+        "id",
+        "user_id",
+        "task_id",
+        "text",
+        "kind",
+        "status",
+        "checked_at",
+        "how_checked",
+        "failure",
+        "evidence",
+        "session_id",
+        "step_id",
+        "edit_request",
+      ]),
+    );
     expect(await columnNames(db, "runner")).toEqual(
       expect.arrayContaining([
         "id",

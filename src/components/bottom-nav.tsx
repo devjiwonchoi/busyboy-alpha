@@ -53,7 +53,11 @@ export function BottomNav({
   if (hidden) return null;
   const chatSelected = view === "chat";
   const tasksSelected =
-    view === "tasks" || view === "detail" || view === "project";
+    view === "tasks" ||
+    view === "detail" ||
+    view === "project" ||
+    view === "check" ||
+    view === "session";
 
   return (
     <nav

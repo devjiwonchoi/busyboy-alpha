@@ -66,7 +66,7 @@ describe("status copy", () => {
   it("does not repeat the event title in the chat status line", () => {
     const text = chatCardText({ type: "needs_you", refNumber: 4 });
     expect(text.startsWith(notificationTitle("needs_you"))).toBe(false);
-    expect(statusLineText(`Needs You. ${text}`, "needs_you")).toBe(text);
+    expect(statusLineText(`Needs you. ${text}`, "needs_you")).toBe(text);
     expect(statusLineTitle("Approve or edit #12.", "pr_ready")).toBe(
       "PR ready for review",
     );
