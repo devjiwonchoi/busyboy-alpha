@@ -1,0 +1,923 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Busyboy — v4 navigation mockup</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#e9e9e7}
+body{font-family:-apple-system,BlinkMacSystemFont,"Inter","Gothic A1","Noto Sans CJK KR",sans-serif;color:#191919;-webkit-font-smoothing:antialiased;letter-spacing:-.012em}
+button{font:inherit;color:inherit;border:0;background:none;cursor:default}
+svg{flex:none;display:block}
+.phone{position:relative;width:390px;height:844px;overflow:hidden;background:#fff;display:none;flex-direction:column;letter-spacing:-.012em}
+.phone.show{display:flex}
+.phone>*{flex-shrink:0}
+.statusbar{height:44px;padding:8px 25px 0 32px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:650;position:relative}
+.island{position:absolute;left:145px;top:9px;width:100px;height:27px;border-radius:20px;background:#111}
+.sysicons{display:flex;align-items:center;gap:5px;fill:currentColor}
+.content{flex:1;min-height:0;padding:0 20px;overflow:hidden;position:relative}
+.phone>.content{flex-shrink:1}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;flex:none;font-weight:650;line-height:1;letter-spacing:0}
+.bb{background:#191919;color:white}.atlas{background:#e8edff;color:#3154d5}.mira{background:#ecebe7;color:#45443f}.me{background:#efefed;color:#333;border:1px solid #e3e3df}
+.chathead{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #f0f0ee;gap:8px}
+.brand{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:650;letter-spacing:-.03em}
+.activity{margin-left:auto;display:flex;align-items:center;gap:5px;background:#f5f5f3;border-radius:30px;padding:6px 10px;font-size:11px;font-weight:500;white-space:nowrap;color:#444}
+.activity b{color:#aaa;font-weight:400}.activityneed{color:#3154d5;font-weight:600}
+.pulse{width:6px;height:6px;background:#3154d5;border-radius:50%}
+
+
+
+.home{height:22px;display:flex;align-items:center;justify-content:center;background:#fff}
+.home div{width:120px;height:4px;border-radius:4px;background:#171717}
+.composerwrap{padding:8px 14px 9px;background:#fff}
+.composer{height:46px;border:1px solid #e5e5e1;border-radius:24px;display:flex;align-items:center;padding:0 6px;gap:5px;box-shadow:0 2px 8px rgba(0,0,0,.035)}
+.attach,.mic,.send{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:50%;flex:none}
+.attach{background:#f3f3f0;color:#333}.mic{color:#777}.send{background:#191919;color:#fff}
+.ph{flex:1;font-size:13.5px;color:#999;white-space:nowrap;padding-left:3px}
+.card{border:1px solid #e9e9e5;border-radius:16px;background:#fff}
+.chat{padding-top:12px;display:flex;flex-direction:column}
+.day{text-align:center;font-size:11px;color:#9a9a95;margin:0 0 12px}
+.cardmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#777772}
+.cardmeta>span:first-child{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.slash{color:#bbb}
+.update{padding:12px 13px 0;background:#fafaf8;border-color:#eeeee9}
+.updatebody{display:flex;gap:12px;margin-top:10px}
+.updatecopy{flex:1;min-width:0}
+.ctitle{font-size:15px;font-weight:650;letter-spacing:-.025em;line-height:1.25}
+.updatecopy p{font-size:12.5px;line-height:1.4;color:#62625e;margin:6px 0 10px}
+.chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;height:25px;padding:0 8px;border:1px solid #e5e5e0;background:#fff;border-radius:7px;font-size:11.5px;font-weight:550;white-space:nowrap}
+.ci{display:inline-flex;align-items:center;gap:3px;height:25px;padding:0 7px;border-radius:7px;background:#eaf5ed;color:#237a43;font-size:11.5px;font-weight:550;white-space:nowrap}
+.thumb{width:78px;height:100px;flex:none;border-radius:9px;overflow:hidden;border:1px solid #e2e2dd;background:#fff;position:relative}
+.mini{width:100%;height:100%;padding:7px 6px;overflow:hidden;position:relative;background:#fff}
+.mini-bar{height:3px;margin:0 auto 5px;width:18px;border-radius:3px;background:#ddd}
+.mini-title{font-size:8px;font-weight:700;margin-bottom:4px}
+.mini-tabs{display:flex;gap:1px;background:#f0f0ed;border-radius:3px;padding:1px;margin-bottom:4px;font-size:4.5px;color:#888;white-space:nowrap}
+.mini-tabs span{padding:1px 2px;border-radius:2px;flex:1;text-align:center;overflow:hidden}
+.mini-tabs .sel{background:#fff;color:#222}
+.mini-card{border:1px solid #eee;border-radius:4px;padding:4px;margin-bottom:3px}
+.mini-card small{display:block;font-size:4.5px;color:#999;line-height:1}
+.mini-card b{display:block;font-size:5.5px;line-height:1.3;margin:2px 0 3px;white-space:nowrap}
+.mini-card i{display:block;height:2px;background:#efefec;border-radius:2px;margin-top:2px}.mini-card i.half{width:60%}
+.mini-nav{position:absolute;bottom:0;left:0;right:0;height:12px;border-top:1px solid #eee;display:flex;justify-content:space-around;align-items:center;background:#fff}
+.mini-nav span{width:5px;height:5px;border:1px solid #bbb;border-radius:1px}
+.nextline{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:8px 0;border-top:1px solid #ecece7;font-size:11.5px;color:#858580}
+.linkbtn{display:flex;align-items:center;gap:4px;color:#3154d5;font-size:12px;font-weight:600}
+.user{align-self:flex-end;background:#f0f0ed;padding:9px 13px;border-radius:18px 18px 5px 18px;font-size:13.5px;line-height:1.45;max-width:90%;margin-top:16px;word-break:keep-all}
+.assistant{margin-top:14px}
+.aname{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;margin-bottom:5px}
+.assistant p{font-size:13.5px;line-height:1.45;color:#292929}
+.assistant p b{font-weight:650}
+.sources{display:flex;align-items:center;gap:5px;font-size:10.5px;color:#858580;margin-top:5px;white-space:nowrap}
+.src{display:inline-flex;align-items:center;gap:2px;border-bottom:1px solid #ddd;padding-bottom:0;line-height:14px;margin-left:3px;color:#686863}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;white-space:nowrap;flex:none;line-height:1.2;color:#71716c}
+.st i{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}
+.todo i{border:1.2px solid #aaa;background:transparent}
+.progress{color:#3154d5}.progress i{background:#3154d5}
+.needs{color:#a45b08}.needs i{background:#d58a22}
+.done{color:#6e6e69}.done i{background:#888}
+.plan{margin-top:9px;padding:12px 13px 12px;box-shadow:0 4px 16px rgba(0,0,0,.035)}
+.planhead{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid #f0f0ed}
+.eyebrow{font-size:10.5px;color:#858580;margin-bottom:2px;font-weight:500}
+.ms{display:flex;align-items:center;gap:9px;height:29px;font-size:12.5px}
+.msno{width:18px;height:18px;border-radius:5px;background:#f2f2ef;display:flex;align-items:center;justify-content:center;font-size:10px;color:#666;font-weight:600}
+.mstitle{flex:1;white-space:nowrap}.mcount{font-size:11px;color:#858580;white-space:nowrap}
+.plan .ms:first-of-type{margin-top:3px}
+.planfoot{display:flex;align-items:center;gap:6px;color:#777772;font-size:11px;padding:8px 0 10px;border-top:1px solid #f0f0ed;margin-top:3px}
+.actions{display:flex;gap:8px}
+.btn{height:36px;border-radius:10px;padding:0 15px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12.5px;font-weight:600;border:1px solid #e5e5e0;background:#fff;white-space:nowrap;letter-spacing:-.01em}
+.actions .btn{flex:1}.actions .primary{flex:2}
+.primary{background:#3154d5;border-color:#3154d5;color:#fff}
+.tophead{height:64px;padding:8px 20px 0;display:flex;align-items:center;justify-content:space-between}
+h1{font-size:28px;line-height:1.15;letter-spacing:-.045em;font-weight:670}
+.topactions{display:flex;align-items:center;gap:8px}
+.iconbtn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;color:#555}
+.c2{padding-top:0}
+.summaryline{font-size:12px;color:#7c7c76;margin:0 0 23px;display:flex;gap:6px}
+.sechead{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:650;margin-bottom:10px}
+.secaside{margin-left:auto;font-size:11.5px;color:#8c8c86;font-weight:450}
+.count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:10.5px}
+.needcount{background:#fcf0dc;color:#a45b08}
+.needsrow{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#fffdf9;border-color:#eee5d6}
+.needmain{flex:1;min-width:0}.rowbetween{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pref{font-size:11px;color:#777772}.needtitle{font-size:14px;font-weight:600;margin:7px 0 3px;letter-spacing:-.02em}
+.needsub{font-size:11.5px;color:#777772}.muted{color:#92928c}
+.sec{margin-top:25px}
+.project{padding:14px 14px 0;margin-bottom:12px}
+.projecttop{display:flex;align-items:center;gap:11px}
+.projicon{width:36px;height:36px;border-radius:10px;background:#f3f3f0;display:flex;align-items:center;justify-content:center;color:#343432;flex:none}
+.grow{flex:1;min-width:0}.ptitle{font-size:16px;font-weight:650;letter-spacing:-.025em}.psub{font-size:11px;color:#858580;margin-top:2px;display:flex;align-items:center;gap:5px}
+.segments{display:flex;gap:4px;margin:15px 0 8px}.segments i{height:5px;background:#eeeeea;border-radius:5px;flex:1}.segments i.on{background:#3154d5}.segments i.part{background:#c4cff8}
+.progressmeta{display:flex;justify-content:space-between;font-size:11.5px;color:#858580}.progressmeta b{color:#363633;font-weight:550}.needtext{color:#a45b08}
+.projectnow{display:flex;align-items:center;gap:7px;height:38px;margin-top:10px;border-top:1px solid #f1f1ee;font-size:12px}
+.num{font-family:"Geist Mono","SFMono-Regular",monospace;font-size:11px;color:#92928c;font-weight:450;flex:none;letter-spacing:-.03em}
+.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.projectnow .ellipsis{flex:1}
+.ownerrow{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid #f1f1ee;font-size:11.5px;font-weight:550}
+.ownerrow>span:first-child{display:flex;align-items:center;gap:6px}.ownerrow .muted{font-weight:400}
+.taskrow{display:flex;align-items:center;gap:9px;min-height:32px;font-size:12.5px;white-space:nowrap}
+.taskname{flex:1;min-width:0}.taskrow .num{width:23px}
+.toggle{display:flex;align-items:center;gap:5px;color:#777772;font-size:12px;margin-top:14px;padding-top:13px;border-top:1px solid #efefed}
+.toggle span{color:#aaa;margin-left:2px}
+.hint{display:flex;align-items:center;justify-content:center;gap:6px;color:#92928c;font-size:11px;margin-top:20px}
+.detailhead{height:44px;padding:0 14px 0 12px;display:flex;align-items:center;justify-content:space-between}
+.back{display:flex;align-items:center;gap:2px;font-size:14px;color:#555;font-weight:500}
+.detailhead>.div,.detailhead>div:last-child{padding-right:5px}
+.c3{padding-top:5px}
+.projecttitle h1{margin-bottom:6px}
+.goal{margin-top:15px;display:flex;flex-direction:column;gap:7px}
+.goalrow{display:grid;grid-template-columns:64px 1fr;gap:8px;font-size:12.5px;line-height:1.4}
+.goalrow>span{color:#858580;font-size:11.5px;padding-top:1px}.goalrow p{color:#292927}
+.projectseg{margin:14px 0 6px}
+.agentcard{margin:14px 0 17px;padding:10px 11px;background:#f6f6f3;border-radius:13px}
+.agenttop{display:flex;align-items:center;gap:9px}
+.agentname{font-size:14px;font-weight:650;line-height:1.3}.agentsub{font-size:10.5px;color:#777772;margin-top:2px;white-space:nowrap}
+.smallbtn{height:30px;padding:0 9px;font-size:11px;border-radius:8px}
+.dsec{margin-bottom:12px}
+.dhead{display:flex;align-items:center;gap:8px;height:23px;font-size:12px;font-weight:650;border-bottom:1px solid #efefed;padding-bottom:4px;box-sizing:content-box}
+.dhead em{font-style:normal;font-size:11px;font-weight:400;color:#898983;margin-left:auto;white-space:nowrap}
+.c3 .taskrow{min-height:29px;height:29px}
+.chev{display:flex;color:#999;margin-left:-3px;transform:rotate(-90deg)}
+.hiddenclosed{display:flex;align-items:center;gap:4px;height:26px;color:#898983;font-size:11px}
+.decisions{margin-top:15px;padding-top:13px;border-top:1px solid #efefed}
+.decisions .sechead{font-size:12px;margin-bottom:8px}.link{color:#3154d5!important}
+.decision{display:flex;gap:10px;font-size:12px;line-height:22px;color:#444440;white-space:nowrap}.ddate{width:43px;color:#92928c;font-size:11px;flex:none}
+.c4{padding-top:5px}
+.taskmeta{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.taskh1{font-size:25px;line-height:1.17}
+.taskcontext{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#777772;margin:10px 0 15px}
+.loop{padding:12px 12px 12px}
+.loophead{display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:13px}.loophead .muted{font-weight:400;font-size:11px}
+.stepper{display:flex;position:relative;margin-bottom:11px}
+.step{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;font-size:10px;line-height:1.15;text-align:center;color:#92928c;min-width:0}
+.step:not(:last-child)::after{content:"";position:absolute;height:1.5px;background:#e7e7e2;top:9px;left:calc(50% + 13px);right:calc(-50% + 13px)}
+.step.complete:not(:last-child)::after{background:#3154d5}
+.dot{width:19px;height:19px;border-radius:50%;border:1.5px solid #d8d8d2;display:flex;align-items:center;justify-content:center;background:#fff;z-index:1}
+.complete .dot{background:#3154d5;border-color:#3154d5;color:#fff}.complete{color:#454540}
+.current{color:#3154d5;font-weight:650}.current .dot{border:1.8px solid #3154d5;box-shadow:0 0 0 3px #e8edff}.current .dot i{width:7px;height:7px;background:#3154d5;border-radius:50%}
+.currentstage{background:#f4f6fe;border-radius:10px;padding:10px 11px}
+.currentstage b{font-size:12.5px;font-weight:650;color:#2746bb}.attempt{font-size:11px;color:#3154d5;font-weight:550}
+.currentstage p{font-size:11.5px;line-height:1.4;color:#505566;margin-top:4px}
+.latest{margin-top:16px}.latest .sechead{margin-bottom:6px;font-size:12px}
+.outcome{font-size:14px;line-height:1.4;margin-bottom:9px}
+.latest .chip{height:28px;font-size:12px}.neutral{color:#666;font-weight:450}
+.evidence{margin-top:13px;border:1px solid #e9e9e5;border-radius:13px;overflow:hidden}
+.evidencestage{height:142px;background:#f1f1ee;display:flex;justify-content:center;align-items:flex-start;padding-top:12px;overflow:hidden}
+.mini.big{width:220px;height:230px;flex:none;border:1px solid #e1e1dc;border-radius:14px 14px 0 0;padding:10px 12px;box-shadow:0 2px 12px rgba(0,0,0,.05)}
+.mini.big .mini-title{font-size:15px;margin:5px 0 8px;letter-spacing:-.03em}
+.mini.big .mini-bar{width:30px;height:4px;background:#222}
+.mini.big .mini-tabs{font-size:8px;padding:2px;border-radius:5px;margin-bottom:8px}
+.mini.big .mini-tabs span{padding:3px 2px;border-radius:3px}
+.mini.big .mini-card{padding:7px 8px;border-radius:6px;margin-bottom:5px}
+.mini.big .mini-card small{font-size:7px}.mini.big .mini-card b{font-size:9px;margin:3px 0 5px}
+.mini.big .mini-card i{height:3px;margin-top:3px}
+.evidencecap{height:29px;display:flex;align-items:center;justify-content:space-between;padding:0 11px;font-size:10.5px;color:#777772;border-top:1px solid #efefed}
+.evidencecap span{display:flex;align-items:center;gap:5px}
+.worklog{margin-top:13px;border-top:1px solid #efefed}
+.workhead{display:flex;align-items:center;gap:8px;height:34px;font-size:12px;font-weight:650}
+.workhead .muted{font-weight:400;margin-left:auto;font-size:11px}
+.log{display:flex;align-items:center;gap:8px;height:23px;font-size:11.5px;color:#555550;white-space:nowrap}
+.logdot{width:4px;height:4px;border-radius:50%;background:#bbb;flex:none}.logtime{font-family:"Geist Mono",monospace;font-size:10px;color:#999;width:32px}
+.c5{padding-top:20px}
+.event{align-self:center;display:flex;align-items:center;gap:6px;font-size:11px;color:#777772;padding:7px 10px;background:#f7f7f5;border-radius:20px;white-space:nowrap}
+.event b{font-weight:600;color:#444}.eventicon{color:#237a43;display:flex}
+.splitday{display:flex;align-items:center;gap:10px;margin:22px 0 17px;color:#9a9a95}.splitday span{height:1px;background:#f0f0ed;flex:1}
+.reping{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#777772;margin-bottom:9px;padding:0 2px}
+.reping time{margin-left:auto;font-size:10.5px;color:#999}
+.decisioncard{padding:14px;box-shadow:0 4px 18px rgba(0,0,0,.04)}
+.decisioncard h2{font-size:19px;line-height:1.22;letter-spacing:-.035em;margin:12px 0 7px;font-weight:650}
+.dq{font-size:12.5px;line-height:1.45;color:#62625e;margin-bottom:14px}
+.option{display:flex;align-items:flex-start;gap:10px;padding:12px 11px;border:1px solid #e8e8e3;border-radius:11px;margin-bottom:8px}
+.option.selected{border-color:#3154d5;background:#f7f8ff}
+.radio{width:16px;height:16px;border:1.5px solid #c9c9c3;border-radius:50%;flex:none;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.selected .radio{border-color:#3154d5}.selected .radio i{width:8px;height:8px;background:#3154d5;border-radius:50%}
+.optitle{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.rec{font-size:9.5px;font-weight:550;color:#3154d5;background:#e9edff;padding:2px 5px;border-radius:4px}
+.option p{font-size:11.5px;line-height:1.4;color:#73736d;margin-top:4px}
+.decsrc{margin:11px 0 13px}
+.pause{display:flex;align-items:center;justify-content:center;gap:5px;font-size:10.5px;color:#858580;margin-top:11px}
+.c5user{margin-top:22px}
+.c6{padding-top:0}
+.memintro{font-size:12.5px;line-height:1.5;color:#777772;margin-bottom:17px}
+.segcontrol{display:grid;grid-template-columns:repeat(3,1fr);background:#f2f2ef;padding:3px;border-radius:11px;margin-bottom:20px}
+.segcontrol span{height:32px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;color:#777772;border-radius:8px}
+.segcontrol .selectedtab{background:#fff;color:#191919;font-weight:650;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.memproject{padding:0 0 15px;border-bottom:1px solid #ecece8}
+.memowner{display:flex;align-items:center;gap:9px}
+.switch{display:flex;align-items:center;gap:4px;font-size:11px;color:#666;border:1px solid #e7e7e2;border-radius:8px;padding:6px 8px}
+.mem{padding:15px 0;border-bottom:1px solid #efefed}
+.memtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+.memtype{font-size:10.5px;font-weight:600;color:#3154d5;background:#f0f3ff;border-radius:4px;padding:2px 6px}
+.memtop time{font-size:10.5px;color:#999}
+.mem p{font-size:13.5px;line-height:1.45;letter-spacing:-.015em}
+.memmeta{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:10.5px;color:#858580}
+.memmeta>span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.memmeta>span+span:before{content:"·";margin-right:5px;color:#bbb}
+.handoff{display:flex;align-items:center;gap:5px;margin-top:11px;padding:8px 9px;background:#f6f6f3;border-radius:8px;font-size:11px;color:#555550;white-space:nowrap}
+.handoff>span{margin-left:2px}.handoff svg{color:#888}
+.layers{display:flex;align-items:center;gap:5px;margin-top:22px}
+.layer{flex:1;text-align:center;padding:9px 3px;border-radius:9px;background:#f7f7f5}
+.layer b{display:block;font-size:11px;font-weight:600}.layer span{display:block;font-size:10px;color:#898983;margin-top:2px}
+.layer.cur{background:#f0f3ff}.layer.cur b{color:#3154d5}
+.memhint{margin-top:16px}
+
+/* Fit and polish */
+.c1{padding-top:14px}
+.c1 .update{margin-top:0}
+.c1 .user{margin-top:14px}
+.c1 .assistant{margin-top:12px}
+.c1 .plan{margin-top:9px}
+.c1 .ms{height:28px}
+.c1 .planhead{padding-bottom:7px}
+.c1 .planfoot{padding:7px 0 9px}
+.c1 .btn{height:35px}
+.c1 .updatecopy p{margin:5px 0 9px}
+.c1 .thumb{width:76px;height:94px}
+
+.c2{display:flex;flex-direction:column}
+.c2 .summaryline{margin-bottom:22px}
+.c2 .project{padding-top:16px;margin-bottom:14px}
+.c2 .progressmeta{margin-bottom:14px}
+.c2 .ownerrow{padding:11px 0}
+.c2 .sec{margin-top:25px}
+
+.goalrow{grid-template-columns:62px 1fr}
+.goalrow p,.goalrow>span{white-space:nowrap}
+.closedtoggle{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#777772;margin:-3px 0 0;height:25px}
+.closedtoggle .muted{margin-left:2px}
+.c3 .dsec{margin-bottom:10px}
+.c3 .decisions{margin-top:10px;padding-top:12px}
+.c3 .agentcard{margin:13px 0 15px}
+
+.c4 .taskcontext{margin:8px 0 12px}
+.c4 .loop{padding:11px 12px}
+.c4 .loophead{margin-bottom:10px}
+.c4 .stepper{margin-bottom:10px;padding-bottom:12px}
+.c4 .evidence{display:flex;align-items:center;padding:10px;gap:14px;margin-top:12px}
+.previewbox{width:112px;height:156px;overflow:hidden;border:1px solid #e3e3de;border-radius:10px;flex:none;position:relative;background:white}
+.preview{position:absolute;inset:0;width:224px;height:312px;transform:scale(.5);transform-origin:top left;padding:12px;background:#fff}
+.pv-top{font-size:10px;color:#888;margin-bottom:8px}
+.pv-title{font-size:21px;font-weight:700;letter-spacing:-.6px;margin-bottom:9px}
+.pv-bar{display:flex;gap:3px;margin:10px 0 12px}.pv-bar i{height:5px;flex:1;border-radius:4px;background:#e8e8e4}.pv-bar i:nth-child(-n+2){background:#3154d5}
+.pv-label{font-size:10px;color:#777;margin:10px 0 5px}
+.pv-row{border:1px solid #ecece8;border-radius:7px;padding:8px;margin-bottom:5px;font-size:11px}
+.pv-row small{display:block;color:#3154d5;font-size:9px;margin-top:3px}
+.evidencecopy{flex:1;min-width:0}
+.evidencecopy h3{font-size:14px;font-weight:650;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.evidencecopy p{font-size:11.5px;line-height:1.45;color:#777772;margin-bottom:10px}
+.c4 .latest{margin-top:13px}
+.c4 .worklog{margin-top:10px}
+.c4 .workhead{height:30px}
+.c4 .log{height:21px}
+
+.c5{padding-top:15px}
+.c5 .splitday{margin:14px 0 13px}
+.c5 .decisioncard{padding:13px}
+.c5 .decisioncard h2{font-size:18px;margin:10px 0 6px}
+.c5 .dq{margin-bottom:11px}
+.c5 .option{padding:10px 11px;margin-bottom:7px}
+.c5 .decsrc{margin:9px 0 11px}
+.c5 .pause{margin-top:9px}
+.c5 .c5user{margin-top:15px}
+.c5 .assistant{margin-top:11px}
+
+.thumb{position:relative;overflow:hidden}
+.thumbinner{position:absolute;top:0;left:0;width:152px;height:188px;transform:scale(.5);transform-origin:top left;padding:10px 9px;background:#fff}
+.tm-title{font-size:16px;font-weight:700;margin-bottom:7px;letter-spacing:-.3px}
+.tm-tabs{display:flex;background:#f1f1ee;padding:2px;border-radius:4px;font-size:7px;gap:1px;margin-bottom:6px;color:#888}
+.tm-tabs b,.tm-tabs span{flex:1;text-align:center;padding:2px 0;border-radius:3px;font-weight:500}
+.tm-tabs b{background:#fff;color:#222}
+.tm-card{border:1px solid #ecece8;border-radius:5px;padding:5px 6px;margin-bottom:5px}
+.tm-card small{display:block;font-size:7px;color:#999;line-height:1.1}
+.tm-card b{display:block;font-size:9px;line-height:1.2;margin:2px 0 4px}
+.tm-card i{display:block;height:3px;width:75%;background:#efefec;border-radius:2px}
+.c2 .project{padding-top:14px;margin-bottom:12px}
+.c2 .segments{margin-top:13px}
+.c2 .progressmeta{margin-bottom:11px}
+.c2 .ownerrow{padding:10px 0}
+.c2 .sec{margin-top:22px}
+
+.c4 .evidence{align-items:stretch}
+.previewbox{width:151px;height:210px}
+.preview{transform:scale(0.6741071428571429);height:311.523178807947px}
+
+.content>*{flex-shrink:0}
+.previewbox{width:116px;height:162px}
+.preview{transform:scale(0.5178571428571429);height:312.8275862068965px}
+.c4 .stepper{padding-bottom:8px}
+.c1 .updatecopy .ctitle{white-space:nowrap}
+.c1 .thumb{width:76px;height:88px}
+.thumbinner{height:176px}
+.tm-card:last-child{margin-bottom:0}
+.tm-title{margin-bottom:5px}
+.tm-card{padding:4px 6px;margin-bottom:4px}
+.tm-card b{white-space:nowrap}
+.tm-card i{display:none}
+.c3 .goalrow{grid-template-columns:66px 1fr}
+
+.c2 .project .ownerrow{ }
+.c5{justify-content:flex-end;padding-bottom:6px}
+
+.c5{justify-content:flex-start;padding-top:18px;padding-bottom:0}
+.c5 .splitday{margin:18px 0 16px}
+.c5 .c5user{margin-top:20px}
+.c5 .option{padding:12px 11px}
+.reping{background:#fcf5e9;border-radius:9px;padding:7px 10px;color:#8d560f;align-self:stretch}
+.reping time{color:#9b7748}
+.previewbox{width:122px;height:170px}
+.preview{transform:scale(0.5446428571428571);height:312.13114754098365px}
+.c4 .evidence{padding:12px;align-items:center}
+.c4 .worklog{border-bottom:1px solid #efefed}
+.c4 .workhead{height:38px}
+.c1{padding-top:17px}
+.c1 .update{padding-top:13px}
+.c1 .plan{padding-top:13px}
+.c3 .closedtoggle{height:27px}
+
+.previewbox{width:108px;height:150px}
+.preview{transform:scale(0.48214285714285715);height:311.1111111111111px}
+.c4 .evidence{padding:10px}
+.c4 .workhead{height:34px}
+.c4 .taskcontext{margin:7px 0 10px}
+
+/* v2 density pass: screens 2 and 3 only */
+#screen-2 .v2c2{padding-top:12px}
+#screen-2 .needsrow{padding:13px 14px}
+#screen-2 .needsrow>svg{color:#a8a49b}
+#screen-2 .needtitle{margin:6px 0 0}
+#screen-2 .sec{margin-top:28px}
+#screen-2 .project{padding:16px;margin-bottom:12px}
+#screen-2 .v2top{display:flex;align-items:center;justify-content:space-between;gap:12px;height:22px}
+#screen-2 .v2bar{height:3px;margin:13px 0 11px}
+#screen-2 .v2bar i{height:3px}
+#screen-2 .v2status{font-size:12.5px;line-height:1.35;color:#777772;white-space:nowrap}
+#screen-2 .v2amber{color:#a45b08;font-weight:500}
+#screen-2 .v2standalone .sechead{color:#858580;font-size:12px;font-weight:500;margin-bottom:6px}
+#screen-2 .v2standaloneitem{font-size:12.5px;color:#777772;line-height:28px}
+#screen-2 .v2toggle{border-top:0;margin-top:22px;padding-top:0;color:#92928c;font-size:11.5px}
+
+#screen-3 .v2title{padding-top:4px}
+#screen-3 .v2title p{font-size:13.5px;line-height:1.4;color:#777772;margin-top:7px;white-space:nowrap}
+#screen-3 .v2detailbar{height:3px;margin:18px 0 20px}
+#screen-3 .v2detailbar i{height:3px}
+#screen-3 .v2agent{margin:0;padding:9px 10px}
+#screen-3 .v2agent .smallbtn{height:30px;padding:0 11px;font-size:12px}
+#screen-3 .v2now{margin-top:30px}
+#screen-3 .v2now h2{font-size:17px;line-height:1.3;font-weight:650;letter-spacing:-.025em;margin-bottom:8px}
+#screen-3 .v2task{display:flex;align-items:center;gap:11px;height:43px;font-size:14px;font-weight:500;letter-spacing:-.015em;white-space:nowrap;border-bottom:1px solid #f1f1ee}
+#screen-3 .v2task:last-child{border-bottom:0}
+#screen-3 .v2task i{width:7px;height:7px;border-radius:50%;background:#3154d5;box-shadow:0 0 0 3px #edf0ff;flex:none;margin:0 2px}
+#screen-3 .v2next{display:flex;align-items:center;gap:12px;margin-top:22px;padding:13px 0;font-size:14px;color:#555550;white-space:nowrap}
+#screen-3 .v2nextlabel{color:#92928c;font-size:12px;flex:none}
+#screen-3 .v2more{margin-top:26px;border-top:1px solid #efefed}
+#screen-3 .v2disclosure{display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid #f1f1ee;font-size:12.5px;color:#777772;white-space:nowrap}
+#screen-3 .v2disclosure>span{flex:1}
+#screen-3 .v2disclosure em{font-style:normal;font-size:11.5px;color:#a09f99}
+#screen-3 .v2disclosure svg{color:#aaa9a3}
+
+/* v3: fewer, larger text elements on screens 2 and 3 */
+#screen-2 .v2c2{padding-top:16px}
+#screen-2 .needsrow{padding:17px 16px;gap:11px}
+#screen-2 .needtitle{margin:0;font-size:16px;line-height:1.3;white-space:nowrap}
+#screen-2 .v3alert{width:8px;height:8px;border-radius:50%;background:#d58a22;flex:none}
+#screen-2 .sec{margin-top:16px}
+#screen-2 .project{padding:18px 16px;margin-bottom:14px}
+#screen-2 .v2top{height:26px}
+#screen-2 .ptitle{font-size:18px}
+#screen-2 .v2bar{margin:14px 0 12px}
+#screen-2 .v2status{font-size:15px;color:#666661}
+#screen-2 .v2amber{color:#a45b08}
+#screen-2 .v3task{display:flex;align-items:center;gap:11px;padding:0 16px;height:56px;font-size:16px;font-weight:500;color:#333330;white-space:nowrap}
+#screen-2 .v3task svg{color:#92928c}
+
+#screen-3 .back{font-size:15px}
+#screen-3 .v2title p{font-size:15px;color:#666661}
+#screen-3 .agentname{font-size:15px}
+#screen-3 .v2agent .smallbtn{height:34px;font-size:14px;padding:0 12px}
+#screen-3 .v2now{margin-top:24px}
+#screen-3 .v2task{height:54px;font-size:16px;gap:14px}
+#screen-3 .v2task:nth-child(3){border-bottom:0}
+#screen-3 .v3upcoming{margin-top:12px;border-top:1px solid #f1f1ee;border-bottom:0;color:#85857f;font-weight:400}
+#screen-3 .v2task i{width:8px;height:8px}
+#screen-3 .v3upcoming i{background:#fff;border:1.5px solid #b8b8b1;box-shadow:none}
+#screen-3 .v2more{margin-top:18px}
+#screen-3 .v2disclosure{height:54px;border-bottom:0;font-size:16px;color:#555550;font-weight:500}
+
+/* v3 density pass: screens 1, 4, 5 and 6 */
+#screen-1 .activity,#screen-5 .activity{font-size:14px;padding:6px 11px}
+#screen-1 .v3activity,#screen-5 .v3activity{background:#fcf5e9}
+.v3amberdot{width:6px;height:6px;border-radius:50%;background:#d58a22}
+#screen-1 .v3,#screen-5 .v3{justify-content:flex-end;padding-bottom:8px}
+#screen-1 .v3 .user,#screen-5 .v3 .user,
+#screen-1 .v3 .assistant p,#screen-5 .v3 .assistant p{font-size:15px;line-height:1.45}
+#screen-1 .v3 .user,#screen-5 .v3 .user{padding:10px 14px;margin-top:22px}
+#screen-1 .v3 .assistant{margin-top:16px}
+
+#screen-1 .update{padding:16px}
+#screen-1 .updatebody{margin:0;align-items:center;gap:14px}
+#screen-1 .update .ctitle{font-size:17px;line-height:1.3}
+#screen-1 .update .chips{margin-top:14px}
+#screen-1 .chip,#screen-4 .chip{font-size:14px;height:32px;padding:0 10px;gap:7px;border-radius:8px}
+.v3ci{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2e9b58;flex:none;margin-left:2px}
+#screen-1 .thumb,.phone#screen-1 .c1 .thumb{width:84px;height:104px;border-radius:10px}
+.v3mini{padding:11px 9px}
+.v3mini>b{display:block;font-size:14px;line-height:1.2;letter-spacing:-.3px;margin-bottom:8px}
+.v3minitabs{display:flex;gap:3px;margin-bottom:11px}
+.v3minitabs i{height:8px;flex:1;border-radius:2px;background:#f0f0ed}
+.v3minitabs i:nth-child(2){background:#dce3fc}
+.v3miniline{height:4px;border-radius:3px;background:#deded9;margin:5px 0}
+.v3miniline.short{width:65%;background:#ecece8}
+.v3mini hr{border:0;border-top:1px solid #f0f0ed;margin:9px 0}
+#screen-1 .v3reply{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.v3source{width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:#8a8a84;flex:none}
+.phone#screen-1 .c1 .plan{margin-top:0;padding:18px 16px 16px}
+#screen-1 .planhead{border:0;padding:0;margin-bottom:8px}
+#screen-1 .plan .ctitle{font-size:18px}
+#screen-1 .plan .ms{height:42px;font-size:15px;gap:12px}
+#screen-1 .msno{width:20px;height:22px;background:none;font-size:14px;color:#85857f;font-weight:500;justify-content:flex-start}
+#screen-1 .plan .actions{margin-top:14px}
+#screen-1 .btn,#screen-5 .btn{height:42px;font-size:15px}
+
+#screen-4 .c4{padding-top:10px}
+#screen-4 .taskh1{font-size:27px;margin-bottom:22px}
+#screen-4 .back{font-size:15px}
+#screen-4 .c4 .loop{padding:22px 12px 18px}
+#screen-4 .c4 .stepper{margin:0;padding:0}
+#screen-4 .step{gap:0}
+.v3stage{display:flex;justify-content:center;align-items:center;gap:9px;margin-top:17px;font-size:15px;line-height:1.3;white-space:nowrap}
+.v3stage b{font-weight:650;color:#3154d5}
+.v3stage b:after{content:"·";color:#aaa;font-weight:400;margin-left:9px}
+.v3stage span{color:#555550}
+#screen-4 .c4 .latest{margin-top:24px}
+#screen-4 .outcome{font-size:16px;line-height:1.4;margin-bottom:12px}
+#screen-4 .c4 .evidence{display:block;position:relative;margin-top:22px;background:#f4f4f1;height:218px;padding:0;border-color:#ecece7}
+.v3shot{position:absolute;left:50%;top:20px;transform:translateX(-50%);width:260px;height:240px;background:#fff;border:1px solid #e4e4df;border-radius:14px 14px 0 0;padding:20px 18px;box-shadow:0 2px 12px rgba(0,0,0,.04)}
+.v3shottitle{font-size:19px;font-weight:650;letter-spacing:-.03em;margin-bottom:14px}
+.v3shotbar{display:flex;gap:4px;margin-bottom:12px}
+.v3shotbar i{height:4px;flex:1;border-radius:4px;background:#ecece8}
+.v3shotbar i:nth-child(-n+2){background:#3154d5}
+.v3shotinner>div:not(.v3shottitle):not(.v3shotbar){display:flex;align-items:center;gap:9px;height:36px;font-size:14px;white-space:nowrap;border-bottom:1px solid #f2f2ef}
+.v3shotinner b{width:6px;height:6px;border-radius:50%;border:1px solid #bbb;flex:none}
+.v3shotinner b.dotblue{background:#3154d5;border-color:#3154d5}
+.v3shotinner .dim{color:#888}
+.v3expand{position:absolute;right:10px;bottom:10px;width:30px;height:30px;border-radius:8px;background:#fff;border:1px solid #e5e5e0;display:flex;align-items:center;justify-content:center;color:#666}
+#screen-4 .c4 .worklog{margin-top:20px}
+#screen-4 .c4 .workhead{height:48px;font-size:15px;justify-content:space-between;color:#555550}
+#screen-4 .workhead svg{color:#92928c}
+
+#screen-5 .event{background:none;font-size:14px;padding:0;color:#777770}
+#screen-5 .c5 .decisioncard{margin-top:22px;padding:18px 16px}
+.v3reminder{display:flex;align-items:center;gap:6px;color:#a45b08;font-size:14px;font-weight:550;margin-bottom:10px}
+#screen-5 .c5 .decisioncard h2{font-size:20px;margin:0 0 18px;line-height:1.25}
+#screen-5 .c5 .option{padding:14px 12px;margin-bottom:10px;gap:11px}
+#screen-5 .optitle{font-size:15px;gap:8px}
+#screen-5 .rec{font-size:14px;padding:2px 6px;font-weight:500}
+#screen-5 .option p{font-size:14px;line-height:1.4;margin-top:5px;color:#666661}
+#screen-5 .radio{width:18px;height:18px;margin-top:1px}
+#screen-5 .decisioncard .actions{margin-top:16px}
+
+#screen-6 .c6{padding-top:12px}
+#screen-6 .segcontrol{margin-bottom:20px;height:44px;padding:3px}
+#screen-6 .segcontrol span{height:38px;font-size:14px}
+.v3projectswitch{display:flex;align-items:center;gap:10px;width:100%;padding:0 0 16px;border-bottom:1px solid #ecece8;text-align:left;font-size:16px;font-weight:600}
+.v3projectswitch svg{color:#85857f}
+#screen-6 .mem{padding:20px 0}
+#screen-6 .mem p{font-size:16px;line-height:1.45;color:#292927}
+
+.phone#screen-1 .c1 .updatecopy .ctitle{white-space:normal;font-size:17px}
+#screen-1 .activity b,#screen-5 .activity b{font-size:14px}
+#screen-1 .activity,#screen-5 .activity{gap:4px;padding:6px 9px}
+#screen-4 .c4 .evidence{height:232px}
+#screen-4 .v3shot{top:22px;height:190px;border-radius:14px;padding:18px}
+#screen-4 .v3expand{top:10px;bottom:auto}
+
+
+
+
+#screen-2 .activity{font-size:14px;padding:6px 11px}
+
+#screen-2 .v3activity{background:#fcf5e9}
+
+#screen-2 .v3{justify-content:flex-end;padding-bottom:8px}
+
+#screen-2 .v3 .user,
+#screen-2 .v3 .assistant p{font-size:15px;line-height:1.45}
+
+#screen-2 .v3 .user{padding:10px 14px;margin-top:22px}
+
+#screen-2 .v3 .assistant{margin-top:16px}
+
+
+#screen-2 .update{padding:16px}
+
+#screen-2 .updatebody{margin:0;align-items:center;gap:14px}
+
+#screen-2 .update .ctitle{font-size:17px;line-height:1.3}
+
+#screen-2 .update .chips{margin-top:14px}
+
+#screen-2 .chip{font-size:14px;height:32px;padding:0 10px;gap:7px;border-radius:8px}
+
+#screen-2 .thumb,.phone#screen-2 .c1 .thumb{width:84px;height:104px;border-radius:10px}
+
+#screen-2 .v3reply{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+
+.phone#screen-2 .c1 .plan{margin-top:0;padding:18px 16px 16px}
+
+#screen-2 .planhead{border:0;padding:0;margin-bottom:8px}
+
+#screen-2 .plan .ctitle{font-size:18px}
+
+#screen-2 .plan .ms{height:42px;font-size:15px;gap:12px}
+
+#screen-2 .msno{width:20px;height:22px;background:none;font-size:14px;color:#85857f;font-weight:500;justify-content:flex-start}
+
+#screen-2 .plan .actions{margin-top:14px}
+
+#screen-2 .btn{height:42px;font-size:15px}
+
+
+.phone#screen-2 .c1 .updatecopy .ctitle{white-space:normal;font-size:17px}
+
+#screen-2 .activity b{font-size:14px}
+
+#screen-2 .activity{gap:4px;padding:6px 9px}
+
+
+
+/* v4: conversation-first navigation, no bottom tabs */
+.v4head{height:56px;padding:0 12px;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;border-bottom:1px solid #f0f0ee;background:#fff;flex:none}
+.hbtn{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative;color:#292927}
+.hbtn.right{justify-self:end}
+.htitle{text-align:center;font-size:17px;font-weight:650;letter-spacing:-.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge,.count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:12px;background:#3154d5;color:#fff;font-size:14px;line-height:1;font-weight:650;letter-spacing:0}
+.badge{position:absolute;top:0;right:-3px;box-shadow:0 0 0 2px #fff}
+.composerwrap{padding:10px 14px 8px}
+.composer{height:50px;border-radius:25px;padding:0 7px;gap:6px}
+.attach,.mic,.send{width:36px;height:36px}
+.ph{font-size:15px;color:#777772}
+.home{height:24px}
+.chat{justify-content:flex-end;padding-bottom:8px}
+.replystatus{display:flex;align-items:center;gap:10px;margin-top:20px;font-size:15px;line-height:26px;color:#666661;font-weight:500}
+.replystatus.immediate{margin-top:16px}
+#screen-1 .v3 .user,#screen-5 .v3 .user,
+#screen-1 .v3 .assistant p,#screen-5 .v3 .assistant p{font-size:16px;line-height:1.45}
+#screen-1 .v3 .user,#screen-5 .v3 .user{padding:10px 14px;margin-top:24px}
+#screen-1 .msno{font-size:14px;color:#777772}
+#screen-1 .plan .ms{height:44px;font-size:16px}
+#screen-5 .event,#screen-5 .v3reminder,#screen-5 .rec,#screen-5 .option p{font-size:14px}
+#screen-5 .decisioncard .actions .btn{height:44px;font-size:16px}
+#screen-1 .actions .btn{height:44px;font-size:16px}
+
+#screen-3 .c3,#screen-4 .c4{padding-top:24px}
+#screen-3 .v2title{padding-top:0}
+#screen-3 .v2title p{font-size:17px;line-height:1.4;color:#444440;margin:0}
+#screen-3 .v2detailbar{margin:18px 0 24px}
+#screen-3 .v2agent{padding:12px;margin:0}
+#screen-3 .agentname{font-size:16px}
+#screen-3 .v2agent .smallbtn{height:38px;font-size:15px}
+#screen-3 .v2now{margin-top:24px}
+#screen-3 .v2task{height:56px;font-size:16px}
+#screen-3 .v2disclosure{font-size:16px}
+#screen-4 .taskh1{font-size:28px;margin-bottom:24px}
+#screen-4 .c4 .evidence{height:232px}
+#screen-4 .v3shot{width:290px}
+#screen-4 .v3shotinner>div:not(.v3shottitle):not(.v3shotbar){font-size:14px;height:36px;gap:8px}
+#screen-4 .c4 .workhead{font-size:16px;height:52px}
+#screen-6 .c6{padding-top:20px}
+#screen-6 .segcontrol{height:46px;margin-bottom:24px}
+#screen-6 .segcontrol span{height:40px;font-size:15px}
+#screen-6 .mem{padding:22px 0}
+#screen-6 .mem p{font-size:17px;line-height:1.45}
+
+.pendingbar{flex:none;margin:6px 14px 0;min-height:44px;padding:0 14px;border-radius:12px;background:#fbf0dd;display:flex;align-items:center;gap:10px;font-size:15px;color:#6f450f;text-align:left;font-weight:500}
+.pendinglink{font-weight:650;color:#3154d5}
+
+.scrim{position:absolute;inset:0;background:rgba(20,20,18,.32);z-index:5;cursor:pointer}
+.drawer{position:absolute;z-index:6;top:0;bottom:0;left:0;width:330px;background:#fafaf8;display:flex;flex-direction:column;padding:44px 12px 24px;box-shadow:12px 0 36px rgba(0,0,0,.12)}
+#screen-2 .statusbar{position:relative;z-index:10}
+#screen-2 .home{position:relative;z-index:10;background:transparent}
+.drawerbrand{height:56px;display:flex;align-items:center;padding:0 12px;font-size:21px;font-weight:670;letter-spacing:-.035em;flex:none}
+.drawer-scroll{flex:1;min-height:0;overflow:auto}
+.dgroup{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.drow,.dproject,.dthread,.dpending,.account{width:100%;display:flex;align-items:center;text-align:left}
+.drow{height:44px;padding:0 12px;gap:13px;border-radius:11px;font-size:16px;font-weight:500}
+.drow svg{color:#555550}
+.drow.selected{background:#ecece7;font-weight:650}
+.dpending{margin-top:14px;padding:13px 12px;gap:10px;background:#fbf0dd;border-radius:12px;font-size:15px;line-height:1.35;font-weight:550;color:#6f450f}
+.dpending .count{background:#a45b08;flex:none;min-width:22px;height:22px}
+.sdot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.sdot.blue{background:#3154d5}.sdot.amber{background:#d58a22}
+.sdot.todo-dot{border:1.5px solid #a5a59e;background:transparent}
+.dsection{margin-top:20px}
+.dlabel{display:flex;align-items:center;justify-content:space-between;padding:0 12px;margin-bottom:5px;font-size:14px;line-height:22px;font-weight:600;color:#6f6f68}
+.dactivity{display:flex;align-items:center;gap:6px;font-weight:500}
+.sdot.small{width:6px;height:6px}
+.dproject{height:44px;padding:0 12px;gap:13px;font-size:16px;font-weight:500;border-radius:10px}
+.dproject .sdot{margin:0 6px 0 7px}
+.dthread{height:40px;padding:0 12px;font-size:15px;color:#444440;border-radius:10px;white-space:nowrap}
+.account{height:70px;border-top:1px solid #e6e6e0;padding-top:10px;gap:12px;font-size:16px;font-weight:600;flex:none;padding-left:10px;padding-right:10px}
+.account svg{color:#777772}
+[data-go]{cursor:pointer}
+
+.auxbody{padding-top:20px}
+.auxbody .needsrow{display:flex;align-items:center;gap:11px;padding:17px 16px;font-size:16px;margin-bottom:18px}
+.v3alert{width:8px;height:8px;border-radius:50%;background:#d58a22;flex:none}
+.auxbody .project{padding:18px 16px;margin-bottom:14px}
+.auxbody .v2top{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+.auxbody .ptitle{font-size:18px}
+.auxbody .segments{margin:14px 0 12px}.auxbody .segments i{height:3px}
+.auxbody .v2status{font-size:15px;color:#666661}
+.auxbody .v2amber{color:#a45b08}
+.auxbody .v3task{display:flex;gap:11px;align-items:center;padding:16px;font-size:16px}
+.auxbody .setting{padding:20px 0;border-bottom:1px solid #efefed;font-size:16px}
+
+/* Visual corrections */
+.badge{top:1px;right:-10px}
+#screen-2 .statusbar{background:#fff;z-index:10}
+#screen-2 .scrim{top:44px}
+#screen-2 .drawer{top:44px;padding-top:0}
+.v3mini>b{font-size:14px}
+#screen-1 .v3 .user{max-width:100%}
+#screen-4 .c4 .workhead{height:48px}
+#screen-4 .c4{padding-top:20px}
+#screen-4 .taskh1{margin-bottom:20px}
+.dsection{margin-top:26px}
+.dthread{height:42px}
+
+.v3mini{padding-left:5px;padding-right:5px}
+.v3mini>b{font-size:14px}
+
+
+#screen-2 .v3 .user,
+#screen-2 .v3 .assistant p{font-size:16px;line-height:1.45}
+
+#screen-2 .v3 .user{padding:10px 14px;margin-top:24px}
+
+#screen-2 .msno{font-size:14px;color:#777772}
+
+#screen-2 .plan .ms{height:44px;font-size:16px}
+
+#screen-2 .actions .btn{height:44px;font-size:16px}
+
+#screen-2 .v3 .user{max-width:100%}
+
+</style></head><body>
+<div class="phone" id="screen-1"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn" aria-label="Open menu, 1 needs you" title="Open menu" data-go="2"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="badge">1</span></button><div class="htitle">Jarvis</div><button class="hbtn right" aria-label="New chat" title="New chat" data-go="new"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg></button></header><main class="content chat c1 v3">
+
+ <div class="card update">
+  <div class="updatebody">
+   <div class="updatecopy">
+    <div class="ctitle">Memory screen is ready.</div>
+    <div class="chips">
+      <span class="chip"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><path d="m13 3-3 3 3 3"/></svg> PR #41 <i class="v3ci" aria-label="CI green" title="CI green"></i></span>
+    </div>
+   </div>
+   <div class="thumb" data-go="6" aria-label="Memory screen screenshot">
+    <div class="v3mini">
+      <b>Memory</b>
+      <div class="v3minitabs"><i></i><i></i><i></i></div>
+      <div class="v3miniline"></div><div class="v3miniline short"></div>
+      <hr><div class="v3miniline"></div><div class="v3miniline short"></div>
+          </div>
+   </div>
+  </div>
+ </div>
+
+ <div class="user">Start automating release notes.</div>
+
+ <div class="assistant v3reply">
+   <p>I checked the repo and drafted this roadmap.</p>
+   
+ </div>
+
+ <div class="card plan">
+   <div class="planhead"><div class="ctitle">Release notes</div></div>
+   <div class="ms"><span class="msno">1</span><span class="mstitle">Collect merged PRs</span></div>
+   <div class="ms"><span class="msno">2</span><span class="mstitle">Draft release notes</span></div>
+   <div class="ms"><span class="msno">3</span><span class="mstitle">Review before publishing</span></div>
+   <div class="ms"><span class="msno">4</span><span class="mstitle">Verify on mobile</span></div>
+   <div class="actions"><button class="btn primary">Approve</button><button class="btn">Edit</button></div>
+ </div>
+
+<div class="replystatus" role="status"><span class="av bb" style="width:26px;height:26px;font-size:14px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M6 4h7.2c3.2 0 5 1.6 5 4.1 0 1.5-.8 2.7-2.2 3.3 1.8.6 2.8 1.9 2.8 3.8 0 3-2.2 4.8-5.6 4.8H6V4z" fill="#fff"/><path d="M10 8v3h3c1 0 1.6-.5 1.6-1.5S14 8 13 8h-3zm0 6v3h3.3c1.1 0 1.7-.5 1.7-1.5s-.6-1.5-1.7-1.5H10z" fill="#171717"/></svg></span><span>Working on it</span></div></main><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Message Jarvis…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div></div>
+<div class="phone" id="screen-2"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn" aria-label="Open menu, 1 needs you" title="Open menu" data-go="2"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="badge">1</span></button><div class="htitle">Jarvis</div><button class="hbtn right" aria-label="New chat" title="New chat" data-go="new"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg></button></header><main class="content chat c1 v3">
+
+ <div class="card update">
+  <div class="updatebody">
+   <div class="updatecopy">
+    <div class="ctitle">Memory screen is ready.</div>
+    <div class="chips">
+      <span class="chip"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><path d="m13 3-3 3 3 3"/></svg> PR #41 <i class="v3ci" aria-label="CI green" title="CI green"></i></span>
+    </div>
+   </div>
+   <div class="thumb" data-go="6" aria-label="Memory screen screenshot">
+    <div class="v3mini">
+      <b>Memory</b>
+      <div class="v3minitabs"><i></i><i></i><i></i></div>
+      <div class="v3miniline"></div><div class="v3miniline short"></div>
+      <hr><div class="v3miniline"></div><div class="v3miniline short"></div>
+          </div>
+   </div>
+  </div>
+ </div>
+
+ <div class="user">Start automating release notes.</div>
+
+ <div class="assistant v3reply">
+   <p>I checked the repo and drafted this roadmap.</p>
+   
+ </div>
+
+ <div class="card plan">
+   <div class="planhead"><div class="ctitle">Release notes</div></div>
+   <div class="ms"><span class="msno">1</span><span class="mstitle">Collect merged PRs</span></div>
+   <div class="ms"><span class="msno">2</span><span class="mstitle">Draft release notes</span></div>
+   <div class="ms"><span class="msno">3</span><span class="mstitle">Review before publishing</span></div>
+   <div class="ms"><span class="msno">4</span><span class="mstitle">Verify on mobile</span></div>
+   <div class="actions"><button class="btn primary">Approve</button><button class="btn">Edit</button></div>
+ </div>
+
+<div class="replystatus" role="status"><span class="av bb" style="width:26px;height:26px;font-size:14px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M6 4h7.2c3.2 0 5 1.6 5 4.1 0 1.5-.8 2.7-2.2 3.3 1.8.6 2.8 1.9 2.8 3.8 0 3-2.2 4.8-5.6 4.8H6V4z" fill="#fff"/><path d="M10 8v3h3c1 0 1.6-.5 1.6-1.5S14 8 13 8h-3zm0 6v3h3.3c1.1 0 1.7-.5 1.7-1.5s-.6-1.5-1.7-1.5H10z" fill="#171717"/></svg></span><span>Working on it</span></div></main><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Message Jarvis…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div><button class="scrim" aria-label="Close menu" data-go="1"></button><aside class="drawer" aria-label="Menu"><div class="drawerbrand"><span>Busyboy</span></div><div class="drawer-scroll"><div class="dgroup"><button class="drow selected" data-go="1"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-3.8-3.6A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z"/></svg><span>Jarvis</span></button><button class="drow" data-go="overview"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview</span></button><button class="drow" data-go="6"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5M3 18l9 4 9-4"/></svg><span>Memory</span></button><button class="drow" data-go="settings"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m10 3-.6 2.1-1.7 1-2.1-.6-2 3.5 1.5 1.6v2l-1.5 1.6 2 3.5 2.1-.6 1.7 1L10 21h4l.6-2.3 1.7-1 2.1.6 2-3.5-1.5-1.6v-2l1.5-1.6-2-3.5-2.1.6-1.7-1L14 3Z"/></svg><span>Settings</span></button></div><button class="dpending" data-go="5"><i class="sdot amber"></i><span class="grow">Choose Blog redesign layout</span><span class="count">1</span></button><section class="dsection"><div class="dlabel"><span>Projects</span><span class="dactivity"><i class="sdot blue small"></i>3 working</span></div><button class="dproject" data-go="3"><i class="sdot blue"></i><span class="grow">Busyboy MVP</span><span class="av atlas" style="width:26px;height:26px;font-size:14px">A</span></button><button class="dproject" data-go="5"><i class="sdot amber"></i><span class="grow">Blog redesign</span><span class="av mira" style="width:26px;height:26px;font-size:14px">M</span></button><button class="dproject" data-go="4"><i class="sdot todo-dot"></i><span class="grow">Fix README typo</span></button></section><section class="dsection"><div class="dlabel"><span>Recent threads</span></div><button class="dthread" data-go="5">Blog redesign layout</button><button class="dthread" data-go="1">Memory screen review</button><button class="dthread" data-go="4">Fixing CI on #12</button></section></div><button class="account" data-go="settings"><span class="av me" style="width:36px;height:36px;font-size:15px">J</span><span class="grow">Jiwon</span><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></aside></div>
+<div class="phone" id="screen-3"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn backbtn" aria-label="Back" title="Back" data-go="1"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="htitle">Busyboy MVP</div><button class="hbtn right" aria-label="More project options" title="More project options"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></header><main class="content c3 v2c3">
+
+ <div class="v2title"><p>Turn chat requests into reviewed PRs.</p></div>
+ <div class="segments v2detailbar" role="progressbar" aria-label="Progress" aria-valuenow="2" aria-valuemin="0" aria-valuemax="4"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+
+ <div class="agentcard v2agent">
+  <div class="agenttop">
+   <span class="av atlas" style="width:30px;height:30px;font-size:14px">A</span>
+   <div class="grow agentname">Atlas</div>
+   <button class="btn smallbtn"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg> Message</button>
+  </div>
+ </div>
+
+ <section class="v2now" aria-label="Now">
+  <div class="v2task" data-go="4" role="button" tabindex="0"><i></i><span>Keep fixing CI until green</span></div>
+  <div class="v2task"><i></i><span>Build project roadmap view</span></div>
+  <div class="v2task"><i></i><span>Add memory viewer</span></div>
+  <div class="v2task v3upcoming" aria-label="Up next"><i></i><span>Save retrospectives</span></div>
+ </section>
+
+ <div class="v2more">
+  <div class="v2disclosure"><span>More</span><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div>
+ </div>
+
+</main><button class="pendingbar" data-go="5"><i class="sdot amber"></i><span class="grow">1 decision needs you</span><span class="pendinglink">View</span></button><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Message Atlas…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div></div>
+<div class="phone" id="screen-4"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn backbtn" aria-label="Back" title="Back" data-go="3"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="htitle">Busyboy MVP</div><button class="hbtn right" aria-label="More task options" title="More task options"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></header><main class="content c4 v3">
+
+ <h1 class="taskh1">Keep fixing CI until green</h1>
+
+ <div class="card loop">
+  <div class="stepper" aria-label="Delivery loop">
+   <div class="step complete" aria-label="Align, completed"><div class="dot"><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></div></div>
+   <div class="step complete" aria-label="Iterate, completed"><div class="dot"><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></div></div>
+   <div class="step current" aria-label="Monitor, current"><div class="dot"><i></i></div></div>
+   <div class="step" aria-label="Ready for review"><div class="dot"></div></div>
+   <div class="step" aria-label="Retro"><div class="dot"></div></div>
+  </div>
+  <div class="v3stage"><b>Monitor</b><span>Fixing CI · 2 of 3</span></div>
+ </div>
+
+ <section class="latest">
+  <p class="outcome">Review fixes are in; CI still needs a fix.</p>
+  <div class="chips"><span class="chip"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><path d="m13 3-3 3 3 3"/></svg> PR #42</span></div>
+ </section>
+
+ <div class="evidence" aria-label="Open mobile screenshot">
+   <div class="v3shot">
+     <div class="v3shotinner">
+       <div class="v3shottitle">Busyboy MVP</div>
+       <div class="v3shotbar"><i></i><i></i><i></i><i></i></div>
+       <div><b class="dotblue"></b>Keep fixing CI until green</div>
+       <div><b class="dotblue"></b>Build project roadmap view</div>
+       <div><b class="dotblue"></b>Add memory viewer</div>
+       
+     </div>
+   </div>
+   
+ </div>
+
+ <div class="worklog">
+   <div class="workhead"><span>Work log</span><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>
+ </div>
+
+</main><button class="pendingbar" data-go="5"><i class="sdot amber"></i><span class="grow">1 decision needs you</span><span class="pendinglink">View</span></button><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Message Atlas about #12…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div></div>
+<div class="phone" id="screen-5"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn" aria-label="Open menu, 1 needs you" title="Open menu" data-go="2"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="badge">1</span></button><div class="htitle">Jarvis</div><button class="hbtn right" aria-label="New chat" title="New chat" data-go="new"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg></button></header><main class="content chat c5 v3">
+
+ <div class="event"><span class="eventicon"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span><span>#9 merged</span></div>
+
+ <div class="card decisioncard">
+   <div class="v3reminder" title="Reminder after 30 minutes without a reply"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>Blog redesign · Reminder</span></div>
+   <h2>Which blog layout should we use?</h2>
+
+   <div class="option selected">
+     <div class="radio"><i></i></div>
+     <div class="grow">
+       <div class="optitle">Single column <span class="rec">Recommended</span></div>
+       <p>Easier to read on mobile.</p>
+     </div>
+   </div>
+   <div class="option">
+     <div class="radio"></div>
+     <div class="grow">
+       <div class="optitle">Editorial with sidebar</div>
+       <p>Contents beside the article.</p>
+     </div>
+   </div>
+   <div class="actions"><button class="btn primary">Use single column</button><button class="btn">Discuss</button></div>
+ </div>
+
+ <div class="user c5user">Keep working on Busyboy in the meantime.</div>
+ 
+
+<div class="replystatus immediate" role="status"><span class="av bb" style="width:26px;height:26px;font-size:14px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M6 4h7.2c3.2 0 5 1.6 5 4.1 0 1.5-.8 2.7-2.2 3.3 1.8.6 2.8 1.9 2.8 3.8 0 3-2.2 4.8-5.6 4.8H6V4z" fill="#fff"/><path d="M10 8v3h3c1 0 1.6-.5 1.6-1.5S14 8 13 8h-3zm0 6v3h3.3c1.1 0 1.7-.5 1.7-1.5s-.6-1.5-1.7-1.5H10z" fill="#171717"/></svg></span><span>Working on it</span></div></main><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Reply to Jarvis or Mira…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div></div>
+<div class="phone" id="screen-6"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn backbtn" aria-label="Back" title="Back" data-go="1"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="htitle">Memory</div><button class="hbtn right" aria-label="Search memory" title="Search memory"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></header><main class="content c6 v3">
+
+ <div class="segcontrol"><span>Global</span><span class="selectedtab">Projects</span><span>Ephemeral</span></div>
+
+ <button class="v3projectswitch" aria-label="Switch project">
+   <span class="av atlas" style="width:28px;height:28px;font-size:14px">A</span>
+   <span>Busyboy MVP</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+ </button>
+
+ <div class="memlist">
+   <article class="mem"><p>Keep all interface text in English.</p></article>
+   <article class="mem"><p>When asked to update an existing PR, push to that PR’s branch.</p></article>
+   <article class="mem"><p>Hide Done and Canceled tasks behind a toggle.</p></article>
+   <article class="mem"><p>Design new screens for mobile first.</p></article>
+ </div>
+
+</main><button class="pendingbar" data-go="5"><i class="sdot amber"></i><span class="grow">1 decision needs you</span><span class="pendinglink">View</span></button><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Ask Jarvis about memory…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div></div>
+<div class="phone auxiliary" id="screen-overview"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn backbtn" aria-label="Back" title="Back" data-go="2"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="htitle">Overview</div><span></span></header><main class="content auxbody">
+
+ <div class="needsrow card">
+  <span class="v3alert"></span>
+  <div class="needmain"><div class="needtitle">Choose Blog redesign layout</div></div>
+  <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+ </div>
+
+ <section class="sec">
+  <div class="card project">
+   <div class="v2top"><div class="ptitle">Busyboy MVP</div><span class="av atlas" style="width:26px;height:26px;font-size:14px" title="Atlas" aria-label="Atlas">A</span></div>
+   <div class="segments v2bar" role="progressbar" aria-label="Progress" aria-valuenow="2" aria-valuemin="0" aria-valuemax="4"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+   <div class="v2status">Fixing CI on #12</div>
+  </div>
+  <div class="card project">
+   <div class="v2top"><div class="ptitle">Blog redesign</div><span class="av mira" style="width:26px;height:26px;font-size:14px" title="Mira" aria-label="Mira">M</span></div>
+   <div class="segments v2bar" role="progressbar" aria-label="Progress" aria-valuenow="1" aria-valuemin="0" aria-valuemax="3"><i class="on"></i><i></i><i></i></div>
+   <div class="v2status v2amber">Waiting on your layout choice</div>
+  </div>
+  <div class="card v3task"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/></svg><span>Fix README typo</span></div>
+ </section>
+
+</main><div class="home"><div></div></div></div>
+<div class="phone auxiliary" id="screen-settings"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn backbtn" aria-label="Back" title="Back" data-go="2"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="htitle">Settings</div><span></span></header><main class="content auxbody"><div class="setting">Account</div><div class="setting">AI Gateway</div><div class="setting">Memory</div></main><div class="home"><div></div></div></div>
+<div class="phone auxiliary" id="screen-new"><div class="statusbar"><span>1:35</span><div class="island"></div><div class="sysicons">
+<svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" y="0" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 8.8a3.6 3.6 0 0 1 4.8 0L8 11.5ZM3.7 6.8 1.8 4.8a9 9 0 0 1 12.4 0l-1.9 2A6.2 6.2 0 0 0 3.7 6.8Z"/><path d="M0 3.2C4.5-1 11.5-1 16 3.2l-1.3 1.2A10.3 10.3 0 0 0 1.3 4.4L0 3.2Z"/></svg>
+<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><path d="M23 4v4" stroke="currentColor" opacity=".4" stroke-width="1.5"/></svg>
+</div></div><header class="v4head"><button class="hbtn" aria-label="Open menu, 1 needs you" title="Open menu" data-go="2"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="badge">1</span></button><div class="htitle">Jarvis</div><button class="hbtn right" aria-label="New chat" title="New chat" data-go="new"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg></button></header><main class="content"></main><div class="composerwrap"><div class="composer"><button class="attach" aria-label="Attach"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="ph">Message Jarvis…</span><button class="mic" aria-label="Voice"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg></button><button class="send" aria-label="Send"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div><div class="home"><div></div></div></div>
+<script>
+function showScreen(n){
+ const target=document.getElementById('screen-'+n); if(!target)return;
+ document.querySelectorAll('.phone').forEach(p=>p.classList.remove('show'));
+ target.classList.add('show');
+}
+showScreen(new URLSearchParams(location.search).get('s')||'1');
+document.addEventListener('click',e=>{
+ const go=e.target.closest('[data-go]');
+ if(go)showScreen(go.dataset.go);
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&document.querySelector('#screen-2.show'))showScreen('1');
+ if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-go]')){e.preventDefault();showScreen(e.target.dataset.go);}
+});
+</script></body></html>
