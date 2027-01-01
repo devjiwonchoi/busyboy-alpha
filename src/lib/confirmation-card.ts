@@ -79,6 +79,13 @@ export function isOpenConfirmationDecision(input: {
   if (typeof input.payload?.irreversibleAction === "string") {
     return true;
   }
+  if (
+    input.payload?.recoveryState === "exhausted" ||
+    (input.payload?.needsYouAction &&
+      typeof input.payload.needsYouAction === "object")
+  ) {
+    return input.payload?.status !== "approved" && input.payload?.status !== "edit";
+  }
   if (!input.taskId) return true;
   if (!input.task) return false;
   if (input.task.status === "canceled" || input.task.status === "done") return false;

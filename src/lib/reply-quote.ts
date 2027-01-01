@@ -29,6 +29,9 @@ export function quoteContentFromMessage(message: {
 }): string {
   const payload = message.payload ?? {};
   if (message.kind === "confirmation") {
+    if (typeof payload.title === "string" && payload.title.trim()) {
+      return payload.title.trim();
+    }
     if (typeof payload.summary === "string" && payload.summary.trim()) {
       return payload.summary.trim();
     }

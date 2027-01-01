@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Textarea } from "@ui-sdk/react/textarea";
 import {
   ComposerAttachments,
@@ -17,6 +18,7 @@ import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
 import { ChatBubble } from "@/components/chat-bubble";
 import { DecisionCard } from "@/components/decision-card";
+import { PinnedNeedsYouStrip } from "@/components/pinned-needs-you-strip";
 import { ReplyChip } from "@/components/reply-quote-block";
 import { StatusLine } from "@/components/status-line";
 import { PageBackLink } from "@/components/page-back-link";
@@ -31,7 +33,15 @@ import {
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
-import { parseTasksView } from "@/lib/tasks-view";
+import {
+  isExhaustedRecoveryMessage,
+  isRecoveringStatusMessage,
+  recoveryAttempts,
+  recoveryTitle,
+} from "@/lib/recovery-chat";
+import { pendingDecisionItem } from "@/lib/pending-decision-items";
+import { planCardSummary, planCardTitle } from "@/lib/plan-card-summary";
+import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
 import {
@@ -204,6 +214,9 @@ export function ChatApp({
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ReplyQuote | null>(null);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null);
+  const [needsYouSheetOpen, setNeedsYouSheetOpen] = useState(false);
+  const highlightTimer = useRef<number | undefined>(undefined);
   const lastSeq = useRef(0);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
@@ -947,6 +960,71 @@ export function ChatApp({
     router.push(card ? `/?card=${encodeURIComponent(card.id)}` : "/");
   }
 
+  function jumpToCard(messageId: string) {
+    focusedCard.current = true;
+    pinnedToBottom.current = false;
+    const node = document.querySelector(
+      `[data-message-id="${CSS.escape(messageId)}"]`,
+    );
+    node?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setHighlightedCardId(messageId);
+    if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(() => {
+      setHighlightedCardId((current) => (current === messageId ? null : current));
+    }, 1800);
+  }
+
+  async function confirmNeedsYou(messageId: string, action: "approve" | "edit") {
+    setDecisionError(null);
+    setPendingDecisions((current) => ({ ...current, [messageId]: action }));
+    setDecidedMessages((current) => ({ ...current, [messageId]: action }));
+    setMessages((current) =>
+      current.map((row) =>
+        row.id === messageId
+          ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
+          : row,
+      ),
+    );
+    try {
+      const response = await clientFetch(`/api/needs-you/${messageId}/confirm`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+        redirect?: string;
+      } | null;
+      if (!response.ok) {
+        const message = body?.error ?? "Could not update that decision.";
+        setDecisionError(message);
+        setDecidedMessages((current) => {
+          const next = { ...current };
+          delete next[messageId];
+          return next;
+        });
+        setMessages((current) =>
+          current.map((row) => {
+            if (row.id !== messageId) return row;
+            const payload = { ...(row.payload ?? {}) };
+            delete payload.decision;
+            return { ...row, payload };
+          }),
+        );
+      } else if (body?.redirect) {
+        window.location.assign(body.redirect);
+        return;
+      }
+      await Promise.all([refreshTasks(), refreshMessages()]);
+    } finally {
+      setPendingDecisions((current) => {
+        const next = { ...current };
+        delete next[messageId];
+        return next;
+      });
+    }
+  }
+
   const refreshProject = useCallback(async () => {
     const projectId = route.projectRouteId;
     if (!projectId) return;
@@ -1275,6 +1353,8 @@ export function ChatApp({
   });
   const decisionsReady = tasksReady && messagesReady;
   const pendingCount = decisionsReady ? pendingCards.length : 0;
+  const pendingItems = pendingCards.map((card) => pendingDecisionItem(card, tasks));
+  const listNeedsYou = tasksReady ? listNeedsYouCount(tasks) : 0;
   const isTasksPage = pathname === "/tasks";
   const pushed = view !== "chat";
   const topLevelPage = view === "chat" || isTasksPage;
@@ -1430,10 +1510,13 @@ export function ChatApp({
                       pendingDecisions={pendingDecisions}
                       decidedMessages={decidedMessages}
                       retryingTaskId={retryingTaskId}
+                      highlighted={highlightedCardId === message.id}
+                      decisionError={decisionError}
                       onConfirm={confirm}
                       onConfirmConnector={confirmConnector}
                       onConfirmIrreversible={confirmIrreversible}
                       onConfirmProjectPlan={confirmProjectPlan}
+                      onConfirmNeedsYou={confirmNeedsYou}
                       onReply={beginReply}
                       onRetryTask={retryTask}
                     />
@@ -1662,6 +1745,15 @@ export function ChatApp({
         ) : null}
 
         {view === "chat" ? (
+          <PinnedNeedsYouStrip
+            items={pendingItems}
+            sheetOpen={needsYouSheetOpen}
+            onSheetOpenChange={setNeedsYouSheetOpen}
+            onJump={jumpToCard}
+          />
+        ) : null}
+
+        {view === "chat" ? (
           <form
             className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-1 md:px-10"
             onSubmit={(event) => {
@@ -1722,10 +1814,13 @@ function ChatRow({
   pendingDecisions,
   decidedMessages,
   retryingTaskId,
+  highlighted,
+  decisionError,
   onConfirm,
   onConfirmConnector,
   onConfirmIrreversible,
   onConfirmProjectPlan,
+  onConfirmNeedsYou,
   onReply,
   onRetryTask,
 }: {
@@ -1736,6 +1831,8 @@ function ChatRow({
   pendingDecisions: Record<string, ConfirmationDecision>;
   decidedMessages: Record<string, ConfirmationDecision>;
   retryingTaskId: string | null;
+  highlighted: boolean;
+  decisionError: string | null;
   onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
   onConfirmConnector: (
     actionId: string,
@@ -1749,6 +1846,7 @@ function ChatRow({
     planId: string,
     action: ConfirmationDecision,
   ) => Promise<void>;
+  onConfirmNeedsYou: (messageId: string, action: "approve" | "edit") => Promise<void>;
   onReply: (message: ChatMessage) => void;
   onRetryTask: (taskId: string) => Promise<void>;
 }) {
@@ -1788,15 +1886,20 @@ function ChatRow({
     typeof message.payload?.eventType === "string" ? message.payload.eventType : "";
   const eventUrl =
     typeof message.payload?.url === "string" ? message.payload.url : null;
+  const eventRef =
+    typeof message.payload?.refNumber === "number" ? message.payload.refNumber : null;
   const resultPr = resultPullRequest(message, tasks);
 
   return (
     <article className="flex w-full flex-col items-start gap-1" data-message-id={message.id}>
-      {eventType ? (
+      {isRecoveringStatusMessage(message) ? (
+        <StatusLine text={message.content} recovering />
+      ) : eventType ? (
         <StatusLine
           text={message.content}
           href={eventUrl}
           eventType={eventType}
+          refNumber={eventRef}
           retrying={retryingTaskId === message.taskId}
           onRetry={
             eventType === "task_failed" && message.taskId
@@ -1804,14 +1907,27 @@ function ChatRow({
               : undefined
           }
         />
+      ) : isExhaustedRecoveryMessage(message) ? (
+        <RecoveryDecisionCard
+          message={message}
+          tasks={tasks}
+          pendingDecision={pendingDecisions[message.id] ?? null}
+          localDecision={decidedMessages[message.id] ?? null}
+          highlighted={highlighted}
+          error={decisionError}
+          onConfirm={onConfirmNeedsYou}
+          onEditReply={() => onReply(message)}
+        />
       ) : message.kind === "confirmation" &&
         typeof message.payload?.irreversibleAction === "string" ? (
         <IrreversibleDecisionCard
           message={message}
           pendingDecision={pendingDecisions[message.id] ?? null}
           localDecision={decidedMessages[message.id] ?? null}
+          highlighted={highlighted}
           onConfirm={onConfirmIrreversible}
           onEditReply={() => onReply(message)}
+          onReply={() => onReply(message)}
         />
       ) : message.kind === "confirmation" &&
         typeof message.payload?.connectorActionId === "string" ? (
@@ -1821,8 +1937,10 @@ function ChatRow({
             pendingDecisions[String(message.payload.connectorActionId)] ?? null
           }
           localDecision={decidedMessages[message.id] ?? null}
+          highlighted={highlighted}
           onConfirm={onConfirmConnector}
           onEditReply={() => onReply(message)}
+          onReply={() => onReply(message)}
         />
       ) : message.kind === "confirmation" &&
         typeof message.payload?.projectPlanId === "string" ? (
@@ -1832,8 +1950,10 @@ function ChatRow({
             pendingDecisions[String(message.payload.projectPlanId)] ?? null
           }
           localDecision={decidedMessages[message.id] ?? null}
+          highlighted={highlighted}
           onConfirm={onConfirmProjectPlan}
           onEditReply={() => onReply(message)}
+          onReply={() => onReply(message)}
         />
       ) : message.kind === "confirmation" && message.taskId ? (
         <TaskDecisionCard
@@ -1843,8 +1963,10 @@ function ChatRow({
           tasksReady={tasksReady}
           pendingDecision={pendingDecisions[message.taskId ?? ""] ?? null}
           localDecision={decidedMessages[message.id] ?? null}
+          highlighted={highlighted}
           onConfirm={onConfirm}
           onEditReply={() => onReply(message)}
+          onReply={() => onReply(message)}
         />
       ) : message.kind === "result" ? (
         <section
@@ -1941,14 +2063,18 @@ function ConnectorDecisionCard({
   message,
   pendingDecision,
   localDecision,
+  highlighted,
   onConfirm,
   onEditReply,
+  onReply,
 }: {
   message: ChatMessage;
   pendingDecision: ConfirmationDecision | null;
   localDecision: ConfirmationDecision | null;
+  highlighted: boolean;
   onConfirm: (actionId: string, action: "approve" | "hold" | "edit") => Promise<void>;
   onEditReply: () => void;
+  onReply: () => void;
 }) {
   const actionId = String(message.payload?.connectorActionId ?? "");
   const destination =
@@ -1960,6 +2086,11 @@ function ConnectorDecisionCard({
       : message.content;
   const decision = cardDecision(message, pendingDecision, localDecision);
   const showActions = !decision;
+  const title = destination
+    ? destination.startsWith("Post to ")
+      ? `${destination}?`
+      : `Post to ${destination}?`
+    : summary;
   return (
     <DecisionCard
       testId="connector-confirmation-card"
@@ -1972,26 +2103,29 @@ function ConnectorDecisionCard({
       editTestId="connector-confirm-edit"
       showActions={showActions}
       decision={decision}
+      highlighted={highlighted}
       onApprove={() => void onConfirm(actionId, "approve")}
       onEdit={() => {
         void onConfirm(actionId, "edit").then(onEditReply);
       }}
+      onReply={onReply}
     >
+      <strong className="text-[16px]">{title}</strong>
       {destination ? (
-        <p className="text-sm" data-testid="connector-confirm-destination">
+        <p className="sr-only" data-testid="connector-confirm-destination">
           Destination: {destination}
         </p>
-      ) : (
-        <p className="leading-relaxed">{summary}</p>
-      )}
+      ) : null}
       {body ? (
         <p
-          className="whitespace-pre-wrap break-words text-sm leading-relaxed"
+          className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--ui-muted-foreground)]"
           data-testid="connector-confirm-body"
         >
           {body}
         </p>
-      ) : null}
+      ) : (
+        <p className="text-sm leading-relaxed text-[var(--ui-muted-foreground)]">{summary}</p>
+      )}
     </DecisionCard>
   );
 }
@@ -2000,14 +2134,18 @@ function IrreversibleDecisionCard({
   message,
   pendingDecision,
   localDecision,
+  highlighted,
   onConfirm,
   onEditReply,
+  onReply,
 }: {
   message: ChatMessage;
   pendingDecision: ConfirmationDecision | null;
   localDecision: ConfirmationDecision | null;
+  highlighted: boolean;
   onConfirm: (messageId: string, action: "approve" | "hold" | "edit") => Promise<void>;
   onEditReply: () => void;
+  onReply: () => void;
 }) {
   const summary =
     typeof message.payload?.summary === "string"
@@ -2040,30 +2178,50 @@ function IrreversibleDecisionCard({
       showActions={showActions}
       decision={decision}
       irreversible
+      irreversibleNote={
+        irreversibleAction === "merge_to_main"
+          ? "Irreversible · Merges into main."
+          : "Irreversible · This memory cannot be restored."
+      }
+      highlighted={highlighted}
       onApprove={() => void onConfirm(message.id, "approve")}
       onEdit={() => {
         void onConfirm(message.id, "edit").then(onEditReply);
       }}
+      onReply={onReply}
     >
       {irreversibleAction === "merge_to_main" ? (
-        <p className="text-[16px] font-medium text-[var(--ui-foreground)]">
-          Merge{" "}
-          {mergePr ? (
-            <a
-              href={mergePr.url}
-              target="_blank"
-              rel="noreferrer"
-              data-testid="merge-pr-link"
-              className="cursor-pointer font-medium text-[var(--ui-foreground)] underline"
-            >
-              PR #{mergePr.number}
-            </a>
-          ) : (
-            "PR"
-          )}
-        </p>
+        <>
+          <p className="text-[16px] font-medium text-[var(--ui-foreground)]">
+            Merge{" "}
+            {mergePr ? (
+              <a
+                href={mergePr.url}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="merge-pr-link"
+                className="cursor-pointer font-medium text-[var(--ui-primary)]"
+              >
+                PR #{mergePr.number}
+              </a>
+            ) : (
+              "PR"
+            )}{" "}
+            into main?
+          </p>
+          {summary ? (
+            <p className="text-sm leading-relaxed text-[var(--ui-muted-foreground)]">
+              {summary}
+            </p>
+          ) : null}
+        </>
       ) : (
-        <p className="leading-relaxed">{summary || "Delete this memory"}</p>
+        <>
+          <strong className="text-[16px]">Delete this memory?</strong>
+          <p className="text-sm leading-relaxed text-[var(--ui-muted-foreground)]">
+            {summary || "Delete this memory"}
+          </p>
+        </>
       )}
     </DecisionCard>
   );
@@ -2073,14 +2231,18 @@ function ProjectPlanDecisionCard({
   message,
   pendingDecision,
   localDecision,
+  highlighted,
   onConfirm,
   onEditReply,
+  onReply,
 }: {
   message: ChatMessage;
   pendingDecision: ConfirmationDecision | null;
   localDecision: ConfirmationDecision | null;
+  highlighted: boolean;
   onConfirm: (planId: string, action: ConfirmationDecision) => Promise<void>;
   onEditReply: () => void;
+  onReply: () => void;
 }) {
   const planId = String(message.payload?.projectPlanId ?? "");
   const name = typeof message.payload?.name === "string" ? message.payload.name : "Project";
@@ -2104,6 +2266,17 @@ function ProjectPlanDecisionCard({
     : [];
   const decision = cardDecision(message, pendingDecision, localDecision);
   const showActions = !decision;
+  const taskCount = milestones.reduce(
+    (count, milestone) => count + (milestone.tasks ?? []).length,
+    0,
+  );
+  const summary = [
+    `${milestones.length} milestone${milestones.length === 1 ? "" : "s"}`,
+    `${taskCount} task${taskCount === 1 ? "" : "s"}`,
+    repoFullName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <DecisionCard
       testId="project-plan-card"
@@ -2113,74 +2286,39 @@ function ProjectPlanDecisionCard({
       editTestId="project-plan-edit"
       showActions={showActions}
       decision={decision}
+      highlighted={highlighted}
       onApprove={() => void onConfirm(planId, "approve")}
       onEdit={() => {
         void onConfirm(planId, "edit").then(onEditReply);
       }}
+      onReply={onReply}
     >
-      <MarkdownMessage className="text-[15px] font-semibold">{name}</MarkdownMessage>
-      {goal ? <MarkdownMessage className="text-sm">{goal}</MarkdownMessage> : null}
+      <strong className="text-[16px]">Approve the project plan?</strong>
+      <p className="text-[15px] font-medium">{plainTextFromMarkdown(name)}</p>
+      {goal ? (
+        <p className="text-sm text-[var(--ui-muted-foreground)]">
+          {plainTextFromMarkdown(goal)}
+        </p>
+      ) : null}
       {completionCriterion ? (
-        <MarkdownMessage className="text-sm text-[var(--ui-muted-foreground)]">
-          {`Done when: ${completionCriterion}`}
-        </MarkdownMessage>
+        <p className="sr-only">{`Done when: ${plainTextFromMarkdown(completionCriterion)}`}</p>
       ) : null}
-      {repoFullName ? (
-        <p className="text-sm text-[var(--ui-muted-foreground)]">Repository: {repoFullName}</p>
-      ) : null}
-      <ol className="flex flex-col gap-2">
-        {milestones.map((milestone, index) => (
-          <li key={`${milestone.title}-${index}`} className="text-sm">
-            <details open={milestones.length === 1}>
-              <summary className="flex cursor-pointer items-baseline justify-between gap-3">
-                <span>
-                  {index + 1}{" "}
-                  {plainTextFromMarkdown(milestone.title ?? "")}
-                </span>
-                <span className="shrink-0 text-[var(--ui-muted-foreground)]">
-                  {(milestone.tasks ?? []).length} task
-                  {(milestone.tasks ?? []).length === 1 ? "" : "s"}
-                </span>
-              </summary>
-              {milestone.completionCriterion ? (
-                <p className="mt-2 text-[var(--ui-muted-foreground)]">
-                  {milestone.completionCriterion}
-                </p>
-              ) : null}
-              <ul className="mt-2 flex flex-col gap-2">
-                {(milestone.tasks ?? []).map((task, taskIndex) => (
-                  <li
-                    key={`${task.intention ?? "task"}-${taskIndex}`}
-                    className="rounded-lg bg-[var(--ui-muted)] px-3 py-2"
-                    data-testid="project-plan-task"
-                  >
-                    <MarkdownMessage className="font-medium">
-                      {task.intention ?? ""}
-                    </MarkdownMessage>
-                    {task.endState ? (
-                      <MarkdownMessage className="mt-1 text-[var(--ui-muted-foreground)]">
-                        {`End state: ${task.endState}`}
-                      </MarkdownMessage>
-                    ) : null}
-                    {(task.steps ?? []).length > 0 ? (
-                      <ol className="mt-1 list-decimal pl-4 text-[var(--ui-muted-foreground)]">
-                        {(task.steps ?? []).map((step) => (
-                          <li key={step}>{step}</li>
-                        ))}
-                      </ol>
-                    ) : null}
-                    {repoFullName ? (
-                      <p className="mt-1 text-[var(--ui-muted-foreground)]">
-                        Pull request target: {repoFullName}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </li>
-        ))}
-      </ol>
+      <p className="text-sm text-[var(--ui-muted-foreground)]">{summary}</p>
+      <ul className="sr-only">
+        {milestones.flatMap((milestone, index) =>
+          (milestone.tasks ?? []).map((task, taskIndex) => (
+            <li
+              key={`${milestone.title}-${index}-${task.intention ?? taskIndex}`}
+              data-testid="project-plan-task"
+            >
+              {plainTextFromMarkdown(task.intention ?? "")}
+              {task.endState
+                ? ` End state: ${plainTextFromMarkdown(task.endState)}`
+                : ""}
+            </li>
+          )),
+        )}
+      </ul>
     </DecisionCard>
   );
 }
@@ -2192,8 +2330,10 @@ function TaskDecisionCard({
   tasksReady,
   pendingDecision,
   localDecision,
+  highlighted,
   onConfirm,
   onEditReply,
+  onReply,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
@@ -2201,8 +2341,10 @@ function TaskDecisionCard({
   tasksReady: boolean;
   pendingDecision: ConfirmationDecision | null;
   localDecision: ConfirmationDecision | null;
+  highlighted: boolean;
   onConfirm: (taskId: string, action: ConfirmationDecision) => Promise<void>;
   onEditReply: () => void;
+  onReply: () => void;
 }) {
   const steps = Array.isArray(message.payload?.steps)
     ? (message.payload?.steps as string[])
@@ -2211,6 +2353,10 @@ function TaskDecisionCard({
     typeof message.payload?.end_state === "string"
       ? message.payload.end_state
       : message.content;
+  const intention =
+    typeof message.payload?.intention === "string" && message.payload.intention.trim()
+      ? message.payload.intention
+      : taskIntention(message, tasks);
   const taskId = message.taskId ?? "";
   const task = tasks.find((row) => row.id === taskId);
   const latestConfirmationId = [...messages]
@@ -2232,6 +2378,7 @@ function TaskDecisionCard({
     task,
   });
   const showDecided = Boolean(decision) && !showActions;
+  const href = task ? taskHref(task) : `/tasks/${encodeURIComponent(taskId)}`;
 
   return (
     <DecisionCard
@@ -2245,20 +2392,136 @@ function TaskDecisionCard({
       editTestId="confirm-edit"
       showActions={showActions}
       decision={showDecided ? decision : showActions ? null : decision}
+      highlighted={highlighted}
       onApprove={() => void onConfirm(taskId, "approve")}
       onEdit={() => {
         void onConfirm(taskId, "edit").then(onEditReply);
       }}
+      onReply={onReply}
     >
-      <strong>Confirm end state</strong>
-      <MarkdownMessage className="leading-relaxed">{endState}</MarkdownMessage>
-      <ol className="list-decimal pl-5">
-        {steps.map((step) => (
-          <li key={step}>
-            <MarkdownMessage>{step}</MarkdownMessage>
-          </li>
-        ))}
-      </ol>
+      <strong className="text-[16px]">{planCardTitle(intention)}</strong>
+      <div className="flex items-baseline justify-between gap-3">
+        <p
+          data-testid="plan-card-summary"
+          className="text-sm text-[var(--ui-muted-foreground)]"
+        >
+          {planCardSummary({ steps, endState })}
+        </p>
+        <Link
+          href={href}
+          data-testid="plan-card-view"
+          className="shrink-0 text-sm font-medium text-[var(--ui-primary)]"
+        >
+          View plan ›
+        </Link>
+      </div>
+    </DecisionCard>
+  );
+}
+
+function taskIntention(message: ChatMessage, tasks: TaskRow[]): string {
+  const task = message.taskId
+    ? tasks.find((row) => row.id === message.taskId)
+    : undefined;
+  return task?.intention || message.content;
+}
+
+function RecoveryDecisionCard({
+  message,
+  tasks,
+  pendingDecision,
+  localDecision,
+  highlighted,
+  error,
+  onConfirm,
+  onEditReply,
+}: {
+  message: ChatMessage;
+  tasks: TaskRow[];
+  pendingDecision: ConfirmationDecision | null;
+  localDecision: ConfirmationDecision | null;
+  highlighted: boolean;
+  error: string | null;
+  onConfirm: (messageId: string, action: "approve" | "edit") => Promise<void>;
+  onEditReply: () => void;
+}) {
+  const payload = message.payload ?? {};
+  const decision = cardDecision(message, pendingDecision, localDecision);
+  const showActions = !decision;
+  const title = recoveryTitle(payload, message.content);
+  const reason =
+    typeof payload.reason === "string" && payload.reason.trim()
+      ? payload.reason.trim()
+      : message.content;
+  const note =
+    typeof payload.note === "string" && payload.note.trim()
+      ? payload.note.trim()
+      : null;
+  const attempts = recoveryAttempts(payload);
+  const task = message.taskId
+    ? tasks.find((row) => row.id === message.taskId)
+    : undefined;
+  const taskTitle =
+    (typeof payload.taskTitle === "string" && payload.taskTitle.trim()) ||
+    task?.intention ||
+    "Task";
+  const href = task
+    ? taskHref(task)
+    : message.taskId
+      ? `/tasks/${encodeURIComponent(message.taskId)}`
+      : null;
+
+  return (
+    <DecisionCard
+      testId="recovery-decision-card"
+      extraTestIds={{
+        "data-message-id": message.id,
+        "data-task-id": message.taskId ?? undefined,
+      }}
+      decidedTestId="recovery-confirm-decided"
+      approveTestId="recovery-confirm-approve"
+      editTestId="recovery-confirm-edit"
+      showActions={showActions}
+      decision={decision}
+      highlighted={highlighted}
+      failed
+      error={error}
+      onApprove={() => void onConfirm(message.id, "approve")}
+      onEdit={() => {
+        void onConfirm(message.id, "edit").then(onEditReply);
+      }}
+      onReply={onEditReply}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--ui-destructive)] text-[11px] font-semibold text-[var(--ui-background)]"
+        >
+          ×
+        </span>
+        <strong className="text-[16px]">{title}</strong>
+      </div>
+      <p className="text-sm leading-relaxed text-[var(--ui-muted-foreground)]">{reason}</p>
+      {note ? (
+        <p className="text-sm leading-relaxed text-[var(--ui-foreground)]">{note}</p>
+      ) : null}
+      <div className="flex items-baseline justify-between gap-3">
+        <p
+          data-testid="recovery-attempts"
+          className="text-sm text-[var(--ui-muted-foreground)]"
+        >
+          Tried {attempts} recovery option{attempts === 1 ? "" : "s"}
+        </p>
+        {href ? (
+          <Link
+            href={href}
+            data-testid="recovery-task-link"
+            className="shrink-0 text-sm font-medium text-[var(--ui-primary)]"
+          >
+            {taskTitle} ›
+          </Link>
+        ) : null}
+      </div>
     </DecisionCard>
   );
 }

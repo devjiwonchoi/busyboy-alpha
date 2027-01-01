@@ -27,6 +27,8 @@ import { DELETE as deleteConnector } from "@/app/api/connectors/[id]/route";
 import { POST as confirmConnectorAction } from "@/app/api/connectors/actions/[id]/confirm/route";
 import { POST as seedConnector } from "@/app/api/connectors/test-seed/route";
 import { POST as seedLegacyFixture } from "@/app/api/tasks/test-legacy-fixture/route";
+import { POST as seedRecoveryFixture } from "@/app/api/tasks/test-recovery-fixture/route";
+import { POST as confirmNeedsYou } from "@/app/api/needs-you/[id]/confirm/route";
 import { DELETE as deleteGithubInstallation } from "@/app/api/github/installations/[installationId]/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
@@ -185,6 +187,27 @@ describe("unauthenticated API and SSE routes", () => {
         )
       ).status,
     ).toBe(401);
+    expect(
+      (
+        await seedRecoveryFixture(
+          new Request("http://localhost/api/tasks/test-recovery-fixture", {
+            method: "POST",
+            body: JSON.stringify({}),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await confirmNeedsYou(
+          new Request("http://localhost/api/needs-you/abc/confirm", {
+            method: "POST",
+            body: JSON.stringify({ action: "approve" }),
+          }),
+          { params: Promise.resolve({ id: "abc" }) },
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("returns 401 for attachment download", async () => {
@@ -289,6 +312,27 @@ describe("unauthenticated API and SSE routes", () => {
     expect(isTestAuthEnabled()).toBe(false);
     env.NODE_ENV = previousNode;
     process.env.VERCEL_ENV = previousVercel;
+  });
+
+  it("hides the recovery fixture route in production even with test auth headers", async () => {
+    const previousNode = process.env.NODE_ENV;
+    const previousVercel = process.env.VERCEL_ENV;
+    const env = process.env as Record<string, string | undefined>;
+    env.NODE_ENV = "production";
+    process.env.VERCEL_ENV = "production";
+    process.env.BUSYBOY_TEST_AUTH = "1";
+    try {
+      const response = await seedRecoveryFixture(
+        authedRequest("http://localhost/api/tasks/test-recovery-fixture", {
+          method: "POST",
+          body: JSON.stringify({}),
+        }),
+      );
+      expect(response.status).toBe(404);
+    } finally {
+      env.NODE_ENV = previousNode;
+      process.env.VERCEL_ENV = previousVercel;
+    }
   });
 
   it("hides the legacy plan fixture route in production even with test auth headers", async () => {

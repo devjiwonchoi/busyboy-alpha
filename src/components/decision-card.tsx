@@ -24,10 +24,14 @@ export function DecisionCard({
   showActions,
   decision,
   irreversible,
+  irreversibleNote,
   error,
+  highlighted,
+  failed,
   children,
   onApprove,
   onEdit,
+  onReply,
 }: {
   testId: string;
   extraTestIds?: Record<string, string | undefined>;
@@ -37,25 +41,33 @@ export function DecisionCard({
   showActions: boolean;
   decision: ConfirmationDecision | null;
   irreversible?: boolean;
+  irreversibleNote?: string;
   error?: string | null;
+  highlighted?: boolean;
+  failed?: boolean;
   children: ReactNode;
   onApprove: () => void;
   onEdit: () => void;
+  onReply?: () => void;
 }) {
   return (
     <section
-      className={DECISION_CARD_CLASS}
+      className={`${DECISION_CARD_CLASS} group relative ${
+        highlighted ? "ring-2 ring-[var(--ui-primary)]" : ""
+      }`}
       data-testid={testId}
       data-decision-card=""
+      data-highlighted={highlighted ? "true" : undefined}
       {...extraTestIds}
     >
+      {failed ? <span data-failed-card="" className="sr-only">Failed</span> : null}
       {children}
       {irreversible ? (
         <p
           data-testid="decision-irreversible-note"
-          className="text-sm text-[var(--ui-muted-foreground)]"
+          className="text-sm text-[var(--ui-warning)]"
         >
-          This can&apos;t be undone
+          {irreversibleNote ?? "This can't be undone"}
         </p>
       ) : null}
       {error ? (
@@ -70,7 +82,7 @@ export function DecisionCard({
       {showActions ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            className={SECONDARY_ACTION_CLASS}
+            className={`${SECONDARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid={editTestId}
             onClick={onEdit}
@@ -78,7 +90,7 @@ export function DecisionCard({
             Edit
           </Button>
           <Button
-            className={`${PRIMARY_ACTION_CLASS} ml-auto`}
+            className={`${PRIMARY_ACTION_CLASS} flex-1`}
             style={{ minHeight: 44, minWidth: 44 }}
             data-testid={approveTestId}
             onClick={onApprove}
@@ -93,6 +105,18 @@ export function DecisionCard({
         >
           {decidedLabel(decision)}
         </p>
+      ) : null}
+      {onReply ? (
+        <button
+          type="button"
+          data-testid="message-reply"
+          aria-label="Reply"
+          title="Reply"
+          className="absolute -top-3 right-0 flex h-8 min-h-8 items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2 text-xs font-medium text-[var(--ui-foreground)] opacity-0 shadow-sm group-hover:opacity-100 group-focus-within:opacity-100"
+          onClick={onReply}
+        >
+          Reply
+        </button>
       ) : null}
     </section>
   );

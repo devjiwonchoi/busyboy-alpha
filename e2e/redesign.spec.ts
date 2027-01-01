@@ -50,11 +50,12 @@ test.describe("chat redesign isolated flows", () => {
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Edit" })).toHaveCount(1);
-    await expect(card.getByRole("button")).toHaveCount(2);
+    await expect(card.getByTestId("connector-confirm-approve")).toHaveCount(1);
+    await expect(card.getByTestId("connector-confirm-edit")).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Hold" })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Request Edit" })).toHaveCount(0);
     await expect(card.getByTestId("decision-irreversible-note")).toHaveText(
-      "This can't be undone",
+      "Irreversible · Merges into main.",
     );
     await expect(card.getByTestId("merge-pr-link")).toBeVisible();
     await expect(card.getByTestId("merge-pr-link")).toHaveAttribute(
@@ -121,5 +122,109 @@ test.describe("chat redesign isolated flows", () => {
     const sent = page.getByTestId("chat-bubble-user").filter({ hasText: follow });
     await expect(sent.getByTestId("message-quote")).toBeVisible();
     await expect(sent.getByTestId("message-quote")).toContainText("You");
+  });
+
+  test("plan card summarizes steps and links to the task detail page", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const seeded = await page.request.post("/api/tasks/test-recovery-fixture", {
+      headers: { "content-type": "application/json" },
+      data: { extraPlan: true },
+    });
+    expect(seeded.ok()).toBe(true);
+    const body = (await seeded.json()) as { planMessageId: string };
+    await page.reload();
+    const card = page.locator(
+      `[data-testid="confirmation-card"][data-message-id="${body.planMessageId}"]`,
+    );
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByTestId("plan-card-summary")).toHaveText(
+      "Steps 5 · End state 2",
+    );
+    const view = card.getByTestId("plan-card-view");
+    await expect(view).toHaveAttribute("href", /\/tasks\//);
+    await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+  });
+
+  test("exhausted recovery card and recovering status stay quiet until a decision", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const recovering = await page.request.post("/api/tasks/test-recovery-fixture", {
+      headers: { "content-type": "application/json" },
+      data: { recovering: true },
+    });
+    expect(recovering.ok()).toBe(true);
+    await page.reload();
+    const status = page.getByTestId("recovering-status");
+    await expect(status).toBeVisible({ timeout: 20_000 });
+    await expect(status).toContainText("Recovering daily task summary");
+    await expect(status.getByRole("button")).toHaveCount(0);
+
+    const exhausted = await page.request.post("/api/tasks/test-recovery-fixture", {
+      headers: { "content-type": "application/json" },
+      data: {},
+    });
+    expect(exhausted.ok()).toBe(true);
+    await page.reload();
+    const card = page.getByTestId("recovery-decision-card").last();
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toContainText("Reconnect GitHub?");
+    await expect(card).toContainText("Tried 3 recovery options");
+    await expect(card.getByTestId("recovery-task-link")).toHaveAttribute(
+      "href",
+      /\/tasks\//,
+    );
+    await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    await card.getByTestId("recovery-confirm-approve").click();
+    await expect(card.getByTestId("recovery-confirm-decided")).toHaveText("Approved", {
+      timeout: 20_000,
+    });
+  });
+
+  test("pinned needs-you strip jumps to one card and lists several", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const first = await page.request.post("/api/tasks/test-recovery-fixture", {
+      headers: { "content-type": "application/json" },
+      data: {},
+    });
+    expect(first.ok()).toBe(true);
+    await page.reload();
+    const strip = page.getByTestId("pinned-needs-you-single");
+    await expect(strip).toBeVisible({ timeout: 20_000 });
+    await expect(strip).toContainText("Reconnect GitHub");
+    await strip.click();
+    const card = page.getByTestId("recovery-decision-card");
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("data-highlighted", "true");
+
+    const second = await page.request.post("/api/tasks/test-recovery-fixture", {
+      headers: { "content-type": "application/json" },
+      data: { extraPlan: true },
+    });
+    expect(second.ok()).toBe(true);
+    await page.reload();
+    const multi = page.getByTestId("pinned-needs-you-multi");
+    await expect(multi).toBeVisible({ timeout: 20_000 });
+    await expect(multi).toContainText("need you");
+    await multi.click();
+    const sheet = page.getByTestId("pinned-needs-you-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId("pinned-needs-you-row").first()).toBeVisible();
+    await sheet.getByTestId("pinned-needs-you-row").first().click();
+    await expect(page.getByTestId("recovery-decision-card").first()).toHaveAttribute(
+      "data-highlighted",
+      "true",
+    );
+
+    await page.getByTestId("recovery-decision-card").last().getByTestId("recovery-confirm-approve").click();
+    await expect(
+      page.getByTestId("recovery-decision-card").last().getByTestId("recovery-confirm-decided"),
+    ).toHaveText("Approved", { timeout: 20_000 });
   });
 });

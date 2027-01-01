@@ -8,8 +8,14 @@ import {
 import {
   chatCardText,
   notificationTitle,
+  statusLineLinkLabel,
   statusLineText,
+  statusLineTitle,
 } from "@/lib/notifications/copy";
+import { planCardSummary, planCardTitle } from "@/lib/plan-card-summary";
+import { parseNeedsYouAction } from "@/lib/needs-you-action";
+import { recoveryAttempts, recoveryTitle } from "@/lib/recovery-chat";
+import { pendingDecisionItem } from "@/lib/pending-decision-items";
 
 describe("reply quotes", () => {
   it("builds a chip label and model context from a quoted message", () => {
@@ -35,5 +41,84 @@ describe("status copy", () => {
     const text = chatCardText({ type: "needs_you", refNumber: 4 });
     expect(text.startsWith(notificationTitle("needs_you"))).toBe(false);
     expect(statusLineText(`Needs You. ${text}`, "needs_you")).toBe(text);
+    expect(statusLineTitle("Approve or edit #12.", "pr_ready")).toBe(
+      "PR ready for review",
+    );
+    expect(
+      statusLineLinkLabel({
+        href: "https://github.com/devjiwonchoi/busyboy-alpha/pull/59",
+        eventType: "pr_ready",
+      }),
+    ).toBe("PR #59");
+  });
+});
+
+describe("plan and recovery cards", () => {
+  it("summarizes steps and end-state lines", () => {
+    expect(planCardTitle("Write local setup guide")).toBe(
+      "Start: Write local setup guide",
+    );
+    expect(
+      planCardSummary({
+        steps: ["a", "b", "c", "d", "e"],
+        endState: "One.\nTwo.",
+      }),
+    ).toBe("Steps 5 · End state 2");
+  });
+
+  it("reads the structured needs-you action", () => {
+    const action = parseNeedsYouAction({
+      label: "Reconnect GitHub",
+      kind: "reconnect_github",
+      reason: "GitHub rejected the current credentials.",
+      payload: { href: "/settings" },
+      attempts: [
+        { what: "retry", outcome: "failed", at: "2027-01-01T00:00:00.000Z" },
+        { what: "fresh_sandbox", outcome: "failed", at: "2027-01-01T00:01:00.000Z" },
+        { what: "switch_runner", outcome: "failed", at: "2027-01-01T00:02:00.000Z" },
+      ],
+    });
+    expect(action?.kind).toBe("reconnect_github");
+    expect(
+      recoveryAttempts({
+        needsYouAction: action,
+      }),
+    ).toBe(3);
+    expect(
+      recoveryTitle(
+        {
+          needsYouAction: {
+            label: "Reconnect GitHub",
+            kind: "reconnect_github",
+            reason: "GitHub rejected the current credentials.",
+            payload: { href: "/settings" },
+            attempts: [],
+          },
+        },
+        "fallback",
+      ),
+    ).toBe("Reconnect GitHub?");
+    expect(
+      pendingDecisionItem(
+        {
+          id: "m1",
+          kind: "confirmation",
+          content: "expired",
+          taskId: "t1",
+          payload: {
+            recoveryExhausted: true,
+            taskTitle: "Daily task summary",
+            needsYouAction: {
+              label: "Reconnect GitHub",
+              kind: "reconnect_github",
+              reason: "GitHub rejected the current credentials.",
+              payload: { href: "/settings" },
+              attempts: [],
+            },
+          },
+        },
+        [{ id: "t1", intention: "Daily task summary" }],
+      ).label,
+    ).toBe("Reconnect GitHub");
   });
 });

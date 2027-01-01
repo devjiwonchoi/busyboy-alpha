@@ -6,10 +6,12 @@ export function ReplyQuoteBlock({ quote }: { quote: ReplyQuote }) {
   return (
     <div
       data-testid="message-quote"
-      className="mb-2 rounded-xl border-l-2 border-[var(--ui-border)] bg-[var(--ui-background)] px-2.5 py-1.5 text-sm text-[var(--ui-muted-foreground)]"
+      className="mb-2 rounded-xl border-l-2 border-[var(--ui-primary)] bg-[var(--ui-background)] px-2.5 py-1.5 text-sm text-[var(--ui-muted-foreground)]"
     >
-      <p className="font-medium text-[var(--ui-foreground)]">{quote.author}</p>
-      <p className="line-clamp-2 break-words [overflow-wrap:anywhere]">{quote.snippet}</p>
+      <p className="font-medium text-[var(--ui-primary)]">
+        {quote.author} · {quote.snippet}
+      </p>
+      <p className="line-clamp-2 break-words [overflow-wrap:anywhere]">{quote.content}</p>
     </div>
   );
 }
@@ -24,11 +26,14 @@ export function ReplyChip({
   return (
     <div
       data-testid="reply-chip"
-      className="flex min-h-11 items-center gap-2 rounded-2xl bg-[var(--ui-muted)] px-3 py-1.5 text-sm text-[var(--ui-foreground)]"
+      className="flex min-h-11 items-start gap-2 rounded-2xl bg-[var(--ui-muted)] px-3 py-2 text-sm text-[var(--ui-foreground)]"
     >
-      <p className="min-w-0 flex-1 truncate">
-        Replying to {quote.author} · {quote.snippet}
-      </p>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium text-[var(--ui-primary)]">
+          Replying to {quote.author} · {quote.snippet}
+        </p>
+        <p className="truncate text-[var(--ui-muted-foreground)]">{quote.content}</p>
+      </div>
       <button
         type="button"
         data-testid="reply-chip-clear"
