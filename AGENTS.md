@@ -51,7 +51,7 @@ Every PR must keep these green:
 - `pnpm test:e2e` (Playwright, 390x844)
 - `pnpm build`
 
-CI keeps that full suite on every pull request. Jobs run in parallel, unit and mobile E2E files/tests are split by measured duration, and the required check remains `quality`. New unit files and E2E tests are picked up automatically; unknown durations go to the currently lightest shard. `pnpm install` sets `core.hooksPath` to `.githooks`, so pre-push runs ESLint on changed JS/TS files and `pnpm typecheck`.
+CI keeps the full suite on `main`. Pull requests still run lint, typecheck, build, the full Playwright suite, and unit tests; unit shards may use Vitest `--changed` against the PR base unless the diff touches lockfiles, CI, scripts, DB schema, or test setup. Jobs run in parallel, unit files and mobile E2E tests are split by measured duration, and the required check remains `quality`. New unit files and E2E tests are picked up automatically; unknown durations go to the currently lightest shard. `pnpm install` sets `core.hooksPath` to `.githooks`, so pre-push runs ESLint on changed JS/TS files and `pnpm typecheck`.
 
 Security regressions that must stay covered: unauthenticated `401` on API/SSE, cross-user isolation, rejection of unapproved execution, worker tool/budget caps, project memory sharing between concurrent tasks, and read-only GitHub access that stays on `contents:read`, allowed repos, size limits, and token redaction. Schema upgrade guards that must stay covered: upgrade-from-base on a live Postgres created by the PR base commit, `SCHEMA_SQL` structure plus double DB init, and the post-deploy production smoke.
 
