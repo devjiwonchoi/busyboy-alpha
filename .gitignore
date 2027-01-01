@@ -32,6 +32,9 @@
 .pglite-e2e-attachments/
 .pglite-e2e-upgrade/
 .pglite-verify/
+.pglite-dev/
+.pglite-dev-contract/
+.pglite-measure/
 
 # local attachment store
 .attachments/
@@ -43,6 +46,7 @@
 .attachments-e2e-attachments/
 .attachments-e2e-upgrade/
 .attachments-test/
+.attachments-dev-contract/
 
 # misc
 .DS_Store

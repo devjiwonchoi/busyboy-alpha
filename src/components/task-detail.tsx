@@ -7,8 +7,12 @@ import {
   SelectTrigger,
 } from "@ui-sdk/react/select";
 import { StatusPill } from "@/components/status-pill";
-import { TaskContract } from "@/components/task-contract";
 import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { TaskContract } from "@/components/task-contract";
+import {
+  taskContractShowAlign,
+  taskContractSteps,
+} from "@/lib/task-contract-view";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -32,14 +36,24 @@ import {
   loopStepperIndex,
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
-import {
-  taskContractSteps,
-  type TaskCheckProgress,
-  type TaskStepProgress,
-} from "@/lib/task-contract";
 import Link from "next/link";
 
-export type { TaskCheckProgress, TaskStepProgress };
+export type TaskStepProgress = {
+  id: string;
+  sortOrder: number;
+  title: string;
+  status: string;
+  recoveryNote?: string | null;
+};
+
+export type TaskCheckProgress = {
+  id: string;
+  sortOrder: number;
+  criterion: string;
+  status: string;
+  checker: string;
+  howChecked?: string | null;
+};
 
 export type TaskDetailModel = {
   id: string;
@@ -126,11 +140,7 @@ export function TaskDetail({
   const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
   const lifecycle = loopStepperIndex(task.loopPhase, status);
   const steps = taskContractSteps(task);
-  const showAlign =
-    status === "needs_you" &&
-    !task.editRequested &&
-    !canRetryTask(task) &&
-    !storedAction;
+  const showAlign = taskContractShowAlign(task);
   const title = task.shortTitle?.trim() || taskTitle(task);
   const failureText = (action?.reason || task.loopError || task.result || "").trim();
   const attemptCount = action?.attempts?.length ?? 0;
@@ -252,7 +262,12 @@ export function TaskDetail({
             </div>
           </header>
 
-          <TaskContract task={task} />
+          <TaskContract
+            task={task}
+            interactive
+            showAlign={showAlign}
+            taskHref={(suffix) => taskHref(task, suffix)}
+          />
 
           {prLink ? (
             <section>
