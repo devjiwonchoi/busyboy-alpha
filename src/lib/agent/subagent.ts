@@ -35,6 +35,7 @@ import {
   defaultNextLine,
   fallbackOutcome,
   parseGithubPullUrl,
+  stripHarnessLogs,
   type StructuredTaskResult,
 } from "../task-result";
 import { generateTaskOutcome } from "./outcome";
@@ -136,6 +137,8 @@ function structuredResult(input: {
   prState?: StructuredTaskResult["prState"];
   ciState?: StructuredTaskResult["ciState"];
   next?: string | null;
+  deliverable?: string | null;
+  sources?: StructuredTaskResult["sources"];
 }): StructuredTaskResult {
   return {
     outcome:
@@ -158,6 +161,8 @@ function structuredResult(input: {
           })
         : input.next,
     kind: input.kind,
+    deliverable: input.deliverable ?? null,
+    sources: input.sources,
   };
 }
 
@@ -563,12 +568,22 @@ async function runMockSubAgent(userId: string, taskId: string) {
     diffSummary: wantsPr ? "1 path updated" : "no file changes",
     allowModel: false,
   });
+  const writtenNote = wantsPr
+    ? ""
+    : [
+        `Written result for ${finished?.intention ?? "this task"}.`,
+        finished?.endState ?? "",
+        "The full note is in this chat message.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
   const structured = structuredResult({
     kind: "done",
     outcome,
     prUrl,
     prState: prUrl ? "open" : "none",
     ciState: prUrl ? "pending" : "none",
+    deliverable: writtenNote || null,
   });
   const summary = composeChatTaskResult(structured);
   const detail = wantsPr
@@ -579,7 +594,10 @@ async function runMockSubAgent(userId: string, taskId: string) {
         diffStat: " README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
         commandsRun: ["write_file README.md", "pnpm test"],
       })
-    : summary;
+    : composeTaskDetailResult({
+        chatResult: summary,
+        narrative: writtenNote,
+      });
   const screenshots = wantsScreenshot
     ? await persistTaskScreenshots({
         userId,
@@ -1076,7 +1094,18 @@ async function runSandboxSubAgent(
     return monitored.chat;
   }
 
-  const structured = result.structured;
+  const repoTask = taskTargetsRepository(task);
+  const structured = {
+    ...result.structured,
+    deliverable: repoTask
+      ? result.structured.deliverable
+      : result.structured.deliverable || stripHarnessLogs(result.detail),
+    sources: repoTask
+      ? result.structured.sources
+      : result.structured.sources?.length
+        ? result.structured.sources
+        : retrieval.sources,
+  };
   const chatResult = composeChatTaskResult(structured);
   const chatScreenshot = result.screenshotAttachments?.[0] ?? null;
   await completeTaskAndFanOut(userId, taskId, detailResult);

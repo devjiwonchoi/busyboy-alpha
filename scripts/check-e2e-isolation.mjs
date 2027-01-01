@@ -18,6 +18,7 @@ const isolatedSpecs = new Set([
   "overlapping-plans.spec.ts",
   "stale-reply.spec.ts",
   "research.spec.ts",
+  "non-repo-deliverable.spec.ts",
   "tasks.spec.ts",
   "web-search.spec.ts",
   "z-connectors.spec.ts",
