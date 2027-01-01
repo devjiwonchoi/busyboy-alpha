@@ -56,6 +56,20 @@ describe("reply progress", () => {
     expect(turns.map((turn) => turn.userMessageId)).toEqual(["u1"]);
   });
 
+  it("does not let an unlabeled later reply close an older overlapping turn", () => {
+    const turns = openReplyTurns([
+      { id: "u1", role: "user", kind: "user", content: "first" },
+      { id: "u2", role: "user", kind: "user", content: "second" },
+      {
+        id: "a2",
+        role: "assistant",
+        kind: "assistant",
+        content: "reply two",
+      },
+    ]);
+    expect(turns.map((turn) => turn.userMessageId)).toEqual(["u1", "u2"]);
+  });
+
   it("does not let a task follow-up close a later unanswered chat turn", () => {
     const turns = openReplyTurns([
       { id: "u1", role: "user", kind: "user", content: "plan this" },

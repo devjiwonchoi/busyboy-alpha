@@ -578,13 +578,18 @@ export function ChatApp({
   }, [focusCardId, focusReplyReady]);
 
   useEffect(() => {
-    if (!tasks.some((task) => task.status === "in_progress")) return;
+    if (
+      openTurns.length === 0 &&
+      !tasks.some((task) => task.status === "in_progress")
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
       void refreshTasks();
       void refreshMessages();
     }, 4_000);
     return () => window.clearInterval(timer);
-  }, [refreshMessages, refreshTasks, tasks]);
+  }, [openTurns.length, refreshMessages, refreshTasks, tasks]);
 
   useEffect(() => {
     if (view !== "chat" || focusedCard.current) return;

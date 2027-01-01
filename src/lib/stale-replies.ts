@@ -4,9 +4,8 @@ import { createScopedDb } from "./db/scoped";
 import { formatErrorForUser } from "./format-error";
 import {
   inReplyToId,
-  isReplyProgressMessage,
   isUserChatMessage,
-  openReplyTurns,
+  messageHasFinalReply,
   withInReplyTo,
 } from "./reply-progress";
 
@@ -30,23 +29,15 @@ function messageTime(value: Date | string | null | undefined): number {
 export async function resolveStalePendingReplies(userId: string, now = Date.now()) {
   const db = createScopedDb(userId);
   const rows = await db.listMainMessages();
-  const openTurns = openReplyTurns(rows);
-  if (openTurns.length === 0) return rows;
-
   const timeout = staleReplyMs();
-  for (const turn of openTurns) {
-    const userMessage = rows.find((row) => row.id === turn.userMessageId);
-    if (!userMessage || !isUserChatMessage(userMessage)) continue;
 
-    const alreadyClosed = rows.some((row) => {
-      if (isReplyProgressMessage(row) || isUserChatMessage(row)) return false;
-      return inReplyToId(row.payload) === turn.userMessageId;
-    });
-    if (alreadyClosed) continue;
+  for (const userMessage of rows) {
+    if (!isUserChatMessage(userMessage)) continue;
+    if (messageHasFinalReply(rows, userMessage.id)) continue;
 
     const related = rows.filter(
       (row) =>
-        row.id === turn.userMessageId || inReplyToId(row.payload) === turn.userMessageId,
+        row.id === userMessage.id || inReplyToId(row.payload) === userMessage.id,
     );
     const lastActivity = Math.max(
       messageTime(userMessage.createdAt),
@@ -59,11 +50,12 @@ export async function resolveStalePendingReplies(userId: string, now = Date.now(
       role: "assistant",
       kind: "error",
       content: formatted.content || STALE_REPLY_ERROR,
-      payload: withInReplyTo(turn.userMessageId, {
+      payload: withInReplyTo(userMessage.id, {
         errorName: formatted.errorName,
         statusCode: formatted.statusCode ?? null,
         message: STALE_REPLY_ERROR,
         staleReply: true,
+        recovery: "resend",
       }),
     });
   }
