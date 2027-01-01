@@ -36,7 +36,6 @@ import {
   taskFromConfirmation,
 } from "@/lib/live-tasks";
 import {
-  needsYouTaskCount,
   workingTaskCount,
   type TaskPriority,
   type TaskStatus,
@@ -204,7 +203,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   }, [testAuth]);
 
   const working = workingTaskCount(tasks);
-  const needsYou = needsYouTaskCount(tasks);
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
     openTurns.map((turn) => [turn.userMessageId, turn]),
