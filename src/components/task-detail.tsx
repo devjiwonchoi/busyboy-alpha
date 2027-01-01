@@ -51,7 +51,7 @@ export type TaskDetailModel = {
 };
 
 const PICKER_CLASS =
-  "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-black/8 bg-white px-2.5";
+  "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2.5";
 
 function statusLabel(status: string) {
   const normalized = normalizeStatus(status);
@@ -95,7 +95,7 @@ export function TaskDetail({
     <div
       data-testid="task-detail"
       data-task-id={task.id}
-      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="hidden px-5 pt-6 md:block md:px-10">
         <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
@@ -106,7 +106,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="parent-link"
-              className="mb-3 min-h-11 cursor-pointer self-start text-left text-sm text-[#777772]"
+              className="mb-3 min-h-11 cursor-pointer self-start text-left text-sm text-[var(--ui-muted-foreground)]"
               style={{ minHeight: 44 }}
               onClick={() => onOpen(parent.id)}
             >
@@ -117,7 +117,7 @@ export function TaskDetail({
           <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
             {taskTitle(task)}
           </h1>
-          <div className="mt-3 text-[16px] leading-[1.45] text-[#777772]">
+          <div className="mt-3 text-[16px] leading-[1.45] text-[var(--ui-muted-foreground)]">
             <MarkdownMessage>{task.endState}</MarkdownMessage>
           </div>
 
@@ -126,7 +126,7 @@ export function TaskDetail({
             <a
               data-testid="task-loop-pr"
               href={prLink.url}
-              className="mt-2 cursor-pointer text-[16px] text-[#3154d5] no-underline hover:underline"
+              className="mt-2 cursor-pointer text-[16px] text-[var(--ui-foreground)] no-underline hover:underline"
               target="_blank"
               rel="noreferrer"
             >
@@ -137,7 +137,7 @@ export function TaskDetail({
           {ready ? (
             <Link
               href="/"
-              className="mt-6 inline-flex min-h-11 w-fit cursor-pointer items-center rounded-xl bg-[#3154d5] px-4 text-[15px] font-semibold text-white no-underline hover:bg-[#2746b8]"
+              className="mt-6 inline-flex min-h-11 w-fit cursor-pointer items-center rounded-xl bg-[var(--ui-primary)] px-4 text-[15px] font-semibold text-[var(--ui-primary-foreground)] no-underline hover:opacity-90"
               style={{ minHeight: 44 }}
             >
               Approve merge
@@ -179,7 +179,7 @@ export function TaskDetail({
                 ))}
               </SelectContent>
             </Select>
-            <span className="text-[#777772]">·</span>
+            <span className="text-[var(--ui-muted-foreground)]">·</span>
             <Select
               value={priority}
               onValueChange={(value) => {
@@ -212,13 +212,13 @@ export function TaskDetail({
           </div>
 
           {task.headBranch || task.ciState || task.loopError ? (
-            <div data-testid="task-loop" className="mt-4 text-sm text-[#777772]">
+            <div data-testid="task-loop" className="mt-4 text-sm text-[var(--ui-muted-foreground)]">
               {task.headBranch ? (
                 <p data-testid="task-loop-branch">Branch: {task.headBranch}</p>
               ) : null}
               {task.ciState ? <p data-testid="task-loop-ci">CI: {task.ciState}</p> : null}
               {task.loopError ? (
-                <p data-testid="task-loop-error" role="alert" className="text-red-700">
+                <p data-testid="task-loop-error" role="alert" className="text-[var(--ui-destructive)]">
                   {task.loopError}
                 </p>
               ) : null}
@@ -235,7 +235,7 @@ export function TaskDetail({
 
           {task.screenshots && task.screenshots.length > 0 ? (
             <div data-testid="task-screenshots" className="mt-4 flex flex-col gap-2">
-              <h2 className="text-sm text-[#777772]">Screenshots</h2>
+              <h2 className="text-sm text-[var(--ui-muted-foreground)]">Screenshots</h2>
               <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
@@ -244,7 +244,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-retry"
-              className="mt-4 min-h-11 cursor-pointer self-start rounded-full border border-black/8 bg-white px-4 text-sm font-medium"
+              className="mt-4 min-h-11 cursor-pointer self-start rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 text-sm font-medium"
               style={{ minHeight: 44 }}
               disabled={retrying}
               onClick={onRetry}
@@ -276,7 +276,7 @@ export function TaskDetail({
 
           {childTasks.length > 0 ? (
             <div data-testid="next-tasks" className="mt-4 flex flex-col gap-1">
-              <h2 className="text-sm text-[#777772]">Next tasks</h2>
+              <h2 className="text-sm text-[var(--ui-muted-foreground)]">Next tasks</h2>
               {childTasks.map((child) => (
                 <button
                   key={child.id}

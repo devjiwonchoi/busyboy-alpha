@@ -27,6 +27,8 @@ body {
   height: 100dvh;
   margin: 0;
   overflow-x: hidden;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
 }
