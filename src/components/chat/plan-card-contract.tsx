@@ -102,7 +102,7 @@ function markLabel(mark: PlanCardMark): string {
   return "Pending";
 }
 
-/** Chat-only contract block until PR #86's detail contract component can be imported. */
+/** Fallback contract block used until the live task row is available. */
 export function PlanCardContract({ task }: { task: PlanCardContractModel }) {
   const endLines = planCardEndStateLines(task.endState);
   const steps = planCardSteps(task.steps);

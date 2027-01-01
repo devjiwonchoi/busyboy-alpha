@@ -16,6 +16,7 @@ import { CapabilitiesView } from "@/components/capabilities-view";
 import { ChangePasswordView } from "@/components/change-password-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
+import { TaskContract } from "@/components/task-contract";
 import {
   PlanCardContract,
   planCardContractFromTask,
@@ -2554,7 +2555,11 @@ function TaskDecisionCard({
             ›
           </span>
         </span>
-        <PlanCardContract task={contract} />
+        {task ? (
+          <TaskContract task={task} linked={false} />
+        ) : (
+          <PlanCardContract task={contract} />
+        )}
       </Link>
     </DecisionCard>
   );

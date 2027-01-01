@@ -451,7 +451,10 @@ test.describe("Tasks list screenshots", () => {
       await expect(
         page.getByTestId("task-primary-action").or(page.getByTestId("task-retry")),
       ).toBeVisible();
-      await expect(page.getByText("Automatic recovery ran out of attempts")).toBeVisible();
+      await expect(
+        page.getByTestId("task-detail").getByText(/Diagnosis could not name/),
+      ).toBeVisible();
+      await expect(page.getByTestId("task-loop-error")).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-exhausted.png`);
     }
   });

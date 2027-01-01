@@ -7,6 +7,7 @@ import {
   SelectTrigger,
 } from "@ui-sdk/react/select";
 import { StatusPill } from "@/components/status-pill";
+import { TaskContract } from "@/components/task-contract";
 import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import {
   PRIORITY_LABELS,
@@ -31,24 +32,14 @@ import {
   loopStepperIndex,
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
+import {
+  taskContractSteps,
+  type TaskCheckProgress,
+  type TaskStepProgress,
+} from "@/lib/task-contract";
 import Link from "next/link";
 
-export type TaskStepProgress = {
-  id: string;
-  sortOrder: number;
-  title: string;
-  status: string;
-  recoveryNote?: string | null;
-};
-
-export type TaskCheckProgress = {
-  id: string;
-  sortOrder: number;
-  criterion: string;
-  status: string;
-  checker: string;
-  howChecked?: string | null;
-};
+export type { TaskCheckProgress, TaskStepProgress };
 
 export type TaskDetailModel = {
   id: string;
@@ -84,20 +75,6 @@ const LOOP_LABELS = ["Align", "Iterate", "Moniterate", "Ready", "Retro"] as cons
 
 const PICKER_CLASS =
   "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2.5";
-
-function stepIcon(status: string): StatusIconKind {
-  if (status === "done") return "done";
-  if (status === "failed") return "failed";
-  if (status === "stalled") return "stalled";
-  if (status === "running") return "running";
-  return "pending";
-}
-
-function checkIcon(status: string): StatusIconKind {
-  if (status === "pass") return "done";
-  if (status === "fail") return "failed";
-  return "pending";
-}
 
 function taskHref(task: { id: string; refNumber: number }, suffix = "") {
   return `/tasks/${task.refNumber}${suffix}`;
@@ -148,42 +125,7 @@ export function TaskDetail({
     action?.type === "reconnect_github";
   const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
   const lifecycle = loopStepperIndex(task.loopPhase, status);
-  const steps =
-    task.stepProgress && task.stepProgress.length > 0
-      ? task.stepProgress
-      : task.steps.map((title, index) => ({
-          id: `${task.id}-step-${index}`,
-          sortOrder: index,
-          title,
-          status:
-            status === "done" || index < task.currentStep
-              ? "done"
-              : failed && index === task.currentStep
-                ? "failed"
-                : index === task.currentStep && status === "in_progress"
-                  ? stalled
-                    ? "stalled"
-                    : "running"
-                  : "pending",
-          recoveryNote: null,
-        }));
-  const checks =
-    task.checks && task.checks.length > 0
-      ? task.checks
-      : [
-          {
-            id: `${task.id}-check-0`,
-            sortOrder: 0,
-            criterion: task.endState,
-            status:
-              status === "done" || status === "ready_for_review"
-                ? "pass"
-                : failed
-                  ? "fail"
-                  : "pending",
-            checker: "auto",
-          },
-        ];
+  const steps = taskContractSteps(task);
   const showAlign =
     status === "needs_you" &&
     !task.editRequested &&
@@ -197,7 +139,7 @@ export function TaskDetail({
     <div
       data-testid="task-detail"
       data-task-id={task.id}
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="px-5 pt-4">
         <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
@@ -310,94 +252,7 @@ export function TaskDetail({
             </div>
           </header>
 
-          <section>
-            <h2 className="mb-2 text-[17px] leading-6 font-bold">Intention</h2>
-            <p className="text-[16px] leading-[22px]">{task.intention}</p>
-          </section>
-
-          <section>
-            <h2 className="mb-2 text-[17px] leading-6 font-bold">End state</h2>
-            <ul className="flex flex-col">
-              {checks.map((check) => {
-                const tappable =
-                  !showAlign &&
-                  (check.status !== "pending" || check.checker === "human");
-                const inner = (
-                  <>
-                    <StatusIcon kind={checkIcon(check.status)} />
-                    <span className="min-w-0 flex-1 text-[15px] leading-5 md:text-[17px]">
-                      {check.criterion}
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={check.id} className="min-h-[30px]">
-                    {!tappable ? (
-                      <div className="flex min-h-[30px] items-center gap-3">{inner}</div>
-                    ) : (
-                      <Link
-                        href={taskHref(task, `/checks/${check.id}`)}
-                        data-testid="task-check-row"
-                        className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
-                      >
-                        {inner}
-                        <RowChevron />
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="mb-2 text-[17px] leading-6 font-bold">Steps</h2>
-            <ol data-testid="task-steps" className="flex flex-col">
-              {steps.map((step) => {
-                const pending = step.status === "pending";
-                const running = step.status === "running";
-                const inner = (
-                  <>
-                    <StatusIcon kind={stepIcon(step.status)} />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={`block text-[16px] leading-5 md:text-[17px] ${
-                          running || step.status === "failed" || step.status === "stalled"
-                            ? "font-semibold text-[var(--ui-foreground)]"
-                            : step.status === "done"
-                              ? "text-[var(--ui-muted-foreground)]"
-                              : "text-[var(--ui-foreground)]"
-                        }`}
-                      >
-                        {step.title}
-                      </span>
-                      {step.recoveryNote ? (
-                        <span className="mt-0.5 block text-[13px] leading-[18px] font-normal text-[var(--ui-muted-foreground)]">
-                          {step.recoveryNote}
-                        </span>
-                      ) : null}
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={step.id} className="min-h-[30px]">
-                    {pending ? (
-                      <div className="flex min-h-[30px] items-center gap-3">{inner}</div>
-                    ) : (
-                      <Link
-                        href={taskHref(task, `/steps/${step.id}`)}
-                        data-testid="task-step-row"
-                        className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
-                      >
-                        {inner}
-                        <RowChevron />
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
+          <TaskContract task={task} />
 
           {prLink ? (
             <section>
@@ -558,7 +413,7 @@ export function TaskDetail({
       </div>
 
       {recovering ? null : showAlign ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
+        <div className="relative z-10 shrink-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
           <div className="mx-auto grid w-full max-w-[760px] grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -579,7 +434,7 @@ export function TaskDetail({
           </div>
         </div>
       ) : action ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
+        <div className="relative z-10 shrink-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
           <div className="mx-auto w-full max-w-[760px]">
             {action.type === "retry" ? (
               <button
