@@ -363,3 +363,12 @@ test.describe("real Better Auth 390x844", () => {
     await context.close();
   });
 });
+
+test("sign-in never puts credentials in the URL", async ({ page }) => {
+  await page.goto("/sign-in");
+  await expect(page.locator("form")).toHaveAttribute("method", "post");
+  await submitSignIn(page, ALLOWED_EMAIL, WRONG_PASSWORD);
+  await expectSignInError(page);
+  expect(page.url()).not.toContain("password");
+  expect(page.url()).not.toContain(encodeURIComponent(ALLOWED_EMAIL));
+});
