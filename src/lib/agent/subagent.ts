@@ -29,6 +29,7 @@ import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
+import { CloudSandboxRunner, runLeasedTaskStep, withTaskLease } from "../runner";
 import { retrievePublicWeb } from "./web-tools";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
@@ -596,7 +597,6 @@ async function runSandboxSubAgent(
     payload: { index: 0, sharedMemories: shared, mode: "sandbox" },
   });
 
-  const runner = options.runTaskInSandbox ?? runTaskInSandbox;
   const repoFullName =
     task.repoFullName?.trim() ||
     extractGithubRepoFullName(
@@ -678,17 +678,7 @@ async function runSandboxSubAgent(
     headBranch: publishTarget.branch,
     repoFullName,
   });
-  const result = await runner({
-    taskId,
-    userId,
-    intention: task.intention,
-    endState: task.endState,
-    steps: task.steps,
-    typedRequest,
-    retrieval,
-    projectMemory: shared,
-    repoUrl,
-    repoFullName,
+  const cloudRunnerOptions = {
     timeoutMs: getSandboxTimeoutMs(),
     maxSteps: getSandboxMaxSteps(),
     sandboxFactory: options.sandboxFactory,
@@ -698,10 +688,31 @@ async function runSandboxSubAgent(
     githubToken,
     githubReadToken,
     fetchFn: options.fetchFn,
-    attachments,
-    targetBranch: publishTarget.branch,
-    reuseExisting: publishTarget.reuseExisting,
-    prNumber: publishTarget.prNumber,
+    runTaskInSandbox: options.runTaskInSandbox,
+  };
+  const result = await runLeasedTaskStep({
+    userId,
+    taskId,
+    createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
+    step: {
+      intention: task.intention,
+      endState: task.endState,
+      steps: task.steps,
+      context: {
+        typedRequest,
+        retrieval,
+        projectMemory: shared,
+        repoUrl,
+        repoFullName,
+        attachments,
+        reuseExisting: publishTarget.reuseExisting || Boolean(task.headCommit),
+        prNumber: publishTarget.prNumber,
+      },
+      checkpoint: {
+        branch: publishTarget.branch,
+        commit: task.headCommit ?? null,
+      },
+    },
   });
 
   if (result.memoryNote) {
@@ -857,29 +868,30 @@ async function runSandboxSubAgent(
         if (!(await taskApprovalStillActive(userId, taskId))) {
           return { published: false, detail: detailResult };
         }
-        const retried = await runner({
-          taskId,
+        const latest = await db.getTask(taskId);
+        const retried = await runLeasedTaskStep({
           userId,
-          intention: task.intention,
-          endState: task.endState,
-          steps: task.steps,
-          projectMemory: shared,
-          repoUrl,
-          repoFullName,
-          timeoutMs: getSandboxTimeoutMs(),
-          maxSteps: getSandboxMaxSteps(),
-          sandboxFactory: options.sandboxFactory,
-          generateTextFn: options.generateTextFn,
-          generateOutcomeFn: options.generateOutcomeFn,
-          model: options.model,
-          githubToken,
-          githubReadToken,
-          fetchFn: options.fetchFn,
-          attachments,
-          targetBranch: result.branch || publishTarget.branch,
-          reuseExisting: true,
-          prNumber: publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
-          ciLogs: logs,
+          taskId,
+          createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
+          step: {
+            intention: task.intention,
+            endState: task.endState,
+            steps: task.steps,
+            context: {
+              projectMemory: shared,
+              repoUrl,
+              repoFullName,
+              attachments,
+              reuseExisting: true,
+              prNumber:
+                publishTarget.prNumber ?? parseGithubPullUrl(result.prUrl)?.number ?? null,
+              ciLogs: logs,
+            },
+            checkpoint: {
+              branch: result.branch || publishTarget.branch,
+              commit: latest?.headCommit ?? result.commit ?? null,
+            },
+          },
         });
         return {
           published: Boolean(retried.prUrl),
@@ -1033,7 +1045,12 @@ export async function runSubAgent(
       }
       return await runWithUsageContext(
         { userId, taskId, role: "worker" },
-        () => runMockSubAgent(userId, taskId),
+        () =>
+          withTaskLease({
+            userId,
+            taskId,
+            run: () => runMockSubAgent(userId, taskId),
+          }),
       );
     } catch (error) {
       await markTaskFailed(userId, taskId, error);
