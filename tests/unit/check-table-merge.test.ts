@@ -1,10 +1,12 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import "../helpers";
-import { applyPendingMigrations, resetDbForTests } from "@/lib/db/client";
+import { applyPendingMigrations, getDb, resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
+import { taskChecks, taskSteps } from "@/lib/db/schema";
 import { SCHEMA_SQL } from "@/lib/db/ddl";
 import { syncTaskProgress } from "@/lib/task-progress";
+import { eq } from "drizzle-orm";
 
 describe("task check table merge", () => {
   afterEach(async () => {
@@ -87,5 +89,26 @@ describe("task check table merge", () => {
     expect(stored?.id).toBe(listed?.id);
     expect(stored?.text).toBe(listed?.criterion);
     expect(stored?.status).toBe("pending");
+  });
+
+  it("syncs the same task twice at once without a duplicate step", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Draft a note",
+      endState: "It should run the app locally.",
+      steps: ["draft", "check"],
+      status: "in_progress",
+    });
+    const sql = await getDb();
+    await sql.delete(taskSteps).where(eq(taskSteps.taskId, task.id));
+    await sql.delete(taskChecks).where(eq(taskChecks.taskId, task.id));
+    await Promise.all([
+      syncTaskProgress("tester", task.id),
+      syncTaskProgress("tester", task.id),
+    ]);
+    const steps = await db.listTaskSteps(task.id);
+    const checks = await db.listTaskProgressChecks(task.id);
+    expect(steps).toHaveLength(2);
+    expect(checks).toHaveLength(1);
   });
 });

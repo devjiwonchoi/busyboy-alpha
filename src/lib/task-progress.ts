@@ -29,6 +29,23 @@ export {
 } from "@/lib/task-progress-model";
 export type { NeedsYouAction } from "@/lib/task-progress-model";
 
+function isUniqueViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    const code =
+      current && typeof current === "object" && "code" in current
+        ? String((current as { code?: unknown }).code ?? "")
+        : "";
+    const message = current instanceof Error ? current.message : String(current ?? "");
+    if (code === "23505" || /duplicate key|unique constraint/i.test(message)) return true;
+    current =
+      current && typeof current === "object" && "cause" in current
+        ? (current as { cause?: unknown }).cause
+        : null;
+  }
+  return false;
+}
+
 function stepStatusFor(input: {
   index: number;
   currentStep: number;
@@ -109,18 +126,22 @@ export async function syncTaskProgress(userId: string, taskId: string) {
         ? `Recovering · ${recovering.description.replace(/\.$/, "").replace(/^./, (ch) => ch.toLowerCase())} (attempt ${recovering.attempt})`
         : null;
     if (!current) {
-      await sql.insert(taskSteps).values({
-        id: newId(),
-        userId,
-        taskId,
-        sortOrder: index,
-        title,
-        status: nextStatus,
-        recoveryNote,
-        startedAt: nextStatus === "pending" ? null : now,
-        finishedAt: nextStatus === "done" || nextStatus === "failed" ? now : null,
-        updatedAt: now,
-      });
+      try {
+        await sql.insert(taskSteps).values({
+          id: newId(),
+          userId,
+          taskId,
+          sortOrder: index,
+          title,
+          status: nextStatus,
+          recoveryNote,
+          startedAt: nextStatus === "pending" ? null : now,
+          finishedAt: nextStatus === "done" || nextStatus === "failed" ? now : null,
+          updatedAt: now,
+        });
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
       continue;
     }
     if (
@@ -157,19 +178,23 @@ export async function syncTaskProgress(userId: string, taskId: string) {
     const derived = checkStatusFor({ checker, taskStatus: status, failed });
     const current = existingChecks.find((row) => row.sortOrder === index);
     if (!current) {
-      await sql.insert(taskChecks).values({
-        id: newId(),
-        userId,
-        taskId,
-        sortOrder: index,
-        text: criterion,
-        status: progressStatusToStored(derived.status),
-        kind: checker,
-        checkedAt: derived.checkedAt,
-        howChecked: derived.howChecked,
-        evidence: [],
-        updatedAt: now,
-      });
+      try {
+        await sql.insert(taskChecks).values({
+          id: newId(),
+          userId,
+          taskId,
+          sortOrder: index,
+          text: criterion,
+          status: progressStatusToStored(derived.status),
+          kind: checker,
+          checkedAt: derived.checkedAt,
+          howChecked: derived.howChecked,
+          evidence: [],
+          updatedAt: now,
+        });
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
       continue;
     }
     if (current.criterion !== criterion || current.checker !== checker) {
