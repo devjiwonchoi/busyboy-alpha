@@ -101,4 +101,15 @@ describe("task retry visibility", () => {
       }),
     ).toBe(false);
   });
+
+  it("shows retry for a failed task", () => {
+    expect(
+      canRetryTask({
+        status: "failed",
+        editRequested: false,
+        result: "This task stopped making progress.",
+        currentStep: 1,
+      }),
+    ).toBe(true);
+  });
 });

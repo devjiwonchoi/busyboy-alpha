@@ -1,6 +1,7 @@
 import { hydratePublicTaskFiles } from "@/lib/attachments/hydrate";
 import { createScopedDb } from "@/lib/db/scoped";
 import { workingTaskCount } from "@/lib/task-model";
+import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { withAuth } from "@/lib/with-auth";
 
 export const maxDuration = 30;
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     const db = createScopedDb(user.id);
     let rows;
     try {
+      await reconcileUserTasks(user.id);
       rows = await db.listTasks();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not load tasks.";

@@ -208,6 +208,8 @@ export const tasks = pgTable(
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     attempt: integer("attempt").notNull().default(0),
     headCommit: text("head_commit"),
+    lastProgressAt: timestamp("last_progress_at", { withTimezone: true }),
+    workflowRunId: text("workflow_run_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

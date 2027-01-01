@@ -20,11 +20,7 @@ import { judgeTaskEndState, unmetPublishEndState } from "./task-end-state";
 import { formatErrorForUser } from "../format-error";
 import { syncProjectMemoryAtStepBoundary, writeProjectFinding } from "../memory";
 import { completeTaskAndFanOut } from "../task-updates";
-import {
-  emitPrEvent,
-  emitTaskFailed,
-  emitTaskNeedsYou,
-} from "../notifications/emit";
+import { emitPrEvent, emitTaskFailed } from "../notifications/emit";
 import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
@@ -87,7 +83,8 @@ function isStoppedStatus(status: string) {
     status === "done" ||
     status === "canceled" ||
     status === "todo" ||
-    status === "ready_for_review"
+    status === "ready_for_review" ||
+    status === "failed"
   );
 }
 
@@ -236,7 +233,7 @@ async function finishMockPullRequestLoop(
     const reason =
       "GitHub write access is missing, so the pull request loop could not start.";
     await db.updateTask(task.id, {
-      status: "needs_you",
+      status: "failed",
       loopError: reason,
       result: reason,
     });
@@ -340,7 +337,7 @@ async function finishMockPullRequestLoop(
   if (monitored.status === "stopped") {
     return monitored.chat;
   }
-  if (monitored.status === "needs_you") {
+  if (monitored.status === "failed") {
     await db.insertMessage({
       role: "assistant",
       kind: "error",
@@ -419,6 +416,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
     });
 
     const globalMemories = (await db.listMemories("global")).map((row) => row.content);
+    const { touchRunningTask } = await import("../task-watchdog");
+    await touchRunningTask(userId, taskId);
     const result = await provider.runStep({
       intention: current.intention,
       endState: current.endState,
@@ -426,6 +425,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
       stepIndex: index,
       totalSteps: steps.length,
       memories: [...globalMemories, ...shared],
+      taskId,
+      userId,
     });
     const afterStep = await readRunningTask(db, taskId);
     if (afterStep.stopped) {
@@ -693,30 +694,33 @@ async function runSandboxSubAgent(
     fetchFn: options.fetchFn,
     runTaskInSandbox: options.runTaskInSandbox,
   };
-  const result = await runLeasedTaskStep({
-    userId,
-    taskId,
-    createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
-    step: {
-      intention: task.intention,
-      endState: task.endState,
-      steps: task.steps,
-      context: {
-        typedRequest,
-        retrieval,
-        projectMemory: shared,
-        repoUrl,
-        repoFullName,
-        attachments,
-        reuseExisting: publishTarget.reuseExisting || Boolean(task.headCommit),
-        prNumber: publishTarget.prNumber,
+  const { withTaskHeartbeat } = await import("../task-watchdog");
+  const result = await withTaskHeartbeat(userId, taskId, () =>
+    runLeasedTaskStep({
+      userId,
+      taskId,
+      createRunner: (record) => new CloudSandboxRunner(record.id, cloudRunnerOptions),
+      step: {
+        intention: task.intention,
+        endState: task.endState,
+        steps: task.steps,
+        context: {
+          typedRequest,
+          retrieval,
+          projectMemory: shared,
+          repoUrl,
+          repoFullName,
+          attachments,
+          reuseExisting: publishTarget.reuseExisting || Boolean(task.headCommit),
+          prNumber: publishTarget.prNumber,
+        },
+        checkpoint: {
+          branch: publishTarget.branch,
+          commit: task.headCommit ?? null,
+        },
       },
-      checkpoint: {
-        branch: publishTarget.branch,
-        commit: task.headCommit ?? null,
-      },
-    },
-  });
+    }),
+  );
 
   if (result.memoryNote) {
     await writeProjectFinding(db, task.projectId, result.memoryNote, taskId);
@@ -777,7 +781,7 @@ async function runSandboxSubAgent(
 
   if (unmet) {
     const structured = structuredResult({
-      kind: "needs_you",
+      kind: "failed",
       prUrl: result.prUrl,
       prState: result.structured?.prState,
       ciState: result.structured?.ciState,
@@ -785,8 +789,9 @@ async function runSandboxSubAgent(
     const chatError = composeChatTaskResult(structured);
     const detailError = [unmet, detailResult].filter(Boolean).join("\n\n");
     await db.updateTask(taskId, {
-      status: "needs_you",
+      status: "failed",
       result: detailError,
+      loopError: unmet,
     });
     await db.insertTaskEvent({
       taskId,
@@ -801,7 +806,7 @@ async function runSandboxSubAgent(
         structured,
       },
     });
-    const errorMessage = await db.insertMessage({
+    await db.insertMessage({
       role: "assistant",
       kind: "error",
       content: chatError,
@@ -822,12 +827,11 @@ async function runSandboxSubAgent(
         structured,
       },
     });
-    await emitTaskNeedsYou({
+    await emitTaskFailed({
       userId,
       taskId,
       refNumber: task.refNumber,
-      messageId: errorMessage.id,
-      detail: task.intention,
+      detail: unmet,
     });
     return chatError;
   }
@@ -928,7 +932,7 @@ async function runSandboxSubAgent(
     if (monitored.status === "stopped") {
       return monitored.chat;
     }
-    if (monitored.status === "needs_you") {
+    if (monitored.status === "failed") {
       await db.insertMessage({
         role: "assistant",
         kind: "error",

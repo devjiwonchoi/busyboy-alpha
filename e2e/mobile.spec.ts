@@ -24,7 +24,7 @@ async function listTasks(page: import("@playwright/test").Page) {
   });
   expect(listed.ok()).toBe(true);
   return (await listed.json()) as {
-    tasks: Array<{ id: string; intention: string; status: string }>;
+    tasks: Array<{ id: string; intention: string; status: string; refNumber: number }>;
   };
 }
 
@@ -35,7 +35,13 @@ async function holdTasksMatching(
   const payload = await listTasks(page);
   for (const task of payload.tasks) {
     if (!task.intention.includes(needle)) continue;
-    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
+    if (
+      task.status !== "needs_you" &&
+      task.status !== "in_progress" &&
+      task.status !== "failed"
+    ) {
+      continue;
+    }
     const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
       headers: testApiHeaders,
       data: { action: "hold" },
@@ -227,7 +233,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_approved_card_reload.png", { fullPage: false, scale: "css" });
   });
 
-  test("runtime worker failure marks Needs You and keeps a retryable error", async ({
+  test("runtime worker failure marks Failed and keeps a retryable error", async ({
     page,
   }) => {
     await page.goto("/");
@@ -252,7 +258,7 @@ test.describe("mobile chat 390x844", () => {
       }>;
     };
     const task = payload.tasks.find((row) => row.intention.includes(goal));
-    expect(task?.status).toBe("needs_you");
+    expect(task?.status).toBe("failed");
     expect(task?.status).not.toBe("canceled");
 
     try {
@@ -286,7 +292,65 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("task-retry")).toBeVisible({ timeout: 45_000 });
       await page.goto("/");
       await expect(errorBubble).toHaveCount(2);
-      await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
+      await shot(page, "mobile_worker_failure_failed.png", { fullPage: false, scale: "css" });
+    } finally {
+      await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("stalled in-progress work clears Writing code and can be retried", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openChat(page);
+    const goal = `Write a stalled draft ${Date.now()} __BUSYBOY_STALL_TASK__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, "stalled draft");
+
+    await expect(page.getByText("Writing code")).toBeVisible({ timeout: 12_000 });
+
+    await expect
+      .poll(
+        async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        },
+        { timeout: 45_000 },
+      )
+      .toBe("failed");
+
+    await expect(page.getByText("Writing code")).toHaveCount(0);
+    await expect(page.getByTestId("chat-task-retry")).toBeVisible();
+    await expect(page.getByTestId("chat-failed-task-error")).toContainText(
+      "stopped making progress",
+    );
+
+    const listed = await listTasks(page);
+    const task = listed.tasks.find((row) => row.intention.includes(goal));
+    expect(task?.status).toBe("failed");
+
+    try {
+      await page.goto(`/tasks/${task!.refNumber}`);
+      await expect(page.getByTestId("task-status")).toHaveText("Failed");
+      await expect(page.getByTestId("task-loop-error")).toContainText(
+        "stopped making progress",
+      );
+      await expect(page.getByTestId("task-retry")).toBeVisible();
+      await page.goto("/");
+      await page.getByTestId("chat-task-retry").click();
+      await expect
+        .poll(
+          async () => {
+            const current = (await listTasks(page)).tasks.find((row) =>
+              row.intention.includes(goal),
+            );
+            return current?.status ?? "";
+          },
+          { timeout: 45_000 },
+        )
+        .toMatch(/done|ready_for_review/);
+      await expect(page.getByText("Writing code")).toHaveCount(0);
     } finally {
       await holdTasksMatching(page, goal);
     }

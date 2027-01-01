@@ -87,6 +87,8 @@ export function canRetryTask(task: {
   result?: string | null;
   currentStep?: number;
 }): boolean {
-  if (task.status !== "needs_you" || task.editRequested) return false;
+  if (task.editRequested) return false;
+  if (task.status === "failed") return true;
+  if (task.status !== "needs_you") return false;
   return Boolean(task.result?.trim()) || (task.currentStep ?? 0) > 0;
 }

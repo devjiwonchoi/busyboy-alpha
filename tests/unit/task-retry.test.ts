@@ -79,10 +79,10 @@ describe("retry approved Needs You tasks", () => {
       );
       expect(errors.length).toBeGreaterThanOrEqual(2);
     });
-    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+    expect((await db.getTask(task.id))?.status).toBe("failed");
   });
 
-  it("re-runs a previously approved task that landed in Needs You", async () => {
+  it("re-runs a previously approved task that landed in Failed", async () => {
     const db = createScopedDb("tester");
     const task = await db.insertTask({
       intention: FORCE_WORKER_ERROR_INTENTION,
@@ -101,14 +101,14 @@ describe("retry approved Needs You tasks", () => {
     await expect(applyConfirmation("tester", task.id, "approve")).rejects.toThrow(
       /Forced worker failure/,
     );
-    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+    expect((await db.getTask(task.id))?.status).toBe("failed");
     const confirmation = await db.getLatestConfirmation(task.id);
     expect(confirmation?.payload?.decision).toBe("approve");
 
     await expect(retryApprovedTask("tester", task.id)).rejects.toThrow(
       /Forced worker failure/,
     );
-    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+    expect((await db.getTask(task.id))?.status).toBe("failed");
     const errors = (await db.listMessages()).filter((row) => row.kind === "error");
     expect(errors.length).toBeGreaterThanOrEqual(2);
   });

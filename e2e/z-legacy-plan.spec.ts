@@ -163,13 +163,13 @@ test.describe("legacy plan approval stall", () => {
           const payload = (await listed.json()) as {
             task: { status: string; result?: string | null };
           };
-          return payload.task.status === "needs_you" && payload.task.result
+          return payload.task.status === "failed" && payload.task.result
             ? payload.task.status
             : "";
         },
         { timeout: 45_000 },
       )
-      .toBe("needs_you");
+      .toBe("failed");
 
     const detail = await page.request.get(`/api/tasks/${seeded.taskId}?ts=${Date.now()}`, {
       headers,
@@ -178,7 +178,7 @@ test.describe("legacy plan approval stall", () => {
       task: { status: string; result?: string | null };
       events: Array<{ type: string }>;
     };
-    expect(body.task.status).toBe("needs_you");
+    expect(body.task.status).toBe("failed");
     expect(body.task.result).toMatch(/changed after approval/i);
     expect(body.events.filter((event) => event.type === "failed")).toHaveLength(1);
     const messages = await page.request.get(`/api/messages?ts=${Date.now()}`, { headers });

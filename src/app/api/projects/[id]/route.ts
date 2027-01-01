@@ -1,4 +1,5 @@
 import { getProjectDetail } from "@/lib/projects";
+import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(
@@ -7,6 +8,7 @@ export async function GET(
 ) {
   return withAuth(request, async (user) => {
     const { id } = await context.params;
+    await reconcileUserTasks(user.id);
     const detail = await getProjectDetail(user.id, id);
     if (!detail) {
       return Response.json({ error: "Not found" }, { status: 404 });

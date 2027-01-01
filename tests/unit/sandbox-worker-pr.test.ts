@@ -235,9 +235,9 @@ describe("sandbox worker PR flow", () => {
     });
 
     expect(session.commands.join("\n")).not.toMatch(/git push/);
-    expect(output).toContain("The requested end state is not in place yet.");
+    expect(output).toContain("The task could not be finished.");
     expect(output).not.toContain("devjiwonchoi/busyboy-alpha");
-    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+    expect((await db.getTask(task.id))?.status).toBe("failed");
     expect((await db.getTask(task.id))?.result).toContain(
       "GitHub write access for devjiwonchoi/busyboy-alpha is not available: no write token was minted for this run",
     );

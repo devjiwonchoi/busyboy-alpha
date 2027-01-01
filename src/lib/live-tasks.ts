@@ -42,8 +42,9 @@ const EVENT_STATUS: Record<
   completed: { status: "done", editRequested: false },
   ready_for_review: { status: "ready_for_review", editRequested: false },
   held: { status: "todo", editRequested: false },
-  failed: { status: "needs_you", editRequested: false },
-  incomplete: { status: "needs_you", editRequested: false },
+  failed: { status: "failed", editRequested: false },
+  incomplete: { status: "failed", editRequested: false },
+  stalled: { status: "failed", editRequested: false },
   edit_requested: { status: "needs_you", editRequested: true },
 };
 

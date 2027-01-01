@@ -150,6 +150,8 @@ export type AgentProvider = {
     stepIndex: number;
     totalSteps: number;
     memories: string[];
+    taskId?: string;
+    userId?: string;
   }): Promise<StepResult>;
   compact(input: { transcript: string }): Promise<string>;
 };

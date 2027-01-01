@@ -62,6 +62,7 @@ function statusLabel(status: string) {
   if (normalized === "ready_for_review") return "Ready for review";
   if (normalized === "needs_you") return "Needs you";
   if (normalized === "in_progress") return "In progress";
+  if (normalized === "failed") return "Failed";
   if (normalized === "todo") return "Next";
   return STATUS_LABELS[normalized];
 }
@@ -217,15 +218,15 @@ export function TaskDetail({
             </p>
           </div>
 
-          {task.headBranch || task.ciState || task.loopError ? (
+          {task.headBranch || task.ciState || task.loopError || (status === "failed" && task.result) ? (
             <div data-testid="task-loop" className="mt-4 text-sm text-[var(--ui-muted-foreground)]">
               {task.headBranch ? (
                 <p data-testid="task-loop-branch">Branch: {task.headBranch}</p>
               ) : null}
               {task.ciState ? <p data-testid="task-loop-ci">CI: {task.ciState}</p> : null}
-              {task.loopError ? (
+              {task.loopError || (status === "failed" && task.result) ? (
                 <p data-testid="task-loop-error" role="alert" className="text-[var(--ui-destructive)]">
-                  {task.loopError}
+                  {task.loopError || task.result}
                 </p>
               ) : null}
             </div>

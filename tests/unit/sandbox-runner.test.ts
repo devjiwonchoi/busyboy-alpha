@@ -406,7 +406,7 @@ describe("runSubAgent sandbox integration", () => {
 
     expect(session.stopCount).toBe(1);
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("needs_you");
+    expect(failed?.status).toBe("failed");
     expect(failed?.status).not.toBe("canceled");
     const error = (await db.listMessages()).find((row) => row.kind === "error");
     expect(error?.role).toBe("assistant");
@@ -445,7 +445,7 @@ describe("runSubAgent sandbox integration", () => {
         }) as never,
       }),
     ).rejects.toThrow(/sandbox worker failed/);
-    expect((await db.getTask(task.id))?.status).toBe("needs_you");
+    expect((await db.getTask(task.id))?.status).toBe("failed");
 
     await applyConfirmation("tester", task.id, "approve");
     expect((await db.getTask(task.id))?.status).not.toBe("canceled");

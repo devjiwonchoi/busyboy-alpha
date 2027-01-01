@@ -41,7 +41,7 @@ export const CLASSIFY_INSTRUCTIONS = [
   "Set targetTaskId to the matching task id whenever the user refers to a specific task by topic, keyword, recent confirmation card, or short reference number such as #8.",
   "Each task summary includes refNumber. If the user writes #N, match the task whose refNumber is N and set targetTaskId to that task id.",
   "When several tasks are open, never default to the first task if the message names, numbers, or clearly refers to another one.",
-  "Task statuses are needs_you, in_progress, todo, done, and canceled. Treat needs_you as awaiting the user, in_progress as active work, and todo as waiting or held.",
+  "Task statuses are needs_you, in_progress, failed, todo, done, and canceled. Treat needs_you as awaiting the user, in_progress as active work, failed as a stopped run the user can retry, and todo as waiting or held.",
   "Never convert a greeting, thanks, laughter, or other phatic short message into a task. Messages such as 안녕?, 하이, hello, hi, 고마워, ㅋㅋ, 응, ㅇㅇ, and 네 are chat unless the user is answering an awaiting confirmation card.",
   "Always return targetTaskId, confirmAction, and reply. Use null for unused fields.",
   "When kind is chat, keep reply short and follow the style guide.",

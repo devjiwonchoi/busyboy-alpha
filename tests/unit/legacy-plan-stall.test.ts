@@ -229,7 +229,7 @@ describe("legacy plan approval and silent stalls", () => {
     );
     expect(confirm.status).toBe(409);
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("needs_you");
+    expect(failed?.status).toBe("failed");
     expect(failed?.result).toMatch(/changed after approval/i);
     const events = await db.listTaskEvents(task.id);
     expect(events.some((event) => event.type === "failed")).toBe(true);

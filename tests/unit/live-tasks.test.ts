@@ -52,6 +52,14 @@ describe("live task updates", () => {
     expect(completed[0]?.status).toBe("done");
   });
 
+  it("marks a stalled in-progress task failed from a live event", () => {
+    const stalled = applyTaskEvent(
+      [{ ...baseTask, status: "in_progress" }],
+      { taskId: "task-1", type: "stalled" },
+    );
+    expect(stalled[0]?.status).toBe("failed");
+  });
+
   it("merges a fetched task into the current list", () => {
     const merged = mergeTask([baseTask], { ...baseTask, status: "in_progress" });
     expect(merged).toHaveLength(1);

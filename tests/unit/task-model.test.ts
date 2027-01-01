@@ -20,7 +20,7 @@ describe("task model", () => {
     expect(normalizeStatus("approved")).toBe("in_progress");
     expect(normalizeStatus("running")).toBe("in_progress");
     expect(normalizeStatus("completed")).toBe("done");
-    expect(normalizeStatus("failed")).toBe("canceled");
+    expect(normalizeStatus("failed")).toBe("failed");
     expect(normalizePriority(1)).toBe("urgent");
     expect(normalizePriority(2)).toBe("high");
     expect(normalizePriority("medium")).toBe("medium");

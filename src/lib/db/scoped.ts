@@ -542,6 +542,8 @@ export function createScopedDb(userId: string) {
         leaseExpiresAt: null,
         attempt: 0,
         headCommit: null,
+        lastProgressAt: null,
+        workflowRunId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -578,6 +580,8 @@ export function createScopedDb(userId: string) {
         typedRequest: string | null;
         approvedHash: string | null;
         headCommit: string | null;
+        lastProgressAt: Date | null;
+        workflowRunId: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -602,8 +606,10 @@ export function createScopedDb(userId: string) {
       const rows = await db
         .update(tasks)
         .set({
-          status: "needs_you",
+          status: "failed",
           result,
+          loopError: result,
+          lastProgressAt: new Date(),
           updatedAt: new Date(),
         })
         .where(
@@ -619,21 +625,40 @@ export function createScopedDb(userId: string) {
 
     async claimTaskApproval(
       taskId: string,
-      allowedStatuses: Array<"needs_you" | "todo"> = ["needs_you", "todo"],
+      allowedStatuses: Array<"needs_you" | "todo" | "failed"> = ["needs_you", "todo"],
     ) {
       const db = await getDb();
+      const now = new Date();
       const rows = await db
         .update(tasks)
         .set({
           status: "in_progress",
           editRequested: false,
-          updatedAt: new Date(),
+          lastProgressAt: now,
+          updatedAt: now,
         })
         .where(
           and(
             eq(tasks.userId, uid),
             eq(tasks.id, taskId),
             inArray(tasks.status, allowedStatuses),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async touchTaskProgress(taskId: string) {
+      const db = await getDb();
+      const now = new Date();
+      const rows = await db
+        .update(tasks)
+        .set({ lastProgressAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, taskId),
+            eq(tasks.status, "in_progress"),
           ),
         )
         .returning();

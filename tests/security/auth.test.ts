@@ -29,6 +29,7 @@ import { DELETE as deleteGithubInstallation } from "@/app/api/github/installatio
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
 import { GET as notifyCron } from "@/app/api/cron/notify-reminders/route";
+import { GET as watchStalledCron } from "@/app/api/cron/watch-stalled-tasks/route";
 import { GET as getNotifications } from "@/app/api/notifications/route";
 import {
   DELETE as deletePushSubscription,
@@ -203,6 +204,7 @@ describe("unauthenticated API and SSE routes", () => {
     expect((await cleanupCron(new Request("http://localhost/api/cron/cleanup-temp-memory"))).status).toBe(401);
     expect((await compactCron(new Request("http://localhost/api/cron/compact-main"))).status).toBe(401);
     expect((await notifyCron(new Request("http://localhost/api/cron/notify-reminders"))).status).toBe(401);
+    expect((await watchStalledCron(new Request("http://localhost/api/cron/watch-stalled-tasks"))).status).toBe(401);
   });
 
   it("returns 401 for notification subscribe, test, and reminder routes", async () => {

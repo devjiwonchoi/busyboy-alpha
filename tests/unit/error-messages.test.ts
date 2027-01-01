@@ -55,7 +55,7 @@ describe("error messages", () => {
     );
 
     const failed = await db.getTask(task.id);
-    expect(failed?.status).toBe("needs_you");
+    expect(failed?.status).toBe("failed");
     expect(failed?.status).not.toBe("canceled");
     const messages = await db.listMessages();
     const error = messages.find((row) => row.kind === "error");
