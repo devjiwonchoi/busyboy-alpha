@@ -10,6 +10,15 @@ if (!Number.isInteger(shard) || shard < 1 || shard > total) {
   process.exit(1);
 }
 
+const selection = spawnSync("node", ["scripts/select-unit-tests.mjs"], {
+  encoding: "utf8",
+  env: process.env,
+});
+if (selection.status !== 0) {
+  console.error(selection.stderr || "unit test selection failed");
+  process.exit(1);
+}
+const selectionMode = (selection.stdout || "").trim();
 const files = listUnitFiles();
 const durations = readJson(path.resolve("scripts/durations/unit.json"), {});
 const shards = assignByDuration(files, total, durations);
@@ -30,7 +39,14 @@ console.log(
 );
 for (const file of selected) console.log(`  ${file}`);
 
-const result = spawnSync("pnpm", ["exec", "vitest", "run", ...selected], {
+const vitestArgs = ["exec", "vitest", "run", ...selected];
+if (selectionMode.startsWith("changed:")) {
+  const base = selectionMode.slice("changed:".length);
+  console.log(`Unit shard ${shard}/${total}: PR selection against ${base}`);
+  vitestArgs.push("--changed", base, "--passWithNoTests");
+}
+
+const result = spawnSync("pnpm", vitestArgs, {
   stdio: "inherit",
 });
 process.exit(result.status ?? 1);

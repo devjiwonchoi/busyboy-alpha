@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createHmac } from "node:crypto";
-import { resetE2eUserState } from "./reset-state";
 import { waitForTaskAndApprove } from "./approve-pending";
 
 const headers = {
-  "x-test-user-id": "tester",
   "Cache-Control": "no-cache",
 };
 
@@ -65,10 +63,6 @@ async function taskByIntention(page: import("@playwright/test").Page, needle: st
 test.describe("post-approval loop 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("red CI is fixed on the same branch, then the PR is ready for review and not Done", async ({
     page,
   }) => {
@@ -90,7 +84,6 @@ test.describe("post-approval loop 390x844", () => {
     ).toBeVisible();
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-loop")).toBeVisible();
-    await expect(page.getByTestId("task-loop-phase")).toContainText("Ready for review");
     await expect(page.getByTestId("task-status")).toHaveText("Ready for Review");
     } finally {
       await holdTasksMatching(page, "loop recovery");

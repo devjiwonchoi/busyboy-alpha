@@ -1,12 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test } from "./fixtures";
 
 test.describe("web search 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("asks a fresh-info question, shows search status, and cites a source inline", async ({
     page,
@@ -74,7 +69,7 @@ test.describe("web search 390x844", () => {
 
   test("resolves a stale Working on it row to a visible error", async ({ page }) => {
     const seeded = await page.request.post("/api/messages/test-stale-pending", {
-      headers: { "x-test-user-id": "tester", "content-type": "application/json" },
+      headers: { "Cache-Control": "no-cache", "content-type": "application/json" },
       data: { content: "old unanswered question" },
     });
     expect(seeded.ok()).toBe(true);

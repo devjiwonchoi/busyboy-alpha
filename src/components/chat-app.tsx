@@ -22,6 +22,7 @@ import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppDrawer, DrawerBody } from "@/components/app-drawer";
 import { AppHeader } from "@/components/app-header";
 import { PageBackLink } from "@/components/page-back-link";
+import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { TasksPageList } from "@/components/tasks-page-list";
@@ -124,7 +125,14 @@ function decidedFromMessages(
   return decided;
 }
 
-export function ChatApp({ testAuth }: { testAuth: boolean }) {
+export function ChatApp({
+  testAuth,
+  testUserId,
+}: {
+  testAuth: boolean;
+  testUserId?: string;
+}) {
+  const resolvedTestUserId = testUserId?.trim() || "tester";
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -165,6 +173,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const [detailSettledFor, setDetailSettledFor] = useState<string | null>(null);
   const [detailNonce, setDetailNonce] = useState(0);
   const [draft, setDraft] = useState("");
+  const [projectDraft, setProjectDraft] = useState("");
+  const [projectSending, setProjectSending] = useState(false);
   const [composerAttachments, setComposerAttachments] = useState<ComposerAttachment[]>(
     [],
   );
@@ -217,9 +227,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   const headers = useMemo(() => {
     const next: Record<string, string> = { "Content-Type": "application/json" };
-    if (testAuth) next["x-test-user-id"] = "tester";
+    if (testAuth) next["x-test-user-id"] = resolvedTestUserId;
     return next;
-  }, [testAuth]);
+  }, [resolvedTestUserId, testAuth]);
 
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
@@ -350,9 +360,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   useEffect(() => {
     if (testAuth) {
-      document.cookie = "busyboy_test_user=tester; path=/";
+      document.cookie = `busyboy_test_user=${encodeURIComponent(resolvedTestUserId)}; path=/`;
     }
-  }, [testAuth]);
+  }, [resolvedTestUserId, testAuth]);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
@@ -531,9 +541,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
 
   const uploadHeaders = useMemo(() => {
     const next: Record<string, string> = {};
-    if (testAuth) next["x-test-user-id"] = "tester";
+    if (testAuth) next["x-test-user-id"] = resolvedTestUserId;
     return next;
-  }, [testAuth]);
+  }, [resolvedTestUserId, testAuth]);
 
   function addComposerFiles(files: File[]) {
     setAttachmentError(null);
@@ -993,6 +1003,27 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       cancelled = true;
     };
   }, [refreshMemories, view]);
+
+  async function sendProjectMessage(content: string) {
+    const projectId = route.projectRouteId;
+    if (!projectId) return;
+    const response = await clientFetch(
+      `/api/projects/${encodeURIComponent(projectId)}/messages`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ content }),
+      },
+    );
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      setProjectError(body?.error ?? "Could not send that project message.");
+      return;
+    }
+    await refreshProject();
+  }
 
   async function confirmProjectPlan(planId: string, action: ConfirmationDecision) {
     setPendingDecisions((current) => ({ ...current, [planId]: action }));
@@ -1486,6 +1517,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           />
         ) : null}
 
+        {view !== "chat" ? (
+          <PendingDecisionBanner count={pendingCount} onView={jumpToPendingDecision} />
+        ) : null}
+
         {view === "detail" && selectedTask ? (
           <TaskDetail
             task={selectedTask}
@@ -1532,6 +1567,48 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               </p>
             )}
           </div>
+        ) : null}
+
+        {view === "project" ? (
+          <form
+            className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-3 md:px-10"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const text = projectDraft.trim();
+              if (!text || projectSending) return;
+              if (composerAttachments.length > 0) {
+                setAttachmentError("Send attachments from BusyBoy chat.");
+                return;
+              }
+              setProjectSending(true);
+              void sendProjectMessage(text)
+                .then(() => setProjectDraft(""))
+                .finally(() => setProjectSending(false));
+            }}
+          >
+            <ComposerAttachments
+              items={composerAttachments}
+              error={attachmentError}
+              pasteTarget={() =>
+                document.querySelector('textarea[aria-label="Project message"]')
+              }
+              onAdd={addComposerFiles}
+              onRemove={removeComposerAttachment}
+              onReject={setAttachmentError}
+            >
+              <Textarea
+                aria-label="Project message"
+                className="composer-field flex-1"
+                rows={1}
+                autoResize
+                value={projectDraft}
+                onValueChange={setProjectDraft}
+                submitShortcut="enter"
+                placeholder={composerPlaceholder}
+              />
+              <ComposerSendButton disabled={projectSending} />
+            </ComposerAttachments>
+          </form>
         ) : null}
 
         {view === "chat" ? (

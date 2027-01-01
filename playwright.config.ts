@@ -55,15 +55,15 @@ export default defineConfig({
         : isUpgradeBaseSuite
           ? /upgrade-base\.spec\.ts/
           : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|tasks)\.spec\.ts/,
-  fullyParallel: false,
-  workers: 1,
+  fullyParallel: !(isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite),
+  workers: isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite ? 1 : 2,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   reporter: [["list"]],
   use: {
     baseURL,
     viewport: { width: 390, height: 844 },
-    screenshot: "on",
+    screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
   projects: [

@@ -1,13 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test } from "./fixtures";
 import { openSettings } from "./nav";
 
 test.describe("connectors 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("rejects unauthenticated connector requests", async ({ playwright, baseURL }) => {
     for (const path of [
@@ -43,7 +38,7 @@ test.describe("connectors 390x844", () => {
     request,
   }) => {
     const response = await request.get("/api/connectors/notion/connect", {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
       maxRedirects: 0,
     });
     expect(response.status()).toBe(302);
@@ -58,7 +53,7 @@ test.describe("connectors 390x844", () => {
   });
 
   test("Slack write stays gated behind a Needs You approval card", async ({ page }) => {
-    const headers = { "x-test-user-id": "tester" };
+    const headers = { "Cache-Control": "no-cache" };
     const seed = await page.request.post("/api/connectors/test-seed", {
       headers,
       data: { connectorId: "slack", accountName: "acme-slack" },

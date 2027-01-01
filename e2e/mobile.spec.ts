@@ -1,14 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import fs from "node:fs";
 import path from "node:path";
-import { resetE2eUserState } from "./reset-state";
 import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
-import { closeMenu, openMenu, openOverview, openSettings, openUsage } from "./nav";
+import {
+  closeMenu,
+  openMenu,
+  openMemory,
+  openModelSettings,
+  openOverview,
+  openSettings,
+  openUsage,
+} from "./nav";
 
 const artifacts = "/opt/cursor/artifacts";
 
 const testApiHeaders = {
-  "x-test-user-id": "tester",
   "Cache-Control": "no-cache",
 };
 
@@ -89,10 +95,6 @@ async function shot(
 
 test.describe("mobile chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("router errors render a clearly marked error bubble with the real message", async ({
     page,
@@ -593,7 +595,7 @@ test.describe("mobile chat 390x844", () => {
     await page.context().setOffline(true);
     const missed = `offline recovery ${Date.now()}`;
     const posted = await request.post("/api/messages", {
-      headers: { "x-test-user-id": "tester", "content-type": "application/json" },
+      headers: { "Cache-Control": "no-cache", "content-type": "application/json" },
       data: { content: missed },
     });
     expect(posted.status()).toBe(202);
@@ -765,22 +767,28 @@ test.describe("mobile chat 390x844", () => {
     expect(agentLeftGap).toBeLessThan(24);
     expect(agentBox!.width).toBeGreaterThan(viewport!.width * 0.8);
 
-    const backgrounds = await page.evaluate(() => {
+    const colors = await page.evaluate(() => {
       const user = document.querySelector('[data-testid="chat-bubble-user"]');
       const agent = document.querySelector('[data-testid="chat-bubble-agent"]');
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--ui-muted)";
+      probe.style.color = "var(--ui-foreground)";
+      document.body.appendChild(probe);
+      const muted = getComputedStyle(probe).backgroundColor;
+      const foreground = getComputedStyle(probe).color;
+      probe.remove();
       return {
         user: user ? getComputedStyle(user).backgroundColor : "",
         agent: agent ? getComputedStyle(agent).backgroundColor : "",
+        userColor: user ? getComputedStyle(user).color : "",
+        muted,
+        foreground,
       };
     });
-    expect(backgrounds.user).toMatch(/rgb\(239,\s*239,\s*236\)/);
-    expect(backgrounds.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(backgrounds.user).not.toEqual(backgrounds.agent);
-    const userColor = await page
-      .getByTestId("chat-bubble-user")
-      .last()
-      .evaluate((node) => getComputedStyle(node).color);
-    expect(userColor).toMatch(/rgb\(28,\s*28,\s*28\)/);
+    expect(colors.user).toBe(colors.muted);
+    expect(colors.agent).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(colors.user).not.toEqual(colors.agent);
+    expect(colors.userColor).toBe(colors.foreground);
 
     const overflow = await page.evaluate(() => {
       const root = document.documentElement;
@@ -832,11 +840,10 @@ test.describe("mobile chat 390x844", () => {
       .toBe(0);
     await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
     await openMenu(page);
-    await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
-    await expect(page.getByTestId("needs-you-count")).toHaveText(/0 Needs You/);
-    await expect(page.getByTestId("drawer-busyboy")).toBeVisible();
-    await expect(page.getByTestId("drawer-overview")).toBeVisible();
-    await expect(page.getByTestId("memory-link")).toBeVisible();
+    await expect(page.getByTestId("drawer-chat")).toBeVisible();
+    await expect(page.getByTestId("drawer-tasks")).toBeVisible();
+    await expect(page.getByTestId("settings-link")).toBeVisible();
+    await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
     await closeMenu(page);
 
     const stamp = Date.now();
@@ -853,9 +860,15 @@ test.describe("mobile chat 390x844", () => {
           return payload.tasks.find((row) => row.intention.includes(`parent${stamp}`))?.status ?? "";
         }, { timeout: 45_000 })
         .toBe("in_progress");
-      await openMenu(page);
-      await expect(page.getByTestId("working-count")).toHaveText(/1 working/);
-      await closeMenu(page);
+      await openOverview(page);
+      await page.getByTestId("tasks-view-all").click();
+      await expect(
+        page
+          .getByTestId("task-row")
+          .filter({ hasText: `parent${stamp}` })
+          .getByTestId("task-row-state"),
+      ).toHaveText("In progress");
+      await page.goto("/");
       await holdTasksMatching(page, `parent${stamp}`);
 
       await page.getByLabel("Message").fill(childGoal);
@@ -885,20 +898,20 @@ test.describe("mobile chat 390x844", () => {
       expect(linked.ok()).toBe(true);
 
       await openOverview(page);
-      await expect(page).toHaveURL(/\/projects$/);
+      await expect(page).toHaveURL(/\/tasks/);
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
-      await expect(page.getByTestId("app-header-title")).toHaveText("Overview");
-      await expect(page.getByTestId("tasks-back")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+      await expect(page.getByTestId("tasks-back")).toHaveCount(0);
+      await page.getByTestId("tasks-view-all").click();
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
       await expect(parentRow).toBeVisible();
-      await expect(parentRow.getByTestId("task-status")).toHaveText(/In Progress|Todo|Needs You/);
-      await expect(parentRow.locator("svg")).toHaveCount(0);
-      await expect(parentRow.getByTestId("task-row-chevron")).toHaveText("›");
+      await expect(parentRow.getByTestId("task-row-state")).toHaveText(
+        /In progress|Next|Needs you/,
+      );
       await expect(parentRow).not.toContainText("Urgent");
       await expect(parentRow).not.toContainText(`#${parent!.refNumber}`);
       await expect(page.getByTestId("tasks-list")).toBeVisible();
-      await expect(page.getByTestId("task-row").filter({ hasText: `child${stamp}` })).toHaveCount(0);
       await shot(page, "mobile_tasks_list.png", { fullPage: false, scale: "css" });
 
       await parentRow.click();
@@ -979,11 +992,11 @@ test.describe("mobile chat 390x844", () => {
       }
       await expect(childRow).toBeVisible();
       if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-        await expect(page.getByTestId("closed-toggle")).toHaveText(/Show \d+ done and canceled/);
+        await expect(page.getByTestId("closed-toggle")).toHaveText(/\d+ done/);
         await page.getByTestId("closed-toggle").click();
       }
       await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
-      await expect(page.getByTestId("closed-toggle")).toHaveText("Hide done and canceled");
+      await expect(page.getByTestId("closed-toggle")).toHaveText("Hide done");
       await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
     } finally {
       try {
@@ -1046,8 +1059,9 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("usage-today")).toContainText("$");
     await expect(page.getByTestId("usage-by-model")).toContainText("mock/busyboy");
     await shot(page, "mobile_usage_panel.png", { fullPage: false, scale: "css" });
-    await openMenu(page);
-    await page.getByTestId("drawer-busyboy").click();
+    await page.getByTestId("usage-back").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByTestId("settings-back").click();
     await expect(page).toHaveURL(/\/$/);
 
     const goal = `Draft a usage packing list usage${Date.now()}`;
@@ -1073,9 +1087,18 @@ test.describe("mobile chat 390x844", () => {
       .toBe("done");
 
     await openOverview(page);
-    await expect(page).toHaveURL(/\/projects$/);
-    await page.getByTestId("closed-toggle").click();
-    await page.getByTestId("task-row").filter({ hasText: goal }).click();
+    await expect(page).toHaveURL(/\/tasks/);
+    await page.getByTestId("tasks-view-all").click();
+    await expect(page.getByTestId("tasks-view-all")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
+    const usageRow = page.getByTestId("task-row").filter({ hasText: goal });
+    if ((await usageRow.count()) === 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await usageRow.click();
     await expect(page).toHaveURL(/\/tasks\/\d+$/);
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("task-usage")).toContainText("$");
@@ -1084,7 +1107,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_task_usage.png", { fullPage: false, scale: "css" });
 
     const listed = await request.get("/api/tasks", {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
     });
     expect(listed.ok()).toBe(true);
     const payload = (await listed.json()) as {
@@ -1163,47 +1186,22 @@ test.describe("mobile chat 390x844", () => {
 
     await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("tasks-view-all").click();
     const list = page.getByTestId("tasks-list");
     await expect(list).toBeVisible();
-    const listChrome = await list.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return {
-        borderTopWidth: style.borderTopWidth,
-        borderRadius: style.borderRadius,
-        backgroundColor: style.backgroundColor,
-      };
-    });
-    expect(Number.parseFloat(listChrome.borderTopWidth)).toBeGreaterThan(0);
-    expect(Number.parseFloat(listChrome.borderRadius)).toBeGreaterThan(8);
 
     const row = page.getByTestId("task-row").filter({ hasText: `dark${stamp}` });
     await expect(row).toBeVisible();
-    await expect(row).toHaveJSProperty("tagName", "BUTTON");
-    await expect(row.getByTestId("task-row-chevron")).toHaveText("›");
-    const todoPill = row.getByTestId("task-status");
-    await expect(todoPill).toHaveText("Todo");
-    const pillRgb = await todoPill.evaluate((node) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1;
-      canvas.height = 1;
-      const context = canvas.getContext("2d");
-      if (!context) return null;
-      context.fillStyle = getComputedStyle(node).backgroundColor;
-      context.fillRect(0, 0, 1, 1);
-      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-      return { r, g, b };
-    });
-    expect(pillRgb).toBeTruthy();
-    const luminance =
-      (0.2126 * pillRgb!.r + 0.7152 * pillRgb!.g + 0.0722 * pillRgb!.b) / 255;
-    expect(luminance).toBeLessThan(0.45);
+    await expect(row).toHaveJSProperty("tagName", "A");
+    const todoPill = row.getByTestId("task-row-state");
+    await expect(todoPill).toHaveText("Next");
     await shot(page, "tasks_list_dark.png", { fullPage: false, scale: "css" });
 
     await row.click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("status-picker")).toBeVisible();
     await expect(page.getByTestId("priority-picker")).toBeVisible();
-    await expect(page.getByTestId("task-ref")).toBeVisible();
+    await expect(page.getByTestId("task-ref")).toHaveCount(1);
     await shot(page, "task_detail_dark.png", { fullPage: false, scale: "css" });
   });
 
@@ -1215,11 +1213,11 @@ test.describe("mobile chat 390x844", () => {
     await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
-    await expect(page.getByTestId("open-menu")).toBeVisible();
-    await expect(page.getByTestId("settings-back")).toHaveCount(0);
+    await expect(page.getByTestId("settings-back")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByTestId("settings-memory-link")).toBeVisible();
     await expect(page.getByTestId("settings-usage-link")).toBeVisible();
+    await openModelSettings(page);
     await expect(page.getByText("Main router model")).toBeVisible();
     await expect(page.getByText("Worker model")).toBeVisible();
     await expect(page.getByTestId("main-model-option")).toHaveCount(0);
@@ -1237,6 +1235,7 @@ test.describe("mobile chat 390x844", () => {
     await page.reload();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await openModelSettings(page);
     await page.getByTestId("main-model-toggle").click();
     await expect(
       page
@@ -1262,7 +1261,9 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("settings-capabilities-link").click();
     await expect(page).toHaveURL(/\/settings\/capabilities$/, { timeout: 45_000 });
     await expect(page.getByTestId("capabilities-screen")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Capabilities" })).toBeVisible();
+    await expect(
+      page.getByText("Everything the connected model can use. This list is read-only."),
+    ).toBeVisible();
     await expect(page.getByTestId("capability-tool-web_search")).toBeVisible();
     await expect(page.getByTestId("capability-tool-web_search")).toContainText(
       "web_search",
@@ -1301,30 +1302,28 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("settings-memory-link").click();
     await expect(page).toHaveURL(/\/memory$/);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
-    await expect(page.getByTestId("memory-settings-back")).toHaveText("Settings");
-    await page.getByTestId("memory-settings-back").click();
+    await expect(page.getByTestId("memory-back")).toHaveText("‹Settings");
+    await page.getByTestId("memory-back").click();
     await expect(page).toHaveURL(/\/settings$/);
 
     await page.getByTestId("settings-usage-link").click();
     await expect(page).toHaveURL(/\/usage$/);
     await expect(page.getByTestId("usage-panel")).toBeVisible();
-    await expect(page.getByTestId("usage-settings-back")).toHaveText("Settings");
-    await page.getByTestId("usage-settings-back").click();
+    await expect(page.getByTestId("usage-back")).toHaveText("‹Settings");
+    await page.getByTestId("usage-back").click();
     await expect(page).toHaveURL(/\/settings$/);
 
     await page.getByTestId("settings-capabilities-link").click();
     await expect(page).toHaveURL(/\/settings\/capabilities$/);
     await expect(page.getByTestId("capabilities-screen")).toBeVisible();
-    await expect(page.getByTestId("capabilities-settings-back")).toHaveText(
-      "Settings",
-    );
+    await expect(page.getByTestId("capabilities-back")).toHaveText("‹Settings");
   });
 
   test("project and task pages show a Tasks back link", async ({ page }) => {
     await page.goto("/projects/demo");
     await expect(page.getByTestId("project-screen")).toBeVisible();
     const projectBack = page.getByTestId("project-tasks-back");
-    await expect(projectBack).toHaveText("Tasks");
+    await expect(projectBack).toHaveText("‹Tasks");
     await expect(projectBack).toHaveAttribute("href", "/tasks");
 
     await page.goto("/tasks/1");
@@ -1332,7 +1331,7 @@ test.describe("mobile chat 390x844", () => {
       page.getByTestId("task-detail").or(page.getByTestId("task-missing")),
     ).toBeVisible();
     const taskBack = page.getByTestId("task-tasks-back");
-    await expect(taskBack).toHaveText("Tasks");
+    await expect(taskBack).toHaveText("‹Tasks");
     await expect(taskBack).toHaveAttribute("href", "/tasks");
   });
 
@@ -1352,9 +1351,9 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByTestId("open-menu")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
-    await expect(page.getByTestId("app-header-title")).toHaveText("Tasks");
+    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     await openMenu(page);
-    await page.getByTestId("drawer-busyboy").click();
+    await page.getByTestId("drawer-chat").click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
   });
@@ -1411,8 +1410,7 @@ test.describe("mobile chat 390x844", () => {
       })
       .toBe(0);
     await openMenu(page);
-    await expect(page.getByTestId("working-count")).toHaveText("0 working");
-    await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+    await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
     await closeMenu(page);
 
     const stamp = Date.now();
@@ -1423,12 +1421,18 @@ test.describe("mobile chat 390x844", () => {
       await page.getByRole("button", { name: "Send" }).click();
       await beginTaskApproval(page, goal);
       await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
-      await openMenu(page);
-      await expect(page.getByTestId("working-count")).toHaveText("1 working", {
-        timeout: 20_000,
-      });
-      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
-      await closeMenu(page);
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        }, { timeout: 20_000 })
+        .toBe("in_progress");
+      await openOverview(page);
+      await page.getByTestId("tasks-view-all").click();
+      await expect(
+        page.getByTestId("task-row").filter({ hasText: goal }).getByTestId("task-row-state"),
+      ).toHaveText("In progress");
+      await page.goto("/");
       await expect
         .poll(async () => {
           const payload = await listTasks(page);
@@ -1444,8 +1448,7 @@ test.describe("mobile chat 390x844", () => {
         "The requested work is finished.",
       );
       await openMenu(page);
-      await expect(page.getByTestId("working-count")).toHaveText("0 working");
-      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
       await closeMenu(page);
       await shot(page, "mobile_live_working_count.png", {
         fullPage: false,
@@ -1466,11 +1469,12 @@ test.describe("mobile chat 390x844", () => {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
       await beginTaskApproval(page, goal);
-      await openMenu(page);
-      await expect(page.getByTestId("working-count")).toHaveText("1 working", {
-        timeout: 20_000,
-      });
-      await closeMenu(page);
+      await expect
+        .poll(async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        }, { timeout: 20_000 })
+        .toBe("in_progress");
 
       let taskId = "";
       await expect
@@ -1493,10 +1497,12 @@ test.describe("mobile chat 390x844", () => {
           return payload.tasks.find((row) => row.id === taskId)?.status ?? "";
         })
         .toBe("todo");
-      await openMenu(page);
-      await expect(page.getByTestId("working-count")).toHaveText("0 working");
-      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
-      await closeMenu(page);
+      await openOverview(page);
+      await page.getByTestId("tasks-view-all").click();
+      await expect(
+        page.getByTestId("task-row").filter({ hasText: goal }).getByTestId("task-row-state"),
+      ).toHaveText("Next");
+      await page.goto("/");
 
       await page.waitForTimeout(9_000);
       const afterSlowStep = await listTasks(page);
@@ -1504,8 +1510,7 @@ test.describe("mobile chat 390x844", () => {
         "todo",
       );
       await openMenu(page);
-      await expect(page.getByTestId("working-count")).toHaveText("0 working");
-      await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await expect(page.getByTestId("drawer-tasks-needs-you")).toHaveCount(0);
       await closeMenu(page);
     } finally {
       await holdTasksMatching(page, goal);
@@ -1689,27 +1694,26 @@ test.describe("mobile chat 390x844", () => {
       await approvePlan.click();
     }
 
-    await openMenu(page);
-    await expect(page.getByTestId("drawer-project").filter({ hasText: project })).toBeVisible({
+    await openOverview(page);
+    await expect(page.getByTestId("project-row").filter({ hasText: project })).toBeVisible({
       timeout: 45_000,
     });
-    await page.getByTestId("drawer-project").filter({ hasText: project }).click();
+    await page.getByTestId("project-row").filter({ hasText: project }).click();
+    await expect(page).toHaveURL(/\/projects\//);
     await expect(page.getByTestId("project-screen")).toBeVisible();
-    await expect(page.getByTestId("app-header-title")).toHaveText(project);
+    await expect(page.getByRole("heading", { name: project })).toBeVisible();
     await expect(page.getByTestId("project-back")).toBeVisible();
     await expect(page.getByTestId("project-goal")).toBeVisible({ timeout: 45_000 });
     await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("project-task-row").first().click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("detail-back")).toBeVisible();
-    await expect(page.getByTestId("task-loop-stepper")).toBeVisible();
     await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
-    await expect(page.getByTestId("project-screen")).toBeVisible();
-    await page.getByTestId("project-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await page.getByTestId("tasks-back").click();
+    await openMenu(page);
+    await page.getByTestId("drawer-chat").click();
     await expect(page.getByLabel("Message")).toBeVisible();
 
     const decision = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main nav${stamp}`;
@@ -1719,7 +1723,10 @@ test.describe("mobile chat 390x844", () => {
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible({
       timeout: 45_000,
     });
-    await expect(page.getByTestId("menu-decision-count")).toBeVisible();
+    await expect(page.getByTestId("open-menu")).toHaveAttribute(
+      "aria-label",
+      /needs you/,
+    );
     const decisionReply = page.getByTestId("chat-bubble-agent").last();
     await expect(decisionReply).toContainText("Approve the merge card to continue.");
     await expect(decisionReply.getByTestId("web-search-sources")).toHaveCount(0);
@@ -1729,9 +1736,12 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "after-05-decision-in-chat.png", { fullPage: false, scale: "css" });
 
     await openMenu(page);
-    await expect(page.getByTestId("drawer-pending-decision")).toBeVisible();
+    await expect(page.getByTestId("drawer-tasks-needs-you")).toBeVisible();
     await shot(page, "after-02-drawer-open.png", { fullPage: false });
-    await page.getByTestId("drawer-project").filter({ hasText: project }).click();
+    await page.getByTestId("drawer-tasks").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("project-row").filter({ hasText: project }).click();
+    await expect(page).toHaveURL(/\/projects\//);
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
     await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
@@ -1740,13 +1750,12 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
-    await expect(page.getByTestId("project-screen")).toBeVisible();
-    await page.getByTestId("project-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await page.getByTestId("tasks-back").click();
-    await expect(page.getByLabel("Message")).toBeVisible();
     await openMenu(page);
-    await page.getByTestId("memory-link").click();
+    await page.getByTestId("drawer-chat").click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await openMemory(page);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
     await shot(page, "after-06-memory.png", { fullPage: false, scale: "css" });
@@ -1785,7 +1794,7 @@ test.describe("mobile chat 390x844", () => {
     await holdTasksMatching(page, prGoal);
 
     await openMenu(page);
-    await expect(page.getByTestId("drawer-busyboy")).toBeVisible();
+    await expect(page.getByTestId("drawer-chat")).toBeVisible();
     await closeMenu(page);
   });
 
@@ -1794,10 +1803,11 @@ test.describe("mobile chat 390x844", () => {
     await openChat(page);
     await expect(page.getByTestId("app-drawer")).toBeVisible();
     await expect(page.getByTestId("open-menu")).toBeHidden();
-    await page.getByTestId("drawer-overview").click();
+    await page.getByTestId("drawer-tasks").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
-    await page.getByTestId("memory-link").click();
+    await page.getByTestId("settings-link").click();
+    await page.getByTestId("settings-memory-link").click();
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-back")).toHaveCount(0);
     await page.getByTestId("settings-link").click();

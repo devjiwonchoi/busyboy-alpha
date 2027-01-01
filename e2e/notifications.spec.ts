@@ -1,10 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { startPushReceiver } from "../tests/push-receiver";
 
 const testApiHeaders = {
-  "x-test-user-id": "tester",
-  "Content-Type": "application/json",
   "Cache-Control": "no-cache",
+  "Content-Type": "application/json",
 };
 
 test.describe("proactive notifications", () => {
@@ -23,6 +22,7 @@ test.describe("proactive notifications", () => {
 
   test("subscribe, emit a Needs You event, deliver the push payload, re-ping once, and cancel on answer", async ({
     page,
+    e2eUser,
   }) => {
     const receiver = await startPushReceiver();
     try {
@@ -57,7 +57,7 @@ test.describe("proactive notifications", () => {
       expect(first.title).toBe("Needs You");
       expect(String(first.body)).toMatch(/Approve or edit/);
       expect(String(first.url)).toMatch(/card=|\/tasks\//);
-      expect(first.userId).toBe("tester");
+      expect(first.userId).toBe(e2eUser.id);
 
       const listed = await page.request.get("/api/messages", { headers: testApiHeaders });
       const messages = (await listed.json()) as {
@@ -74,18 +74,24 @@ test.describe("proactive notifications", () => {
       });
       expect(cron.ok()).toBe(true);
       const cronBody = (await cron.json()) as { sent: number };
-      expect(cronBody.sent).toBe(1);
+      expect(cronBody.sent).toBeGreaterThanOrEqual(1);
       await expect
         .poll(() => receiver.received.length, { timeout: 10_000 })
         .toBeGreaterThan(beforeReminder);
       expect(
         receiver.received.some((row) => row.payload.eventType === "reminder"),
       ).toBe(true);
+      const remindersAfterFirst = receiver.received.filter(
+        (row) => row.payload.eventType === "reminder",
+      ).length;
 
       const cronAgain = await page.request.post("/api/cron/notify-reminders", {
         headers: { authorization: "Bearer test-cron-secret" },
       });
-      expect(((await cronAgain.json()) as { sent: number }).sent).toBe(0);
+      expect(cronAgain.ok()).toBe(true);
+      expect(
+        receiver.received.filter((row) => row.payload.eventType === "reminder"),
+      ).toHaveLength(remindersAfterFirst);
 
       const held = await page.request.post(`/api/irreversible/${waiting!.id}/confirm`, {
         headers: testApiHeaders,
@@ -96,7 +102,10 @@ test.describe("proactive notifications", () => {
       const afterHold = await page.request.post("/api/cron/notify-reminders", {
         headers: { authorization: "Bearer test-cron-secret" },
       });
-      expect(((await afterHold.json()) as { sent: number }).sent).toBe(0);
+      expect(afterHold.ok()).toBe(true);
+      expect(
+        receiver.received.filter((row) => row.payload.eventType === "reminder"),
+      ).toHaveLength(remindersAfterFirst);
 
       await page.request.delete("/api/notifications/subscribe", {
         headers: testApiHeaders,

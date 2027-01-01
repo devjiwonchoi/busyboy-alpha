@@ -1,12 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test } from "./fixtures";
 
 test.describe("main harness chat 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("starts a task from chat without a confirmation card", async ({ page }) => {
     await page.goto("/");

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openSettings } from "./nav";
+import { openGatewaySettings, openSettings } from "./nav";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -168,6 +168,7 @@ test.describe("real Better Auth 390x844", () => {
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-loading")).toHaveCount(0);
+    await openGatewaySettings(page);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-status")).toHaveText(
       "Using default",
@@ -236,12 +237,14 @@ test.describe("real Better Auth 390x844", () => {
     await page.goto("/settings");
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await openGatewaySettings(page);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
     await shot(page, "auth_settings_direct.png");
 
     await page.reload();
     await expect(page).toHaveURL(/\/settings$/);
+    await openGatewaySettings(page);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
     await shot(page, "auth_settings_refresh.png");

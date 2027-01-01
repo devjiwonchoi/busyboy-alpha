@@ -17,4 +17,4 @@ runs:
           node-modules-${{ runner.os }}-
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: pnpm install --frozen-lockfile --prefer-offline

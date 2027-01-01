@@ -5,6 +5,7 @@ import {
   MARKDOWN_CHAT_MESSAGE,
   MARKDOWN_CHAT_REPLY,
 } from "./mock-provider";
+import { recordMockUsage } from "../usage";
 import type { MainToolContext } from "./main-tools";
 import { containsHangul } from "./language";
 
@@ -103,6 +104,14 @@ export async function runMockMainModel(input: {
 }): Promise<string> {
   const message = input.message.trim();
   const clockDate = clockDateFromSystem(input.system);
+  if (input.phase !== "web") {
+    await recordMockUsage({
+      role: "main",
+      inputTokens: 80,
+      outputTokens: 32,
+      costUsd: 0.0000832,
+    });
+  }
   if (input.phase === "web") {
     if (mockNeedsPublicWeb(message)) {
       await callTool(input.tools, "web_search", {
