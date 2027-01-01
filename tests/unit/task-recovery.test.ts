@@ -109,6 +109,47 @@ describe("task auto-recovery", () => {
     });
   });
 
+  it("stops automatic recovery when the same unmet end state repeats", async () => {
+    const task = await approvedTask("Write a launch checklist");
+    const db = createScopedDb("tester");
+    const unmet = "The end state is not met: the worker returned only a plan.";
+    await db.updateTask(task.id, {
+      status: "failed",
+      loopError: unmet,
+      result: unmet,
+    });
+    await db.insertTaskEvent({
+      taskId: task.id,
+      type: "incomplete",
+      payload: { error: unmet },
+    });
+    await db.insertTaskEvent({
+      taskId: task.id,
+      type: "incomplete",
+      payload: { error: unmet },
+    });
+
+    const { runTaskRecovery } = await import("@/lib/task-recovery");
+    await runTaskRecovery("tester", task.id, unmet);
+
+    const stopped = await db.getTask(task.id);
+    expect(stopped?.status).toBe("needs_you");
+    expect(stopped?.needsYouAction?.label).toBe("Edit the end state");
+    expect(stopped?.recoveryAttempt ?? 0).toBe(0);
+    expect(
+      (await db.listTaskEvents(task.id)).some((event) => event.type === "recovery_attempt"),
+    ).toBe(false);
+    const card = (await db.listMessages()).find(
+      (row) =>
+        row.kind === "confirmation" &&
+        row.taskId === task.id &&
+        row.payload?.recoveryExhausted === true,
+    );
+    expect(card?.payload?.needsYouAction).toMatchObject({
+      label: "Edit the end state",
+    });
+  });
+
   it("stops retrying once the attempt cap is reached", async () => {
     const task = await approvedTask(`Hang ${FORCE_STALL_EXHAUST_INTENTION}`);
     const db = createScopedDb("tester");

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ProjectPlanMilestone } from "../db/schema";
+import { executionContract } from "../task-contract";
 
 export const projectPlanTaskSchema = z.object({
   key: z.string().trim().min(1).max(80),
@@ -63,13 +64,20 @@ export function normalizeProjectRoadmap(
     milestones: value.milestones.map((milestone, milestoneIndex) => ({
       title: milestone.title.trim(),
       completionCriterion: milestone.completionCriterion.trim(),
-      tasks: milestone.tasks.map((task, taskIndex) => ({
-        key: task.key.trim() || `task-${milestoneIndex + 1}-${taskIndex + 1}`,
-        intention: task.intention.trim(),
-        endState: task.endState.trim(),
-        steps: task.steps.map((step) => step.trim()).filter(Boolean),
-        dependsOn: task.dependsOn?.trim() || null,
-      })),
+      tasks: milestone.tasks.map((task, taskIndex) => {
+        const contract = executionContract({
+          intention: task.intention,
+          endState: task.endState,
+          steps: task.steps,
+        });
+        return {
+          key: task.key.trim() || `task-${milestoneIndex + 1}-${taskIndex + 1}`,
+          intention: contract.intention,
+          endState: contract.endState,
+          steps: contract.steps,
+          dependsOn: task.dependsOn?.trim() || null,
+        };
+      }),
     })),
   };
 }
