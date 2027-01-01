@@ -25,7 +25,6 @@ import {
   type StructuredTaskResult,
 } from "../task-result";
 import { parseGithubRepoFullName } from "./sandbox-security";
-import { sandboxTaskRequirements } from "./task-end-state";
 
 export type LoopTask = {
   id: string;
@@ -463,10 +462,7 @@ export function taskNeedsPullRequestLoop(task: {
   endState: string;
   steps: string[];
 }): boolean {
-  return (
-    sandboxTaskRequirements(task).requiresPullRequest ||
-    taskRequestsPullRequest(task)
-  );
+  return taskRequestsPullRequest(task);
 }
 
 export function loopDetail(input: {

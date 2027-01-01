@@ -1,6 +1,7 @@
 "use client";
 
 import { FormError } from "@/components/form-error";
+import { MarkdownMessage } from "@/components/markdown-message";
 import { StatusPill } from "@/components/status-pill";
 import { taskTitle } from "@/lib/task-model";
 import { useState } from "react";
@@ -134,9 +135,11 @@ export function ProjectDetail({
         ) : (
           <div className="flex flex-col gap-4">
             <section>
-              <p data-testid="project-goal" className="text-[15px] text-zinc-600 dark:text-zinc-300">
-                {detail.project.goal || "No goal yet."}
-              </p>
+              <div data-testid="project-goal" className="text-[15px] text-zinc-600 dark:text-zinc-300">
+                <MarkdownMessage>
+                  {detail.project.goal || "No goal yet."}
+                </MarkdownMessage>
+              </div>
               <div className="mt-3 flex h-1 gap-1" aria-hidden>
                 {Array.from({ length: Math.max(total, 1) }, (_, index) => (
                   <span
@@ -210,29 +213,33 @@ export function ProjectDetail({
               </button>
               {showMore ? (
                 <div className="flex flex-col gap-3 pb-2">
-                  <p data-testid="project-criterion" className="px-1 text-sm text-zinc-500">
-                    {detail.project.completionCriterion || "No completion criterion yet."}
-                  </p>
+                  <div data-testid="project-criterion" className="px-1 text-sm text-zinc-500">
+                    <MarkdownMessage>
+                      {detail.project.completionCriterion || "No completion criterion yet."}
+                    </MarkdownMessage>
+                  </div>
                   <div data-testid="project-decisions">
                     {detail.decisions.length === 0 ? (
                       <p className="px-1 text-sm text-zinc-500">No decisions yet.</p>
                     ) : (
                       detail.decisions.map((row) => (
-                        <p key={row.id} className="px-1 py-2 text-sm">
-                          {row.content}
-                        </p>
+                        <div key={row.id} className="px-1 py-2 text-sm">
+                          <MarkdownMessage>{row.content}</MarkdownMessage>
+                        </div>
                       ))
                     )}
                   </div>
                 </div>
               ) : (
                 <div className="sr-only">
-                  <p data-testid="project-criterion">
-                    {detail.project.completionCriterion || "No completion criterion yet."}
-                  </p>
+                  <div data-testid="project-criterion">
+                    <MarkdownMessage>
+                      {detail.project.completionCriterion || "No completion criterion yet."}
+                    </MarkdownMessage>
+                  </div>
                   <div data-testid="project-decisions">
                     {detail.decisions.map((row) => (
-                      <p key={row.id}>{row.content}</p>
+                      <MarkdownMessage key={row.id}>{row.content}</MarkdownMessage>
                     ))}
                   </div>
                 </div>
@@ -257,7 +264,7 @@ export function ProjectDetail({
                         : "border border-[var(--ui-border)] bg-[var(--ui-muted)]"
                     }`}
                   >
-                    {message.content}
+                    <MarkdownMessage>{message.content}</MarkdownMessage>
                   </div>
                 ))}
               </section>

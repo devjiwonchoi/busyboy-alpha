@@ -10,11 +10,13 @@ test.describe("main harness chat 390x844", () => {
 
   test("starts a task from chat without a confirmation card", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByTestId("chat-history-skeleton")).toHaveCount(0);
     const goal = `Write a harness checklist ${Date.now()}`;
+    const cardsBefore = await page.getByTestId("confirmation-card").count();
     await page.getByLabel("Message").fill(goal);
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
-    await expect(page.getByTestId("confirmation-card")).toHaveCount(0);
+    await expect(page.getByTestId("confirmation-card")).toHaveCount(cardsBefore);
     await expect(page.getByTestId("result-card").last()).toBeVisible({ timeout: 45_000 });
     await expect(page.getByLabel("Message")).toBeEnabled();
   });

@@ -36,6 +36,7 @@ import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import {
   confirmationDecision,
   isConfirmationDecision,
+  isOpenConfirmationDecision,
   shouldShowConfirmationActions,
   type ConfirmationDecision,
 } from "@/lib/confirmation-card";
@@ -121,6 +122,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const route = parseAppPath(pathname);
   const view = route.view;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagesReady, setMessagesReady] = useState(false);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [needsYouItems, setNeedsYouItems] = useState<NeedsYouItem[]>([]);
@@ -228,6 +230,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     ? tasks.filter((task) => task.parentTaskId === selectedTask.id)
     : [];
 
+  const readApiError = async (response: Response, fallback: string) => {
+    try {
+      const body = (await response.json()) as { error?: string };
+      if (body.error?.trim()) return body.error.trim();
+    } catch {
+      // Keep the fallback when the body is not JSON.
+    }
+    return `${fallback} (${response.status})`;
+  };
+
   const refreshTasks = useCallback(async () => {
     if (tasksRefreshInFlight.current) {
       tasksRefreshQueued.current = true;
@@ -236,41 +248,50 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     const run = (async () => {
       const epoch = ++tasksEpoch.current;
       try {
-        const taskRes = await clientFetch("/api/tasks", {
-          headers,
-          timeoutMs: CLIENT_GET_TIMEOUT_MS,
-        });
+        const [taskRes, projectRes] = await Promise.all([
+          clientFetch("/api/tasks", {
+            headers,
+            timeoutMs: CLIENT_GET_TIMEOUT_MS,
+          }),
+          clientFetch("/api/projects", {
+            headers,
+            timeoutMs: CLIENT_GET_TIMEOUT_MS,
+          }),
+        ]);
         if (epoch !== tasksEpoch.current) return false;
         if (!taskRes.ok) {
-          setTasksError("Could not load tasks.");
+          setTasksError(await readApiError(taskRes, "Could not load tasks."));
           setTasksReady(true);
           return false;
         }
-        const data = (await taskRes.json()) as { tasks: TaskRow[] };
+        const data = (await taskRes.json()) as { tasks?: TaskRow[] };
         if (epoch !== tasksEpoch.current) return false;
-        setTasks(data.tasks);
-        const projectRes = await clientFetch("/api/projects", {
-          headers,
-          timeoutMs: CLIENT_GET_TIMEOUT_MS,
-        });
-        if (projectRes.ok) {
-          const projectData = (await projectRes.json()) as {
-            projects: ProjectListItem[];
-            needsYou?: NeedsYouItem[];
-            stats?: { activeProjects: number; working: number; needsYou: number };
-          };
-          if (epoch === tasksEpoch.current) {
-            setProjects(projectData.projects);
-            setNeedsYouItems(projectData.needsYou ?? []);
-            setProjectStats(projectData.stats ?? null);
-          }
+        setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        if (!projectRes.ok) {
+          setTasksError(await readApiError(projectRes, "Could not load projects."));
+          setTasksReady(true);
+          return false;
+        }
+        const projectData = (await projectRes.json()) as {
+          projects?: ProjectListItem[];
+          needsYou?: NeedsYouItem[];
+          stats?: { activeProjects: number; working: number; needsYou: number };
+        };
+        if (epoch === tasksEpoch.current) {
+          setProjects(Array.isArray(projectData.projects) ? projectData.projects : []);
+          setNeedsYouItems(projectData.needsYou ?? []);
+          setProjectStats(projectData.stats ?? null);
         }
         setTasksError(null);
         setTasksReady(true);
         return true;
-      } catch {
+      } catch (error) {
         if (epoch !== tasksEpoch.current) return false;
-        setTasksError("Could not load tasks.");
+        setTasksError(
+          error instanceof Error && error.message.trim()
+            ? error.message
+            : "Could not load tasks.",
+        );
         setTasksReady(true);
         return false;
       }
@@ -295,7 +316,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         headers,
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
-      if (!messageRes.ok) return;
+      if (!messageRes.ok) {
+        setMessagesReady(true);
+        return;
+      }
       const data = (await messageRes.json()) as { messages: ChatMessage[] };
       setMessages((current) => mergeLoadedMessages(data.messages, current));
       setDecidedMessages((current) => ({
@@ -303,8 +327,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         ...decidedFromMessages(data.messages),
       }));
       lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+      setMessagesReady(true);
     } catch {
       // History refresh is best-effort; SSE remains the live path.
+      setMessagesReady(true);
     }
   }, [headers, setDecidedMessages, setMessages]);
 
@@ -358,7 +384,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           headers,
           timeoutMs: CLIENT_GET_TIMEOUT_MS,
         });
-        if (cancelled || !messageRes.ok) return;
+        if (cancelled) return;
+        if (!messageRes.ok) {
+          setMessagesReady(true);
+          return;
+        }
         const data = (await messageRes.json()) as { messages: ChatMessage[] };
         if (cancelled) return;
         setMessages((current) => mergeLoadedMessages(data.messages, current));
@@ -367,8 +397,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           ...decidedFromMessages(data.messages),
         }));
         lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+        setMessagesReady(true);
       } catch {
         // Chat history can retry through SSE reconnect.
+        if (!cancelled) setMessagesReady(true);
       }
     }
     void loadMessages();
@@ -1171,12 +1203,26 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     copiedTimer.current = window.setTimeout(() => setCopiedRef(null), 1600);
   }
 
-  const pendingCards = messages.filter(
-    (row) =>
-      row.kind === "confirmation" &&
-      !isConfirmationDecision(row.payload?.decision) &&
-      !decidedMessages[row.id],
-  );
+  const pendingCards = messages.filter((row) => {
+    if (decidedMessages[row.id]) return false;
+    const task = row.taskId ? tasks.find((item) => item.id === row.taskId) : null;
+    const planId =
+      typeof row.payload?.projectPlanId === "string" ? row.payload.projectPlanId : null;
+    const planStatus = planId
+      ? needsYouItems.some((item) => item.id === planId)
+        ? "needs_you"
+        : tasksReady
+          ? "approved"
+          : null
+      : null;
+    return isOpenConfirmationDecision({
+      kind: row.kind,
+      payload: row.payload,
+      taskId: row.taskId,
+      task,
+      planStatus,
+    });
+  });
   const pendingItems: NeedsYouItem[] = [
     ...needsYouItems,
     ...pendingCards.flatMap((card) => {
@@ -1204,7 +1250,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       ];
     }),
   ];
-  const pendingCount = pendingItems.length;
+  const decisionsReady = tasksReady && messagesReady;
+  const pendingCount = decisionsReady ? pendingItems.length : 0;
   const pushed = view !== "chat";
   const showHeaderBack =
     pushed && !(desktopNav && (view === "tasks" || view === "memory"));
@@ -1296,7 +1343,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       view={view}
       projects={projects}
       needsYou={pendingItems}
-      needsYouCount={needsYouItems.length}
+      needsYouCount={pendingCount}
       workingCount={working}
       recentThreads={recentThreads}
       accountName={accountName}
@@ -1388,6 +1435,18 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto px-3 py-3"
           >
             <div ref={streamContentRef} className="flex flex-col gap-2.5">
+              {!messagesReady ? (
+                <div
+                  data-testid="chat-history-skeleton"
+                  className="flex flex-col gap-3 px-1 py-2"
+                  aria-busy="true"
+                  aria-label="Loading chat"
+                >
+                  <div className="h-10 w-2/3 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-16 w-5/6 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />
+                </div>
+              ) : null}
               {messages.map((message) => {
                 if (isReplyProgressMessage(message)) return null;
                 const openTurn = isUserMessage(message)

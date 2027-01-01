@@ -47,6 +47,40 @@ export function shouldShowConfirmationActions(input: {
   );
 }
 
+export function isOpenConfirmationDecision(input: {
+  kind: string;
+  payload?: Record<string, unknown> | null;
+  taskId?: string | null;
+  task?: {
+    status: string;
+    editRequested?: boolean;
+  } | null;
+  planStatus?: string | null;
+}): boolean {
+  if (input.kind !== "confirmation") return false;
+  if (isConfirmationDecision(input.payload?.decision)) return false;
+  const planId =
+    typeof input.payload?.projectPlanId === "string"
+      ? input.payload.projectPlanId
+      : null;
+  if (planId) {
+    if (input.payload?.status === "held" || input.payload?.status === "approved") {
+      return false;
+    }
+    return !input.planStatus || input.planStatus === "needs_you";
+  }
+  if (typeof input.payload?.connectorActionId === "string") {
+    return input.payload?.status !== "held" && input.payload?.status !== "approved";
+  }
+  if (typeof input.payload?.irreversibleAction === "string") {
+    return true;
+  }
+  if (!input.taskId) return true;
+  if (!input.task) return false;
+  if (input.task.status === "canceled" || input.task.status === "done") return false;
+  return input.task.status === "needs_you" && !input.task.editRequested;
+}
+
 export function canRetryTask(task: {
   status: string;
   editRequested?: boolean;

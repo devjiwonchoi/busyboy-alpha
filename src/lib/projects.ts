@@ -22,11 +22,22 @@ import {
 } from "./project-model";
 import { extractGithubRepoFullName } from "./agent/sandbox-security";
 import { resolveProjectRepoFullName } from "./github-read";
+import type { ProjectRoadmapPlan } from "./agent/project-roadmap";
 
-export async function createProjectFromChat(userId: string, message: string) {
+export async function createProjectFromChat(
+  userId: string,
+  message: string,
+  input?: {
+    name?: string;
+    goal?: string;
+    typedRequest?: string;
+    roadmap?: ProjectRoadmapPlan | null;
+  },
+) {
   const db = createScopedDb(userId);
   await db.getOrCreateMainAgent();
-  const baseName = extractProjectName(message);
+  const typedRequest = (input?.typedRequest ?? message).trim();
+  const baseName = (input?.name?.trim() || extractProjectName(message)).slice(0, 80);
   let name = baseName;
   let suffix = 2;
   while (await db.getProjectByName(name)) {
@@ -35,14 +46,14 @@ export async function createProjectFromChat(userId: string, message: string) {
   }
   const repoFullName = await resolveProjectRepoFullName(
     userId,
-    extractGithubRepoFullName(message),
+    extractGithubRepoFullName([typedRequest, message, input?.goal ?? ""].join("\n")),
   );
   const project = await db.insertProject({
     name,
     kind: "project",
     status: "planning",
-    goal: message.trim(),
-    typedRequest: message.trim(),
+    goal: (input?.goal ?? typedRequest).trim() || message.trim(),
+    typedRequest,
     repoFullName,
   });
   const agent = await db.insertAgent({ kind: "project", projectId: project.id });
@@ -61,7 +72,8 @@ export async function createProjectFromChat(userId: string, message: string) {
   );
   const planned = await wakeProjectAgent(userId, project.id, {
     type: "plan_requested",
-    message,
+    message: typedRequest,
+    roadmap: input?.roadmap ?? undefined,
   });
   return {
     project: (await db.getProject(project.id))!,
@@ -282,6 +294,30 @@ export async function listProjectOverviews(userId: string) {
         milestoneCompleted: progress.completed,
         milestoneTotal: progress.total,
         currentMilestone: progress.currentTitle,
+        milestones: milestones.map((milestone) => {
+          const milestoneTasks = projectTasks.filter(
+            (task) => task.milestoneId === milestone.id,
+          );
+          const milestoneCounts = projectCounts(milestoneTasks);
+          const done =
+            milestoneCounts.total > 0 && milestoneCounts.done === milestoneCounts.total;
+          const status = done
+            ? "done"
+            : milestoneCounts.needsYou > 0
+              ? "needs_you"
+              : milestoneCounts.inProgress > 0
+                ? "in_progress"
+                : milestoneCounts.total === 0
+                  ? "todo"
+                  : "todo";
+          return {
+            id: milestone.id,
+            title: milestone.title,
+            status,
+            completed: milestoneCounts.done,
+            total: milestoneCounts.total,
+          };
+        }),
         agentName: "Project agent",
         memoryCount: memories.length,
         workingCount: counts.inProgress,

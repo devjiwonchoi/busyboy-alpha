@@ -359,12 +359,18 @@ test.describe("mobile chat 390x844", () => {
         return taskId;
       }, { timeout: 45_000 })
       .not.toBe("");
-    const result = page.locator(
-      `[data-testid="result-card"][data-task-id="${taskId}"]`,
-    );
+    const result = page
+      .locator(`[data-testid="result-card"][data-task-id="${taskId}"]`)
+      .filter({ hasText: "The pull request is ready for review." });
     await expect(result).toContainText("The pull request is ready for review.", {
       timeout: 45_000,
     });
+    await expect(
+      page
+        .locator(`[data-testid="result-card"][data-task-id="${taskId}"]`)
+        .filter({ hasText: "The pull request is open." })
+        .getByTestId("pr-link"),
+    ).toBeVisible();
     const prLink = result.getByTestId("pr-link");
     await expect(prLink).toHaveAttribute(
       "href",

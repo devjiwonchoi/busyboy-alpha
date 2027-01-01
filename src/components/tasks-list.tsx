@@ -22,6 +22,14 @@ export type TaskListItem = {
   createdAt?: string | Date | null;
 };
 
+export type ProjectMilestoneItem = {
+  id: string;
+  title: string;
+  status: string;
+  completed?: number;
+  total?: number;
+};
+
 export type ProjectListItem = {
   id: string;
   name: string;
@@ -31,6 +39,7 @@ export type ProjectListItem = {
   milestoneCompleted?: number;
   milestoneTotal?: number;
   currentMilestone?: string | null;
+  milestones?: ProjectMilestoneItem[];
   agentName?: string;
   memoryCount?: number;
   workingCount?: number;
@@ -225,6 +234,23 @@ export function TasksList({
                           completed={project.milestoneCompleted ?? 0}
                           total={project.milestoneTotal ?? 0}
                         />
+                        {(project.milestones ?? []).length > 0 ? (
+                          <ul
+                            data-testid="project-row-milestones"
+                            className="flex flex-col gap-1"
+                          >
+                            {(project.milestones ?? []).map((milestone) => (
+                              <li
+                                key={milestone.id}
+                                data-testid="project-row-milestone"
+                                className="flex items-center justify-between gap-3 text-sm text-zinc-600 dark:text-zinc-300"
+                              >
+                                <span className="min-w-0 truncate">{milestone.title}</span>
+                                <StatusPill status={milestone.status} />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                         <span
                           data-testid="project-row-summary"
                           className={`truncate text-sm ${

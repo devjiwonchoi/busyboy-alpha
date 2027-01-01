@@ -152,9 +152,19 @@ export async function runMockMainModel(input: {
   );
   if (projectStart?.[1] || /^start a project\b/i.test(message)) {
     const name = (projectStart?.[1] ?? message).replace(/[.?!]+$/g, "").trim();
+    const { mockProjectRoadmap } = await import("./project-roadmap");
+    const roadmap = mockProjectRoadmap(name.slice(0, 80), null, message);
     const started = (await callTool(input.tools, "start_project", {
       name: name.slice(0, 80),
-      goal: message,
+      goal: roadmap.goal,
+      completionCriterion: roadmap.completionCriterion,
+      milestones: roadmap.milestones.map((milestone) => ({
+        ...milestone,
+        tasks: milestone.tasks.map((task) => ({
+          ...task,
+          dependsOn: task.dependsOn ?? null,
+        })),
+      })),
     })) as { error?: string; name?: string; pendingApproval?: boolean };
     if (started?.error) return started.error;
     if (started?.pendingApproval) {

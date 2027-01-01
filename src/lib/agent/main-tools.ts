@@ -15,6 +15,7 @@ import {
   insertProjectPlanCard,
 } from "../projects";
 import { wakeProjectAgent } from "./project-agent";
+import { parseProjectRoadmap, projectRoadmapSchema } from "./project-roadmap";
 import {
   listRepoTree,
   readRepoFile,
@@ -310,23 +311,32 @@ export function createMainTools(ctx: MainToolContext) {
     }),
     start_project: tool({
       description:
-        "Create a project, design a roadmap, and start independent milestone tasks.",
+        "Create a project from the roadmap you designed. Pass milestones of reviewable outcomes. The plan card renders exactly those milestones.",
       inputSchema: z.object({
         name: z.string().trim().min(1).max(80),
         goal: z.string().trim().min(1).max(2000),
+        completionCriterion: z.string().trim().min(1).max(2000).optional(),
+        milestones: projectRoadmapSchema.shape.milestones.optional(),
       }),
-      execute: async ({ name, goal }) =>
+      execute: async ({ name, goal, completionCriterion, milestones }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
-          const created = await createProjectFromChat(
-            ctx.userId,
-            `Start a project: ${name}`,
-          );
-          if (goal.trim() && goal.trim() !== name.trim()) {
-            await createScopedDb(ctx.userId).updateProject(created.project.id, {
-              goal: goal.trim(),
-            });
+          const roadmap = milestones
+            ? parseProjectRoadmap({
+                goal,
+                completionCriterion: completionCriterion?.trim() || goal,
+                milestones,
+              })
+            : null;
+          if (milestones && !roadmap) {
+            throw new Error("start_project milestones were incomplete.");
           }
+          const created = await createProjectFromChat(ctx.userId, ctx.typedRequest, {
+            name,
+            goal,
+            typedRequest: ctx.typedRequest,
+            roadmap,
+          });
           if (created.tainted) markUntrustedContent(ctx);
           const selfApprove = turnHasOnlyTypedUserMessage(ctx);
           await insertProjectPlanCard(ctx.userId, {
@@ -352,6 +362,9 @@ export function createMainTools(ctx: MainToolContext) {
             projectId: created.project.id,
             name: created.project.name,
             planId: created.plan.id,
+            goal: created.plan.goal,
+            completionCriterion: created.plan.completionCriterion,
+            milestones: created.plan.milestones,
             started: selfApprove,
             pendingApproval: !selfApprove,
           };

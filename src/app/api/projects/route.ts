@@ -3,9 +3,17 @@ import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
-    const overview = await listProjectOverviews(user.id);
-    return Response.json(overview, {
-      headers: { "Cache-Control": "private, no-store" },
-    });
+    try {
+      const overview = await listProjectOverviews(user.id);
+      return Response.json(overview, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not load projects.";
+      return Response.json(
+        { error: message },
+        { status: 500, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
   });
 }
