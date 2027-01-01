@@ -5,6 +5,7 @@ import type {
   StepSessionArtifactKind,
   StepSessionThread,
   StepSessionThreadRef,
+  TaskStepSessionStatus,
 } from "../db/schema";
 import { newId } from "../ids";
 import { attachmentStorageKey, putAttachmentBytes } from "../attachments/storage";
@@ -26,6 +27,16 @@ export type StepSessionArtifactBytes = {
   bytes: Buffer;
 };
 
+function emptyThread(): StepSessionThread {
+  return {
+    messages: [],
+    toolCalls: [],
+    commands: [],
+    fileEdits: [],
+    commitSha: null,
+  };
+}
+
 function redactThread(thread: StepSessionThread): StepSessionThread {
   const redacted = redactSessionThread(thread, collectRunnerSecrets(process.env));
   return {
@@ -42,44 +53,17 @@ function redactThread(thread: StepSessionThread): StepSessionThread {
   };
 }
 
-export async function persistStepSession(input: {
+async function storeArtifacts(input: {
   userId: string;
   taskId: string;
-  attempt: number;
-  runnerId: string;
-  runnerKind: "local" | "cloud";
-  cli?: string | null;
-  cliSessionId?: string | null;
-  thread: StepSessionThread;
-  commitSha?: string | null;
+  sessionId: string;
   jobId?: string | null;
   artifacts?: StepSessionArtifactBytes[];
 }) {
   const db = createScopedDb(input.userId);
-  const sessionId = newId();
-  const thread = redactThread({
-    ...input.thread,
-    commitSha: input.commitSha ?? input.thread.commitSha,
-  });
-  const session = await db.insertTaskStepSession({
-    id: sessionId,
-    taskId: input.taskId,
-    attempt: input.attempt,
-    runnerId: input.runnerId,
-    runnerKind: input.runnerKind,
-    cli: input.cli ?? null,
-    cliSessionId: input.cliSessionId ?? null,
-    resumeCommand: resumeCommandFor(input.cli ?? null, input.cliSessionId ?? null),
-    thread,
-    commitSha: thread.commitSha,
-    jobId: input.jobId ?? null,
-  });
-  if (!session) throw new Error("Could not store the step session.");
-
   if (input.jobId) {
-    await db.attachRunnerJobArtifacts(input.jobId, session.id);
+    await db.attachRunnerJobArtifacts(input.jobId, input.sessionId);
   }
-
   for (const artifact of input.artifacts ?? []) {
     if (artifact.bytes.byteLength === 0 || artifact.bytes.byteLength > MAX_STEP_ARTIFACT_BYTES) {
       continue;
@@ -94,7 +78,7 @@ export async function persistStepSession(input: {
     await putAttachmentBytes(storageKey, bytes, artifact.contentType);
     await db.insertTaskStepArtifact({
       id: artifactId,
-      sessionId: session.id,
+      sessionId: input.sessionId,
       taskId: input.taskId,
       jobId: input.jobId ?? null,
       name: sanitizeAttachmentFilename(artifact.name),
@@ -105,6 +89,125 @@ export async function persistStepSession(input: {
       storageKey,
     });
   }
+}
+
+export async function startStepSession(input: {
+  userId: string;
+  taskId: string;
+  attempt: number;
+  runnerId: string;
+  runnerKind: "local" | "cloud";
+  cli?: string | null;
+  cliSessionId?: string | null;
+  stepIndex?: number | null;
+  stepTitle?: string | null;
+  jobId?: string | null;
+}) {
+  const db = createScopedDb(input.userId);
+  const existing = await db.findRunningTaskStepSession({
+    taskId: input.taskId,
+    attempt: input.attempt,
+    stepIndex: input.stepIndex,
+  });
+  if (existing) return existing;
+  const session = await db.insertTaskStepSession({
+    id: newId(),
+    taskId: input.taskId,
+    attempt: input.attempt,
+    runnerId: input.runnerId,
+    runnerKind: input.runnerKind,
+    cli: input.cli ?? null,
+    cliSessionId: input.cliSessionId ?? null,
+    resumeCommand: resumeCommandFor(input.cli ?? null, input.cliSessionId ?? null),
+    thread: emptyThread(),
+    commitSha: null,
+    jobId: input.jobId ?? null,
+    stepIndex: input.stepIndex ?? null,
+    stepTitle: input.stepTitle ?? null,
+    status: "running",
+    startedAt: new Date(),
+    finishedAt: null,
+  });
+  if (!session) throw new Error("Could not start the step session.");
+  return session;
+}
+
+export async function persistStepSession(input: {
+  userId: string;
+  taskId: string;
+  attempt: number;
+  runnerId: string;
+  runnerKind: "local" | "cloud";
+  cli?: string | null;
+  cliSessionId?: string | null;
+  thread: StepSessionThread;
+  commitSha?: string | null;
+  jobId?: string | null;
+  artifacts?: StepSessionArtifactBytes[];
+  stepIndex?: number | null;
+  stepTitle?: string | null;
+  status?: TaskStepSessionStatus;
+  commitMessage?: string | null;
+}) {
+  const db = createScopedDb(input.userId);
+  const thread = redactThread({
+    ...input.thread,
+    commitSha: input.commitSha ?? input.thread.commitSha,
+    commitMessage: input.commitMessage ?? input.thread.commitMessage ?? null,
+  });
+  const running = await db.findRunningTaskStepSession({
+    taskId: input.taskId,
+    attempt: input.attempt,
+    stepIndex: input.stepIndex,
+  });
+  const finishedAt = new Date();
+  const session = running
+    ? await db.updateTaskStepSession(running.id, {
+        runnerId: input.runnerId,
+        runnerKind: input.runnerKind,
+        cli: input.cli ?? running.cli,
+        cliSessionId: input.cliSessionId ?? running.cliSessionId,
+        resumeCommand: resumeCommandFor(
+          input.cli ?? running.cli,
+          input.cliSessionId ?? running.cliSessionId,
+        ),
+        thread,
+        commitSha: thread.commitSha,
+        jobId: input.jobId ?? running.jobId,
+        stepIndex: input.stepIndex ?? running.stepIndex,
+        stepTitle: input.stepTitle ?? running.stepTitle,
+        status: input.status ?? "done",
+        finishedAt,
+        commitMessage: thread.commitMessage ?? null,
+      })
+    : await db.insertTaskStepSession({
+        id: newId(),
+        taskId: input.taskId,
+        attempt: input.attempt,
+        runnerId: input.runnerId,
+        runnerKind: input.runnerKind,
+        cli: input.cli ?? null,
+        cliSessionId: input.cliSessionId ?? null,
+        resumeCommand: resumeCommandFor(input.cli ?? null, input.cliSessionId ?? null),
+        thread,
+        commitSha: thread.commitSha,
+        jobId: input.jobId ?? null,
+        stepIndex: input.stepIndex ?? null,
+        stepTitle: input.stepTitle ?? null,
+        status: input.status ?? "done",
+        startedAt: finishedAt,
+        finishedAt,
+        commitMessage: thread.commitMessage ?? null,
+      });
+  if (!session) throw new Error("Could not store the step session.");
+
+  await storeArtifacts({
+    userId: input.userId,
+    taskId: input.taskId,
+    sessionId: session.id,
+    jobId: input.jobId,
+    artifacts: input.artifacts,
+  });
   return session;
 }
 
@@ -121,6 +224,12 @@ export function publicStepSession(
     thread: StepSessionThread;
     commitSha: string | null;
     createdAt: Date;
+    stepIndex?: number | null;
+    stepTitle?: string | null;
+    status?: string | null;
+    startedAt?: Date | null;
+    finishedAt?: Date | null;
+    commitMessage?: string | null;
   },
   artifacts: Array<{
     id: string;
@@ -143,6 +252,12 @@ export function publicStepSession(
     thread: session.thread,
     commitSha: session.commitSha,
     createdAt: session.createdAt.toISOString(),
+    stepIndex: session.stepIndex ?? null,
+    stepTitle: session.stepTitle ?? null,
+    status: session.status ?? "done",
+    startedAt: (session.startedAt ?? session.createdAt).toISOString(),
+    finishedAt: session.finishedAt ? session.finishedAt.toISOString() : null,
+    commitMessage: session.commitMessage ?? session.thread.commitMessage ?? null,
     artifacts: artifacts.map((artifact) => ({
       id: artifact.id,
       type: artifact.kind,

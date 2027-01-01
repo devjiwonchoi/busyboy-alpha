@@ -46,12 +46,14 @@ export async function GET(
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     const filename = sanitizeAttachmentFilename(artifact.name);
+    const inline =
+      artifact.contentType.startsWith("image/") || artifact.contentType.startsWith("video/");
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {
         "Content-Type": artifact.contentType,
         "Content-Length": String(bytes.byteLength),
-        "Content-Disposition": contentDispositionFor(filename, "text"),
+        "Content-Disposition": contentDispositionFor(filename, inline ? "image" : "text"),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",

@@ -114,8 +114,37 @@ export function redactSessionThread(
     fileEdits: thread.fileEdits.map((edit) => ({
       path: redactSessionText(edit.path, secrets),
       action: edit.action,
+      ...(typeof edit.additions === "number" ? { additions: edit.additions } : {}),
+      ...(typeof edit.deletions === "number" ? { deletions: edit.deletions } : {}),
     })),
     commitSha: thread.commitSha,
+    commitMessage: thread.commitMessage
+      ? redactSessionText(thread.commitMessage, secrets)
+      : thread.commitMessage,
+    events: thread.events?.map((event) => {
+      if (event.type === "message") {
+        return { ...event, content: redactSessionText(event.content, secrets) };
+      }
+      if (event.type === "command") {
+        return {
+          ...event,
+          command: redactSessionText(event.command, secrets),
+          output: redactSessionText(event.output, secrets),
+        };
+      }
+      if (event.type === "edit") {
+        return { ...event, path: redactSessionText(event.path, secrets) };
+      }
+      if (event.type === "commit") {
+        return {
+          ...event,
+          message: event.message
+            ? redactSessionText(event.message, secrets)
+            : event.message,
+        };
+      }
+      return event;
+    }),
   };
 }
 

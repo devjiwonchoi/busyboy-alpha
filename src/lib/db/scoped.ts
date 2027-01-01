@@ -20,6 +20,7 @@ import {
   runner,
   runnerJob,
   runnerPairing,
+  taskChecks,
   taskStepArtifact,
   taskStepSession,
   streamMeta,
@@ -45,8 +46,12 @@ import {
   type StepSessionArtifactKind,
   type StepSessionThread,
   type StepSessionThreadRef,
+  type TaskCheckEvidenceRef,
+  type TaskCheckKind,
+  type TaskCheckStatus,
   type TaskPriority,
   type TaskStatus,
+  type TaskStepSessionStatus,
 } from "./schema";
 import { newId } from "../ids";
 import {
@@ -2316,8 +2321,15 @@ export function createScopedDb(userId: string) {
       thread: StepSessionThread;
       commitSha: string | null;
       jobId: string | null;
+      stepIndex?: number | null;
+      stepTitle?: string | null;
+      status?: TaskStepSessionStatus;
+      startedAt?: Date | null;
+      finishedAt?: Date | null;
+      commitMessage?: string | null;
     }) {
       const db = await getDb();
+      const now = new Date();
       const rows = await db
         .insert(taskStepSession)
         .values({
@@ -2333,9 +2345,71 @@ export function createScopedDb(userId: string) {
           thread: input.thread,
           commitSha: input.commitSha,
           jobId: input.jobId,
+          stepIndex: input.stepIndex ?? null,
+          stepTitle: input.stepTitle ?? null,
+          status: input.status ?? "done",
+          startedAt: input.startedAt ?? now,
+          finishedAt: input.finishedAt ?? (input.status === "running" ? null : now),
+          commitMessage: input.commitMessage ?? input.thread.commitMessage ?? null,
         })
         .returning();
       return rows[0] ?? null;
+    },
+
+    async updateTaskStepSession(
+      sessionId: string,
+      patch: Partial<{
+        runnerId: string;
+        runnerKind: string;
+        cli: string | null;
+        cliSessionId: string | null;
+        resumeCommand: string | null;
+        thread: StepSessionThread;
+        commitSha: string | null;
+        jobId: string | null;
+        stepIndex: number | null;
+        stepTitle: string | null;
+        status: TaskStepSessionStatus;
+        startedAt: Date | null;
+        finishedAt: Date | null;
+        commitMessage: string | null;
+      }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(taskStepSession)
+        .set(patch)
+        .where(and(eq(taskStepSession.userId, uid), eq(taskStepSession.id, sessionId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async findRunningTaskStepSession(input: {
+      taskId: string;
+      attempt: number;
+      stepIndex?: number | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskStepSession)
+        .where(
+          and(
+            eq(taskStepSession.userId, uid),
+            eq(taskStepSession.taskId, input.taskId),
+            eq(taskStepSession.attempt, input.attempt),
+            eq(taskStepSession.status, "running"),
+          ),
+        )
+        .orderBy(asc(taskStepSession.createdAt));
+      if (typeof input.stepIndex === "number") {
+        return (
+          rows.find((row) => row.stepIndex === input.stepIndex) ??
+          rows.find((row) => row.stepIndex == null) ??
+          null
+        );
+      }
+      return rows.at(-1) ?? null;
     },
 
     async listTaskStepSessions(taskId: string) {
@@ -2422,6 +2496,85 @@ export function createScopedDb(userId: string) {
             isNull(taskStepArtifact.sessionId),
           ),
         );
+    },
+
+    async insertTaskCheck(input: {
+      id?: string;
+      taskId: string;
+      text: string;
+      kind: TaskCheckKind;
+      status: TaskCheckStatus;
+      checkedAt?: Date | null;
+      howChecked?: string | null;
+      failure?: string | null;
+      evidence?: TaskCheckEvidenceRef[];
+      sessionId?: string | null;
+      stepId?: string | null;
+      editRequest?: string | null;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .insert(taskChecks)
+        .values({
+          id: input.id ?? newId(),
+          userId: uid,
+          taskId: input.taskId,
+          text: input.text,
+          kind: input.kind,
+          status: input.status,
+          checkedAt: input.checkedAt ?? null,
+          howChecked: input.howChecked ?? null,
+          failure: input.failure ?? null,
+          evidence: input.evidence ?? [],
+          sessionId: input.sessionId ?? null,
+          stepId: input.stepId ?? null,
+          editRequest: input.editRequest ?? null,
+        })
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async listTaskChecks(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.taskId, taskId)))
+        .orderBy(asc(taskChecks.createdAt));
+    },
+
+    async getTaskCheck(checkId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.id, checkId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async updateTaskCheck(
+      checkId: string,
+      patch: Partial<{
+        text: string;
+        kind: TaskCheckKind;
+        status: TaskCheckStatus;
+        checkedAt: Date | null;
+        howChecked: string | null;
+        failure: string | null;
+        evidence: TaskCheckEvidenceRef[];
+        sessionId: string | null;
+        stepId: string | null;
+        editRequest: string | null;
+      }>,
+    ) {
+      const db = await getDb();
+      const rows = await db
+        .update(taskChecks)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.id, checkId)))
+        .returning();
+      return rows[0] ?? null;
     },
   };
 }

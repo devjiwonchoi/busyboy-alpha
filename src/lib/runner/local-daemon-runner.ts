@@ -16,7 +16,7 @@ import {
   type TaskStepResult,
 } from "./types";
 import type { StructuredTaskResult } from "../task-result";
-import { persistStepSession } from "./step-session";
+import { persistStepSession, startStepSession } from "./step-session";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -141,6 +141,17 @@ export class LocalDaemonRunner implements TaskRunner {
       payload,
     });
     if (!job) throw new Error("Could not queue the local runner job.");
+    await startStepSession({
+      userId: this.userId,
+      taskId: input.taskId,
+      attempt: task?.attempt ?? 0,
+      runnerId: this.id,
+      runnerKind: "local",
+      cli,
+      stepIndex: task?.currentStep ?? 0,
+      stepTitle: task?.steps[task.currentStep] ?? null,
+      jobId: job.id,
+    });
 
     await input.onEvent?.({
       type: "runner_step_started",
@@ -223,6 +234,8 @@ export class LocalDaemonRunner implements TaskRunner {
           },
           commitSha: result.commit,
           jobId: job.id,
+          stepIndex: current?.currentStep ?? 0,
+          stepTitle: current?.steps[current.currentStep] ?? null,
         });
         await input.onEvent?.({
           type: "runner_step_finished",
