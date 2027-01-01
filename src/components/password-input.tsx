@@ -36,19 +36,19 @@ export function PasswordInput({
       onValueChange={onValueChange}
       autoComplete={autoComplete}
       required={required}
-      className="min-h-11 w-full"
+      className="min-h-tap w-full"
     >
       <PasswordInputControl
         aria-label={ariaLabel}
         placeholder={placeholder}
         data-testid={testId}
-        className="min-h-11"
+        className="min-h-tap"
       />
       <PasswordInputToggle
         render={(props, state) => (
           <button
             {...props}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center"
+            className="inline-flex min-h-tap min-w-tap items-center justify-center"
             aria-label={state.visible ? hideLabel : showLabel}
           >
             {state.visible ? <EyeSlashIcon size={16} /> : <EyeIcon size={16} />}

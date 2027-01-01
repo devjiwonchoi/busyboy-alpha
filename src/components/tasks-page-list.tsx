@@ -70,7 +70,7 @@ function StatusDot({
   needsYouKind?: string | null;
 }) {
   return (
-    <span data-testid={`task-dot-${section}`} className="flex h-5 w-5 items-center justify-center">
+    <span data-testid={`task-dot-${section}`} className="flex h-icon-md w-icon-md items-center justify-center">
       <StatusIcon kind={sectionIcon(section, needsYouKind)} />
     </span>
   );
@@ -103,9 +103,9 @@ function TaskRow({
         {section === "needs_you" || section === "stalled" || section === "running" ? (
           <StatusDot section={section} needsYouKind={task.needsYouKind} />
         ) : (
-          <span className="h-5 w-5 shrink-0" aria-hidden />
+          <span className="h-icon-md w-icon-md shrink-0" aria-hidden />
         )}
-        <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
+        <span className="min-w-0 flex-1 truncate text-[15px] leading-ui-body">
           {task.shortTitle}
         </span>
         <RowChevron />
@@ -140,7 +140,7 @@ function CollapseGroup({
       <button
         type="button"
         data-testid={testId}
-        className="flex min-h-11 w-full cursor-pointer items-center text-left text-sm text-[var(--ui-muted-foreground)]"
+        className="flex min-h-tap w-full cursor-pointer items-center text-left text-ui-body text-[var(--ui-muted-foreground)]"
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
@@ -170,11 +170,11 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
       data-testid="project-progress"
       data-done={done}
       data-total={total}
-      className="ml-auto h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[var(--ui-border)]"
+      className="ml-auto h-1 w-8 shrink-0 overflow-hidden rounded-ui-lg bg-[var(--ui-border)]"
       aria-label={`${done} of ${total} milestones`}
     >
       <span
-        className="block h-1 rounded-full bg-[var(--ui-foreground)]"
+        className="block h-1 rounded-ui-lg bg-[var(--ui-foreground)]"
         style={{ width: `${width}%` }}
       />
     </span>
@@ -297,15 +297,15 @@ export function TasksPageList({
         titleAction={
           <nav
             aria-label="Task views"
-            className="ml-auto flex items-center rounded-full bg-[var(--ui-muted)] p-1 text-sm"
+            className="ml-auto flex items-center rounded-ui-lg bg-[var(--ui-muted)] p-1 text-ui-body"
           >
             <NavLink
               href="/tasks?view=projects"
               data-testid="tasks-view-projects"
               aria-current={tasksView === "projects" ? "page" : undefined}
-              className={`flex min-h-9 items-center justify-center rounded-full px-3 ${
+              className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
                 tasksView === "projects"
-                  ? "bg-[var(--ui-background)] font-semibold text-[var(--ui-foreground)]"
+                  ? "bg-[var(--ui-background)] font-ui-strong text-[var(--ui-foreground)]"
                   : "text-[var(--ui-muted-foreground)]"
               }`}
             >
@@ -315,9 +315,9 @@ export function TasksPageList({
               href="/tasks?view=all"
               data-testid="tasks-view-all"
               aria-current={tasksView === "all" ? "page" : undefined}
-              className={`flex min-h-9 items-center justify-center rounded-full px-3 ${
+              className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
                 tasksView === "all"
-                  ? "bg-[var(--ui-background)] font-semibold text-[var(--ui-foreground)]"
+                  ? "bg-[var(--ui-background)] font-ui-strong text-[var(--ui-foreground)]"
                   : "text-[var(--ui-muted-foreground)]"
               }`}
             >
@@ -328,7 +328,7 @@ export function TasksPageList({
       />
       <div className="column flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-8">
         {loading ? (
-          <p data-testid="tasks-loading" className="py-6 text-sm text-[var(--ui-muted-foreground)]">
+          <p data-testid="tasks-loading" className="py-6 text-ui-body text-[var(--ui-muted-foreground)]">
             Loading tasks…
           </p>
         ) : error ? (
@@ -338,7 +338,7 @@ export function TasksPageList({
               <button
                 type="button"
                 data-testid="tasks-retry"
-                className="min-h-11 cursor-pointer text-sm"
+                className="min-h-tap cursor-pointer text-ui-body"
                 style={{ minHeight: 44 }}
                 onClick={onRetry}
               >
@@ -348,12 +348,12 @@ export function TasksPageList({
           </div>
         ) : (
           <div data-testid={tasksView === "all" ? "tasks-list" : "projects-list"}>
-            <section data-testid="needs-you-section" className="mb-5">
-              <h2 className="mb-1 text-sm text-[var(--ui-muted-foreground)]">Needs you</h2>
+            <section data-testid="needs-you-section" className="mb-4">
+              <h2 className="mb-1 text-ui-body text-[var(--ui-muted-foreground)]">Needs you</h2>
               {needsYouRows.length === 0 ? (
                 <p
                   data-testid="needs-you-clear"
-                  className="py-2 text-sm text-[var(--ui-muted-foreground)]"
+                  className="py-2 text-ui-body text-[var(--ui-muted-foreground)]"
                 >
                   All clear
                 </p>
@@ -372,7 +372,7 @@ export function TasksPageList({
                           onDelete={() => setPendingDeleteId(row.taskId!)}
                         >
                           <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
-                          <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
+                          <span className="min-w-0 flex-1 truncate text-[15px] leading-ui-body">
                             {row.shortTitle}
                           </span>
                           <RowChevron />
@@ -384,10 +384,10 @@ export function TasksPageList({
                           data-task-id={row.id}
                           data-section="needs_you"
                           data-needs-you-kind={row.needsYouKind}
-                          className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+                          className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
                         >
                           <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
-                          <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
+                          <span className="min-w-0 flex-1 truncate text-[15px] leading-ui-body">
                             {row.shortTitle}
                           </span>
                           <RowChevron />
@@ -429,7 +429,7 @@ export function TasksPageList({
                 ) : null}
               </>
             ) : (
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-4">
                 {projectGroups.groups.map((group) => (
                   <section
                     key={group.project.id}
@@ -441,7 +441,7 @@ export function TasksPageList({
                         href={`/projects/${group.project.id}`}
                         data-testid="project-row"
                         data-project-id={group.project.id}
-                        className="min-w-0 truncate text-sm text-[var(--ui-muted-foreground)]"
+                        className="min-w-0 truncate text-ui-body text-[var(--ui-muted-foreground)]"
                       >
                         {group.project.name}
                       </NavLink>
@@ -462,7 +462,7 @@ export function TasksPageList({
                 ))}
                 {projectGroups.other.length > 0 ? (
                   <section data-testid="standalone-tasks">
-                    <h2 className="mb-1 text-sm text-[var(--ui-muted-foreground)]">Other</h2>
+                    <h2 className="mb-1 text-ui-body text-[var(--ui-muted-foreground)]">Other</h2>
                     <ul data-testid="tasks-list" className="flex flex-col">
                       {projectGroups.other.map((task) => (
                         <TaskRow

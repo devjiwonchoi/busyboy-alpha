@@ -32,7 +32,7 @@ export function MessageAttachments({
             key={item.id}
             type="button"
             data-testid="attachment-image"
-            className="min-h-11 min-w-11 overflow-hidden rounded-lg bg-[var(--ui-muted)]"
+            className="min-h-tap min-w-tap overflow-hidden rounded-ui-lg bg-[var(--ui-muted)]"
             style={{ minHeight: 44, minWidth: 44 }}
             onClick={() => setOpenId(item.id)}
           >
@@ -41,7 +41,7 @@ export function MessageAttachments({
             <img
               src={attachmentHref(item.id)}
               alt={item.filename}
-              className="block h-auto max-h-60 w-auto max-w-[min(100%,18rem)] object-contain"
+              className="block h-auto max-w-[min(100%,18rem)] object-contain"
               onLoad={(event) => {
                 event.currentTarget.dataset.loaded = "true";
               }}
@@ -53,7 +53,7 @@ export function MessageAttachments({
             data-testid="attachment-file"
             href={attachmentHref(item.id)}
             download={item.filename}
-            className={`inline-flex min-h-11 items-center rounded-full border px-3 text-sm ${
+            className={`inline-flex min-h-tap items-center rounded-ui-lg border px-3 text-ui-body ${
               tone === "user"
                 ? "border-[var(--ui-border)]"
                 : "border-[var(--ui-border)]"
@@ -74,10 +74,10 @@ export function MessageAttachments({
             <img
               src={attachmentHref(open.id)}
               alt={open.filename}
-              className="max-h-[80dvh] min-h-20 max-w-full bg-[var(--ui-muted)]"
+              className="max-h-[80dvh] min-h-header max-w-full bg-[var(--ui-muted)]"
             />
           ) : null}
-          <DialogClose className="min-h-11 px-3" style={{ minHeight: 44 }}>
+          <DialogClose className="min-h-tap px-3" style={{ minHeight: 44 }}>
             Close
           </DialogClose>
         </DialogContent>

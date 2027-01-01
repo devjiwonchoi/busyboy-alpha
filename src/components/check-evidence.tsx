@@ -412,12 +412,12 @@ export function CheckEvidence({
           data-testid="check-fullscreen"
           className="fixed inset-0 z-30 flex flex-col bg-foreground text-background"
         >
-          <header className="flex min-h-11 items-center justify-between px-ui-3">
+          <header className="flex min-h-tap items-center justify-between px-ui-3">
             <button
               type="button"
               data-testid="check-fullscreen-close"
               aria-label="Close"
-              className="flex h-11 w-11 cursor-pointer items-center justify-center border-0 bg-transparent text-background"
+              className="flex h-tap w-tap cursor-pointer items-center justify-center border-0 bg-transparent text-background"
               onClick={() => setViewer(null)}
             >
               <XIcon size={20} />
@@ -429,7 +429,7 @@ export function CheckEvidence({
               href={viewer.href}
               download={viewer.name ?? "screenshot.png"}
               aria-label="Download"
-              className="flex h-11 w-11 items-center justify-center text-background no-underline"
+              className="flex h-tap w-tap items-center justify-center text-background no-underline"
             >
               <ExportIcon size={20} />
             </a>

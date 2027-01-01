@@ -77,10 +77,10 @@ export function ChatBubble({
         data-testid={testId}
         className={`relative ${
           align === "end"
-            ? `max-w-[78%] rounded-[22px] bg-[var(--ui-muted)] px-4 py-2.5 text-[16px] leading-[1.45] text-[var(--ui-foreground)] ${
+            ? `max-w-[78%] rounded-[22px] bg-[var(--ui-muted)] px-4 py-2 text-[16px] leading-[1.45] text-[var(--ui-foreground)] ${
                 pending ? "opacity-80" : ""
               }`
-            : "max-w-[90%] rounded-2xl rounded-bl-sm border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-2.5 text-[16px] leading-[1.45] text-[var(--ui-foreground)]"
+            : "max-w-[90%] rounded-ui-lg rounded-bl-ui border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[16px] leading-[1.45] text-[var(--ui-foreground)]"
         }`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -96,7 +96,7 @@ export function ChatBubble({
           title="Reply"
           className={`absolute -top-3 ${
             align === "end" ? "left-0" : "right-0"
-          } flex h-8 min-h-8 items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2 text-xs font-medium text-[var(--ui-foreground)] shadow-sm ${
+          } flex h-8 min-h-8 items-center rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-2 text-ui-meta font-ui-strong text-[var(--ui-foreground)] shadow-sm ${
             actionsOpen
               ? "opacity-100"
               : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"

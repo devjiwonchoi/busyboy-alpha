@@ -111,7 +111,7 @@ export type TaskDetailModel = {
 const LOOP_LABELS = LOOP_PHASES.map((phase) => LOOP_PHASE_LABELS[phase]);
 
 const PICKER_CLASS =
-  "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2.5";
+  "inline-flex min-h-tap w-auto min-w-0 cursor-pointer items-center gap-1 rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-2";
 
 function taskHref(task: { id: string; refNumber: number }, suffix = "") {
   return `/tasks/${task.refNumber}${suffix}`;
@@ -196,7 +196,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="parent-link"
-              className="min-h-11 cursor-pointer self-start text-left text-sm text-[var(--ui-muted-foreground)]"
+              className="min-h-tap cursor-pointer self-start text-left text-ui-body text-[var(--ui-muted-foreground)]"
               style={{ minHeight: 44 }}
               onClick={() => onOpen(parent.id)}
             >
@@ -258,7 +258,7 @@ export function TaskDetail({
             ) : null}
             {failed && attemptCount > 0 ? (
               <details data-testid="task-recovery-attempts">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]">
+                <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]">
                   Tried {attemptCount} {attemptCount === 1 ? "thing" : "things"}
                   <RowChevron />
                 </summary>
@@ -298,18 +298,18 @@ export function TaskDetail({
                   <li
                     key={label}
                     aria-current={current ? "step" : undefined}
-                    className={`relative flex min-w-16 flex-col items-center gap-1.5 ${
+                    className={`relative flex min-w-header flex-col items-center gap-2 ${
                       current
                         ? failed
-                          ? "font-semibold text-[var(--ui-destructive)]"
+                          ? "font-ui-strong text-[var(--ui-destructive)]"
                           : stalled
-                            ? "font-semibold text-[var(--ui-warning)]"
-                            : "font-semibold text-[var(--ui-foreground)]"
+                            ? "font-ui-strong text-[var(--ui-warning)]"
+                            : "font-ui-strong text-[var(--ui-foreground)]"
                         : "text-[var(--ui-muted-foreground)]"
                     }`}
                   >
                     <StatusIcon kind={kind} size={18} />
-                    <span className="whitespace-nowrap text-[12px] leading-4 md:text-[14px]">
+                    <span className="whitespace-nowrap text-[12px] leading-ui-meta md:text-[14px]">
                       {label}
                     </span>
                     {index < LOOP_LABELS.length - 1 ? (
@@ -397,15 +397,15 @@ export function TaskDetail({
 
           {prLink ? (
             <section>
-              <h2 className="mb-2 text-[17px] leading-6 font-bold">Result</h2>
+              <h2 className="mb-2 text-[17px] leading-ui-body font-ui-strong">Result</h2>
               <a
                 data-testid="task-loop-pr"
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="tap-row -mx-2 flex min-h-[30px] items-center gap-2 rounded-lg px-2 text-[14px] no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))]"
+                className="tap-row -mx-2 flex min-h-[30px] items-center gap-2 rounded-ui-lg px-2 text-[14px] no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))]"
               >
-                <span className="font-semibold text-[var(--ui-running)]">PR #{prLink.number}</span>
+                <span className="font-ui-strong text-[var(--ui-running)]">PR #{prLink.number}</span>
                 {task.ciState ? (
                   <span className="text-[var(--ui-muted-foreground)]">{task.ciState}</span>
                 ) : null}
@@ -450,7 +450,7 @@ export function TaskDetail({
           <details data-testid="task-more" className="group">
             <summary
               data-testid="task-more-toggle"
-              className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]"
+              className="flex min-h-tap cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]"
             >
               More
               <RowChevron />
@@ -459,14 +459,14 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-ref"
-                className="min-h-11 text-left"
+                className="min-h-tap text-left"
                 onClick={onReference}
               >
                 {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
               </button>
               <div
                 data-testid="status-priority-line"
-                className="flex items-center gap-2 text-sm"
+                className="flex items-center gap-2 text-ui-body"
               >
                 <Select
                   value={status}
@@ -517,11 +517,11 @@ export function TaskDetail({
                 <details data-testid="task-work-log">
                   <summary
                     data-testid="task-work-log-toggle"
-                    className="min-h-11 cursor-pointer font-medium"
+                    className="min-h-tap cursor-pointer font-ui-strong"
                   >
                     Work log
                   </summary>
-                  <div data-testid="task-deliverable" className="min-w-0 pt-2 leading-relaxed">
+                  <div data-testid="task-deliverable" className="min-w-0 pt-2 leading-ui-body">
                     <MarkdownMessage>{task.result}</MarkdownMessage>
                   </div>
                 </details>
@@ -539,7 +539,7 @@ export function TaskDetail({
           ) : null}
           {task.screenshots && task.screenshots.length > 0 ? (
             <div data-testid="task-screenshots" className="flex flex-col gap-2">
-              <h2 className="text-sm text-[var(--ui-muted-foreground)]">Screenshots</h2>
+              <h2 className="text-ui-body text-[var(--ui-muted-foreground)]">Screenshots</h2>
               <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
@@ -550,7 +550,7 @@ export function TaskDetail({
                   key={child.id}
                   type="button"
                   data-testid="child-link"
-                  className="min-h-11 cursor-pointer text-left"
+                  className="min-h-tap cursor-pointer text-left"
                   onClick={() => onOpen(child.id)}
                 >
                   ↳ {taskTitle(child)}
@@ -567,7 +567,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-edit"
-              className="flex h-12 items-center justify-center rounded-2xl bg-[var(--ui-muted)] text-[16px] font-semibold"
+              className="flex h-control items-center justify-center rounded-ui-lg bg-[var(--ui-muted)] text-[16px] font-ui-strong"
               onClick={onEdit}
             >
               Edit
@@ -575,7 +575,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-approve"
-              className="flex h-12 items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)]"
+              className="flex h-control items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
               onClick={onApprove}
             >
               Approve
@@ -589,7 +589,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)]"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
                 disabled={retrying}
                 onClick={onRetry}
               >
@@ -601,7 +601,7 @@ export function TaskDetail({
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
               >
                 {action.label}
               </a>
@@ -609,7 +609,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href={taskHref(task, `/checks/${action.payload.checkId}`)}
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
               >
                 {action.label}
               </Link>
@@ -619,7 +619,7 @@ export function TaskDetail({
                 href={
                   typeof action.payload.href === "string" ? action.payload.href : "/settings"
                 }
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
               >
                 {action.label}
               </Link>
@@ -627,7 +627,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-primary-action"
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)]"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
                 disabled={retrying}
                 onClick={onNeedsYouAction}
               >
@@ -637,7 +637,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href="/?reply=1"
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
               >
                 {action.label}
               </Link>
@@ -645,7 +645,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--ui-running)] text-[16px] font-semibold text-[var(--ui-background)]"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
                 disabled={retrying}
                 onClick={onRetry}
               >

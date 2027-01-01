@@ -52,14 +52,14 @@ export function TaskContract({
   return (
     <div data-testid="task-contract" className="flex flex-col gap-6">
       <section>
-        <h2 className="mb-2 text-[17px] leading-6 font-bold">Intention</h2>
+        <h2 className="mb-2 text-[17px] leading-ui-body font-ui-strong">Intention</h2>
         <p data-testid="task-contract-intention" className="text-[16px] leading-[22px]">
           {task.intention}
         </p>
       </section>
 
       <section>
-        <h2 className="mb-2 text-[17px] leading-6 font-bold">End state</h2>
+        <h2 className="mb-2 text-[17px] leading-ui-body font-ui-strong">End state</h2>
         <ul data-testid="task-contract-end-state" className="flex flex-col">
           {checks.map((check) => (
             <CheckRow
@@ -77,7 +77,7 @@ export function TaskContract({
       </section>
 
       <section>
-        <h2 className="mb-2 text-[17px] leading-6 font-bold">Steps</h2>
+        <h2 className="mb-2 text-[17px] leading-ui-body font-ui-strong">Steps</h2>
         <ol data-testid="task-steps" className="flex flex-col">
           {steps.map((step) => (
             <StepRow
@@ -105,7 +105,7 @@ function CheckRow({
   const inner = (
     <>
       <StatusIcon kind={checkIcon(check.status)} />
-      <span className="min-w-0 flex-1 text-[15px] leading-5 md:text-[17px]">
+      <span className="min-w-0 flex-1 text-[15px] leading-ui-body md:text-[17px]">
         {check.criterion}
       </span>
     </>
@@ -122,7 +122,7 @@ function CheckRow({
         <Link
           href={href}
           data-testid="task-check-row"
-          className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+          className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-ui-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
         >
           {inner}
           <RowChevron />
@@ -148,9 +148,9 @@ function StepRow({
       <StatusIcon kind={stepIcon(step.status)} />
       <span className="min-w-0 flex-1">
         <span
-          className={`block text-[16px] leading-5 md:text-[17px] ${
+          className={`block text-[16px] leading-ui-body md:text-[17px] ${
             running || step.status === "failed" || step.status === "stalled"
-              ? "font-semibold text-[var(--ui-foreground)]"
+              ? "font-ui-strong text-[var(--ui-foreground)]"
               : step.status === "done"
                 ? "text-[var(--ui-muted-foreground)]"
                 : "text-[var(--ui-foreground)]"
@@ -159,7 +159,7 @@ function StepRow({
           {step.title}
         </span>
         {step.recoveryNote ? (
-          <span className="mt-0.5 block text-[13px] leading-[18px] font-normal text-[var(--ui-muted-foreground)]">
+          <span className="mt-1 block text-[13px] leading-[18px] font-normal text-[var(--ui-muted-foreground)]">
             {step.recoveryNote}
           </span>
         ) : null}
@@ -174,7 +174,7 @@ function StepRow({
         <Link
           href={href}
           data-testid="task-step-row"
-          className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+          className="tap-row -mx-2 flex min-h-[30px] items-center gap-3 rounded-ui-lg px-2 no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
         >
           {inner}
           <RowChevron />

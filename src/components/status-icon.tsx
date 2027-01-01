@@ -91,7 +91,7 @@ export function StatusIcon({
 
 export function RowChevron() {
   return (
-    <span className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center text-[var(--ui-muted-foreground)] opacity-70" aria-hidden>
+    <span className="ml-auto flex h-icon-sm w-icon-sm shrink-0 items-center justify-center text-[var(--ui-muted-foreground)] opacity-70" aria-hidden>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="m9 5 7 7-7 7" />
       </svg>

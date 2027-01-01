@@ -44,7 +44,7 @@ function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
   const { children, className, ...rest } = omitNode(props);
   return (
     <strong
-      className={className ?? "font-semibold"}
+      className={className ?? "font-ui-strong"}
       data-streamdown="strong"
       {...rest}
     >

@@ -75,7 +75,7 @@ export function SubpageStatus({
       <span role="status" className="flex items-center gap-ui-2">
         <CheckStatusIcon status={iconStatus} size={20} />
         <Text as="p" variant="body" className="min-w-0">
-          <span className={`font-bold ${wordClass}`}>{word}</span>
+          <span className={`font-ui-strong ${wordClass}`}>{word}</span>
           {meta ? <span className="text-muted-foreground"> · {meta}</span> : null}
         </Text>
       </span>
@@ -131,13 +131,13 @@ export function SubpageRow({
       : tone === "muted"
         ? "text-muted-foreground"
         : "text-foreground";
-  const className = `flex min-h-11 w-full items-center gap-ui-3 text-left text-ui-body no-underline ${
+  const className = `flex min-h-tap w-full items-center gap-ui-3 text-left text-ui-body no-underline ${
     interactive ? "cursor-pointer hover:opacity-80" : ""
   }`;
   const body = (
     <>
       <span
-        className="flex h-5 w-5 shrink-0 items-center justify-center text-muted-foreground"
+        className="flex h-icon-md w-icon-md shrink-0 items-center justify-center text-muted-foreground"
         aria-hidden
       >
         {icon}

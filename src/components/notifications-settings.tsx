@@ -208,7 +208,7 @@ export function NotificationsSettings({
 
   return (
     <section data-testid="settings-notifications" className="mb-ui-8">
-      <div className="flex min-h-11 items-center gap-ui-3">
+      <div className="flex min-h-tap items-center gap-ui-3">
         <BellIcon size={24} className="text-primary" />
         <span className="flex-1 text-ui-section">Notifications</span>
         <Switch
@@ -216,7 +216,7 @@ export function NotificationsSettings({
           checked={on}
           disabled={busy}
           aria-label="Notifications"
-          className="relative inline-flex min-h-11 w-16 shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
+          className="relative inline-flex min-h-tap w-header shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
           onCheckedChange={(next, details) => {
             if (next && needsIosHomeScreenInstall()) {
               details.cancel();
@@ -231,7 +231,7 @@ export function NotificationsSettings({
             void disableFromTap();
           }}
         >
-          <SwitchThumb className="block h-6 w-6 bg-primary-foreground transition-transform data-[checked]:translate-x-8" />
+          <SwitchThumb className="block h-icon-lg w-icon-lg bg-primary-foreground transition-transform data-[checked]:translate-x-6" />
         </Switch>
       </div>
       <p
@@ -262,7 +262,7 @@ export function NotificationsSettings({
           <button
             type="button"
             data-testid="settings-notifications-test"
-            className="mt-ui-2 min-h-11 cursor-pointer bg-transparent text-ui-meta text-muted-foreground underline hover:text-foreground"
+            className="mt-ui-2 min-h-tap cursor-pointer bg-transparent text-ui-meta text-muted-foreground underline hover:text-foreground"
             disabled={busy}
             onClick={() => void sendTest()}
           >
@@ -291,7 +291,7 @@ export function NotificationsSettings({
           </DialogDescription>
           <ol className="mt-ui-4 flex list-none flex-col gap-ui-3">
             <li className="flex items-center gap-ui-4 text-ui-body">
-              <span className="flex h-16 w-24 shrink-0 items-center justify-center bg-muted">
+              <span className="flex h-header min-w-header shrink-0 items-center justify-center bg-muted">
                 <ExportIcon size={24} className="text-primary" />
               </span>
               <span>
@@ -300,7 +300,7 @@ export function NotificationsSettings({
               </span>
             </li>
             <li className="flex items-center gap-ui-4 text-ui-body">
-              <span className="flex h-16 w-24 shrink-0 items-center justify-center bg-muted">
+              <span className="flex h-header min-w-header shrink-0 items-center justify-center bg-muted">
                 <PlusIcon size={24} className="text-primary" />
               </span>
               <span>
@@ -309,7 +309,7 @@ export function NotificationsSettings({
               </span>
             </li>
             <li className="flex items-center gap-ui-4 text-ui-body">
-              <span className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden bg-muted">
+              <span className="flex h-header min-w-header shrink-0 items-center justify-center overflow-hidden bg-muted">
                 {/* Public PWA icon; next/image is unnecessary for a 32px static asset. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -324,9 +324,9 @@ export function NotificationsSettings({
               </span>
             </li>
             <li className="flex items-center gap-ui-4 text-ui-body">
-              <span className="flex h-16 w-24 shrink-0 items-center justify-center bg-muted">
-                <span className="flex h-8 w-14 items-center justify-end bg-primary p-ui-1">
-                  <span className="block h-6 w-6 bg-primary-foreground" />
+              <span className="flex h-header min-w-header shrink-0 items-center justify-center bg-muted">
+                <span className="flex h-8 w-header items-center justify-end bg-primary p-ui-1">
+                  <span className="block h-icon-lg w-icon-lg bg-primary-foreground" />
                 </span>
               </span>
               <span>
