@@ -32,6 +32,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: node scripts/check-theme-hex.mjs
+      - run: node scripts/check-spacing-type.mjs
       - run: node scripts/verify-shards.mjs
 
   build:

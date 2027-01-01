@@ -78,6 +78,7 @@ describe("CI workflow credential isolation", () => {
     expect(workflow).toContain("pnpm typecheck");
     expect(workflow).toContain("pnpm lint");
     expect(workflow).toContain("node scripts/check-theme-hex.mjs");
+    expect(workflow).toContain("node scripts/check-spacing-type.mjs");
     expect(workflow).toContain("pnpm build");
     expect(workflow).toContain("shard: [1, 2, 3, 4, 5, 6]");
     expect(workflow).toContain("node scripts/run-e2e-shard.mjs ${{ matrix.shard }} 6");
