@@ -12,6 +12,8 @@ const PILL_CLASS: Record<TaskStatus, string> = {
   ready_for_review:
     "bg-[var(--ui-muted)] text-[var(--ui-foreground)]",
   todo: "border border-[var(--ui-border)] bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",
+  failed:
+    "bg-[var(--ui-muted)] text-[var(--ui-destructive)]",
   done: "bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",
   canceled:
     "bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",

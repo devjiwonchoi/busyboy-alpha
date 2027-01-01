@@ -10,6 +10,8 @@ const TEST_ENV = {
   NODE_ENV: "test",
   ALLOWED_EMAILS: "tester@example.com,other@example.com",
   CRON_SECRET: "test-cron-secret",
+  BUSYBOY_RECOVERY_BACKOFF_MS: "0",
+  BUSYBOY_RECOVERY_MAX_ATTEMPTS: "3",
   BETTER_AUTH_SECRET: "test-better-auth-secret-test-better-auth-secret",
   BUSYBOY_PGLITE_MEMORY: "1",
   BUSYBOY_ATTACHMENT_STORE: "local",

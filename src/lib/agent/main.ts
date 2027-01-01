@@ -240,6 +240,15 @@ export async function applyConfirmation(
     await recordTaskApproval(userId, taskId);
     return task;
   }
+  if (task.status === "failed") {
+    await claimApprovedTaskRetry(userId, taskId);
+    await startApprovedTask(userId, taskId);
+    return db.getTask(taskId);
+  }
+  if (task.status === "needs_you" && task.needsYouAction) {
+    const { executeNeedsYouAction } = await import("../task-recovery");
+    return executeNeedsYouAction(userId, taskId);
+  }
   if (task.status !== "needs_you" && task.status !== "todo") {
     throw new Error(`Cannot approve a task in status ${task.status}`);
   }
@@ -288,10 +297,16 @@ export async function claimApprovedTaskRetry(userId: string, taskId: string) {
   if (!task) {
     throw new Error("Task not found");
   }
-  if (task.status !== "needs_you" || task.editRequested) {
+  const retryable =
+    task.status === "failed" ||
+    (task.status === "needs_you" && !task.editRequested);
+  if (!retryable || task.editRequested) {
     throw new Error(`Cannot retry a task in status ${task.status}`);
   }
-  const ranBefore = Boolean(task.result?.trim()) || task.currentStep > 0;
+  const ranBefore =
+    task.status === "failed" ||
+    Boolean(task.result?.trim()) ||
+    task.currentStep > 0;
   if (!ranBefore) {
     throw new Error("Cannot retry a task that has not run yet");
   }
@@ -310,7 +325,7 @@ export async function claimApprovedTaskRetry(userId: string, taskId: string) {
     }
   }
 
-  const claimed = await db.claimTaskApproval(taskId);
+  const claimed = await db.claimTaskApproval(taskId, ["needs_you", "failed"]);
   if (!claimed) {
     throw new Error("Cannot retry a task that is no longer waiting");
   }

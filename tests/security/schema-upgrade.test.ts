@@ -83,6 +83,10 @@ describe("production schema upgrade", () => {
     expect(added.has("tasks.lease_expires_at")).toBe(true);
     expect(added.has("tasks.attempt")).toBe(true);
     expect(added.has("tasks.head_commit")).toBe(true);
+    expect(added.has("tasks.last_progress_at")).toBe(true);
+    expect(added.has("tasks.workflow_run_id")).toBe(true);
+    expect(added.has("tasks.recovery_attempt")).toBe(true);
+    expect(added.has("tasks.needs_you_action")).toBe(true);
     expect(added.has("projects.typed_request")).toBe(true);
     expect(added.has("messages.project_id")).toBe(true);
     expect(added.has("messages.tainted")).toBe(true);
@@ -144,6 +148,10 @@ describe("production schema upgrade", () => {
         "lease_expires_at",
         "attempt",
         "head_commit",
+        "last_progress_at",
+        "workflow_run_id",
+        "recovery_attempt",
+        "needs_you_action",
       ]),
     );
     await db.close();
@@ -236,6 +244,10 @@ describe("production schema upgrade", () => {
         "typed_request",
         "leased_by",
         "head_commit",
+        "last_progress_at",
+        "workflow_run_id",
+        "recovery_attempt",
+        "needs_you_action",
       ]),
     );
     expect(await columnNames(db, "messages")).toEqual(
@@ -343,6 +355,10 @@ describe("production schema upgrade", () => {
         "lease_expires_at",
         "attempt",
         "head_commit",
+        "last_progress_at",
+        "workflow_run_id",
+        "recovery_attempt",
+        "needs_you_action",
       ]),
     );
     expect(await columnNames(db, "runner")).toEqual(

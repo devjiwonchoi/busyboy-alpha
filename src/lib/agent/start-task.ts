@@ -17,7 +17,15 @@ export async function startApprovedTask(userId: string, taskId: string) {
       return;
     }
     try {
-      await start(runApprovedTaskWorkflow, [userId, taskId]);
+      const run = await start(runApprovedTaskWorkflow, [userId, taskId]);
+      const runId =
+        run && typeof run === "object" && "runId" in run && typeof run.runId === "string"
+          ? run.runId
+          : null;
+      if (runId) {
+        const { createScopedDb } = await import("../db/scoped");
+        await createScopedDb(userId).updateTask(taskId, { workflowRunId: runId });
+      }
     } catch {
       await executeApprovedTask(userId, taskId);
     }

@@ -24,7 +24,7 @@ async function listTasks(page: import("@playwright/test").Page) {
   });
   expect(listed.ok()).toBe(true);
   return (await listed.json()) as {
-    tasks: Array<{ id: string; intention: string; status: string }>;
+    tasks: Array<{ id: string; intention: string; status: string; refNumber: number }>;
   };
 }
 
@@ -35,7 +35,13 @@ async function holdTasksMatching(
   const payload = await listTasks(page);
   for (const task of payload.tasks) {
     if (!task.intention.includes(needle)) continue;
-    if (task.status !== "needs_you" && task.status !== "in_progress") continue;
+    if (
+      task.status !== "needs_you" &&
+      task.status !== "in_progress" &&
+      task.status !== "failed"
+    ) {
+      continue;
+    }
     const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
       headers: testApiHeaders,
       data: { action: "hold" },
@@ -227,9 +233,10 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_approved_card_reload.png", { fullPage: false, scale: "css" });
   });
 
-  test("runtime worker failure marks Needs You and keeps a retryable error", async ({
+  test("runtime worker failure stays visible and ends in one needs-you action", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await page.goto("/");
     const goal = `Write a failing report __BUSYBOY_FORCE_WORKER_ERROR__ ${Date.now()}`;
     await page.getByLabel("Message").fill(goal);
@@ -241,18 +248,20 @@ test.describe("mobile chat 390x844", () => {
     await expect(errorBubble.first()).toBeVisible({ timeout: 45_000 });
     await expect(errorBubble.first()).toContainText(/Error/);
     await expect(errorBubble.first()).not.toContainText("Forced worker failure");
+    await expect(page.getByTestId("chat-task-retry")).toHaveCount(0);
 
-    const listed = await page.request.get("/api/tasks");
-    const payload = (await listed.json()) as {
-      tasks: Array<{
-        id: string;
-        intention: string;
-        status: string;
-        refNumber: number;
-      }>;
-    };
-    const task = payload.tasks.find((row) => row.intention.includes(goal));
-    expect(task?.status).toBe("needs_you");
+    await expect
+      .poll(
+        async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        },
+        { timeout: 60_000 },
+      )
+      .toBe("needs_you");
+
+    const listed = await listTasks(page);
+    const task = listed.tasks.find((row) => row.intention.includes(goal));
     expect(task?.status).not.toBe("canceled");
 
     try {
@@ -262,33 +271,79 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("task-deliverable")).toContainText(
         "Forced worker failure",
       );
-      await expect(page.getByTestId("task-retry")).toHaveText("Retry");
-      await shot(page, "mobile_task_retry.png", { fullPage: false, scale: "css" });
-      await page.getByTestId("task-retry").click();
-      await expect
-        .poll(
-          async () => {
-            const response = await page.request.get("/api/messages");
-            if (!response.ok()) return 0;
-            const body = (await response.json()) as {
-              messages: Array<{ kind: string; content: string; taskId?: string | null }>;
-            };
-            return body.messages.filter(
-              (row) =>
-                row.taskId === task!.id &&
-                row.kind === "error" &&
-                row.content.includes("The task could not be finished."),
-            ).length;
-          },
-          { timeout: 45_000 },
-        )
-        .toBe(2);
-      await expect(page.getByTestId("task-retry")).toBeVisible({ timeout: 45_000 });
+      await expect(page.getByTestId("task-retry")).toHaveCount(0);
       await page.goto("/");
-      await expect(errorBubble).toHaveCount(2);
+      await expect(page.getByTestId("confirmation-card").last()).toBeVisible();
       await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
     } finally {
       await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("stalled in-progress work recovers on its own and clears Writing code", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openChat(page);
+    const goal = `Write a stalled draft ${Date.now()} __BUSYBOY_STALL_TASK__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, "stalled draft");
+
+    await expect(page.getByText("Writing code")).toBeVisible({ timeout: 12_000 });
+
+    await expect
+      .poll(
+        async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        },
+        { timeout: 60_000 },
+      )
+      .toMatch(/done|ready_for_review/);
+
+    await expect(page.getByText("Writing code")).toHaveCount(0);
+    await expect(page.getByTestId("chat-task-retry")).toHaveCount(0);
+
+    const listed = await listTasks(page);
+    const task = listed.tasks.find((row) => row.intention.includes(goal));
+    try {
+      await page.goto(`/tasks/${task!.refNumber}`);
+      await expect(page.getByTestId("task-status")).not.toHaveText("Failed");
+      await expect(page.getByTestId("task-retry")).toHaveCount(0);
+    } finally {
+      await holdTasksMatching(page, goal);
+    }
+  });
+
+  test("exhausted stall recovery asks for one needs-you action", async ({ page }) => {
+    test.setTimeout(180_000);
+    await openChat(page);
+    const goal = `Write a stuck draft ${Date.now()} __BUSYBOY_STALL_EXHAUST__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, "stuck draft");
+
+    await expect
+      .poll(
+        async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        },
+        { timeout: 120_000 },
+      )
+      .toBe("needs_you");
+
+    await expect(page.getByText("Writing code")).toHaveCount(0);
+    await expect(page.getByTestId("chat-task-retry")).toHaveCount(0);
+    await expect(page.getByTestId("confirmation-card").last()).toBeVisible();
+
+    const listed = await listTasks(page);
+    const task = listed.tasks.find((row) => row.intention.includes(goal));
+    try {
+      await holdTasksMatching(page, goal);
+    } finally {
+      expect(task?.status).toBe("needs_you");
     }
   });
 

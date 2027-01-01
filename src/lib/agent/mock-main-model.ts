@@ -23,7 +23,7 @@ function bestTaskMatch<T extends { intention: string; status: string }>(
     ? tasks.filter((task) => preferredStatuses.includes(task.status))
     : [];
   const active = tasks.filter((task) =>
-    ["needs_you", "in_progress", "todo", "ready_for_review"].includes(task.status),
+    ["needs_you", "in_progress", "todo", "ready_for_review", "failed"].includes(task.status),
   );
   const pool = preferred.length > 0 ? preferred : active.length > 0 ? active : tasks;
   let best: T | undefined;
@@ -323,7 +323,7 @@ export async function runMockMainModel(input: {
 
   if (/^(hold|보류)\b/i.test(message) || /\bhold the\b/i.test(message)) {
     const tasks = await (await import("../db/scoped")).createScopedDb(input.ctx.userId).listTasks();
-    const matched = bestTaskMatch(tasks, message, ["in_progress", "needs_you"]);
+    const matched = bestTaskMatch(tasks, message, ["in_progress", "needs_you", "failed"]);
     const held = (await callTool(input.tools, "hold_task", {
       taskId: matched?.id,
     })) as { error?: string };

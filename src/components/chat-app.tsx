@@ -33,7 +33,7 @@ import {
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
-import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
+import { parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import {
   CLIENT_GET_TIMEOUT_MS,
@@ -503,6 +503,15 @@ export function ChatApp({
     if (view !== "chat") return;
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
   }, [messages, sendErrors, taskActivity, tasks, view]);
+
+  useEffect(() => {
+    if (!tasks.some((task) => task.status === "in_progress")) return;
+    const timer = window.setInterval(() => {
+      void refreshTasks();
+      void refreshMessages();
+    }, 4_000);
+    return () => window.clearInterval(timer);
+  }, [refreshMessages, refreshTasks, tasks]);
 
   useEffect(() => {
     if (view !== "chat" || focusedCard.current) return;
@@ -1218,7 +1227,6 @@ export function ChatApp({
   });
   const decisionsReady = tasksReady && messagesReady;
   const pendingCount = decisionsReady ? pendingCards.length : 0;
-  const listNeedsYou = tasksReady ? listNeedsYouCount(tasks) : 0;
   const isTasksPage = pathname === "/tasks";
   const pushed = view !== "chat";
   const topLevelPage = view === "chat" || isTasksPage;
@@ -1272,7 +1280,7 @@ export function ChatApp({
   const drawer = (
     <DrawerBody
       view={view}
-      needsYou={listNeedsYou > 0 || pendingCount > 0}
+      needsYou={pendingCount > 0}
       onNavigate={() => setDrawerOpen(false)}
     />
   );

@@ -21,7 +21,8 @@ async function holdTasksMatching(page: import("@playwright/test").Page, needle: 
     if (
       task.status !== "needs_you" &&
       task.status !== "in_progress" &&
-      task.status !== "ready_for_review"
+      task.status !== "ready_for_review" &&
+      task.status !== "failed"
     ) {
       continue;
     }

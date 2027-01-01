@@ -10,11 +10,13 @@ import { isTestAuthEnabled } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
 import { resolveStalePendingReplies } from "@/lib/stale-replies";
+import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { postMessageSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
+    await reconcileUserTasks(user.id);
     const rows = await resolveStalePendingReplies(user.id);
     const messages = await hydrateMessageAttachments(user.id, rows);
     return Response.json(
