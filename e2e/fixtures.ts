@@ -26,7 +26,11 @@ function createE2eUser(): E2eUser {
   };
 }
 
-export const test = base.extend<{ e2eUser: E2eUser; githubConnected: boolean }>({
+export const test = base.extend<{
+  e2eUser: E2eUser;
+  githubConnected: boolean;
+  githubSetup: void;
+}>({
   githubConnected: [true, { option: true }],
   e2eUser: [
     async ({ context, baseURL }, provide) => {
@@ -58,7 +62,7 @@ export const test = base.extend<{ e2eUser: E2eUser; githubConnected: boolean }>(
     await provide(request);
     await request.dispose();
   },
-  _github: [
+  githubSetup: [
     async ({ page, githubConnected }, provide) => {
       if (githubConnected) {
         await connectMockGithub(page);
