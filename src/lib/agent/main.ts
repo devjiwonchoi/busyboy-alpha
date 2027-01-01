@@ -7,10 +7,15 @@ import {
 } from "../attachments/model";
 import { attachmentsFromPayload, toPublicAttachment } from "../attachments/public";
 import { formatErrorForUser } from "../format-error";
-import { gatewayModel } from "../env";
 import { isAvailableModelId } from "../models";
 import { getAgentProvider } from "./get-provider";
+import { defaultModelForCurrentAuth } from "./default-model";
 import { runWithDefaultMainModel, runWithUserModels } from "./model-context";
+import {
+  consumeSharedModelFallbackNotice,
+  runWithSharedModelFallback,
+  sharedModelFallbackNoticeText,
+} from "./shared-model-fallback";
 import { getUserModelSettings, resolveEffectiveModels } from "../model-settings";
 import type { RecentMessage } from "./provider";
 import { startApprovedTask } from "./start-task";
@@ -79,7 +84,9 @@ const COPY = {
 
 export async function runMainRouter(userId: string, messageId: string) {
   return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
-    runWithUserModels(userId, "main", () => runMainRouterInContext(userId, messageId)),
+    runWithSharedModelFallback(() =>
+      runWithUserModels(userId, "main", () => runMainRouterInContext(userId, messageId)),
+    ),
   );
 }
 
@@ -209,6 +216,20 @@ async function routeMainMessage(
     ),
     tainted: loop.tainted || loop.sources.length > 0,
   });
+  const fallbackNotice = consumeSharedModelFallbackNotice(userId);
+  if (fallbackNotice) {
+    await db.insertMessage({
+      role: "assistant",
+      kind: "assistant",
+      content: sharedModelFallbackNoticeText(fallbackNotice),
+      payload: withInReplyTo(message.id, {
+        sharedModelFallback: true,
+        fromModel: fallbackNotice.fromModel,
+        toModel: fallbackNotice.toModel,
+        detail: fallbackNotice.detail,
+      }),
+    });
+  }
 }
 
 export async function applyConfirmation(
@@ -408,10 +429,10 @@ async function compactMainForUser(userId: string) {
     settings = await getUserModelSettings(userId);
   } catch (error) {
     console.error("[busyboy] Failed to load user model settings for compaction", error);
-    settings = resolveEffectiveModels({});
+    settings = resolveEffectiveModels({ fallback: defaultModelForCurrentAuth() });
   }
 
-  const defaultModel = gatewayModel();
+  const defaultModel = defaultModelForCurrentAuth();
   const savedModel = settings.effectiveMainModel;
   const savedAvailable = await isAvailableModelId(savedModel);
 

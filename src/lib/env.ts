@@ -49,6 +49,10 @@ export function gatewayModel(): string {
   return process.env.BUSYBOY_MODEL ?? "openai/gpt-6.2-sol";
 }
 
+export function sharedCreditModel(): string {
+  return process.env.BUSYBOY_SHARED_MODEL?.trim() || "openai/gpt-5";
+}
+
 function parseClampedInt(
   raw: string | undefined,
   fallback: number,

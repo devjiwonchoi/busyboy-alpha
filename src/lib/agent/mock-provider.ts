@@ -1,6 +1,7 @@
 import "server-only";
 
 import { recordMockUsage } from "../usage";
+import { getActiveGatewayModelId } from "./model-context";
 import { containsHangul } from "./language";
 import type {
   AgentProvider,
@@ -119,6 +120,7 @@ export const mockProvider: AgentProvider = {
     void attachments;
     const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
     await assertSharedCreditForCurrentCall();
+    getActiveGatewayModelId();
     const visible = message;
     if (visible.includes(FORCE_SLOW_PLAN_INTENTION)) {
       await new Promise((resolve) => setTimeout(resolve, 4_000));
@@ -144,6 +146,7 @@ export const mockProvider: AgentProvider = {
     void recentMessages;
     const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
     await assertSharedCreditForCurrentCall();
+    getActiveGatewayModelId();
     await recordMockUsage({
       role: "main",
       inputTokens: 80,
@@ -212,6 +215,7 @@ export const mockProvider: AgentProvider = {
     if (intention.includes(FORCE_CLOSED_PR_INTENTION)) {
       throw new Error(FORCE_CLOSED_PR_ERROR);
     }
+    getActiveGatewayModelId();
     const shared = memories.length > 0 ? ` Shared findings: ${memories.join(" | ")}` : "";
     await recordMockUsage({
       role: "worker",

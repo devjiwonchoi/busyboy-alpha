@@ -1,6 +1,6 @@
 import "server-only";
 
-import { gatewayModel, isTestAuthEnabled } from "./env";
+import { gatewayModel, isTestAuthEnabled, sharedCreditModel } from "./env";
 
 export const GATEWAY_MODELS_URL = "https://ai-gateway.vercel.sh/v1/models";
 export const MODEL_CATALOG_TTL_MS = 5 * 60 * 1000;
@@ -43,6 +43,7 @@ const cacheState = globalThis as unknown as {
 
 export const FALLBACK_CHAT_MODELS: CatalogModel[] = [
   { id: "openai/gpt-6.2-sol", name: "GPT-6.2 Sol", ownedBy: "openai" },
+  { id: "openai/gpt-5", name: "GPT-5", ownedBy: "openai" },
   { id: "openai/gpt-5.4", name: "GPT-5.4", ownedBy: "openai" },
   { id: "openai/gpt-4.1-mini", name: "GPT-4.1 Mini", ownedBy: "openai" },
   {
@@ -126,6 +127,14 @@ export function fallbackChatModels(): CatalogModel[] {
       ownedBy: defaultModel.split("/")[0] || "unknown",
     });
   }
+  const sharedModel = sharedCreditModel();
+  if (!models.some((model) => model.id === sharedModel)) {
+    models.unshift({
+      id: sharedModel,
+      name: sharedModel,
+      ownedBy: sharedModel.split("/")[0] || "unknown",
+    });
+  }
   return models;
 }
 
@@ -162,7 +171,7 @@ export async function getAvailableModels(options?: {
 export async function isAvailableModelId(modelId: string): Promise<boolean> {
   const id = modelId.trim();
   if (!id) return false;
-  if (id === gatewayModel()) return true;
+  if (id === gatewayModel() || id === sharedCreditModel()) return true;
   const models = await getAvailableModels();
   return models.some((model) => model.id === id);
 }

@@ -2,11 +2,20 @@ import "server-only";
 
 import { createGateway, gateway } from "@ai-sdk/gateway";
 import { generateText, Output, type ModelMessage, type UserContent } from "ai";
-import { getCapturedUserGatewayApiKey } from "../ai-gateway-key";
-import { gatewayModel } from "../env";
 import { recordGenerateTextUsage } from "../usage";
-import { getCapturedGatewayOidcToken } from "./gateway-auth";
+import {
+  resolveGatewayAuth,
+  type GatewayAuthResolution,
+} from "./gateway-auth";
+import { defaultModelForCurrentAuth, isSharedCreditAuth } from "./default-model";
 import { getActiveGatewayModelId } from "./model-context";
+import {
+  markSharedModelFallback,
+  noteResolvedProviderModel,
+  restrictedModelFallbackNotice,
+  shouldFallbackRestrictedSharedModel,
+} from "./shared-model-fallback";
+import { sharedCreditModel } from "../env";
 import {
   decompositionSchema,
   normalizeDecomposition,
@@ -23,31 +32,8 @@ import {
   RUN_STEP_INSTRUCTIONS,
 } from "./reply-style";
 
-export type GatewayAuthResolution = {
-  source: "user" | "env" | "oidc" | "default";
-  apiKey?: string;
-};
-
-export function resolveGatewayAuth(oidcToken?: string): GatewayAuthResolution {
-  const userKey = getCapturedUserGatewayApiKey();
-  if (userKey) {
-    return { source: "user", apiKey: userKey };
-  }
-
-  const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
-  if (apiKey) {
-    return { source: "env", apiKey };
-  }
-
-  // @ai-sdk/gateway v4 resolves OIDC from request context / getVercelOidcToken().
-  // after() can lose that context, so prefer a token captured before background work.
-  const token = oidcToken?.trim() || getCapturedGatewayOidcToken();
-  if (token) {
-    return { source: "oidc", apiKey: token };
-  }
-
-  return { source: "default" };
-}
+export type { GatewayAuthResolution };
+export { resolveGatewayAuth };
 
 export function getGatewayProvider(oidcToken?: string) {
   const auth = resolveGatewayAuth(oidcToken);
@@ -74,9 +60,61 @@ function wrapModelWithSharedCreditCap<T>(model: T): T {
   }) as T;
 }
 
+function wrapModelWithSharedRestrictedFallback<T>(
+  model: T,
+  modelId: string,
+  oidcToken?: string,
+): T {
+  if (!model || typeof model !== "object") return model;
+  return new Proxy(model as object, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if ((prop === "doGenerate" || prop === "doStream") && typeof value === "function") {
+        return async (...args: unknown[]) => {
+          try {
+            return await value.apply(target, args);
+          } catch (error) {
+            if (
+              !shouldFallbackRestrictedSharedModel(
+                error,
+                modelId,
+                isSharedCreditAuth(oidcToken),
+              )
+            ) {
+              throw error;
+            }
+            const notice = restrictedModelFallbackNotice(error, modelId);
+            console.error(
+              "[busyboy] Shared-credit model was restricted; falling back once",
+              { fromModel: modelId, toModel: notice.toModel, error },
+            );
+            markSharedModelFallback(notice);
+            noteResolvedProviderModel(notice.toModel);
+            const fallback = wrapModelWithSharedCreditCap(
+              getGatewayProvider(oidcToken)(sharedCreditModel()),
+            );
+            const fallbackFn = (fallback as Record<string, unknown>)[prop as string];
+            if (typeof fallbackFn !== "function") throw error;
+            return fallbackFn.apply(fallback, args);
+          }
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as T;
+}
+
+export function resolveGatewayModelId(oidcToken?: string, modelId?: string): string {
+  const requested = modelId?.trim() || getActiveGatewayModelId();
+  const resolved = requested || defaultModelForCurrentAuth(oidcToken);
+  noteResolvedProviderModel(resolved);
+  return resolved;
+}
+
 export function getGatewayModel(oidcToken?: string, modelId?: string) {
-  const resolvedModel = modelId?.trim() || getActiveGatewayModelId() || gatewayModel();
-  return wrapModelWithSharedCreditCap(getGatewayProvider(oidcToken)(resolvedModel));
+  const resolvedModel = resolveGatewayModelId(oidcToken, modelId);
+  const model = wrapModelWithSharedCreditCap(getGatewayProvider(oidcToken)(resolvedModel));
+  return wrapModelWithSharedRestrictedFallback(model, resolvedModel, oidcToken);
 }
 
 function languageModel() {

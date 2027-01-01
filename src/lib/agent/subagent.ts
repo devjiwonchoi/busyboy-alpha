@@ -1189,9 +1189,13 @@ export async function runSubAgent(
       throw error;
     }
   };
+  const { runWithSharedModelFallback } = await import("./shared-model-fallback");
   if (taskForModel?.recoveryWorkerModel) {
+    const recoveryWorkerModel = taskForModel.recoveryWorkerModel;
     const { runWithWorkerModel } = await import("./model-context");
-    return runWithWorkerModel(userId, taskForModel.recoveryWorkerModel, run);
+    return runWithSharedModelFallback(() =>
+      runWithWorkerModel(userId, recoveryWorkerModel, run),
+    );
   }
-  return runWithUserModels(userId, "worker", run);
+  return runWithSharedModelFallback(() => runWithUserModels(userId, "worker", run));
 }

@@ -6,6 +6,7 @@ import {
   MARKDOWN_CHAT_REPLY,
 } from "./mock-provider";
 import { recordMockUsage } from "../usage";
+import { getActiveGatewayModelId } from "./model-context";
 import type { MainToolContext } from "./main-tools";
 import { containsHangul } from "./language";
 
@@ -106,6 +107,7 @@ export async function runMockMainModel(input: {
   const clockDate = clockDateFromSystem(input.system);
   const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
   await assertSharedCreditForCurrentCall();
+  getActiveGatewayModelId();
   if (input.phase !== "web") {
     await recordMockUsage({
       role: "main",

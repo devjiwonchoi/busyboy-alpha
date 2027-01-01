@@ -3,7 +3,7 @@ import "../helpers";
 import { GET as getSettings, PATCH as patchSettings } from "@/app/api/settings/route";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
-import { gatewayModel } from "@/lib/env";
+import { gatewayModel, sharedCreditModel } from "@/lib/env";
 import { resolveEffectiveModels } from "@/lib/model-settings";
 import { getActiveGatewayModelId, runWithUserModels } from "@/lib/agent/model-context";
 import { authedRequest } from "../helpers";
@@ -40,8 +40,8 @@ describe("user model settings", () => {
     };
     expect(body.mainModel).toBeNull();
     expect(body.workerModel).toBeNull();
-    expect(body.effectiveMainModel).toBe(gatewayModel());
-    expect(body.effectiveWorkerModel).toBe(gatewayModel());
+    expect(body.effectiveMainModel).toBe(sharedCreditModel());
+    expect(body.effectiveWorkerModel).toBe(sharedCreditModel());
     expect(
       (body as { aiGatewayKeyConfigured?: boolean }).aiGatewayKeyConfigured,
     ).toBe(false);
@@ -147,6 +147,13 @@ describe("user model settings", () => {
       effectiveMainModel: "openai/gpt-5.4",
       effectiveWorkerModel: "spacexai/grok-4.7",
     });
+  });
+
+  it("uses the shared-credit default when the user has no Gateway key", async () => {
+    const mainModel = await runWithUserModels("tester", "main", async () =>
+      getActiveGatewayModelId(),
+    );
+    expect(mainModel).toBe(sharedCreditModel());
   });
 
   it("loads the configured model into main and worker contexts", async () => {
