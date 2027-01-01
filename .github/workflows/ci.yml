@@ -11,6 +11,19 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  commit-identities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Check commit and source identities
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: pnpm exec tsx scripts/check-commit-identities.ts
+
   static:
     runs-on: ubuntu-latest
     steps:
@@ -158,11 +171,12 @@ jobs:
 
   quality:
     if: always()
-    needs: [static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]
+    needs: [commit-identities, static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]
     runs-on: ubuntu-latest
     steps:
       - name: Require every CI job to succeed
         env:
+          COMMIT_IDENTITIES: ${{ needs.commit-identities.result }}
           STATIC: ${{ needs.static.result }}
           BUILD: ${{ needs.build.result }}
           UNIT: ${{ needs.unit.result }}
@@ -173,7 +187,7 @@ jobs:
           E2E_UPGRADE_FROM_BASE: ${{ needs.e2e-upgrade-from-base.result }}
         run: |
           failed=0
-          for name in STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE E2E_UPGRADE_FROM_BASE; do
+          for name in COMMIT_IDENTITIES STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE E2E_UPGRADE_FROM_BASE; do
             value="${!name}"
             echo "$name=$value"
             if [ "$value" != "success" ]; then

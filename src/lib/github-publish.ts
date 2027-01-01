@@ -14,6 +14,7 @@ import {
   type PublishFileChange,
 } from "./agent/sandbox-export";
 import { GITHUB_API, GITHUB_GRAPHQL, githubApiFetch } from "./github-api";
+import { SANDBOX_GIT_AUTHOR } from "./git-commit-identity";
 
 const GITHUB_HEADERS = {
   Accept: "application/vnd.github+json",
@@ -398,6 +399,14 @@ export async function publishSandboxChanges(input: {
         message,
         tree: treeSha,
         parents: [base.commitSha],
+        author: {
+          name: SANDBOX_GIT_AUTHOR.name,
+          email: SANDBOX_GIT_AUTHOR.email,
+        },
+        committer: {
+          name: SANDBOX_GIT_AUTHOR.name,
+          email: SANDBOX_GIT_AUTHOR.email,
+        },
       }),
     },
   );
