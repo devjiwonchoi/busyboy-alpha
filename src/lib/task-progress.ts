@@ -70,13 +70,7 @@ function checkStatusFor(input: {
   taskStatus: string;
   failed: boolean;
 }): { status: TaskCheckStatus; howChecked: string | null; checkedAt: Date | null } {
-  if (input.failed && input.checker === "auto") {
-    return {
-      status: "fail",
-      howChecked: "Automatic check failed with the task.",
-      checkedAt: new Date(),
-    };
-  }
+  void input.failed;
   if (input.taskStatus === "done" || input.taskStatus === "ready_for_review") {
     if (input.checker === "human" && input.taskStatus === "ready_for_review") {
       return {
@@ -210,6 +204,21 @@ export async function syncTaskProgress(userId: string, taskId: string) {
         })
         .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
     }
+    if (
+      current.status === "fail" &&
+      current.howChecked === "Automatic check failed with the task."
+    ) {
+      await sql
+        .update(taskChecks)
+        .set({
+          status: "pending",
+          howChecked: null,
+          checkedAt: null,
+          updatedAt: now,
+        })
+        .where(and(eq(taskChecks.userId, userId), eq(taskChecks.id, current.id)));
+      continue;
+    }
     if (current.status === "pending" && derived.status !== "pending") {
       await sql
         .update(taskChecks)
@@ -229,11 +238,15 @@ export async function syncTaskProgress(userId: string, taskId: string) {
   }
 
   const checks = await db.listTaskProgressChecks(taskId);
+  const githubConnected = await import("@/lib/github-connection").then((mod) =>
+    mod.userHasGithubConnection(userId),
+  );
   const action = deriveNeedsYouAction({
     ...task,
     stalled,
     recovering,
     checks,
+    githubConnected,
   });
 
   return {

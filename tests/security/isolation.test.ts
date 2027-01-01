@@ -4,6 +4,8 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { POST as postNeedsYouAction } from "@/app/api/tasks/[id]/needs-you-action/route";
+import { POST as cancelTask } from "@/app/api/tasks/[id]/cancel/route";
+import { DELETE as deleteTask } from "@/app/api/tasks/[id]/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getConnectors } from "@/app/api/connectors/route";
 import { GET as getProjects } from "@/app/api/projects/route";
@@ -77,6 +79,25 @@ describe("cross-user isolation", () => {
     );
     expect(stolen.status).toBe(404);
     expect((await alice.getTask(aliceTasks[0]!.id))?.status).toBe("needs_you");
+
+    const stolenCancel = await cancelTask(
+      authedRequest(`http://localhost/api/tasks/${aliceTasks[0]!.id}/cancel`, {
+        method: "POST",
+        userId: "bob",
+      }),
+      { params: Promise.resolve({ id: aliceTasks[0]!.id }) },
+    );
+    const stolenDelete = await deleteTask(
+      authedRequest(`http://localhost/api/tasks/${aliceTasks[0]!.id}`, {
+        method: "DELETE",
+        userId: "bob",
+      }),
+      { params: Promise.resolve({ id: aliceTasks[0]!.id }) },
+    );
+    expect(stolenCancel.status).toBe(404);
+    expect(stolenDelete.status).toBe(404);
+    expect((await alice.getTask(aliceTasks[0]!.id))?.status).toBe("needs_you");
+    expect((await alice.getTask(aliceTasks[0]!.id))?.deletedAt).toBeFalsy();
   });
 
   it("never returns another user's usage", async () => {

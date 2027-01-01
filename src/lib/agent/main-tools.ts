@@ -74,6 +74,7 @@ export const MAIN_TOOL_NAMES = [
   "slack_send_message",
   "merge_to_main",
   "delete_memory",
+  "ask_user",
 ] as const;
 
 export type MainToolName = (typeof MAIN_TOOL_NAMES)[number];
@@ -128,6 +129,7 @@ async function queueTaskNeedsYou(
     priority: string;
     refNumber: number | null;
   },
+  options?: Array<{ label: string; value?: string; recommended?: boolean }>,
 ) {
   const db = createScopedDb(ctx.userId);
   const { clearTaskApproval } = await import("./task-approval");
@@ -147,6 +149,7 @@ async function queueTaskNeedsYou(
       priority: task.priority,
       refNumber: task.refNumber ?? null,
       status: "needs_you",
+      ...(options ? { options } : {}),
     }),
   });
   await emitTaskNeedsYou({
@@ -390,6 +393,38 @@ export function createMainTools(ctx: MainToolContext) {
           };
         }),
     }),
+    ask_user: tool({
+      description:
+        "Ask the user a multiple-choice question. Supply the question and 1-8 options. Each option has a label, an optional value, and optional recommended.",
+      inputSchema: z.object({
+        question: z.string().trim().min(1).max(2000),
+        options: z
+          .array(
+            z.object({
+              label: z.string().trim().min(1).max(200),
+              value: z.string().trim().min(1).max(200).optional(),
+              recommended: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(8),
+      }),
+      execute: async ({ question, options }) =>
+        withToolErrors(ctx, async () => {
+          const card = await db.insertMessage({
+            role: "assistant",
+            kind: "confirmation",
+            content: question,
+            tainted: ctx.untrustedContent === true,
+            payload: withInReplyTo(ctx.messageId, {
+              question: true,
+              status: "needs_you",
+              options,
+            }),
+          });
+          return { messageId: card.id, pendingAnswer: true };
+        }),
+    }),
     start_task: tool({
       description:
         "Start a task through intention, research, plan, align, execute, review, iterate, push, moniterate, ready for review, and retro. One task per originating user message unless the user explicitly asked for several.",
@@ -397,8 +432,19 @@ export function createMainTools(ctx: MainToolContext) {
         goal: z.string().trim().min(1).max(4000),
         projectId: z.string().trim().max(80).optional(),
         allowAdditional: z.boolean().optional(),
+        options: z
+          .array(
+            z.object({
+              label: z.string().trim().min(1).max(200),
+              value: z.string().trim().min(1).max(200).optional(),
+              recommended: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(8)
+          .optional(),
       }),
-      execute: async ({ goal, projectId, allowAdditional }) =>
+      execute: async ({ goal, projectId, allowAdditional, options }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
           if (!allowAdditional) {
@@ -477,7 +523,7 @@ export function createMainTools(ctx: MainToolContext) {
             },
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
-            await queueTaskNeedsYou(ctx, planned);
+            await queueTaskNeedsYou(ctx, planned, options);
             return {
               taskId: planned.id,
               refNumber: planned.refNumber,

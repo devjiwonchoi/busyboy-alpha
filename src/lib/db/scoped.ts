@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { storedStatusToProgress } from "../task-check-rows";
+import { withCardOptions } from "@/lib/card-options";
 import {
   agentHandoffs,
   agents,
@@ -473,6 +474,16 @@ export function createScopedDb(userId: string) {
       const rows = await db
         .select()
         .from(tasks)
+        .where(and(eq(tasks.userId, uid), isNull(tasks.deletedAt)))
+        .orderBy(desc(tasks.createdAt));
+      return sortTasks(rows.map(hydrateTask));
+    },
+
+    async listTasksIncludingDeleted() {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(tasks)
         .where(eq(tasks.userId, uid))
         .orderBy(desc(tasks.createdAt));
       return sortTasks(rows.map(hydrateTask));
@@ -503,7 +514,13 @@ export function createScopedDb(userId: string) {
       const rows = await db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.parentTaskId, parentTaskId)))
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.parentTaskId, parentTaskId),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.createdAt));
       return sortTasks(rows.map(hydrateTask));
     },
@@ -571,6 +588,7 @@ export function createScopedDb(userId: string) {
         needsYouAction: null,
         shortTitle: normalizeShortTitle(input.shortTitle, input),
         prState: null,
+        deletedAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -628,6 +646,7 @@ export function createScopedDb(userId: string) {
         } | null;
         shortTitle: string | null;
         prState: string | null;
+        deletedAt: Date | null;
       }>,
     ) {
       const db = await getDb();
@@ -824,7 +843,13 @@ export function createScopedDb(userId: string) {
       const rows = await db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "failed")))
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.status, "failed"),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.createdAt));
       return sortTasks(rows.map(hydrateTask));
     },
@@ -834,7 +859,13 @@ export function createScopedDb(userId: string) {
       const rows = await db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "in_progress")))
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.status, "in_progress"),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.createdAt));
       return sortTasks(rows.map(hydrateTask));
     },
@@ -849,6 +880,7 @@ export function createScopedDb(userId: string) {
             eq(tasks.userId, uid),
             eq(tasks.status, "needs_you"),
             eq(tasks.editRequested, false),
+            isNull(tasks.deletedAt),
           ),
         )
         .orderBy(asc(tasks.createdAt));
@@ -865,6 +897,7 @@ export function createScopedDb(userId: string) {
             eq(tasks.userId, uid),
             eq(tasks.status, "needs_you"),
             eq(tasks.editRequested, true),
+            isNull(tasks.deletedAt),
           ),
         )
         .orderBy(asc(tasks.createdAt));
@@ -876,7 +909,13 @@ export function createScopedDb(userId: string) {
       const rows = await db
         .select()
         .from(tasks)
-        .where(and(eq(tasks.userId, uid), eq(tasks.status, "todo")))
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.status, "todo"),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.createdAt));
       const hydrated = rows.map(hydrateTask);
       const all = await this.listTasks();
@@ -919,7 +958,10 @@ export function createScopedDb(userId: string) {
         taskId: input.taskId ?? null,
         projectId: input.projectId ?? null,
         thread,
-        payload: input.payload ?? null,
+        payload:
+          input.kind === "confirmation"
+            ? withCardOptions(input.payload)
+            : (input.payload ?? null),
         tainted: input.tainted === true,
         createdAt: input.createdAt ?? new Date(),
       };

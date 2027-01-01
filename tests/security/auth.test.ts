@@ -6,7 +6,10 @@ import { GET as getTasks } from "@/app/api/tasks/route";
 import { POST as confirmTask } from "@/app/api/tasks/[id]/confirm/route";
 import { POST as postNeedsYouAction } from "@/app/api/tasks/[id]/needs-you-action/route";
 import { POST as retryTask } from "@/app/api/tasks/[id]/retry/route";
-import { GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
+import { DELETE as deleteTask, GET as getTask, PATCH as patchTask } from "@/app/api/tasks/[id]/route";
+import { POST as cancelTask } from "@/app/api/tasks/[id]/cancel/route";
+import { POST as skipActionCard } from "@/app/api/action-cards/skip/route";
+import { POST as undoActionCard } from "@/app/api/action-cards/undo/route";
 import { GET as getTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/route";
 import { POST as approveTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/approve/route";
 import { POST as editTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/edit/route";
@@ -136,6 +139,33 @@ describe("unauthenticated API and SSE routes", () => {
     );
     expect(getResponse.status).toBe(401);
     expect(patchResponse.status).toBe(401);
+  });
+
+  it("returns 401 for cancel, delete, skip, and undo", async () => {
+    const cancel = await cancelTask(
+      new Request("http://localhost/api/tasks/abc/cancel", { method: "POST" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    const deleted = await deleteTask(
+      new Request("http://localhost/api/tasks/abc", { method: "DELETE" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    const skip = await skipActionCard(
+      new Request("http://localhost/api/action-cards/skip", {
+        method: "POST",
+        body: JSON.stringify({ taskId: "abc" }),
+      }),
+    );
+    const undo = await undoActionCard(
+      new Request("http://localhost/api/action-cards/undo", {
+        method: "POST",
+        body: JSON.stringify({ undoId: "abc" }),
+      }),
+    );
+    expect(cancel.status).toBe(401);
+    expect(deleted.status).toBe(401);
+    expect(skip.status).toBe(401);
+    expect(undo.status).toBe(401);
   });
 
   it("returns 401 for check and step session routes", async () => {

@@ -7,12 +7,29 @@ import {
   SECONDARY_ACTION_CLASS,
 } from "@/components/action-styles";
 import type { ConfirmationDecision } from "@/lib/confirmation-card";
+import {
+  resolveCardOptions,
+  type CardOption,
+} from "@/lib/card-options";
 import type { ReactNode } from "react";
 
 export function decidedLabel(decision: ConfirmationDecision): string {
   if (decision === "approve") return "Approved";
   if (decision === "edit") return "Edit requested";
   return "Held";
+}
+
+function optionTestId(
+  option: CardOption,
+  approveTestId: string,
+  editTestId: string,
+  index: number,
+): string {
+  if (option.value === "approve" || (!option.value && option.recommended)) {
+    return approveTestId;
+  }
+  if (option.value === "edit") return editTestId;
+  return `decision-option-${index + 1}`;
 }
 
 export function DecisionCard({
@@ -28,10 +45,12 @@ export function DecisionCard({
   error,
   highlighted,
   failed,
+  options,
+  payload,
   children,
-  onApprove,
-  onEdit,
+  onChoose,
   onReply,
+  onSkip,
 }: {
   testId: string;
   extraTestIds?: Record<string, string | undefined>;
@@ -45,14 +64,18 @@ export function DecisionCard({
   error?: string | null;
   highlighted?: boolean;
   failed?: boolean;
+  options?: CardOption[];
+  payload?: Record<string, unknown> | null;
   children: ReactNode;
-  onApprove: () => void;
-  onEdit: () => void;
+  onChoose: (option: CardOption) => void;
   onReply?: () => void;
+  onSkip?: () => void;
 }) {
+  const rows = options && options.length > 0 ? options : resolveCardOptions(payload);
+  const recommendedIndex = rows.findIndex((option) => option.recommended);
   return (
     <section
-      className={`${DECISION_CARD_CLASS} group relative ${
+      className={`${DECISION_CARD_CLASS} ${
         highlighted ? "ring-2 ring-[var(--ui-primary)]" : ""
       }`}
       data-testid={testId}
@@ -80,23 +103,44 @@ export function DecisionCard({
         </p>
       ) : null}
       {showActions ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            className={`${SECONDARY_ACTION_CLASS} flex-1`}
-            style={{ minHeight: 44, minWidth: 44 }}
-            data-testid={editTestId}
-            onClick={onEdit}
-          >
-            Edit
-          </Button>
-          <Button
-            className={`${PRIMARY_ACTION_CLASS} flex-1`}
-            style={{ minHeight: 44, minWidth: 44 }}
-            data-testid={approveTestId}
-            onClick={onApprove}
-          >
-            Approve
-          </Button>
+        <div className="flex flex-col gap-2">
+          {rows.map((option, index) => {
+            const primary = recommendedIndex === -1 ? index === 0 : index === recommendedIndex;
+            return (
+              <Button
+                key={`${option.label}-${index}`}
+                className={`${primary ? PRIMARY_ACTION_CLASS : SECONDARY_ACTION_CLASS} w-full justify-start`}
+                data-testid={optionTestId(option, approveTestId, editTestId, index)}
+                data-recommended={primary ? "true" : undefined}
+                aria-label={option.label}
+                onClick={() => onChoose(option)}
+              >
+                {`${index + 1}. ${option.label}`}
+              </Button>
+            );
+          })}
+          <div className="flex items-center gap-2">
+            {onReply ? (
+              <button
+                type="button"
+                data-testid="decision-reply"
+                className="inline-flex min-h-11 min-w-11 items-center rounded-xl px-3 text-sm font-medium text-[var(--ui-foreground)]"
+                onClick={onReply}
+              >
+                Reply
+              </button>
+            ) : null}
+            {onSkip ? (
+              <button
+                type="button"
+                data-testid="decision-skip"
+                className="inline-flex min-h-11 min-w-11 items-center rounded-xl px-3 text-sm font-medium text-[var(--ui-muted-foreground)]"
+                onClick={onSkip}
+              >
+                Skip
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : decision ? (
         <p
@@ -105,18 +149,6 @@ export function DecisionCard({
         >
           {decidedLabel(decision)}
         </p>
-      ) : null}
-      {onReply ? (
-        <button
-          type="button"
-          data-testid="message-reply"
-          aria-label="Reply"
-          title="Reply"
-          className="absolute -top-3 right-0 flex h-8 min-h-8 items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2 text-xs font-medium text-[var(--ui-foreground)] opacity-0 shadow-sm group-hover:opacity-100 group-focus-within:opacity-100"
-          onClick={onReply}
-        >
-          Reply
-        </button>
       ) : null}
     </section>
   );

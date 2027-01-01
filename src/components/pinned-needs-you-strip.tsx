@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
+import { SkipIcon } from "@/components/skip-icon";
 import type { PendingDecisionItem } from "@/lib/pending-decision-items";
 
 function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
@@ -30,16 +31,37 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
   );
 }
 
+function SkipButton({ onSkip }: { onSkip: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="needs-you-skip"
+      aria-label="Skip"
+      title="Skip"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ui-muted-foreground)]"
+      style={{ minHeight: 44, minWidth: 44 }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onSkip();
+      }}
+    >
+      <SkipIcon />
+    </button>
+  );
+}
+
 export function PinnedNeedsYouStrip({
   items,
   sheetOpen,
   onSheetOpenChange,
   onJump,
+  onSkip,
 }: {
   items: PendingDecisionItem[];
   sheetOpen: boolean;
   onSheetOpenChange: (open: boolean) => void;
   onJump: (messageId: string) => void;
+  onSkip?: (item: PendingDecisionItem) => void;
 }) {
   if (items.length === 0) return null;
   const single = items.length === 1 ? items[0] : null;
@@ -50,19 +72,22 @@ export function PinnedNeedsYouStrip({
       className="mx-auto w-full max-w-[760px] shrink-0 px-4 md:px-10"
     >
       {single ? (
-        <button
-          type="button"
-          data-testid="pinned-needs-you-single"
-          className="flex min-h-11 w-full items-center gap-2 rounded-2xl bg-[var(--ui-muted)] px-3 text-left text-[15px] font-medium text-[var(--ui-foreground)]"
-          style={{ minHeight: 44 }}
-          onClick={() => onJump(single.messageId)}
-        >
-          <ToneIcon tone={single.tone} />
-          <span className="min-w-0 flex-1 truncate">{single.label}</span>
-          <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
-            ›
-          </span>
-        </button>
+        <div className="flex min-h-11 w-full items-center gap-1 rounded-2xl bg-[var(--ui-muted)] pr-1">
+          <button
+            type="button"
+            data-testid="pinned-needs-you-single"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 text-left text-[15px] font-medium text-[var(--ui-foreground)]"
+            style={{ minHeight: 44 }}
+            onClick={() => onJump(single.messageId)}
+          >
+            <ToneIcon tone={single.tone} />
+            <span className="min-w-0 flex-1 truncate">{single.label}</span>
+            <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+              ›
+            </span>
+          </button>
+          {onSkip ? <SkipButton onSkip={() => onSkip(single)} /> : null}
+        </div>
       ) : (
         <Dialog open={sheetOpen} onOpenChange={onSheetOpenChange}>
           <button
@@ -87,7 +112,7 @@ export function PinnedNeedsYouStrip({
           <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
           <DialogContent
             data-testid="pinned-needs-you-sheet"
-            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-t-3xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-foreground)] shadow-lg"
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-t-3xl bg-[var(--ui-background)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-foreground)] shadow-lg"
           >
             <div className="mx-auto h-1 w-10 rounded-full bg-[var(--ui-border)]" />
             <div className="flex items-center justify-between gap-3">
@@ -102,27 +127,32 @@ export function PinnedNeedsYouStrip({
             </div>
             <div className="flex flex-col">
               {items.map((item) => (
-                <button
+                <div
                   key={item.messageId}
-                  type="button"
-                  data-testid="pinned-needs-you-row"
-                  className="flex min-h-14 w-full items-center gap-3 border-t border-[var(--ui-border)] py-2 text-left"
-                  onClick={() => {
-                    onSheetOpenChange(false);
-                    onJump(item.messageId);
-                  }}
+                  className="flex min-h-14 w-full items-center gap-1 py-2"
                 >
-                  <ToneIcon tone={item.tone} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{item.label}</span>
-                    <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
-                      {item.taskTitle}
+                  <button
+                    type="button"
+                    data-testid="pinned-needs-you-row"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+                    onClick={() => {
+                      onSheetOpenChange(false);
+                      onJump(item.messageId);
+                    }}
+                  >
+                    <ToneIcon tone={item.tone} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{item.label}</span>
+                      <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
+                        {item.taskTitle}
+                      </span>
                     </span>
-                  </span>
-                  <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
-                    ›
-                  </span>
-                </button>
+                    <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+                      ›
+                    </span>
+                  </button>
+                  {onSkip ? <SkipButton onSkip={() => onSkip(item)} /> : null}
+                </div>
               ))}
             </div>
           </DialogContent>

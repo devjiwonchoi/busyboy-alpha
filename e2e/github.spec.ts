@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openModelSettings, openSettings } from "./nav";
 
 test.describe("GitHub App API 390x844", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  test.use({ githubConnected: false, viewport: { width: 390, height: 844 } });
 
   test("rejects unauthenticated GitHub status and repos requests", async ({
     playwright,
@@ -23,7 +23,7 @@ test.describe("GitHub App API 390x844", () => {
     const status = await request.get("/api/github/status", { headers });
     expect(status.status()).toBe(200);
     await expect(status.json()).resolves.toEqual({
-      configured: false,
+      configured: true,
       installations: [],
       fallbackPatConfigured: false,
     });
@@ -33,7 +33,7 @@ test.describe("GitHub App API 390x844", () => {
     await expect(repos.json()).resolves.toEqual({ repos: [] });
   });
 
-  test("settings GitHub section reflects unconfigured /api/github/status", async ({
+  test("settings GitHub section reflects configured /api/github/status with no installations", async ({
     page,
   }) => {
     await page.goto("/");
@@ -47,11 +47,43 @@ test.describe("GitHub App API 390x844", () => {
       fallbackPatConfigured: boolean;
     };
     expect(body).toEqual({
-      configured: false,
+      configured: true,
       installations: [],
       fallbackPatConfigured: false,
     });
 
+    await openSettings(page);
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    const github = page.getByTestId("settings-github");
+    await expect(github).toBeVisible();
+    await expect(github.getByRole("heading", { name: "GitHub" })).toBeVisible();
+    await expect(page.getByTestId("settings-github-connect")).toBeVisible();
+    await expect(page.getByTestId("settings-github-connect")).toHaveAttribute(
+      "href",
+      "/api/github/install",
+    );
+    await expect(page.getByTestId("settings-github-unconfigured")).toHaveCount(0);
+    await expect(page.getByTestId("settings-github-fallback")).toHaveCount(0);
+    await expect(page.getByTestId("settings-github-error")).toHaveCount(0);
+  });
+
+  test("settings GitHub section reflects unconfigured /api/github/status", async ({
+    page,
+  }) => {
+    await page.route("**/api/github/status", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          configured: false,
+          installations: [],
+          fallbackPatConfigured: false,
+        }),
+      });
+    });
+
+    await page.goto("/");
     await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
