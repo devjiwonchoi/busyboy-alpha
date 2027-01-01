@@ -12,6 +12,7 @@ import {
   type MainToolContext,
 } from "./agent/main-tools";
 import { createGithubReadTools } from "./agent/github-tools";
+import { BROWSER_TOOL_NAMES } from "./agent/browser-tools";
 import { getUserAiGatewayKeyStatus } from "./ai-gateway-key";
 import {
   connectorRuntimeStatusLabel,
@@ -89,6 +90,7 @@ export function listRegisteredWorkerToolNames(): string[] {
   return [
     ...Object.keys(createGithubReadTools(null)),
     ...SANDBOX_WORKER_FILE_TOOL_NAMES,
+    ...BROWSER_TOOL_NAMES,
   ];
 }
 

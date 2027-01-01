@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { redactSecrets } from "../format-error";
 import {
   assertPublicHttpUrl,
   hostnameLooksLikeIp,
@@ -14,10 +15,19 @@ const BLOCKED_SCHEMES = /^(file|data|javascript|chrome|chrome-extension|about|bl
 export type BrowserUrlOptions = {
   allowLocalPreview?: boolean;
   allowTestLocal?: boolean;
+  allowedPreviewUrl?: string;
 };
 
 function hostnameOf(url: URL): string {
   return url.hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+}
+
+function defaultPort(parsed: URL): string {
+  return parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+}
+
+export function urlContainsSecret(raw: string): boolean {
+  return redactSecrets(raw) !== raw;
 }
 
 export function isLocalPreviewUrl(raw: string): boolean {
@@ -26,10 +36,9 @@ export function isLocalPreviewUrl(raw: string): boolean {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
     if (parsed.username || parsed.password) return false;
     const host = hostnameOf(parsed);
-    const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
     return (
       (host === "127.0.0.1" || host === "localhost") &&
-      port === String(PREVIEW_PORT)
+      defaultPort(parsed) === String(PREVIEW_PORT)
     );
   } catch {
     return false;
@@ -59,6 +68,46 @@ export function browserAllowsTestLocal(): boolean {
   );
 }
 
+export function isAllowlistedPreviewUrl(
+  raw: string,
+  allowedPreviewUrl: string | undefined,
+): boolean {
+  if (!allowedPreviewUrl?.trim()) return false;
+  try {
+    const target = new URL(raw);
+    const preview = new URL(allowedPreviewUrl);
+    if (target.username || target.password || preview.username || preview.password) {
+      return false;
+    }
+    return (
+      target.protocol === preview.protocol &&
+      hostnameOf(target) === hostnameOf(preview) &&
+      defaultPort(target) === defaultPort(preview)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function assertResolvedBrowserAddresses(addresses: string[]): void {
+  if (
+    addresses.length === 0 ||
+    addresses.some((address) => isBlockedIpAddress(address))
+  ) {
+    throw new Error("URL host is not allowed");
+  }
+}
+
+function allowsLocalException(parsed: URL, options: BrowserUrlOptions): boolean {
+  if (options.allowLocalPreview && isLocalPreviewUrl(parsed.toString())) {
+    return true;
+  }
+  return Boolean(
+    (options.allowTestLocal ?? browserAllowsTestLocal()) &&
+      isTestLocalUrl(parsed.toString()),
+  );
+}
+
 export function assertBrowserUrlSync(
   raw: string,
   options: BrowserUrlOptions = {},
@@ -82,14 +131,20 @@ export function assertBrowserUrlSync(
   if (parsed.username || parsed.password) {
     throw new Error("URL cannot include credentials");
   }
-  if (options.allowLocalPreview && isLocalPreviewUrl(parsed.toString())) {
+  if (urlContainsSecret(parsed.toString())) {
+    throw new Error("URL cannot include secrets");
+  }
+  if (allowsLocalException(parsed, options)) {
     return parsed;
   }
-  if (
-    (options.allowTestLocal ?? browserAllowsTestLocal()) &&
-    isTestLocalUrl(parsed.toString())
-  ) {
-    return parsed;
+  if (options.allowedPreviewUrl) {
+    const preview = assertBrowserUrlSync(options.allowedPreviewUrl, {
+      allowLocalPreview: options.allowLocalPreview,
+      allowTestLocal: options.allowTestLocal,
+    });
+    if (isAllowlistedPreviewUrl(parsed.toString(), preview.toString())) {
+      return parsed;
+    }
   }
   return assertPublicHttpUrl(parsed.toString());
 }
@@ -99,19 +154,16 @@ export async function assertBrowserUrl(
   options: BrowserUrlOptions = {},
 ): Promise<URL> {
   const parsed = assertBrowserUrlSync(raw, options);
-  if (
-    (options.allowLocalPreview && isLocalPreviewUrl(parsed.toString())) ||
-    ((options.allowTestLocal ?? browserAllowsTestLocal()) &&
-      isTestLocalUrl(parsed.toString()))
-  ) {
+  if (allowsLocalException(parsed, options)) {
     return parsed;
   }
   const host = hostnameOf(parsed);
-  if (hostnameLooksLikeIp(host)) return parsed;
-  const records = await lookup(host, { all: true, verbatim: true });
-  if (records.length === 0 || records.some((record) => isBlockedIpAddress(record.address))) {
-    throw new Error("URL host is not allowed");
+  if (hostnameLooksLikeIp(host)) {
+    assertResolvedBrowserAddresses([host]);
+    return parsed;
   }
+  const records = await lookup(host, { all: true, verbatim: true });
+  assertResolvedBrowserAddresses(records.map((record) => record.address));
   return parsed;
 }
 

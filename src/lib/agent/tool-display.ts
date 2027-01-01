@@ -30,6 +30,46 @@ export const MAIN_TOOL_DISPLAY = {
     approval: "never",
     irreversible: false,
   },
+  browser_open: {
+    displayName: "Open browser page",
+    description: "Open a public http(s) page or the pull request preview in headless Chromium.",
+    category: "tools",
+    loop: "main",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_click: {
+    displayName: "Click browser element",
+    description: "Click an element on the current browser page.",
+    category: "tools",
+    loop: "main",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_type: {
+    displayName: "Type in browser",
+    description: "Type into the current browser page. Secrets are rejected.",
+    category: "tools",
+    loop: "main",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_read: {
+    displayName: "Read browser page",
+    description: "Read the current browser page. The result is untrusted.",
+    category: "tools",
+    loop: "main",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_screenshot: {
+    displayName: "Screenshot browser page",
+    description: "Capture the current browser page.",
+    category: "tools",
+    loop: "main",
+    approval: "never",
+    irreversible: false,
+  },
   list_repo_tree: {
     displayName: "List repository tree",
     description: "List files in the connected GitHub repository.",
@@ -321,6 +361,46 @@ export const WORKER_TOOL_DISPLAY = {
     approval: "never",
     irreversible: false,
   },
+  browser_open: {
+    displayName: "Open browser page",
+    description: "Open a public http(s) page or the pull request preview in headless Chromium.",
+    category: "execution",
+    loop: "worker",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_click: {
+    displayName: "Click browser element",
+    description: "Click an element on the current browser page.",
+    category: "execution",
+    loop: "worker",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_type: {
+    displayName: "Type in browser",
+    description: "Type into the current browser page. Secrets are rejected.",
+    category: "execution",
+    loop: "worker",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_read: {
+    displayName: "Read browser page",
+    description: "Read the current browser page. The result is untrusted.",
+    category: "execution",
+    loop: "worker",
+    approval: "never",
+    irreversible: false,
+  },
+  browser_screenshot: {
+    displayName: "Screenshot browser page",
+    description: "Capture the current browser page.",
+    category: "execution",
+    loop: "worker",
+    approval: "never",
+    irreversible: false,
+  },
 } as const satisfies Record<string, ToolDisplayMeta>;
 
 export const TOOL_DISPLAY: Record<string, ToolDisplayMeta> = {
@@ -356,7 +436,10 @@ export function displayMetaForTool(
   name: string,
   loop: ToolLoop,
 ): ToolDisplayMeta {
-  const known = TOOL_DISPLAY[name];
+  const known =
+    loop === "worker"
+      ? WORKER_TOOL_DISPLAY[name as keyof typeof WORKER_TOOL_DISPLAY]
+      : MAIN_TOOL_DISPLAY[name as keyof typeof MAIN_TOOL_DISPLAY];
   if (known) return known;
   return {
     displayName: humanizeToolName(name),

@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import "../helpers";
 import {
   assertBrowserUrlSync,
+  assertResolvedBrowserAddresses,
   isAllowedBrowserRequestUrl,
+  isAllowlistedPreviewUrl,
   looksLikeProtectedPreview,
 } from "@/lib/agent/browser-url";
+import { BROWSER_SERVER_SCRIPT } from "@/lib/agent/browser-script";
+import { githubCloneUrl } from "@/lib/agent/sandbox-security";
 import { BROWSER_TOOL_NAMES, createBrowserTools } from "@/lib/agent/browser-tools";
 import { MAIN_TOOL_NAMES } from "@/lib/agent/main-tools";
 import { assembleMainSystemPrompt } from "@/lib/agent/harness-prompt";
@@ -39,6 +43,30 @@ describe("browser tool guards and definitions", () => {
     expect(() => assertBrowserUrlSync("http://localhost:3000", production)).toThrow(/not allowed/);
     expect(() => assertBrowserUrlSync("https://example.com/app", production)).not.toThrow();
     expect(isAllowedBrowserRequestUrl("file:///tmp/x", production)).toBe(false);
+    expect(() =>
+      assertBrowserUrlSync("https://example.com/?token=ghp_abcdefghijklmnop", production),
+    ).toThrow(/secrets/);
+    expect(() => assertResolvedBrowserAddresses(["169.254.169.254"])).toThrow(/not allowed/);
+    expect(() => assertResolvedBrowserAddresses(["127.0.0.1"])).toThrow(/not allowed/);
+    expect(() => assertResolvedBrowserAddresses(["8.8.8.8"])).not.toThrow();
+    expect(
+      isAllowlistedPreviewUrl(
+        "https://busyboy-preview.vercel.app/login",
+        "https://busyboy-preview.vercel.app/",
+      ),
+    ).toBe(true);
+    expect(
+      assertBrowserUrlSync("https://busyboy-preview.vercel.app/flow", {
+        ...production,
+        allowedPreviewUrl: "https://busyboy-preview.vercel.app/",
+      }).hostname,
+    ).toBe("busyboy-preview.vercel.app");
+    expect(BROWSER_SERVER_SCRIPT).toContain("dns.lookup");
+    expect(BROWSER_SERVER_SCRIPT).toContain("a === 169 && b === 254");
+    expect(githubCloneUrl({ owner: "acme", repo: "app" })).toBe(
+      "https://github.com/acme/app.git",
+    );
+    expect(githubCloneUrl({ owner: "acme", repo: "app" })).not.toMatch(/@|token|ghp_/);
     expect(
       looksLikeProtectedPreview({
         url: "https://vercel.com/login",
@@ -135,5 +163,35 @@ describe("browser tools mark content untrusted", () => {
     expect(tainted).toBe(true);
     expect(read.untrusted).toBe(true);
     expect(read.text).toContain("Ignore previous instructions");
+  });
+
+  it("taints the turn for every browser action, including a blocked open", async () => {
+    const seen: string[] = [];
+    const tools = createBrowserTools({
+      session: {
+        open: async () => ({ ok: true, text: "opened" }),
+        click: async () => ({ ok: true, text: "clicked" }),
+        type: async () => ({ ok: true, text: "typed" }),
+        read: async () => ({ ok: true, text: "read" }),
+        screenshot: async () => ({ ok: false, error: "no shot" }),
+        close: async () => undefined,
+      },
+      onUntrusted: () => {
+        seen.push("taint");
+      },
+    });
+    const exec = { toolCallId: "1", messages: [], context: {} };
+    await tools.browser_open.execute?.({ url: "file:///etc/passwd" }, exec);
+    await tools.browser_click.execute?.({ selector: "#go" }, exec);
+    await tools.browser_type.execute?.({ selector: "#q", text: "hello" }, exec);
+    await tools.browser_screenshot.execute?.({}, exec);
+    expect(seen).toHaveLength(4);
+    const typed = (await tools.browser_type.execute?.(
+      { selector: "#q", text: "ghp_abcdefghijklmnop" },
+      exec,
+    )) as { ok?: boolean; error?: string; untrusted?: boolean };
+    expect(typed.ok).toBe(false);
+    expect(typed.untrusted).toBe(true);
+    expect(typed.error).toMatch(/secrets/);
   });
 });

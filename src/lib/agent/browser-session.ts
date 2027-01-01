@@ -153,6 +153,7 @@ export function createLocalBrowserSession(
   async function snapshot(includeShot: boolean): Promise<BrowserActionResult> {
     if (!page) throw new Error("Open a page before using the browser");
     const url = page.url();
+    await assertBrowserUrl(url, options);
     const title = await page.title();
     const text = (await page.locator("body").innerText().catch(() => "")).slice(
       0,
@@ -283,8 +284,11 @@ export async function ensureSandboxBrowser(
   if (!health.stdout.includes("up")) {
     const allowPreview = options.allowLocalPreview ? "1" : "0";
     const allowLocal = options.allowTestLocal ? "1" : "0";
+    const previewUrl = options.allowedPreviewUrl
+      ? ` BUSYBOY_BROWSER_PREVIEW_URL=${shellQuote(options.allowedPreviewUrl)}`
+      : "";
     await session.startBrowserServer(
-      `cd ${shellQuote(SANDBOX_PREVIEW_DIR)} && BUSYBOY_BROWSER_ALLOW_PREVIEW=${allowPreview} BUSYBOY_BROWSER_ALLOW_LOCAL=${allowLocal} node browser-server.cjs`,
+      `cd ${shellQuote(SANDBOX_PREVIEW_DIR)} && BUSYBOY_BROWSER_ALLOW_PREVIEW=${allowPreview} BUSYBOY_BROWSER_ALLOW_LOCAL=${allowLocal}${previewUrl} node browser-server.cjs`,
     );
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const up = await session.runShell(
@@ -399,6 +403,5 @@ export async function createMainBrowserSession(): Promise<BrowserSession> {
   }
   return createLocalBrowserSession({
     allowLocalPreview: false,
-    allowTestLocal: true,
   });
 }

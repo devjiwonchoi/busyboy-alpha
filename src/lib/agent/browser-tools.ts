@@ -9,6 +9,7 @@ import { screenshotFilename } from "./sandbox-preview";
 import type { ScreenshotEvidence } from "./sandbox-preview";
 import type { BrowserSession, BrowserViewport } from "./browser-session";
 import { screenshotToolModelOutput } from "./sandbox-images";
+import { urlContainsSecret } from "./browser-url";
 
 export const BROWSER_TOOL_NAMES = [
   "browser_open",
@@ -56,7 +57,10 @@ export function createBrowserTools(input: {
 }) {
   const screenshots = input.screenshots ?? [];
 
-  async function mark<T>(command: string, work: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  async function mark<T>(
+    command: string,
+    work: () => Promise<T>,
+  ): Promise<T | { ok: false; error: string; untrusted: true; notice: string }> {
     input.onUntrusted?.();
     input.onCommand?.(command);
     try {
@@ -65,6 +69,8 @@ export function createBrowserTools(input: {
       return {
         ok: false,
         error: error instanceof Error ? error.message : "Browser action failed",
+        untrusted: true as const,
+        notice: UNTRUSTED_BROWSER_NOTICE,
       };
     }
   }
@@ -78,14 +84,22 @@ export function createBrowserTools(input: {
         viewport: z.enum(["mobile", "desktop"]).optional(),
       }),
       execute: async ({ url, viewport }) =>
-        mark(`browser_open ${url}`, async () =>
-          textResult(
+        mark(`browser_open ${url}`, async () => {
+          if (urlContainsSecret(url)) {
+            return {
+              ok: false as const,
+              error: "URL cannot include secrets",
+              untrusted: true as const,
+              notice: UNTRUSTED_BROWSER_NOTICE,
+            };
+          }
+          return textResult(
             await input.session.open({
               url,
               viewport: viewport === "desktop" ? "desktop" : "mobile",
             }),
-          ),
-        ),
+          );
+        }),
     }),
     browser_click: tool({
       description:
@@ -106,9 +120,17 @@ export function createBrowserTools(input: {
         text: z.string().max(MAX_BROWSER_TYPE_CHARS),
       }),
       execute: async ({ selector, text }) =>
-        mark(`browser_type ${selector}`, async () =>
-          textResult(await input.session.type({ selector, text })),
-        ),
+        mark(`browser_type ${selector}`, async () => {
+          if (urlContainsSecret(text)) {
+            return {
+              ok: false as const,
+              error: "Browser typing cannot include secrets",
+              untrusted: true as const,
+              notice: UNTRUSTED_BROWSER_NOTICE,
+            };
+          }
+          return textResult(await input.session.type({ selector, text }));
+        }),
     }),
     browser_read: tool({
       description:
