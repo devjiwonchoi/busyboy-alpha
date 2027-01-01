@@ -52,4 +52,9 @@ Target convention (see primitives.css):
 | tasks.html | Title "Tasks" + Projects/All toggle, right action Settings (desktop detail pane: label "Task", right action overflow) |
 | detail.html | back "Tasks", Title, right action overflow (Cancel / Delete) |
 | evidence.html, session.html | back "Task", Title (subpage template) |
-| settings.html | back "Chat", Title "Settings" (subpage template) |
+| settings.html | back to originating page ("Chat" or "Tasks", otherwise "Back"), Title "Settings" (subpage template) |
+
+## Current mockup conventions
+- PageHeader uses three slots: left back link or nothing, optional centered text label, and at most one icon in the right slot. Chat and Tasks show Settings on the right.
+- Icons are inline SVGs with viewBox 0 0 24 24, stored in icons/. They come from the app's custom components on main; missing equivalents are drawn in the same style.
+- Desktop hover state: shots/chat-hover-1280-light.png. Contact sheets: python3 sheets.py.

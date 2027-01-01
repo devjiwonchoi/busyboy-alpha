@@ -12,6 +12,10 @@ const vps = [[390, 844], [768, 1024], [1280, 800]];
 const themes = ["light", "dark"];
 const mime = { ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 
+const iconFiles = Object.fromEntries(fs.readdirSync(path.join(__dirname, "icons"))
+  .filter((f) => f.endsWith(".svg"))
+  .map((f) => ["icons/" + f, fs.readFileSync(path.join(__dirname, "icons", f), "utf8")]));
+
 const server = http.createServer((req, res) => {
   const f = path.join(__dirname, decodeURIComponent(req.url.split("?")[0]).replace(/^\//, "") || "index.html");
   fs.readFile(f, (e, d) => {
@@ -21,7 +25,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-function audit() {
+function audit(iconFiles) {
+  const iconAssets = new Map(Object.entries(iconFiles).map(([name, text]) => {
+    const holder = document.createElement("div");
+    holder.innerHTML = text;
+    return [name, holder.firstElementChild];
+  }));
   const SPACE = [0, 4, 8, 12, 16, 24, 32];
   const SIZES = [28, 20, 16, 13];
   const WEIGHTS = ["400", "600"];
@@ -108,10 +117,17 @@ function audit() {
     }
 
     if (el.classList.contains("icon")) {
-      const w = el.offsetWidth;
-      if (!inSet(w, ICONS)) violations.push(`icon size ${w}px on ${desc(el)}`);
-      const m = cs.maskImage !== "none" ? cs.maskImage : cs.webkitMaskImage;
-      if (!m || m === "none") violations.push(`icon has no Phosphor mask on ${desc(el)}`);
+      const source = el.getAttribute("data-icon") || "";
+      const asset = iconAssets.get(source);
+      const iw = parseFloat(cs.width), ih = parseFloat(cs.height);
+      if (!inSet(iw, ICONS) || !inSet(ih, ICONS)) violations.push("icon size " + iw + "x" + ih + "px on " + desc(el));
+      const compact = (v) => v.split(/\s+/).join(" ").replace(/\s*(<|>)\s*/g, "$1").trim();
+      const validSource = source.startsWith("icons/") && source.endsWith(".svg") && !source.slice(6).includes("/");
+      if (el.tagName.toLowerCase() !== "svg" || !validSource || !asset ||
+          el.getAttribute("viewBox") !== "0 0 24 24" || asset.getAttribute("viewBox") !== "0 0 24 24" ||
+          compact(el.innerHTML) !== compact(asset.innerHTML)) {
+        violations.push("icon does not come from design/final/icons: " + (source || "missing source") + " on " + desc(el));
+      }
     }
   }
 
@@ -145,6 +161,43 @@ function audit() {
   const gutters = new Set([...document.querySelectorAll(".column")].filter(visible).map((c) => getComputedStyle(c).paddingLeft));
   if (gutters.size > 1) violations.push(`column gutters differ: ${[...gutters].join(", ")}`);
 
+  // Header slots and centered content.
+  for (const bar of document.querySelectorAll(".page-header-bar")) {
+    if (!visible(bar)) continue;
+    const r = bar.getBoundingClientRect();
+    const c = getComputedStyle(bar);
+    const slots = [...bar.children];
+    if (slots.length !== 3) { violations.push("PageHeader must have left, center and right slots"); continue; }
+    if (slots[1].querySelector(".icon")) violations.push("icon in centered header slot");
+    const actions = [...slots[2].querySelectorAll(".page-header-action")];
+    if (actions.length > 1) violations.push("more than one right header action");
+    for (const action of actions) {
+      if (Math.abs(action.getBoundingClientRect().right - (r.right - parseFloat(c.paddingRight))) > 1)
+        violations.push("header action is not at the right edge on " + desc(action));
+    }
+    const back = slots[0].querySelector(".page-header-back");
+    if (back && Math.abs(back.getBoundingClientRect().left - (r.left + parseFloat(c.paddingLeft))) > 1)
+      violations.push("back action is not at the left edge");
+    const screen = document.querySelector(".app-shell").dataset.screen;
+    if ((screen === "chat" || screen === "tasks") && !bar.closest(".pane-detail")) {
+      if (!slots[2].querySelector("[aria-label=Settings]")) violations.push("top-level header is missing right-side Settings");
+    }
+  }
+  for (const col of document.querySelectorAll(".page-header > .column, .page-body > .column, .page-footer > .column, .sticky-action > .column")) {
+    if (!visible(col)) continue;
+    const parent = col.parentElement.getBoundingClientRect();
+    const r = col.getBoundingClientRect();
+    if (Math.abs((r.left + r.right) / 2 - (parent.left + col.parentElement.clientWidth / 2)) > 1)
+      violations.push("content column is not centered: " + desc(col));
+  }
+  const composer = document.querySelector(".composer");
+  if (composer) {
+    const c = composer.getBoundingClientRect();
+    const send = composer.querySelector(".send").getBoundingClientRect();
+    if (send.left < c.left || send.right > c.right || send.top < c.top || send.bottom > c.bottom)
+      violations.push("send button overflows composer");
+  }
+
   // Page-specific inline styles are not allowed.
   for (const el of document.querySelectorAll("[style]")) violations.push(`inline style on ${desc(el)}`);
 
@@ -163,7 +216,7 @@ function audit() {
       for (const s of screens) {
         await page.goto(`http://localhost:${port}/${s}.html?theme=${theme}`);
         await page.waitForTimeout(100);
-        const { violations, headerInfo, gutter } = await page.evaluate(audit);
+        const { violations, headerInfo, gutter } = await page.evaluate(audit, iconFiles);
         for (const hi of headerInfo) {
           const key = `${w}`;
           const sig = `bar=${hi.barHeight} pad=${hi.pad} gutter=${gutter}`;

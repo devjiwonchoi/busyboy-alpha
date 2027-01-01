@@ -16,7 +16,7 @@
   <div class="page-header-bar column">
     <div></div>
     <p class="page-header-title">BusyBoy</p>
-    <div><a class="page-header-action" href="settings.html" aria-label="Settings"><span class="icon i-gear-six icon-lg" aria-hidden="true"></span></a></div>
+    <div><a class="page-header-action" href="settings.html?from=chat" aria-label="Settings"><svg class="icon i-gear-six icon-lg" data-icon="icons/gear-six.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/> <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
   </div>
   
 </header>
@@ -24,14 +24,14 @@
       <div class="column chat-scroll">
         <div class="msg msg-user">
           <div class="bubble bubble-user">Write a local setup guide for new contributors.</div>
-          <button class="reply" type="button" aria-label="Reply to your message"><span class="icon i-arrow-bend-up-left icon-sm" aria-hidden="true"></span><span>Reply</span></button>
+          <button class="bubble-reply" type="button" aria-label="Reply to your message" title="Reply"><svg class="icon i-arrow-bend-up-left" data-icon="icons/arrow-bend-up-left.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3.5 10.5 9 16M4 10.5h10a6 6 0 0 1 6 6V19"/></svg></button>
         </div>
         <div class="msg msg-assistant">
           <div class="bubble bubble-assistant">Sure. I drafted a plan for the setup guide. Review it and approve to start.</div>
-          <button class="reply" type="button" aria-label="Reply to BusyBoy"><span class="icon i-arrow-bend-up-left icon-sm" aria-hidden="true"></span><span>Reply</span></button>
+          <button class="bubble-reply" type="button" aria-label="Reply to BusyBoy" title="Reply"><svg class="icon i-arrow-bend-up-left" data-icon="icons/arrow-bend-up-left.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3.5 10.5 9 16M4 10.5h10a6 6 0 0 1 6 6V19"/></svg></button>
         </div>
 
-        <section class="card" aria-label="Plan approval">
+        <section class="card" id="plan-approval" aria-label="Plan approval">
           <div class="card-head"><h2 class="t-section grow">Start: Write local setup guide</h2></div>
           <div class="card-block">
             <h3 class="card-label">Intention</h3>
@@ -40,56 +40,111 @@
           <div class="card-block">
             <h3 class="card-label">End state</h3>
             <ul class="check-list">
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">It should run the app locally.</span></li>
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">It should be easy to follow.</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">It should run the app locally.</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">It should be easy to follow.</span></li>
             </ul>
           </div>
           <div class="card-block">
             <h3 class="card-label">Steps</h3>
             <ul class="check-list">
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Check existing instructions</span></li>
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Document installation</span></li>
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Document running the app</span></li>
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Verify setup on a clean machine</span></li>
-              <li class="check-item"><span class="icon i-circle pending-ring" aria-hidden="true"></span><span class="t-body">Open a pull request</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">Check existing instructions</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">Document installation</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">Document running the app</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">Verify setup on a clean machine</span></li>
+              <li class="check-item"><svg class="icon i-circle pending-ring" data-icon="icons/circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5" stroke="var(--ui-muted-foreground)" stroke-width="2"/></svg><span class="t-body">Open a pull request</span></li>
             </ul>
           </div>
-          <div class="btn-pair">
-            <button class="btn btn-secondary" type="button">Edit</button>
-            <button class="btn btn-primary" type="button" data-primary>Approve</button>
+          <div class="question" role="group" aria-labelledby="plan-question">
+            <p class="t-body strong" id="plan-question">Should I start with this plan?</p>
+            <ol class="question-options">
+              <li><button class="btn btn-primary question-option" type="button" data-primary><span>1. Approve plan</span></button></li>
+              <li><button class="btn btn-secondary question-option" type="button"><span>2. Edit plan</span></button></li>
+              <li><button class="btn btn-secondary question-option" type="button"><span>3. Show research</span></button></li>
+            </ol>
+            <div class="question-actions">
+              <button class="reply" type="button"><svg class="icon i-arrow-bend-up-left icon-sm" data-icon="icons/arrow-bend-up-left.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3.5 10.5 9 16M4 10.5h10a6 6 0 0 1 6 6V19"/></svg><span>Reply</span></button>
+              <button class="reply reply-skip" type="button">Skip</button>
+            </div>
           </div>
 
-        </section>
-
-        <section class="action-card" aria-label="Action">
-          <span class="icon i-warning-circle c-needs icon-lg" aria-hidden="true"></span>
-          <div class="grow stack stack-1">
-            <p class="t-body strong">Connect Slack notifications</p>
-            <p class="t-meta muted">Needs you · Workspace access</p>
-          </div>
-          <button class="icon-btn" type="button" aria-label="Skip"><span class="icon i-x " aria-hidden="true"></span></button>
         </section>
       </div>
     </main>
     <div class="page-footer">
       <div class="column chat-footer stack stack-2">
-        <a class="needs-strip" href="tasks.html">
-          <span class="icon i-pause-circle c-needs" aria-hidden="true"></span>
+        <div class="needs-queue-wrap">
+          <button class="needs-strip" type="button" aria-expanded="false" aria-controls="needs-queue">
+          <svg class="icon i-attention" data-icon="icons/attention.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-needs)"/><path d="M12 6.5v6.5" fill="none" stroke="var(--ui-background)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.4" fill="var(--ui-background)"/></svg>
           <span class="t-body strong grow">2 tasks need you</span>
-          <span class="icon i-caret-right muted" aria-hidden="true"></span>
-        </a>
+          <svg class="icon i-caret-right muted" data-icon="icons/caret-right.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <div class="needs-queue" id="needs-queue" role="region" aria-label="Needs you queue" hidden>
+            <div class="row"><h2 class="t-body strong grow">Needs you</h2><button class="icon-btn queue-close" type="button" aria-label="Close queue"><svg class="icon i-x" data-icon="icons/x.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+            <a class="list-row queue-plan" href="#plan-approval"><svg class="icon i-attention" data-icon="icons/attention.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-needs)"/><path d="M12 6.5v6.5" fill="none" stroke="var(--ui-background)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.4" fill="var(--ui-background)"/></svg><span class="t-body grow">Write local setup guide</span><span class="trail"><svg class="icon i-caret-right muted" data-icon="icons/caret-right.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
+            <section class="action-card" aria-label="Action">
+          <div class="question" role="group" aria-labelledby="action-question">
+            <p class="t-body strong" id="action-question">How should BusyBoy notify you?</p>
+            <ol class="question-options">
+              <li><button class="btn btn-secondary question-option" type="button"><span>1. Connect Slack</span></button></li>
+              <li><button class="btn btn-secondary question-option" type="button"><span>2. Use email notifications</span></button></li>
+              <li><button class="btn btn-secondary question-option" type="button"><span>3. Use push notifications</span></button></li>
+            </ol>
+            <div class="question-actions">
+              <button class="reply" type="button"><svg class="icon i-arrow-bend-up-left icon-sm" data-icon="icons/arrow-bend-up-left.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3.5 10.5 9 16M4 10.5h10a6 6 0 0 1 6 6V19"/></svg><span>Reply</span></button>
+              <button class="reply reply-skip" type="button">Skip</button>
+            </div>
+          </div>
+        </section>
+          </div>
+        </div>
         <form class="composer">
-          <button class="icon-btn" type="button" aria-label="Add attachment"><span class="icon i-plus icon-lg" aria-hidden="true"></span></button>
+          <button class="icon-btn" type="button" aria-label="Add attachment"><svg class="icon i-plus icon-lg" data-icon="icons/plus.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
           <label class="placeholder" for="msg">Message BusyBoy…</label>
-          <button class="send" type="submit" aria-label="Send"><span class="icon i-arrow-up icon-lg" aria-hidden="true"></span></button>
+          <button class="send" type="submit" aria-label="Send"><svg class="icon i-arrow-up icon-lg" data-icon="icons/arrow-up.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/> <path d="m6 11 6-6 6 6"/></svg></button>
         </form>
       </div>
     </div>
   </div>
   <nav class="app-nav" aria-label="Main">
-  <a class="nav-item" href="chat.html" aria-label="Chat" aria-current="page"><span class="icon i-chat-circle icon-lg" aria-hidden="true"></span></a>
-  <a class="nav-item" href="tasks.html" aria-label="Tasks"><span class="icon i-list-checks icon-lg" aria-hidden="true"></span><span class="nav-badge" aria-hidden="true"></span></a>
+  <a class="nav-item" href="chat.html" aria-label="Chat" aria-current="page"><svg class="icon i-chat-circle icon-lg" data-icon="icons/chat-circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H12l-4 3.5V15H7.5A2.5 2.5 0 0 1 5 12.5z"/></svg></a>
+  <a class="nav-item" href="tasks.html" aria-label="Tasks"><svg class="icon i-list-checks icon-lg" data-icon="icons/list-checks.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h11M9 12h11M9 17h11"/> <path d="M4.5 7.2 5.6 8.3 7.6 6"/> <path d="M4.5 12.2 5.6 13.3 7.6 11"/> <path d="M4.5 17.2 5.6 18.3 7.6 16"/></svg><span class="nav-badge" aria-hidden="true"></span></a>
 </nav>
 </div>
+<script>
+document.querySelectorAll('.msg').forEach(function(msg){
+  var timer;
+  var bubble=msg.querySelector('.bubble');
+  bubble.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse')return;
+    clearTimeout(timer);
+    timer=setTimeout(function(){
+      document.querySelectorAll('.msg.is-replying').forEach(function(m){m.classList.remove('is-replying');});
+      msg.classList.add('is-replying');
+    },500);
+  });
+  ['pointerup','pointercancel','pointermove'].forEach(function(type){
+    bubble.addEventListener(type,function(){clearTimeout(timer);});
+  });
+  bubble.addEventListener('contextmenu',function(e){
+    if(msg.classList.contains('is-replying'))e.preventDefault();
+  });
+});
+document.addEventListener('pointerdown',function(e){
+  document.querySelectorAll('.msg.is-replying').forEach(function(m){
+    if(!m.contains(e.target))m.classList.remove('is-replying');
+  });
+});
+(function(){
+ var strip=document.querySelector('.needs-strip');
+ var queue=document.getElementById('needs-queue');
+ function setOpen(open){queue.hidden=!open;strip.setAttribute('aria-expanded',String(open));}
+ strip.addEventListener('click',function(){setOpen(queue.hidden);});
+ queue.querySelector('.queue-close').addEventListener('click',function(){setOpen(false);strip.focus();});
+ queue.querySelector('.queue-plan').addEventListener('click',function(e){
+   e.preventDefault();setOpen(false);
+   document.getElementById('plan-approval').scrollIntoView({block:'start'});
+ });
+})();
+</script>
 </body>
 </html>
