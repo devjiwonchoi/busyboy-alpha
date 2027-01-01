@@ -21,6 +21,11 @@ export type PrState = "open" | "merged" | "closed" | "none" | "unknown";
 export type CiState = "passing" | "failing" | "pending" | "unknown" | "none";
 export type TaskChatKind = "done" | "failed" | "needs_you" | "retry";
 
+export type TaskResultSource = {
+  title: string;
+  url: string;
+};
+
 export type StructuredTaskResult = {
   outcome: string;
   prUrl: string | null;
@@ -28,6 +33,8 @@ export type StructuredTaskResult = {
   ciState: CiState;
   next: string | null;
   kind?: TaskChatKind;
+  deliverable?: string | null;
+  sources?: TaskResultSource[];
 };
 
 export type TaskDetailResultInput = {
@@ -195,11 +202,50 @@ function sanitizeNext(input: StructuredTaskResult): string | null {
   return fallback;
 }
 
+function sanitizeDeliverable(text: string | null | undefined): string {
+  const cleaned = stripHarnessLogs(text ?? "");
+  if (!cleaned) return "";
+  return cleaned.slice(0, 8_000).trim();
+}
+
+function sourceLines(
+  sources: TaskResultSource[] | undefined,
+  already: string,
+): string[] {
+  if (!sources?.length) return [];
+  const lines: string[] = [];
+  for (const source of sources) {
+    const url = source.url?.trim();
+    if (!url || already.includes(url)) continue;
+    const title = source.title?.trim() || url;
+    lines.push(`[${title}](${url})`);
+  }
+  return lines;
+}
+
 export function composeChatTaskResult(input: StructuredTaskResult): string {
   const outcome = sanitizeOutcome(input);
   const lines = [outcome];
   const prLink = input.prUrl ? prMarkdownLink(input.prUrl) : null;
-  if (prLink) lines.push(prLink);
+  if (prLink) {
+    lines.push(prLink);
+    const next = sanitizeNext(input);
+    if (next) lines.push(next);
+    return lines.filter(Boolean).slice(0, 3).join("\n");
+  }
+
+  const deliverable =
+    input.kind === "failed" || input.kind === "needs_you" || input.kind === "retry"
+      ? ""
+      : sanitizeDeliverable(input.deliverable);
+  if (deliverable && deliverable !== outcome) {
+    lines.push(deliverable);
+    lines.push(...sourceLines(input.sources, lines.join("\n")));
+    const next = sanitizeNext(input);
+    if (next) lines.push(next);
+    return lines.filter(Boolean).join("\n\n");
+  }
+
   const next = sanitizeNext(input);
   if (next) lines.push(next);
   return lines.filter(Boolean).slice(0, 3).join("\n");

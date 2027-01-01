@@ -1002,6 +1002,8 @@ export async function runTaskInSandbox(
         ciState: prStatus?.ciState ?? (pr.prUrl ? "unknown" : "none"),
       }),
       kind: "done",
+      deliverable: usesRepo ? null : narrative,
+      sources: usesRepo ? undefined : retrieval.sources,
     };
     if (!pr.prUrl && pr.note) {
       structured.next =

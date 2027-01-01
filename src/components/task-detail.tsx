@@ -35,6 +35,7 @@ import { PageBackLink } from "@/components/page-back-link";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import {
   deriveNeedsYouAction,
+  isGithubConnectWait,
   loopStepperIndex,
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
@@ -80,6 +81,7 @@ export type TaskDetailModel = {
     practices: string[];
   } | null;
   prUrl?: string | null;
+  repoFullName?: string | null;
   ciState?: string | null;
   loopError?: string | null;
   headBranch?: string | null;
@@ -139,12 +141,14 @@ export function TaskDetail({
   const storedAction = Boolean(
     action?.stored || (action as { kind?: string } | null)?.kind,
   );
+  const waitingOnGithub = isGithubConnectWait(task);
   const failed =
-    status === "failed" ||
-    storedAction ||
-    (status === "needs_you" && canRetryTask(task)) ||
-    action?.type === "retry" ||
-    action?.type === "reconnect_github";
+    !waitingOnGithub &&
+    (status === "failed" ||
+      storedAction ||
+      (status === "needs_you" && canRetryTask(task)) ||
+      action?.type === "retry" ||
+      action?.type === "reconnect_github");
   const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
   const lifecycle = loopStepperIndex(task.loopPhase, status);
   const steps = taskContractSteps(task);
@@ -211,8 +215,8 @@ export function TaskDetail({
               className="flex w-full gap-3 overflow-x-auto"
             >
               {LOOP_LABELS.map((label, index) => {
-                const complete = index < lifecycle;
-                const current = index === lifecycle;
+                const complete = status === "done" || index < lifecycle;
+                const current = status !== "done" && index === lifecycle;
                 const kind: StatusIconKind = complete
                   ? "done"
                   : !current
@@ -221,7 +225,9 @@ export function TaskDetail({
                       ? "failed"
                       : stalled
                         ? "stalled"
-                        : "running";
+                        : waitingOnGithub
+                          ? "pending"
+                          : "running";
                 return (
                   <li
                     key={label}
@@ -360,7 +366,15 @@ export function TaskDetail({
           ) : null}
 
           {task.loopError ? (
-            <p data-testid="task-loop-error" role="alert" className="text-[var(--ui-destructive)]">
+            <p
+              data-testid="task-loop-error"
+              role={waitingOnGithub ? "status" : "alert"}
+              className={
+                waitingOnGithub
+                  ? "text-[var(--ui-foreground)]"
+                  : "text-[var(--ui-destructive)]"
+              }
+            >
               {task.loopError}
             </p>
           ) : (
