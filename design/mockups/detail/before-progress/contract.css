@@ -1,0 +1,137 @@
+
+.detail .task-main .step-section{margin-top:22px;padding-bottom:18px}
+.detail .task-main .contract{margin:28px 0 0}
+.detail .contract h2{font-size:13px;font-weight:500;color:var(--muted);margin:0 0 12px}
+.criteria{list-style:disc;padding-left:20px;font-size:16px;line-height:1.45;color:var(--text)}
+.criteria li+li{margin-top:5px}
+.criteria li::marker{color:var(--muted)}
+.detail .task-main .plan{margin-top:30px}
+.plan ol{list-style:none;padding:0;margin:0}
+.plan li{display:flex;align-items:center;gap:12px;min-height:43px;font-size:17px;line-height:1.3;letter-spacing:-.015em;white-space:nowrap}
+.plan-mark{width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex:none}
+.plan li.done{color:var(--muted)}
+.plan li.done .plan-mark{color:var(--green)}
+.plan li.current{color:var(--text);font-weight:600}
+.plan li.current .plan-mark i{width:12px;height:12px;background:var(--blue);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 13%,transparent)}
+.plan li.todo,.plan li.todo .plan-mark{color:var(--text)}
+.plan li.todo .plan-mark i{width:13px;height:13px;border:1.5px solid #aaa9a1;border-radius:50%}
+.plan li.stopped{color:var(--red)}
+.plan li.stopped .plan-mark i{background:var(--red);box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 12%,transparent)}
+.task-main>.result{margin-top:28px}
+.detail .more{margin-top:24px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.detail .more summary{display:flex;justify-content:space-between;align-items:center;height:44px;font-size:14px;color:var(--muted)}
+.detail .more .inside{padding:0 0 16px;font-size:14px;line-height:1.5;white-space:pre-wrap;color:var(--muted)}
+.detail .more h3{font-size:13px;font-weight:500;margin:8px 0 4px;color:var(--text)}
+.detail .more details[open]>summary svg{transform:rotate(90deg)}
+.desktop.detail .task-main .contract{margin-top:32px}
+.desktop.detail .criteria{font-size:18px}
+.desktop.detail .plan li{font-size:19px;min-height:46px}
+
+.detail .task-main .step-section{margin-top:18px;padding-bottom:14px}
+.desktop.detail .task-main{padding-top:28px}
+.desktop.detail .task-main .step-section{margin-top:22px;padding-bottom:16px}
+.detail .task-main .contract{margin-top:21px}
+.detail .contract h2{margin-bottom:9px}
+.detail .task-main .plan{margin-top:23px}
+.plan li{min-height:37px;font-size:17px}
+.task-main>.result{margin-top:20px;min-height:48px}
+.detail .more{margin-top:18px}
+.desktop.detail .plan li{font-size:18px;min-height:40px}
+.desktop.detail .task-main>.result{min-height:52px;margin-top:22px}
+
+.detail .task-main h1{display:flex;align-items:baseline;gap:10px}
+.detail .priority{font-size:13px;font-weight:450;letter-spacing:0;color:var(--muted);flex:none;line-height:1}
+.intention p{margin:0;font-size:16px;line-height:1.4;white-space:nowrap}
+.detail .task-main .step-section{margin-top:14px;padding-bottom:12px}
+.desktop.detail .task-main{padding-top:24px}
+.desktop.detail .task-main .step-section{margin-top:18px;padding-bottom:14px}
+.detail .task-main .contract{margin-top:14px}
+.detail .contract h2{margin-bottom:5px}
+.detail .task-main .plan{margin-top:17px}
+.criteria{font-size:15px;line-height:1.35}
+.criteria li+li{margin-top:3px}
+.desktop.detail .criteria,.desktop.detail .intention p{font-size:17px}
+.plan li{min-height:31px;font-size:16px}
+.desktop.detail .plan li{font-size:17px;min-height:34px}
+.task-main>.result{margin-top:14px;min-height:44px}
+.desktop.detail .task-main>.result{min-height:46px;margin-top:16px}
+.detail .more{margin-top:12px}
+.detail .more summary{height:38px}
+.intention p{white-space:normal}
+
+/* Section hierarchy */
+.detail .task-main .step-section{margin-top:14px;padding:0 0 12px;border-bottom:0}
+.detail.detail .task-main .contract,
+.detail.detail .task-main .plan{
+ margin:0;padding:13px 0 12px;border-top:1px solid #deded8;
+}
+.detail .contract h2{
+ display:flex;align-items:baseline;gap:7px;
+ font-size:17px;line-height:22px;font-weight:650;letter-spacing:-.015em;
+ color:var(--text);margin:0 0 8px;
+}
+.detail .contract h2 .section-count{font-size:15px;font-weight:400;color:var(--muted)}
+.intention p,.criteria,.plan li{font-size:16px}
+.desktop.detail .contract h2{font-size:18px;line-height:24px}
+.desktop.detail .task-main>.result-section .result{min-height:46px}
+.detail .task-main .result-section .result{margin:0;min-height:44px}
+.detail.detail .task-main .more{
+ margin:0;padding:0;border-top:1px solid #deded8;border-bottom:1px solid #deded8;
+}
+.desktop.desktop.detail .task-main .contract{padding-top:14px;padding-bottom:13px}
+
+.detail.detail .task-main .step-section{margin-top:10px}
+.mobile.detail .task-main{padding-top:4px;padding-bottom:4px}
+.detail .plan ol{margin:-5px 0}
+.detail .plan li{min-height:29px}
+.detail .task-main .result-section .result,
+.desktop.detail .task-main>.result-section .result{min-height:40px}
+.detail-action-inner,.desktop.detail .detail-action-inner{padding-top:8px;padding-bottom:8px}
+.desktop.desktop.detail .task-main{padding-top:12px;padding-bottom:4px}
+.desktop.detail .plan li{min-height:32px}
+
+.criteria,.desktop.detail .criteria{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px}
+.check{display:flex;align-items:center;gap:12px;min-height:27px;font-size:16px;line-height:1.35}
+.check-mark{width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex:none}
+.check.verified .check-mark{color:var(--green)}
+.check.failed .check-mark{color:var(--red)}
+.check.pending .check-mark i{width:13px;height:13px;border:1.5px solid #aaa9a1;border-radius:50%}
+.check-text{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;flex:1;min-width:0}
+.check-text>span:first-child{white-space:nowrap}
+.human-tag{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:12px;line-height:18px;font-weight:450;white-space:nowrap}
+.evidence{margin-left:auto;color:var(--muted);font-size:12px;line-height:18px;text-decoration:underline;text-decoration-color:#c8c8c0;text-underline-offset:3px;white-space:nowrap;flex:none}
+.desktop.detail .check{font-size:16px}
+.mobile .check{font-size:15px;gap:10px;letter-spacing:-.015em}
+.check-text{gap:3px 6px}
+.human-tag{gap:2px}
+
+.criteria,.desktop.detail .criteria{gap:1px}
+.check{min-height:23px}
+.mobile.detail .task-main .more summary{height:32px}
+
+.frame{
+ --status-done:var(--green);
+ --status-running:var(--blue);
+ --status-track:color-mix(in srgb,var(--status-running) 18%,transparent);
+ --status-pending:color-mix(in srgb,var(--muted) 65%,var(--bg));
+ --status-stalled:var(--amber);
+ --status-failed:var(--red);
+ --status-on-fill:#fff;
+}
+.frame.dark{
+ --status-done:#3b9a61;
+ --status-running:var(--blue);
+ --status-stalled:#c58a2c;
+ --status-failed:#d9534d;
+}
+.detail .plan li,.detail .criteria .check{align-items:center}
+.detail .plan .plan-mark,.detail .criteria .check-mark{
+ width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center;
+}
+.detail .status-icon{display:block;flex:none;overflow:visible}
+.detail .plan li.current{color:var(--text);font-weight:600}
+.detail .plan li > span:nth-child(2){line-height:20px}
+.plan .plan-meta{margin-left:auto;padding-left:8px;flex:none;color:var(--muted);font-size:12px;line-height:18px;font-weight:400;letter-spacing:0;font-variant-numeric:tabular-nums}
+.detail .steps li.idle-step{color:var(--amber)}
+.detail .steps li.idle-step .mark{border-color:var(--amber)!important;background:var(--bg)!important;box-shadow:none!important}
+.detail .steps li.idle-step .mark:after{content:"";display:block;width:6px;height:6px;border-radius:50%;background:var(--amber)}
