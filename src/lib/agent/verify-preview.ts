@@ -148,18 +148,21 @@ export async function verifyPullRequestPreview(input: {
         : [];
     const parsed = parseGithubPullUrl(input.prUrl);
     if (parsed && input.githubToken) {
-      try {
-        await appendPullRequestVerification({
-          owner: parsed.owner,
-          repo: parsed.repo,
-          prNumber: parsed.number,
-          token: input.githubToken,
-          note: text || (failed ? "Preview verification failed." : "Preview verification finished."),
-          screenshotLinks: screenshotMarkdownLinks(screenshotAttachments),
-          fetchFn: input.fetchFn,
-        });
-      } catch {
-        // A missing verification comment must not hide the verification result.
+      const { taskApprovalStillActive } = await import("./task-loop");
+      if (await taskApprovalStillActive(input.userId, input.taskId)) {
+        try {
+          await appendPullRequestVerification({
+            owner: parsed.owner,
+            repo: parsed.repo,
+            prNumber: parsed.number,
+            token: input.githubToken,
+            note: text || (failed ? "Preview verification failed." : "Preview verification finished."),
+            screenshotLinks: screenshotMarkdownLinks(screenshotAttachments),
+            fetchFn: input.fetchFn,
+          });
+        } catch {
+          // A missing verification comment must not hide the verification result.
+        }
       }
     }
     return {

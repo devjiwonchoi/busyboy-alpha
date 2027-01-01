@@ -342,6 +342,9 @@ export async function monitorPullRequestLoop(input: {
         }
         if (verified.detail) detail = verified.detail;
       }
+      if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+        return stopped();
+      }
       const writeToken = input.writeToken ?? input.token;
       if (writeToken) {
         await markPullRequestReadyForReview({
@@ -351,6 +354,9 @@ export async function monitorPullRequestLoop(input: {
           token: writeToken,
           fetchFn: input.fetchFn,
         });
+      }
+      if (!(await taskApprovalStillActive(input.userId, input.task.id))) {
+        return stopped();
       }
       const structured: StructuredTaskResult = {
         outcome: "The pull request is ready for review.",

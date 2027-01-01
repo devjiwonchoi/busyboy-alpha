@@ -856,6 +856,7 @@ test.describe("mobile chat 390x844", () => {
       await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText(/1 working/);
       await closeMenu(page);
+      await holdTasksMatching(page, `parent${stamp}`);
 
       await page.getByLabel("Message").fill(childGoal);
       await page.getByRole("button", { name: "Send" }).click();
