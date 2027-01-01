@@ -199,6 +199,7 @@ export async function reconcileUserTasks(userId: string, now = Date.now()) {
   for (const task of active) {
     const runState = await workflowRunState(task.workflowRunId);
     const silentFor = now - lastProgressMs(task);
+    if (task.recoveryActive && silentFor < timeout) continue;
     if (runState === "alive" && silentFor < timeout) continue;
     if (runState !== "dead" && silentFor < timeout) continue;
     const failed = await markTaskFailed({
@@ -218,6 +219,7 @@ export async function reconcileUserTasks(userId: string, now = Date.now()) {
   }
   const failedTasks = await db.listFailedTasks();
   for (const task of failedTasks) {
+    if (task.recoveryActive) continue;
     const { scheduleTaskRecovery } = await import("./task-recovery");
     scheduleTaskRecovery(
       userId,

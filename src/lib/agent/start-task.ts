@@ -11,6 +11,11 @@ async function failIfStillRunning(userId: string, taskId: string, error: unknown
 }
 
 export async function startApprovedTask(userId: string, taskId: string) {
+  const { createScopedDb } = await import("../db/scoped");
+  const current = await createScopedDb(userId).getTask(taskId);
+  if (!current || current.status !== "in_progress") {
+    return;
+  }
   try {
     if (agentProviderName() === "mock" || process.env.VITEST === "true") {
       await executeApprovedTask(userId, taskId);
