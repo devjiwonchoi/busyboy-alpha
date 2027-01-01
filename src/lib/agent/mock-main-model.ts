@@ -1,9 +1,11 @@
 import "server-only";
 
 import {
+  FORCE_GATEWAY_402_MESSAGE,
   FORCE_ROUTER_ERROR_MESSAGE,
   MARKDOWN_CHAT_MESSAGE,
   MARKDOWN_CHAT_REPLY,
+  gatewayInsufficientFundsError,
 } from "./mock-provider";
 import { recordMockUsage } from "../usage";
 import { getActiveGatewayModelId } from "./model-context";
@@ -139,6 +141,9 @@ export async function runMockMainModel(input: {
     error.name = "GatewayAuthenticationError";
     (error as Error & { statusCode: number }).statusCode = 401;
     throw error;
+  }
+  if (message.includes(FORCE_GATEWAY_402_MESSAGE)) {
+    throw gatewayInsufficientFundsError();
   }
 
   if (message.includes(MARKDOWN_CHAT_MESSAGE) || input.ctx.attachments.length > 0) {

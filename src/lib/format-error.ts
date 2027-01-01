@@ -96,6 +96,33 @@ export function isGatewayAccessRestrictionError(
   return errorName === "RestrictedModelsError";
 }
 
+export function isGatewayInsufficientFundsError(
+  error: unknown,
+  formatted?: Pick<FormattedUserError, "errorName" | "statusCode" | "message">,
+): boolean {
+  const errorName =
+    formatted?.errorName ||
+    (error instanceof Error && error.name.trim() ? error.name : "");
+  const statusCode = formatted?.statusCode ?? readStatusCode(error);
+  const message =
+    formatted?.message ||
+    (error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "");
+  const cause = readCauseMessage(error) ?? "";
+  const haystack = collectErrorText(error, [errorName, message, cause]);
+  if (haystack.includes("insufficient_funds")) return true;
+  if (haystack.includes("positive credit balance")) return true;
+  if (statusCode === 402) return true;
+  return false;
+}
+
+export function isGatewayInsufficientFundsText(value: string | null | undefined): boolean {
+  return isGatewayInsufficientFundsError(value ?? "");
+}
+
 export function formatErrorForUser(error: unknown): FormattedUserError {
   const errorName =
     error instanceof Error && error.name.trim() ? error.name : "Error";

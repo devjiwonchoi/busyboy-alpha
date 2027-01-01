@@ -203,6 +203,12 @@ export async function failRunningTask(
     });
     return;
   }
+  const { isGatewayInsufficientFundsError } = await import("../format-error");
+  if (isGatewayInsufficientFundsError(error)) {
+    const { parkTaskForGatewayCredit } = await import("../gateway-credit");
+    await parkTaskForGatewayCredit({ userId, taskId });
+    return;
+  }
   const { isGithubConnectRequiredError, parkTaskForGithubConnect } = await import(
     "../task-github"
   );

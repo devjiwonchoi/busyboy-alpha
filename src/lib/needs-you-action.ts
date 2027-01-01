@@ -122,6 +122,29 @@ export function heuristicNeedsYouAction(input: {
       attempts,
     };
   }
+  if (
+    /insufficient_funds|positive credit balance|shared credit is unavailable|gateway balance is empty/.test(
+      lower,
+    ) ||
+    /\b402\b/.test(lower)
+  ) {
+    if (/your ai gateway balance is empty/.test(lower)) {
+      return {
+        label: "Top up AI Gateway",
+        kind: "custom",
+        payload: { href: "https://vercel.com/dashboard" },
+        reason: error,
+        attempts,
+      };
+    }
+    return {
+      label: "Add your AI Gateway key",
+      kind: "add_gateway_key",
+      payload: { href: "/settings#ai-gateway-key" },
+      reason: error,
+      attempts,
+    };
+  }
   const closedPr = closedPullRequestNumber(combined);
   if (
     closedPr &&
