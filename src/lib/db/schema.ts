@@ -204,6 +204,10 @@ export const tasks = pgTable(
     loopError: text("loop_error"),
     typedRequest: text("typed_request"),
     approvedHash: text("approved_hash"),
+    leasedBy: text("leased_by"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    attempt: integer("attempt").notNull().default(0),
+    headCommit: text("head_commit"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -215,6 +219,24 @@ export const tasks = pgTable(
     index("tasks_parent_task_id_idx").on(table.parentTaskId),
     index("tasks_pr_url_idx").on(table.prUrl),
     uniqueIndex("tasks_user_ref_idx").on(table.userId, table.refNumber),
+  ],
+);
+
+export const runner = pgTable(
+  "runner",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind").$type<RunnerKind>().notNull(),
+    name: text("name").notNull(),
+    lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
+    capabilities: jsonb("capabilities").$type<RunnerCapabilities>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("runner_user_id_idx").on(table.userId),
+    uniqueIndex("runner_user_kind_name_idx").on(table.userId, table.kind, table.name),
   ],
 );
 
@@ -564,4 +586,12 @@ export type ProjectPlanMilestone = {
   title: string;
   completionCriterion: string;
   tasks: ProjectPlanTask[];
+};
+
+export type RunnerKind = "cloud" | "local";
+
+export type RunnerCapabilities = {
+  clis?: string[];
+  limitResetAt?: string | null;
+  limitHit?: boolean;
 };

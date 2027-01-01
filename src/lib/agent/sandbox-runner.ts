@@ -137,6 +137,7 @@ export type SandboxRunInput = {
   fetchFn?: typeof fetch;
   targetBranch?: string;
   reuseExisting?: boolean;
+  checkpointCommit?: string | null;
   prNumber?: number | null;
   ciLogs?: string;
   oidcToken?: string;
@@ -158,6 +159,7 @@ export type SandboxRunResult = {
   prUrl: string | null;
   prNote: string | null;
   branch: string | null;
+  commit: string | null;
   structured: StructuredTaskResult;
   screenshots: ScreenshotEvidence[];
   screenshotAttachments: PublicAttachment[];
@@ -357,7 +359,12 @@ async function maybePublishPullRequest(input: {
   screenshotLinks?: string[];
   userId?: string;
   taskId?: string;
-}): Promise<{ prUrl: string | null; note: string | null; changedFiles: string[] }> {
+}): Promise<{
+  prUrl: string | null;
+  note: string | null;
+  changedFiles: string[];
+  commitSha: string | null;
+}> {
   let exported;
   try {
     exported = await exportSandboxChangeSet({
@@ -373,11 +380,12 @@ async function maybePublishPullRequest(input: {
         error instanceof Error ? error.message : "Could not export sandbox changes",
       ),
       changedFiles: [],
+      commitSha: null,
     };
   }
 
   if (exported.changes.length === 0) {
-    return { prUrl: null, note: null, changedFiles: [] };
+    return { prUrl: null, note: null, changedFiles: [], commitSha: null };
   }
 
   let repo;
@@ -388,6 +396,7 @@ async function maybePublishPullRequest(input: {
       prUrl: null,
       note: "Skipped PR creation because the repo URL is not a GitHub repository.",
       changedFiles: exported.changedFiles,
+      commitSha: null,
     };
   }
 
@@ -400,6 +409,7 @@ async function maybePublishPullRequest(input: {
         "no write token was minted for this run",
       ),
       changedFiles: exported.changedFiles,
+      commitSha: null,
     };
   }
 
@@ -429,6 +439,7 @@ async function maybePublishPullRequest(input: {
       prUrl: published.prUrl,
       note: published.note,
       changedFiles: exported.changedFiles,
+      commitSha: published.commitSha,
     };
   } catch (error) {
     return {
@@ -437,7 +448,31 @@ async function maybePublishPullRequest(input: {
         error instanceof Error ? error.message : "GitHub publish failed",
       ),
       changedFiles: exported.changedFiles,
+      commitSha: null,
     };
+  }
+}
+
+const CHECKPOINT_COMMIT_PATTERN = /^[0-9a-f]{7,40}$/i;
+
+async function resumeFromCheckpointCommit(
+  session: SandboxSession,
+  commit: string,
+  commandsRun: string[],
+) {
+  if (!CHECKPOINT_COMMIT_PATTERN.test(commit)) {
+    throw new SandboxSecurityError("Checkpoint commit is not a valid git SHA.");
+  }
+  const reset = await runGit(session, ["reset", "--hard", commit], commandsRun);
+  if (reset.exitCode === 0) return;
+  await runGit(session, ["fetch", "origin", commit], commandsRun);
+  const retried = await runGit(session, ["reset", "--hard", commit], commandsRun);
+  if (retried.exitCode !== 0) {
+    throw new SandboxSecurityError(
+      truncateSandboxText(
+        `Could not resume from checkpoint commit ${commit}: ${retried.stderr || retried.stdout || reset.stderr}`,
+      ),
+    );
   }
 }
 
@@ -552,6 +587,13 @@ export async function runTaskInSandbox(
       }
     } else {
       await ensureWorkingBranch(session, branch, commandsRun);
+    }
+    if (input.checkpointCommit?.trim()) {
+      await resumeFromCheckpointCommit(
+        session,
+        input.checkpointCommit.trim(),
+        commandsRun,
+      );
     }
     if (
       !session.captureScreenshot &&
@@ -939,6 +981,7 @@ export async function runTaskInSandbox(
       prUrl: pr.prUrl,
       prNote: pr.note,
       branch,
+      commit: pr.commitSha,
       structured,
       screenshots,
       screenshotAttachments,

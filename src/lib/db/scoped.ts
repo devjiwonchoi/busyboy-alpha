@@ -17,6 +17,7 @@ import {
   projectPlans,
   projects,
   pushSubscriptions,
+  runner,
   streamMeta,
   taskEvents,
   taskRetros,
@@ -32,6 +33,8 @@ import {
   type ProjectKind,
   type ProjectPlanMilestone,
   type ProjectStatus,
+  type RunnerCapabilities,
+  type RunnerKind,
   type TaskPriority,
   type TaskStatus,
 } from "./schema";
@@ -535,6 +538,10 @@ export function createScopedDb(userId: string) {
         loopError: null,
         typedRequest: input.typedRequest ?? null,
         approvedHash: input.approvedHash ?? null,
+        leasedBy: null,
+        leaseExpiresAt: null,
+        attempt: 0,
+        headCommit: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -570,6 +577,7 @@ export function createScopedDb(userId: string) {
         loopError: string | null;
         typedRequest: string | null;
         approvedHash: string | null;
+        headCommit: string | null;
       }>,
     ) {
       const db = await getDb();
@@ -1973,6 +1981,193 @@ export function createScopedDb(userId: string) {
         )
         .returning();
       return rows[0] ?? null;
+    },
+
+    async listRunners() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(runner)
+        .where(eq(runner.userId, uid))
+        .orderBy(asc(runner.createdAt));
+    },
+
+    async getRunner(runnerId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select()
+        .from(runner)
+        .where(and(eq(runner.userId, uid), eq(runner.id, runnerId)))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async upsertRunner(input: {
+      id: string;
+      kind: RunnerKind;
+      name: string;
+      lastHeartbeatAt?: Date | null;
+      capabilities?: RunnerCapabilities;
+    }) {
+      const db = await getDb();
+      const now = new Date();
+      const row = {
+        id: input.id,
+        userId: uid,
+        kind: input.kind,
+        name: input.name,
+        lastHeartbeatAt: input.lastHeartbeatAt ?? now,
+        capabilities: input.capabilities ?? {},
+        createdAt: now,
+        updatedAt: now,
+      };
+      const rows = await db
+        .insert(runner)
+        .values(row)
+        .onConflictDoUpdate({
+          target: runner.id,
+          set: {
+            kind: input.kind,
+            name: input.name,
+            lastHeartbeatAt: input.lastHeartbeatAt ?? now,
+            ...(input.capabilities ? { capabilities: input.capabilities } : {}),
+            updatedAt: now,
+          },
+        })
+        .returning();
+      const saved = rows[0];
+      if (!saved || saved.userId !== uid) {
+        throw new Error("Runner upsert failed");
+      }
+      return saved;
+    },
+
+    async heartbeatRunner(
+      runnerId: string,
+      patch: {
+        lastHeartbeatAt?: Date;
+        capabilities?: RunnerCapabilities;
+      } = {},
+    ) {
+      const db = await getDb();
+      const now = patch.lastHeartbeatAt ?? new Date();
+      const rows = await db
+        .update(runner)
+        .set({
+          lastHeartbeatAt: now,
+          ...(patch.capabilities ? { capabilities: patch.capabilities } : {}),
+          updatedAt: now,
+        })
+        .where(and(eq(runner.userId, uid), eq(runner.id, runnerId)))
+        .returning();
+      return rows[0] ?? null;
+    },
+
+    async acquireTaskLease(input: {
+      taskId: string;
+      runnerId: string;
+      ttlMs: number;
+      now?: Date;
+    }) {
+      const db = await getDb();
+      const now = input.now ?? new Date();
+      const expiresAt = new Date(now.getTime() + input.ttlMs);
+      const rows = await db
+        .update(tasks)
+        .set({
+          leasedBy: input.runnerId,
+          leaseExpiresAt: expiresAt,
+          attempt: sql`${tasks.attempt} + 1`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, input.taskId),
+            or(
+              isNull(tasks.leasedBy),
+              isNull(tasks.leaseExpiresAt),
+              lt(tasks.leaseExpiresAt, now),
+            ),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async renewTaskLease(input: {
+      taskId: string;
+      runnerId: string;
+      attempt: number;
+      ttlMs: number;
+      now?: Date;
+    }) {
+      const db = await getDb();
+      const now = input.now ?? new Date();
+      const expiresAt = new Date(now.getTime() + input.ttlMs);
+      const rows = await db
+        .update(tasks)
+        .set({
+          leaseExpiresAt: expiresAt,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, input.taskId),
+            eq(tasks.leasedBy, input.runnerId),
+            eq(tasks.attempt, input.attempt),
+            gt(tasks.leaseExpiresAt, now),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async expireTaskLease(input: { taskId: string; now?: Date }) {
+      const db = await getDb();
+      const now = input.now ?? new Date();
+      const rows = await db
+        .update(tasks)
+        .set({
+          leasedBy: null,
+          leaseExpiresAt: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, input.taskId),
+            or(isNull(tasks.leaseExpiresAt), lt(tasks.leaseExpiresAt, now)),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
+    },
+
+    async releaseTaskLease(input: {
+      taskId: string;
+      runnerId: string;
+      attempt: number;
+    }) {
+      const db = await getDb();
+      const rows = await db
+        .update(tasks)
+        .set({
+          leasedBy: null,
+          leaseExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(tasks.userId, uid),
+            eq(tasks.id, input.taskId),
+            eq(tasks.leasedBy, input.runnerId),
+            eq(tasks.attempt, input.attempt),
+          ),
+        )
+        .returning();
+      return rows[0] ? hydrateTask(rows[0]) : null;
     },
   };
 }
