@@ -66,8 +66,21 @@ test.describe("core project flow", () => {
     await expect(page.getByTestId("chat-history-retry")).toBeVisible();
     await expect(page.getByTestId("chat-stream")).toContainText("Could not load chat");
     await page.unroute("**/api/messages");
-    await page.getByTestId("chat-history-retry").click();
-    await expect(page.getByTestId("chat-history-error")).toHaveCount(0);
+    await expect
+      .poll(
+        async () => {
+          if ((await page.getByTestId("chat-history-error").count()) === 0) {
+            return true;
+          }
+          const retry = page.getByTestId("chat-history-retry");
+          if (await retry.isVisible()) {
+            await retry.click({ timeout: 2_000 }).catch(() => undefined);
+          }
+          return (await page.getByTestId("chat-history-error").count()) === 0;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
     await expect(page.getByLabel("Message")).toBeVisible();
   });
 

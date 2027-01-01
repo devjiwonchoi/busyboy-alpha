@@ -1288,7 +1288,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     view === "settings" ||
     view === "memory" ||
     view === "usage";
-  const showHeaderBack = pushed && !topLevelPage;
+  const showHeaderBack =
+    pushed &&
+    !topLevelPage &&
+    !(desktopNav && view === "tasks");
   const selectedProjectName =
     view === "project"
       ? (projectDetail?.project.name ??
