@@ -1,7 +1,8 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
+import { storedStatusToProgress } from "../task-check-rows";
 import {
   agentHandoffs,
   agents,
@@ -21,7 +22,6 @@ import {
   streamMeta,
   taskChecks,
   taskEvents,
-  taskProgressChecks,
   taskRetros,
   taskSteps,
   tasks,
@@ -653,11 +653,32 @@ export function createScopedDb(userId: string) {
 
     async listTaskProgressChecks(taskId: string) {
       const db = await getDb();
-      return db
+      const rows = await db
         .select()
-        .from(taskProgressChecks)
-        .where(and(eq(taskProgressChecks.userId, uid), eq(taskProgressChecks.taskId, taskId)))
-        .orderBy(asc(taskProgressChecks.sortOrder));
+        .from(taskChecks)
+        .where(
+          and(
+            eq(taskChecks.userId, uid),
+            eq(taskChecks.taskId, taskId),
+            isNotNull(taskChecks.sortOrder),
+          ),
+        )
+        .orderBy(asc(taskChecks.sortOrder));
+      return rows.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        taskId: row.taskId,
+        sortOrder: row.sortOrder ?? 0,
+        criterion: row.text,
+        status: storedStatusToProgress(row.status),
+        checker: row.kind === "human" ? ("human" as const) : ("auto" as const),
+        checkedAt: row.checkedAt,
+        howChecked: row.howChecked,
+        evidenceRefs: (row.evidence ?? [])
+          .map((item) => item.text)
+          .filter((item): item is string => Boolean(item)),
+        updatedAt: row.updatedAt,
+      }));
     },
 
     async claimTaskFailure(taskId: string, result: string) {
