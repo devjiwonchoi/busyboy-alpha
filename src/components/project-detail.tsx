@@ -2,6 +2,7 @@
 
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { PageBackLink } from "@/components/page-back-link";
 import { StatusPill } from "@/components/status-pill";
 import { taskTitle } from "@/lib/task-model";
 import { useState } from "react";
@@ -102,6 +103,7 @@ export function ProjectDetail({
       data-testid="project-screen"
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
+      <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {loading ? (
           <div

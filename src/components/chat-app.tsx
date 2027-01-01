@@ -21,6 +21,7 @@ import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppDrawer, DrawerBody, type RecentThread } from "@/components/app-drawer";
 import { AppHeader } from "@/components/app-header";
+import { PageBackLink } from "@/components/page-back-link";
 import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
@@ -1547,10 +1548,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         ) : null}
 
         {view === "capabilities" ? (
-          <CapabilitiesView
-            headers={headers}
-            onBack={() => router.push("/settings")}
-          />
+          <CapabilitiesView headers={headers} />
         ) : null}
 
         {view === "memory" ? (
@@ -1611,6 +1609,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             data-testid="task-missing"
             className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
           >
+            <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
             {detailError && detailSettledFor === route.taskRouteId ? (
               <div className="flex flex-col items-start gap-2 px-4 py-3">
                 <FormError data-testid="task-load-error">{detailError}</FormError>

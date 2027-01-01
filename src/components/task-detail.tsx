@@ -28,6 +28,7 @@ import {
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
+import { PageBackLink } from "@/components/page-back-link";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 
 export type TaskDetailModel = {
@@ -176,6 +177,7 @@ export function TaskDetail({
       data-task-id={task.id}
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
+      <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
       <div className="flex shrink-0 justify-end px-4 pt-2">
         <button
           type="button"
