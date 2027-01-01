@@ -1,9 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { waitForTaskAndApprove } from "./approve-pending";
-import { resetE2eUserState } from "./reset-state";
 
 const testApiHeaders = {
-  "x-test-user-id": "tester",
   "Cache-Control": "no-cache",
 };
 
@@ -173,10 +171,6 @@ async function assertTasksViews(page: Page) {
 test.describe("Tasks page 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("Projects and All views render and link", async ({ page }) => {
     test.setTimeout(120_000);
     await assertTasksViews(page);
@@ -185,10 +179,6 @@ test.describe("Tasks page 390x844", () => {
 
 test.describe("Tasks page desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("desktop Projects and All views render and link", async ({ page }) => {
     test.setTimeout(120_000);
@@ -236,17 +226,13 @@ async function createProjectWithTask(page: Page, name: string) {
 test.describe("Tasks page prod regressions 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("mobile Tasks chrome matches the v6 structure", async ({ page }) => {
     const stamp = Date.now();
     const project = `Struct${stamp}`;
     const created = await createProjectWithTask(page, project);
     await page.goto("/tasks");
     const screen = page.getByTestId("tasks-screen");
-    await expect(page.getByTestId("app-header-title")).toHaveText("Tasks");
+    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     await expect(page.getByTestId("open-menu")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
     await expect(page.getByLabel("Message")).toHaveCount(0);
@@ -321,10 +307,6 @@ test.describe("Tasks page prod regressions 390x844", () => {
 });
 
 test.describe("Tasks page settings and desktop structure", () => {
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("settings puts Memory and Usage above collapsed model lists", async ({
     page,
   }) => {
@@ -337,6 +319,7 @@ test.describe("Tasks page settings and desktop structure", () => {
     const models = settings.getByTestId("main-model-toggle");
     await expect(memory).toBeVisible();
     await expect(usage).toBeVisible();
+    await settings.getByTestId("settings-model-row").click();
     await expect(models).toBeVisible();
     await expect(settings.getByTestId("main-model-option")).toHaveCount(0);
     const memoryBox = await memory.boundingBox();

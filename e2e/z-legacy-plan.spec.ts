@@ -1,8 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test, type Page } from "./fixtures";
 
 const headers = {
-  "x-test-user-id": "tester",
   "Cache-Control": "no-cache",
 };
 
@@ -60,10 +58,6 @@ async function startApprovedProject(page: Page, name: string) {
 
 test.describe("legacy plan approval stall", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("revises and approves a needs_you task on a legacy NULL-hash plan", async ({
     page,

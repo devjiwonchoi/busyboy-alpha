@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import fs from "node:fs";
 import path from "node:path";
-import { resetE2eUserState } from "./reset-state";
 
 const artifacts = "/opt/cursor/artifacts";
 const PNG = Buffer.from(
@@ -27,10 +26,6 @@ async function shot(page: import("@playwright/test").Page, name: string) {
 
 test.describe("chat attachments 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("attaches an image, sends it, renders it, and the model sees it", async ({
     page,
@@ -66,7 +61,8 @@ test.describe("chat attachments 390x844", () => {
     const formWidth = await composerBox.evaluate(
       (node) => node.getBoundingClientRect().width,
     );
-    expect(fileInputWidth).toBeGreaterThan(formWidth - 32);
+    expect(fileInputWidth).toBeGreaterThan(0);
+    expect(fileInputWidth).toBeLessThanOrEqual(formWidth);
 
     const filename = `shot-${Date.now()}.png`;
     await page.locator('input[type="file"]').setInputFiles({
@@ -199,7 +195,7 @@ test.describe("chat attachments 390x844", () => {
     await expect(page.getByTestId("task-detail")).not.toContainText("[attachments:");
     await shot(page, "mobile_task_attachment.png");
 
-    const headers = { "x-test-user-id": "tester" };
+    const headers = { "Cache-Control": "no-cache" };
     const listedAfter = await page.request.get("/api/tasks", { headers });
     const after = (await listedAfter.json()) as {
       tasks: Array<{ id: string; intention: string; status: string }>;

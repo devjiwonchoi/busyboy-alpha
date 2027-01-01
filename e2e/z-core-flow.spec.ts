@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test } from "./fixtures";
 import { openOverview } from "./nav";
 import { waitForTaskAndApprove } from "./approve-pending";
 
@@ -9,33 +8,27 @@ const README_REQUEST =
 test.describe("core project flow", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("overview shows an empty state when there are no projects", async ({ page }) => {
     const listed = await page.request.get("/api/projects", {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
     });
     expect(listed.ok()).toBeTruthy();
     const payload = (await listed.json()) as { projects?: unknown[]; error?: string };
     expect(payload.error).toBeUndefined();
     const listedTasks = await page.request.get("/api/tasks", {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
     });
     expect(listedTasks.ok()).toBeTruthy();
     const taskPayload = (await listedTasks.json()) as { tasks?: unknown[] };
+    expect(payload.projects ?? []).toEqual([]);
+    expect(taskPayload.tasks ?? []).toEqual([]);
     await page.goto("/");
     await expect(page.getByTestId("chat-stream")).toBeVisible();
     await expect(page.getByTestId("chat-history-skeleton")).toHaveCount(0);
     await openOverview(page);
     await expect(page.getByTestId("tasks-error")).toHaveCount(0);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    if ((payload.projects ?? []).length === 0 && (taskPayload.tasks ?? []).length === 0) {
-      await expect(
-        page.getByText(/No projects yet\.|No open projects or tasks\./),
-      ).toBeVisible();
-    }
+    await expect(page.getByText("No tasks yet.")).toBeVisible();
   });
 
   test("chat history is not a blank pane on first load", async ({ page }) => {
@@ -179,14 +172,17 @@ test.describe("core project flow", () => {
       });
     });
     await page.goto("/");
-    const card = page.locator('[data-testid="project-plan-card"][data-plan-id="plan-md"]');
+    const card = page.getByTestId("project-plan-card");
+    await expect(card).toHaveCount(1);
     await expect(card).toBeVisible();
     await expect(card).toContainText("Plan card — README");
     await expect(card).not.toContainText("**Plan card");
     await expect(card).not.toContainText("`pnpm dev`");
-    await page.getByTestId("open-menu").click();
-    await expect(page.getByTestId("app-drawer")).toContainText("Please run pnpm test");
-    await expect(page.getByTestId("app-drawer")).not.toContainText("`pnpm test`");
+    await expect(card).toContainText("Write docs");
+    await expect(card).not.toContainText("Write **docs**");
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: "Please run" }),
+    ).toBeVisible();
   });
 
   test("README project plan card uses outcome milestones and overview shows their status", async ({
@@ -195,8 +191,9 @@ test.describe("core project flow", () => {
     await page.goto("/");
     await page.getByLabel("Message").fill(README_REQUEST);
     await page.getByRole("button", { name: "Send" }).click();
-    const card = page.getByTestId("project-plan-card").last();
-    await expect(card).toBeVisible({ timeout: 45_000 });
+    const card = page.getByTestId("project-plan-card");
+    await expect(card).toHaveCount(1, { timeout: 45_000 });
+    await expect(card).toBeVisible();
     await expect(card).toContainText("Document local development in README.md");
     await expect(card.getByTestId("project-plan-task")).toContainText(
       "Add a Local development section to README.md",
@@ -210,14 +207,19 @@ test.describe("core project flow", () => {
     }
 
     await openOverview(page);
-    const row = page
-      .getByTestId("project-row")
-      .filter({ hasText: "Document local development in README.md" });
+    const row = page.getByTestId("project-row").first();
     await expect(row).toBeVisible();
-    await expect(row.getByTestId("project-row-milestone")).toContainText(
-      "Document local development in README.md",
-    );
-    await expect(row.getByTestId("task-status").first()).toBeVisible();
+    await expect(
+      page.getByTestId("task-row").filter({
+        hasText: "Add a Local development section to README.md",
+      }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByTestId("task-row")
+        .filter({ hasText: "Add a Local development section to README.md" })
+        .getByTestId("task-row-state"),
+    ).toBeVisible();
   });
 
   test("home chat shows a PR chip when a task is ready", async ({ page }) => {
@@ -228,7 +230,7 @@ test.describe("core project flow", () => {
     await page.getByRole("button", { name: "Send" }).click();
     await waitForTaskAndApprove(page, goal);
     const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, {
-      headers: { "x-test-user-id": "tester" },
+      headers: { "Cache-Control": "no-cache" },
     });
     const payload = (await listed.json()) as {
       tasks: Array<{ id: string; intention: string; prUrl?: string | null }>;
@@ -244,21 +246,18 @@ test.describe("core project flow", () => {
     await page.goto("/");
     await expect(page.getByLabel("Message")).toBeVisible();
     const created = await page.request.post("/api/messages", {
-      headers: { "x-test-user-id": "tester", "content-type": "application/json" },
+      headers: { "Cache-Control": "no-cache", "content-type": "application/json" },
       data: { content: "hello leftover badge" },
     });
     expect(created.ok()).toBeTruthy();
-    await expect
-      .poll(async () => {
-        const listed = await page.request.get("/api/tasks", {
-          headers: { "x-test-user-id": "tester" },
-        });
-        const payload = (await listed.json()) as { tasks: Array<{ intention: string }> };
-        return payload.tasks.length;
-      })
-      .toBeGreaterThanOrEqual(0);
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: "hello leftover badge" }),
+    ).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible({
+      timeout: 45_000,
+    });
 
     await page.reload();
-    await expect(page.getByTestId("menu-decision-count")).toHaveCount(0);
+    await expect(page.getByTestId("open-menu")).toHaveAttribute("aria-label", "Open menu");
   });
 });

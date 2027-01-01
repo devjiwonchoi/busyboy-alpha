@@ -1,5 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { resetE2eUserState } from "./reset-state";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { openMemory, openOverview } from "./nav";
 
 async function approveRoadmap(page: Page, card: Locator, name: string) {
@@ -17,10 +16,6 @@ async function approveRoadmap(page: Page, card: Locator, name: string) {
 
 test.describe("projects and memory", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
 
   test("creates a project from chat, approves the roadmap, and shows milestone status", async ({
     page,
@@ -40,12 +35,17 @@ test.describe("projects and memory", () => {
 
     await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(page.getByTestId("app-header-title")).toHaveText("Overview");
+    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     const row = page.getByTestId("project-row").filter({ hasText: name });
     await expect(row).toBeVisible();
-    await expect(row.getByTestId("project-row-milestones")).toBeVisible();
-    await expect(row.getByTestId("project-row-milestone")).toContainText(`Deliver ${name}`);
-    await expect(row.getByTestId("project-row-summary")).toContainText(/done|Deliver|Waiting/i);
+    await expect(
+      page.getByTestId("project-group").filter({ hasText: name }).getByTestId("project-progress"),
+    ).toHaveText(/\d+\/\d+/);
+    const deliver = page.getByTestId("task-row").filter({ hasText: `Deliver ${name}` });
+    if ((await deliver.count()) === 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await expect(deliver).toBeVisible();
     await row.click();
 
     await expect(page.getByTestId("project-screen")).toBeVisible();
@@ -93,8 +93,8 @@ test.describe("projects and memory", () => {
     await expect(page.getByTestId("project-row").filter({ hasText: first })).toBeVisible();
     await expect(page.getByTestId("project-row").filter({ hasText: second })).toBeVisible();
     await expect(
-      page.getByTestId("project-row").filter({ hasText: first }).getByTestId("project-row-summary"),
-    ).toContainText(/done|Connect|Ship|Waiting/i);
+      page.getByTestId("project-group").filter({ hasText: first }).getByTestId("project-progress"),
+    ).toHaveText(/\d+\/\d+/);
 
     await page.goto("/");
     await page.getByLabel("Message").fill(`Hand off context from ${first} to ${second}`);

@@ -21,6 +21,10 @@ import {
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { parseGithubPullUrl } from "@/lib/task-result";
+import {
+  LOOP_PHASE_LABELS,
+  normalizeLoopPhase,
+} from "@/lib/loop-model";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
 import { PageBackLink } from "@/components/page-back-link";
@@ -147,7 +151,7 @@ export function TaskDetail({
           <button
             type="button"
             data-testid="task-ref"
-            className="sr-only"
+            className="mt-3 min-h-11 text-left text-sm text-[var(--ui-muted-foreground)]"
             onClick={onReference}
           >
             {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
@@ -208,7 +212,9 @@ export function TaskDetail({
             {formatTaskUsage(task.costUsd ?? 0, task.tokensUsed ?? 0)}
           </p>
           <div data-testid="task-loop-stepper" className="sr-only">
-            <p data-testid="task-loop-phase">{task.loopPhase ?? "Align"}</p>
+            <p data-testid="task-loop-phase">
+              {LOOP_PHASE_LABELS[normalizeLoopPhase(task.loopPhase) ?? "align"]}
+            </p>
           </div>
 
           {task.headBranch || task.ciState || task.loopError ? (

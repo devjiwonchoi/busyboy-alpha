@@ -12,7 +12,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <Suspense fallback={null}>
-        <ChatApp testAuth={isTestAuthEnabled()} />
+        <ChatApp
+          testAuth={isTestAuthEnabled()}
+          testUserId={isTestAuthEnabled() ? (user?.id ?? "tester") : undefined}
+        />
       </Suspense>
       {children}
     </>
