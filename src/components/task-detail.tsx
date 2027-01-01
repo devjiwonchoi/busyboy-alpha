@@ -26,6 +26,8 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
+import { LOOP_PHASE_LABELS, LOOP_PHASES } from "@/lib/loop-model";
+import { isTaskResearchBrief } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
@@ -71,6 +73,12 @@ export type TaskDetailModel = {
   editRequested?: boolean;
   attachments?: PublicAttachment[];
   loopPhase?: string | null;
+  researchBrief?: {
+    summary: string;
+    sources: Array<{ title: string; url: string }>;
+    findings: string[];
+    practices: string[];
+  } | null;
   prUrl?: string | null;
   ciState?: string | null;
   loopError?: string | null;
@@ -85,7 +93,7 @@ export type TaskDetailModel = {
   checks?: TaskCheckProgress[];
 };
 
-const LOOP_LABELS = ["Align", "Iterate", "Moniterate", "Ready", "Retro"] as const;
+const LOOP_LABELS = LOOP_PHASES.map((phase) => LOOP_PHASE_LABELS[phase]);
 
 const PICKER_CLASS =
   "inline-flex min-h-11 w-auto min-w-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-2.5";
@@ -200,7 +208,7 @@ export function TaskDetail({
             <ol
               data-testid="task-loop-stepper"
               aria-label="Progress"
-              className="grid w-full grid-cols-5"
+              className="flex w-full gap-3 overflow-x-auto"
             >
               {LOOP_LABELS.map((label, index) => {
                 const complete = index < lifecycle;
@@ -218,7 +226,7 @@ export function TaskDetail({
                   <li
                     key={label}
                     aria-current={current ? "step" : undefined}
-                    className={`relative flex flex-col items-center gap-1.5 ${
+                    className={`relative flex min-w-16 flex-col items-center gap-1.5 ${
                       current
                         ? failed
                           ? "font-semibold text-[var(--ui-destructive)]"
@@ -268,6 +276,52 @@ export function TaskDetail({
             showAlign={showAlign}
             taskHref={(suffix) => taskHref(task, suffix)}
           />
+
+          {isTaskResearchBrief(task.researchBrief) ? (
+            <section data-testid="task-research-brief">
+              <h2 className="mb-2 text-[17px] leading-6 font-bold">Research</h2>
+              <p className="text-[15px] leading-[22px]">{task.researchBrief.summary}</p>
+              {task.researchBrief.sources.length > 0 ? (
+                <ul className="mt-2 flex flex-col gap-1">
+                  {task.researchBrief.sources.map((source) => {
+                    const href = /^https?:\/\//i.test(source.url) ? source.url : null;
+                    return (
+                      <li key={source.url}>
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[14px] text-[var(--ui-foreground)] underline"
+                          >
+                            {source.title}
+                          </a>
+                        ) : (
+                          <span className="text-[14px] text-[var(--ui-foreground)]">
+                            {source.title}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+              {task.researchBrief.findings.length > 0 ? (
+                <ul className="mt-2 list-disc pl-5 text-[14px] leading-5">
+                  {task.researchBrief.findings.map((finding) => (
+                    <li key={finding}>{finding}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {task.researchBrief.practices.length > 0 ? (
+                <ul className="mt-2 list-disc pl-5 text-[14px] leading-5">
+                  {task.researchBrief.practices.map((practice) => (
+                    <li key={practice}>{practice}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
 
           {prLink ? (
             <section>

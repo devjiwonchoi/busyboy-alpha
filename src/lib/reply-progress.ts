@@ -1,3 +1,5 @@
+import { loopPhaseLabel } from "@/lib/loop-model";
+
 export const REPLY_PROGRESS_FALLBACK = "Working on it";
 
 export const REPLY_PROGRESS_PHASES = [
@@ -208,16 +210,8 @@ export function statusFromTaskActivity(input: {
   loopPhase?: string | null;
 }): string {
   const phase = input.loopPhase ?? "";
-  if (phase === "push" || phase === "publish") return REPLY_PROGRESS_LABELS.opening_pr;
-  if (phase === "execute" || phase === "iterate" || phase === "implement" || phase === "fix_ci") {
-    return REPLY_PROGRESS_LABELS.writing_code;
-  }
-  if (phase === "review" || phase === "self_review") return "Reviewing the work";
-  if (phase === "moniterate" || phase === "monitor") return "Checking CI";
-  if (phase === "research") return REPLY_PROGRESS_LABELS.searching;
-  if (phase === "intention" || phase === "plan" || phase === "align") {
-    return REPLY_PROGRESS_LABELS.planning;
-  }
+  const stepLabel = loopPhaseLabel(phase);
+  if (stepLabel) return stepLabel;
   if (input.eventType === "pr_ready") return REPLY_PROGRESS_LABELS.opening_pr;
   if (
     input.eventType === "step_boundary" ||
