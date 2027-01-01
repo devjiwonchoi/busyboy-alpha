@@ -1,5 +1,17 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resetE2eUserState } from "./reset-state";
+
+async function visibleTaskRow(scope: Locator) {
+  const openRow = scope.getByTestId("task-row").first();
+  if ((await openRow.count()) > 0) {
+    return openRow;
+  }
+  const doneToggle = scope.getByTestId("closed-toggle");
+  await expect(doneToggle).toBeVisible();
+  await doneToggle.click();
+  await expect(scope.getByTestId("done-tasks-list")).toBeVisible();
+  return scope.getByTestId("task-row").first();
+}
 
 async function assertTasksViews(page: Page) {
   const stamp = Date.now();
@@ -28,11 +40,8 @@ async function assertTasksViews(page: Page) {
   const projectRow = page.getByTestId("project-row").filter({ hasText: project });
   await expect(projectRow).toBeVisible({ timeout: 45_000 });
   await expect(projectRow).toHaveAttribute("href", /\/projects\//);
-  const projectTask = page
-    .getByTestId("project-group")
-    .filter({ hasText: project })
-    .getByTestId("task-row")
-    .first();
+  const projectGroup = page.getByTestId("project-group").filter({ hasText: project });
+  const projectTask = await visibleTaskRow(projectGroup);
   await expect(projectTask).toBeVisible();
   await expect(projectTask).toHaveAttribute("href", /\/tasks\//);
   await projectTask.click();
@@ -45,9 +54,12 @@ async function assertTasksViews(page: Page) {
   await page.goto("/tasks?view=all");
   await expect(page.getByTestId("tasks-screen")).toBeVisible();
   await expect(page.getByTestId("tasks-view-all")).toHaveAttribute("aria-current", "page");
-  const allRows = page.getByTestId("tasks-list").getByTestId("task-row");
-  await expect(allRows.first()).toBeVisible();
-  const states = await allRows.evaluateAll((nodes) =>
+  const allList = page.getByTestId("tasks-list");
+  await expect(allList).toBeVisible();
+  const allRow = await visibleTaskRow(allList);
+  await expect(allRow).toBeVisible();
+  const openRows = allList.locator(":scope > ul").getByTestId("task-row");
+  const states = await openRows.evaluateAll((nodes) =>
     nodes.map((node) => node.getAttribute("data-status") ?? ""),
   );
   const rank = (status: string) =>
@@ -61,7 +73,7 @@ async function assertTasksViews(page: Page) {
   for (let index = 1; index < states.length; index += 1) {
     expect(rank(states[index]!)).toBeGreaterThanOrEqual(rank(states[index - 1]!));
   }
-  await allRows.first().click();
+  await allRow.click();
   await expect(page.getByTestId("task-detail")).toBeVisible();
 }
 
