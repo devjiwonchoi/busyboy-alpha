@@ -1,5 +1,6 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "../ui/tokens.css";
 @import "@ui-sdk/core/web.css" layer(components);
 
 @source "../../node_modules/streamdown/dist/*.js";
