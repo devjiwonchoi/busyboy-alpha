@@ -271,7 +271,7 @@ test.describe("mobile chat 390x844", () => {
       );
       await expect(page.getByTestId("task-retry")).toHaveCount(0);
       await page.goto("/");
-      await expect(page.getByTestId("confirmation-card").last()).toBeVisible();
+      await expect(page.getByTestId("recovery-decision-card").last()).toBeVisible();
       await shot(page, "mobile_worker_failure_needs_you.png", { fullPage: false, scale: "css" });
     } finally {
       await holdTasksMatching(page, goal);
@@ -334,7 +334,7 @@ test.describe("mobile chat 390x844", () => {
 
     await expect(page.getByText("Writing code")).toHaveCount(0);
     await expect(page.getByTestId("chat-task-retry")).toHaveCount(0);
-    await expect(page.getByTestId("confirmation-card").last()).toBeVisible();
+    await expect(page.getByTestId("recovery-decision-card").last()).toBeVisible();
 
     const listed = await listTasks(page);
     const task = listed.tasks.find((row) => row.intention.includes(goal));
@@ -979,11 +979,13 @@ test.describe("mobile chat 390x844", () => {
       await page.getByTestId("priority-picker").click();
       await page.getByRole("option", { name: "Urgent" }).click();
       await expect(page.getByTestId("priority-picker")).toContainText("Urgent");
-      const persisted = await page.request.get(`/api/tasks/${parent!.id}`);
-      expect(persisted.ok()).toBe(true);
-      expect(((await persisted.json()) as { task: { priority: string } }).task.priority).toBe(
-        "urgent",
-      );
+      await expect
+        .poll(async () => {
+          const persisted = await page.request.get(`/api/tasks/${parent!.id}`);
+          if (!persisted.ok()) return "";
+          return ((await persisted.json()) as { task: { priority: string } }).task.priority;
+        })
+        .toBe("urgent");
 
       await page.getByTestId("task-ref").click();
       await expect(page.getByLabel("Message")).toHaveValue(

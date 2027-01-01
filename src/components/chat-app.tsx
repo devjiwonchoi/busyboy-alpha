@@ -2539,10 +2539,10 @@ function RecoveryDecisionCard({
       {note ? (
         <p className="text-sm leading-relaxed text-[var(--ui-foreground)]">{note}</p>
       ) : null}
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
         <p
           data-testid="recovery-attempts"
-          className="text-sm text-[var(--ui-muted-foreground)]"
+          className="shrink-0 text-sm text-[var(--ui-muted-foreground)]"
         >
           Tried {attempts} recovery option{attempts === 1 ? "" : "s"}
         </p>
@@ -2550,7 +2550,7 @@ function RecoveryDecisionCard({
           <Link
             href={href}
             data-testid="recovery-task-link"
-            className="shrink-0 text-sm font-medium text-[var(--ui-primary)]"
+            className="min-w-0 truncate text-sm font-medium text-[var(--ui-primary)]"
           >
             {taskTitle} ›
           </Link>
