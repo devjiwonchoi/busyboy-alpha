@@ -471,20 +471,6 @@ export function SettingsView({
       data-testid="settings-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-        <button
-          type="button"
-          data-testid="settings-back"
-          className="min-h-11 justify-self-start px-2 text-left text-[var(--ui-foreground)]"
-          style={{ minHeight: 44 }}
-          onClick={onBack}
-        >
-          ‹ Chat
-        </button>
-        <h1 className="text-center font-medium">Settings</h1>
-        <span />
-      </header>
-
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {loading ? (
           <p
@@ -517,7 +503,7 @@ export function SettingsView({
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="main-model">
             <FieldLabel>Main router model</FieldLabel>
-            <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
+            <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
               Current {settings?.effectiveMainModel ?? defaultModel ?? "default"}
             </p>
             <Input
@@ -554,7 +540,7 @@ export function SettingsView({
                   {model.name}
                   {settings?.mainModel === model.id ? " ✓" : ""}
                 </span>
-                <span className="block truncate text-xs text-[var(--ui-muted-foreground)]">
+                <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
                   {model.id}
                 </span>
               </button>
@@ -565,7 +551,7 @@ export function SettingsView({
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="worker-model">
             <FieldLabel>Worker model</FieldLabel>
-            <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
+            <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
               Current {settings?.effectiveWorkerModel ?? defaultModel ?? "default"}
             </p>
             <Input
@@ -602,7 +588,7 @@ export function SettingsView({
                   {model.name}
                   {settings?.workerModel === model.id ? " ✓" : ""}
                 </span>
-                <span className="block truncate text-xs text-[var(--ui-muted-foreground)]">
+                <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
                   {model.id}
                 </span>
               </button>
@@ -618,11 +604,11 @@ export function SettingsView({
             <FieldLabel>AI Gateway API key</FieldLabel>
             <p
               data-testid="settings-gateway-key-status"
-              className="mb-2 text-xs text-[var(--ui-muted-foreground)]"
+              className="mb-2 text-sm text-[var(--ui-muted-foreground)]"
             >
               {gatewayKeyStatusText(settings)}
             </p>
-            <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
+            <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
               Create a key in Vercel, then paste it here.{" "}
               <a
                 href={AI_GATEWAY_KEY_CREATE_URL}
@@ -680,7 +666,7 @@ export function SettingsView({
         >
           <h2 className="text-sm font-medium">Connections</h2>
           {loading && !connectors && !connectorError ? (
-            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">Loading…</p>
+            <p className="mt-2 text-sm text-[var(--ui-muted-foreground)]">Loading…</p>
           ) : null}
           {connectorError ? (
             <FormError data-testid="settings-connections-error">{connectorError}</FormError>
@@ -696,7 +682,7 @@ export function SettingsView({
                   <p className="truncate text-sm">{connector.name}</p>
                   <p
                     data-testid={`settings-connector-${connector.id}-status`}
-                    className="truncate text-xs text-[var(--ui-muted-foreground)]"
+                    className="truncate text-sm text-[var(--ui-muted-foreground)]"
                   >
                     {connector.status === "not_configured"
                       ? "Not configured"
@@ -710,7 +696,7 @@ export function SettingsView({
                 {connector.status === "not_configured" ? (
                   <span
                     data-testid={`settings-connector-${connector.id}-unconfigured`}
-                    className="shrink-0 text-xs text-[var(--ui-muted-foreground)]"
+                    className="shrink-0 text-sm text-[var(--ui-muted-foreground)]"
                   >
                     Not configured
                   </span>
@@ -744,7 +730,7 @@ export function SettingsView({
 
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <h2 className="text-sm font-medium">Account</h2>
-          <p className="mt-1 text-xs text-[var(--ui-muted-foreground)]">
+          <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
             Sign out to remove this browser from your notification devices.
           </p>
           <button
@@ -772,20 +758,20 @@ export function SettingsView({
         >
           <h2 className="text-sm font-medium">GitHub</h2>
           {loading && !github && !githubError ? (
-            <p className="mt-2 text-xs text-[var(--ui-muted-foreground)]">Loading…</p>
+            <p className="mt-2 text-sm text-[var(--ui-muted-foreground)]">Loading…</p>
           ) : null}
           {githubError ? (
             <FormError data-testid="settings-github-error">{githubError}</FormError>
           ) : null}
           {!githubError && github && !github.configured ? (
             <div data-testid="settings-github-unconfigured" className="mt-2">
-              <p className="text-xs text-[var(--ui-muted-foreground)]">
+              <p className="text-sm text-[var(--ui-muted-foreground)]">
                 GitHub App environment variables are not configured.
               </p>
               {github.fallbackPatConfigured ? (
                 <p
                   data-testid="settings-github-fallback"
-                  className="mt-1 text-xs text-[var(--ui-muted-foreground)]"
+                  className="mt-1 text-sm text-[var(--ui-muted-foreground)]"
                 >
                   A fallback GitHub token is configured for the default repository.
                 </p>
@@ -794,7 +780,7 @@ export function SettingsView({
           ) : null}
           {!githubError && github?.configured && github.installations.length === 0 ? (
             <div className="mt-2">
-              <p className="mb-2 text-xs text-[var(--ui-muted-foreground)]">
+              <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
                 Connect a GitHub account to authorize repositories.
               </p>
               <a
@@ -825,7 +811,7 @@ export function SettingsView({
                     </p>
                     <p
                       data-testid="settings-github-repos"
-                      className="truncate text-xs text-[var(--ui-muted-foreground)]"
+                      className="truncate text-sm text-[var(--ui-muted-foreground)]"
                     >
                       {repoCountLabel(installation)}
                     </p>

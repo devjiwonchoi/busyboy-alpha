@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resetE2eUserState } from "./reset-state";
+import { openMemory, openOverview } from "./nav";
 
 async function approveRoadmap(page: Page, card: Locator, name: string) {
   const approve = card.getByTestId("project-plan-approve");
@@ -36,9 +37,9 @@ test.describe("projects and memory", () => {
     await expect(card).toContainText("Ship the first slice");
     await approveRoadmap(page, card, name);
 
-    await page.getByTestId("tab-projects").click();
+    await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByTestId("app-header-title")).toHaveText("Overview");
     const row = page.getByTestId("project-row").filter({ hasText: name });
     await expect(row).toBeVisible();
     await expect(row.getByTestId("project-row-summary")).toContainText(/done|Connect|Ship/i);
@@ -85,7 +86,7 @@ test.describe("projects and memory", () => {
       await approveRoadmap(page, card, name);
     }
 
-    await page.getByTestId("tab-projects").click();
+    await openOverview(page);
     await expect(page.getByTestId("project-row").filter({ hasText: first })).toBeVisible();
     await expect(page.getByTestId("project-row").filter({ hasText: second })).toBeVisible();
     await expect(
@@ -97,7 +98,7 @@ test.describe("projects and memory", () => {
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("chat-bubble-agent").last()).toContainText("Handed context");
 
-    await page.getByTestId("tab-memory").click();
+    await openMemory(page);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-layer-global")).toBeVisible();
     await expect(page.getByTestId("memory-layer-projects")).toBeVisible();

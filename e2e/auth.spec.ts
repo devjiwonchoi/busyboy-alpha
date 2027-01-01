@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSettings } from "./nav";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -163,7 +164,7 @@ test.describe("real Better Auth 390x844", () => {
     await submitSignIn(page, ALLOWED_EMAIL, PASSWORD);
     await expectAuthenticatedChat(page);
 
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-loading")).toHaveCount(0);
@@ -247,7 +248,7 @@ test.describe("real Better Auth 390x844", () => {
 
     await page.goto("/");
     await expectAuthenticatedChat(page);
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await page.goBack();

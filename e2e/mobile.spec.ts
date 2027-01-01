@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resetE2eUserState } from "./reset-state";
 import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
+import { closeMenu, openMenu, openOverview, openSettings, openUsage } from "./nav";
 
 const artifacts = "/opt/cursor/artifacts";
 
@@ -776,7 +777,7 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
-    await expect(page.getByText("BusyBoy")).toBeVisible();
+    await expect(page.getByTestId("app-header-title")).toHaveText("Jarvis");
     await expect
       .poll(async () => {
         const listed = await page.request.get("/api/tasks");
@@ -789,12 +790,14 @@ test.describe("mobile chat 390x844", () => {
         ).length;
       })
       .toBe(0);
+    await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
+    await openMenu(page);
     await expect(page.getByTestId("working-link")).toHaveText(/0 working/);
     await expect(page.getByTestId("needs-you-count")).toHaveText(/0 Needs You/);
-    await expect(page.getByRole("navigation")).toBeVisible();
-    await expect(page.getByTestId("tab-chat")).toBeVisible();
-    await expect(page.getByTestId("tab-projects")).toBeVisible();
-    await expect(page.getByTestId("tab-memory")).toBeVisible();
+    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await expect(page.getByTestId("drawer-overview")).toBeVisible();
+    await expect(page.getByTestId("memory-link")).toBeVisible();
+    await closeMenu(page);
 
     const stamp = Date.now();
     const parentGoal = `Draft a parent launch plan parent${stamp} __BUSYBOY_SLOW_TASK__`;
@@ -810,7 +813,9 @@ test.describe("mobile chat 390x844", () => {
           return payload.tasks.find((row) => row.intention.includes(`parent${stamp}`))?.status ?? "";
         }, { timeout: 45_000 })
         .toBe("in_progress");
+      await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText(/1 working/);
+      await closeMenu(page);
 
       await page.getByLabel("Message").fill(childGoal);
       await page.getByRole("button", { name: "Send" }).click();
@@ -837,11 +842,11 @@ test.describe("mobile chat 390x844", () => {
       });
       expect(linked.ok()).toBe(true);
 
-      await page.getByTestId("working-link").click();
-      await expect(page).toHaveURL(/\/tasks$/);
+      await openOverview(page);
+      await expect(page).toHaveURL(/\/projects$/);
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-      await expect(page.getByTestId("tasks-back")).toHaveText("‹ Chat");
+      await expect(page.getByTestId("app-header-title")).toHaveText("Overview");
+      await expect(page.getByTestId("tasks-back")).toBeVisible();
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
       await expect(parentRow).toBeVisible();
@@ -857,7 +862,7 @@ test.describe("mobile chat 390x844", () => {
       await parentRow.click();
       await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
       await expect(page.getByTestId("task-detail")).toBeVisible();
-      await expect(page.getByTestId("detail-back")).toHaveText("‹ Tasks");
+      await expect(page.getByTestId("detail-back")).toBeVisible();
       await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} Reference`);
       await expect(page.getByTestId("status-priority-line")).toBeVisible();
       await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
@@ -881,7 +886,7 @@ test.describe("mobile chat 390x844", () => {
         `#${parent!.refNumber} Referenced`,
       );
 
-      await page.getByTestId("working-link").click();
+      await openOverview(page);
       await parentRow.click();
       await page.getByTestId("status-picker").click();
       await page.getByRole("option", { name: "Done" }).click();
@@ -901,10 +906,9 @@ test.describe("mobile chat 390x844", () => {
         })
         .toBe("in_progress");
       await page.getByTestId("child-link").click();
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(
-        `child${stamp}`,
-        { timeout: 45_000 },
-      );
+      await expect(page.getByTestId("task-detail")).toContainText(`child${stamp}`, {
+        timeout: 45_000,
+      });
       await expect(page.getByTestId("parent-link")).toContainText(
         `#${parent!.refNumber}`,
         { timeout: 45_000 },
@@ -984,7 +988,7 @@ test.describe("mobile chat 390x844", () => {
     expect(usageBody.allTime.calls).toBeGreaterThan(0);
     expect(usageBody.byModel.length).toBeGreaterThan(0);
 
-    await page.getByTestId("usage-link").click();
+    await openUsage(page);
     await expect(page).toHaveURL(/\/usage$/);
     await expect(page.getByTestId("usage-panel")).toBeVisible();
     await expect(page.getByTestId("usage-today")).toContainText("$");
@@ -1015,8 +1019,8 @@ test.describe("mobile chat 390x844", () => {
       })
       .toBe("done");
 
-    await page.getByTestId("working-link").click();
-    await expect(page).toHaveURL(/\/tasks$/);
+    await openOverview(page);
+    await expect(page).toHaveURL(/\/projects$/);
     await page.getByTestId("closed-toggle").click();
     await page.getByTestId("task-row").filter({ hasText: goal }).click();
     await expect(page).toHaveURL(/\/tasks\/\d+$/);
@@ -1104,7 +1108,7 @@ test.describe("mobile chat 390x844", () => {
     expect(payload.tasks.filter((task) => task.intention.includes("안녕"))).toHaveLength(0);
     expect(payload.tasks.some((task) => task.intention.includes(`dark${stamp}`))).toBe(true);
 
-    await page.getByTestId("working-link").click();
+    await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     const list = page.getByTestId("tasks-list");
     await expect(list).toBeVisible();
@@ -1155,11 +1159,10 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     test.setTimeout(150_000);
     await page.goto("/");
-    await expect(page.getByTestId("settings-link")).toHaveText("Settings");
-    await page.getByTestId("settings-link").click();
+    await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
-    await expect(page.getByTestId("settings-back")).toHaveText("‹ Chat");
+    await expect(page.getByTestId("settings-back")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByText("Main router model")).toBeVisible();
     await expect(page.getByText("Worker model")).toBeVisible();
@@ -1260,8 +1263,10 @@ test.describe("mobile chat 390x844", () => {
         ).length;
       })
       .toBe(0);
+    await openMenu(page);
     await expect(page.getByTestId("working-count")).toHaveText("0 working");
     await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+    await closeMenu(page);
 
     const stamp = Date.now();
     const goal = `Write a slow live counter ${stamp} __BUSYBOY_SLOW_TASK__`;
@@ -1271,10 +1276,12 @@ test.describe("mobile chat 390x844", () => {
       await page.getByRole("button", { name: "Send" }).click();
       await beginTaskApproval(page, goal);
       await expect(page.getByTestId("chat-bubble-user").filter({ hasText: goal })).toBeVisible();
+      await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
       });
       await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await closeMenu(page);
       await expect
         .poll(async () => {
           const payload = await listTasks(page);
@@ -1289,8 +1296,10 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("result-card").last()).toContainText(
         "The requested work is finished.",
       );
+      await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText("0 working");
       await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await closeMenu(page);
       await shot(page, "mobile_live_working_count.png", {
         fullPage: false,
         scale: "css",
@@ -1310,9 +1319,11 @@ test.describe("mobile chat 390x844", () => {
       await page.getByLabel("Message").fill(goal);
       await page.getByRole("button", { name: "Send" }).click();
       await beginTaskApproval(page, goal);
+      await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText("1 working", {
         timeout: 20_000,
       });
+      await closeMenu(page);
 
       let taskId = "";
       await expect
@@ -1335,16 +1346,20 @@ test.describe("mobile chat 390x844", () => {
           return payload.tasks.find((row) => row.id === taskId)?.status ?? "";
         })
         .toBe("todo");
+      await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText("0 working");
       await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await closeMenu(page);
 
       await page.waitForTimeout(9_000);
       const afterSlowStep = await listTasks(page);
       expect(afterSlowStep.tasks.find((row) => row.id === taskId)?.status).toBe(
         "todo",
       );
+      await openMenu(page);
       await expect(page.getByTestId("working-count")).toHaveText("0 working");
       await expect(page.getByTestId("needs-you-count")).toHaveText("0 Needs You");
+      await closeMenu(page);
     } finally {
       await holdTasksMatching(page, goal);
     }
@@ -1455,7 +1470,7 @@ test.describe("mobile chat 390x844", () => {
     failDetail = false;
     await page.getByTestId("task-load-retry").click();
     await expect(page.getByTestId("task-detail")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(goal);
+    await expect(page.getByTestId("task-detail")).toContainText(goal);
     await page.unroute(hangTasksList);
     await page.unroute(blockEvents);
     await holdTasksMatching(page, goal);
@@ -1503,5 +1518,85 @@ test.describe("mobile chat 390x844", () => {
       page.locator('[data-testid="reply-status-row"][data-reply-state="working"]'),
     ).toHaveCount(0);
     await holdTasksMatching(page, "slow plan checklist");
+  });
+
+  test("v4 navigation opens the drawer, project, decision banner, and keeps the composer usable", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    await openChat(page);
+    await expect(page.getByTestId("app-tab-bar")).toHaveCount(0);
+    await expect(page.getByTestId("app-header-title")).toHaveText("Jarvis");
+    await expect(page.getByLabel("Message")).toBeEnabled();
+
+    const stamp = Date.now();
+    const project = `Nav${stamp}`;
+    await page.getByLabel("Message").fill(`Start a project: ${project}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    const plan = page.getByTestId("project-plan-card").filter({ hasText: project });
+    await expect(plan).toBeVisible({ timeout: 45_000 });
+    const approvePlan = plan.getByTestId("project-plan-approve");
+    if (await approvePlan.isVisible()) {
+      await approvePlan.click();
+    }
+
+    await openMenu(page);
+    await expect(page.getByTestId("drawer-project").filter({ hasText: project })).toBeVisible({
+      timeout: 45_000,
+    });
+    await page.getByTestId("drawer-project").filter({ hasText: project }).click();
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    await expect(page.getByTestId("app-header-title")).toHaveText(project);
+    await expect(page.getByTestId("project-back")).toBeVisible();
+    await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("project-back").click();
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("tasks-back").click();
+    await expect(page.getByLabel("Message")).toBeVisible();
+
+    const decision = `Merge https://github.com/devjiwonchoi/busyboy-alpha/pull/22 into main nav${stamp}`;
+    await page.getByLabel("Message").fill(decision);
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("connector-confirmation-card").last();
+    await expect(card.getByTestId("connector-confirm-approve")).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect(page.getByTestId("menu-decision-count")).toBeVisible();
+    await shot(page, "after-05-decision-in-chat.png", { fullPage: false, scale: "css" });
+
+    await openMenu(page);
+    await expect(page.getByTestId("drawer-pending-decision")).toBeVisible();
+    await page.getByTestId("memory-link").click();
+    await expect(page.getByTestId("memory-screen")).toBeVisible();
+    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await shot(page, "after-06-memory.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("pending-decision-banner").click();
+    await expect(page.getByTestId("chat-stream")).toBeVisible();
+    await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
+    await card.getByTestId("connector-confirm-approve").click();
+    await expect(page.getByText("Merged the pull request into main.").last()).toBeVisible({
+      timeout: 45_000,
+    });
+
+    const slow = `Write a slow plan checklist nav${stamp} __BUSYBOY_SLOW_PLAN__`;
+    await page.getByLabel("Message").fill(slow);
+    await page.getByRole("button", { name: "Send" }).click();
+    const status = page.locator(
+      '[data-testid="reply-status-row"][data-reply-state="working"]',
+    );
+    await expect(status.first()).toBeVisible();
+    await expect(page.getByLabel("Message")).toBeEnabled();
+    await page.getByLabel("Message").fill(`hello while working ${stamp}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByTestId("chat-bubble-user").filter({ hasText: `hello while working ${stamp}` }),
+    ).toBeVisible();
+    await waitForTaskAndApprove(page, slow);
+    await holdTasksMatching(page, slow);
+
+    await openMenu(page);
+    await shot(page, "after-02-drawer-open.png", { fullPage: false, scale: "css" });
+    await closeMenu(page);
+    await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
   });
 });

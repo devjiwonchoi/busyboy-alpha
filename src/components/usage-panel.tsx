@@ -44,9 +44,9 @@ function WindowCard({
       data-testid={testId}
       className="flex min-h-11 flex-col gap-1 rounded-2xl bg-[var(--ui-muted)] px-3.5 py-3"
     >
-      <span className="text-xs text-[var(--ui-muted-foreground)]">{label}</span>
+      <span className="text-sm text-[var(--ui-muted-foreground)]">{label}</span>
       <strong className="text-lg font-medium">{formatUsd(window.costUsd)}</strong>
-      <span className="text-xs text-[var(--ui-muted-foreground)]">
+      <span className="text-sm text-[var(--ui-muted-foreground)]">
         {formatTokenCount(window.totalTokens)} tokens · {window.calls} calls
       </span>
     </div>
@@ -56,31 +56,15 @@ function WindowCard({
 export function UsagePanel({
   summary,
   loading,
-  onBack,
 }: {
   summary: UsageSummaryView | null;
   loading: boolean;
-  onBack: () => void;
 }) {
   return (
     <div
       data-testid="usage-panel"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)]"
     >
-      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-        <button
-          type="button"
-          data-testid="usage-back"
-          className="min-h-11 justify-self-start px-2 text-left"
-          style={{ minHeight: 44 }}
-          onClick={onBack}
-        >
-          ‹ Chat
-        </button>
-        <h1 className="text-center font-medium">Usage</h1>
-        <span />
-      </header>
-
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {loading && !summary ? (
           <p className="py-4 text-sm text-[var(--ui-muted-foreground)]">Loading usage…</p>

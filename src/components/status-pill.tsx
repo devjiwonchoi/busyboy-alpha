@@ -23,7 +23,7 @@ export function StatusPill({ status }: { status: string }) {
     <span
       data-testid="task-status"
       data-status={normalized}
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${PILL_CLASS[normalized]}`}
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-sm font-medium ${PILL_CLASS[normalized]}`}
     >
       {STATUS_LABELS[normalized]}
     </span>

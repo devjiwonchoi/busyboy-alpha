@@ -57,7 +57,6 @@ export function TaskDetail({
   parent,
   childTasks,
   copied,
-  onBack,
   onOpen,
   onReference,
   onStatus,
@@ -69,7 +68,6 @@ export function TaskDetail({
   parent: TaskDetailModel | null;
   childTasks: TaskDetailModel[];
   copied: boolean;
-  onBack: () => void;
   onOpen: (taskId: string) => void;
   onReference: () => void;
   onStatus: (status: TaskStatus) => void;
@@ -88,16 +86,7 @@ export function TaskDetail({
       data-task-id={task.id}
       className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-black/8 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 dark:border-white/10">
-        <button
-          type="button"
-          data-testid="detail-back"
-          className="min-h-11 px-2 text-left"
-          style={{ minHeight: 44 }}
-          onClick={onBack}
-        >
-          ‹ Tasks
-        </button>
+      <div className="flex shrink-0 justify-end px-4 pt-2">
         <button
           type="button"
           data-testid="task-ref"
@@ -107,7 +96,7 @@ export function TaskDetail({
         >
           {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
         </button>
-      </header>
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <section className="flex flex-col gap-3 rounded-2xl border border-black/8 bg-white p-4 dark:border-white/10 dark:bg-zinc-900/80">
@@ -123,9 +112,9 @@ export function TaskDetail({
             </button>
           ) : null}
 
-          <h1 className="text-2xl leading-snug font-medium break-words">
+          <h2 className="text-2xl leading-snug font-medium break-words">
             {taskTitle(task)}
-          </h1>
+          </h2>
 
           <div
             data-testid="status-priority-line"
