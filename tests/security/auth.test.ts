@@ -28,7 +28,6 @@ import { POST as confirmConnectorAction } from "@/app/api/connectors/actions/[id
 import { POST as seedConnector } from "@/app/api/connectors/test-seed/route";
 import { POST as seedLegacyFixture } from "@/app/api/tasks/test-legacy-fixture/route";
 import { POST as seedRecoveryFixture } from "@/app/api/tasks/test-recovery-fixture/route";
-import { POST as confirmNeedsYou } from "@/app/api/needs-you/[id]/confirm/route";
 import { DELETE as deleteGithubInstallation } from "@/app/api/github/installations/[installationId]/route";
 import { GET as cleanupCron } from "@/app/api/cron/cleanup-temp-memory/route";
 import { GET as compactCron } from "@/app/api/cron/compact-main/route";
@@ -197,17 +196,18 @@ describe("unauthenticated API and SSE routes", () => {
         )
       ).status,
     ).toBe(401);
-    expect(
-      (
-        await confirmNeedsYou(
-          new Request("http://localhost/api/needs-you/abc/confirm", {
-            method: "POST",
-            body: JSON.stringify({ action: "approve" }),
-          }),
-          { params: Promise.resolve({ id: "abc" }) },
-        )
-      ).status,
-    ).toBe(401);
+  });
+
+  it("rejects a cross-origin task confirmation", async () => {
+    const response = await confirmTask(
+      authedRequest("http://localhost/api/tasks/abc/confirm", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(response.status).toBe(403);
   });
 
   it("returns 401 for attachment download", async () => {

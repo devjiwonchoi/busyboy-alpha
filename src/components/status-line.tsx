@@ -7,6 +7,7 @@ import {
   statusLineTone,
   type StatusLineTone,
 } from "@/lib/notifications/copy";
+import { safeChatHref } from "@/lib/public-http-url";
 
 function StatusIcon({
   tone,
@@ -62,8 +63,9 @@ export function StatusLine({
 }) {
   const tone = statusLineTone(eventType, error);
   const title = recovering ? text : statusLineTitle(text, eventType);
-  const linkLabel = statusLineLinkLabel({ href, eventType, refNumber });
-  const internal = Boolean(href && href.startsWith("/"));
+  const safeHref = safeChatHref(href);
+  const linkLabel = statusLineLinkLabel({ href: safeHref, eventType, refNumber });
+  const internal = Boolean(safeHref && safeHref.startsWith("/"));
   return (
     <div
       data-testid={error ? "chat-bubble-error" : recovering ? "recovering-status" : "status-line"}
@@ -86,12 +88,12 @@ export function StatusLine({
         ) : (
           title
         )}
-        {href && linkLabel && !onRetry ? (
+        {safeHref && linkLabel && !onRetry ? (
           <>
             <span aria-hidden="true"> · </span>
             {internal ? (
               <Link
-                href={href}
+                href={safeHref}
                 data-testid="status-line-link"
                 className="font-medium text-[var(--ui-primary)]"
               >
@@ -99,11 +101,11 @@ export function StatusLine({
               </Link>
             ) : (
               <a
-                href={href}
+                href={safeHref}
                 data-testid="status-line-link"
                 className="font-medium text-[var(--ui-primary)]"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 {linkLabel}
               </a>

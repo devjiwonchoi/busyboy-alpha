@@ -6,6 +6,12 @@ function fixtureRouteEnabled() {
   return !isProductionRuntime() && isTestAuthEnabled();
 }
 
+const RECONNECT_ATTEMPTS = [
+  { what: "retry", outcome: "failed", at: "2027-01-01T00:00:00.000Z" },
+  { what: "fresh_sandbox", outcome: "failed", at: "2027-01-01T00:01:00.000Z" },
+  { what: "switch_runner", outcome: "failed", at: "2027-01-01T00:02:00.000Z" },
+];
+
 export async function POST(request: Request) {
   if (!fixtureRouteEnabled()) {
     return Response.json({ error: "Not found" }, { status: 404 });
@@ -23,7 +29,7 @@ export async function POST(request: Request) {
       intention: "Daily task summary",
       endState: "Today's tasks are summarized",
       steps: ["Collect open tasks", "Write the summary"],
-      status: "needs_you",
+      status: json?.recovering ? "in_progress" : "needs_you",
     });
     await db.updateTask(task.id, {
       result: "GitHub access expired",
@@ -48,26 +54,30 @@ export async function POST(request: Request) {
       });
     }
 
+    const action = {
+      label: "Reconnect GitHub",
+      kind: "reconnect_github" as const,
+      payload: { href: "/settings" },
+      reason: "GitHub access expired, so BusyBoy can't read your open tasks.",
+      attempts: RECONNECT_ATTEMPTS,
+    };
+    await db.updateTask(task.id, {
+      needsYouAction: action,
+    });
+
     const card = await db.insertMessage({
       role: "assistant",
       kind: "confirmation",
-      content: "GitHub access expired, so BusyBoy can't read your open tasks.",
+      content: action.reason,
       taskId: task.id,
       payload: {
-        recoveryState: "exhausted",
+        recoveryExhausted: true,
         title: "Reconnect GitHub?",
-        label: "Reconnect GitHub",
-        reason: "GitHub access expired, so BusyBoy can't read your open tasks.",
-        note: "Approve to reconnect GitHub and continue.",
-        recoveryAttempts: 3,
+        reason: action.reason,
         taskTitle: task.intention,
         taskId: task.id,
         refNumber: task.refNumber,
-        needsYouAction: {
-          label: "Reconnect GitHub",
-          type: "reconnect_github",
-          payload: { taskId: task.id },
-        },
+        needsYouAction: action,
         status: "needs_you",
       },
     });

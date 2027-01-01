@@ -37,8 +37,10 @@ import {
   isExhaustedRecoveryMessage,
   isRecoveringStatusMessage,
   recoveryAttempts,
+  recoveryReason,
   recoveryTitle,
 } from "@/lib/recovery-chat";
+import { safeChatHref } from "@/lib/public-http-url";
 import { pendingDecisionItem } from "@/lib/pending-decision-items";
 import { planCardSummary, planCardTitle } from "@/lib/plan-card-summary";
 import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
@@ -120,6 +122,7 @@ type TaskRow = TaskDetailModel & {
   editRequested?: boolean;
   createdAt?: string | Date | null;
   projectId?: string | null;
+  recovering?: { attempt: number; description: string } | null;
 };
 
 function isUserMessage(message: ChatMessage) {
@@ -252,7 +255,14 @@ export function ChatApp({
   const openTurnByUserId = new Map(
     openTurns.map((turn) => [turn.userMessageId, turn]),
   );
-  const workingTasks = tasks.filter((task) => task.status === "in_progress");
+  const workingTasks = tasks.filter(
+    (task) => task.status === "in_progress" && !task.recovering,
+  );
+  const recoveringTask = tasks.find((task) => task.recovering);
+  const latestRecoveringMessageId = [...messages]
+    .reverse()
+    .find((message) => isRecoveringStatusMessage(message))?.id;
+  const hasRecoveringMessage = Boolean(latestRecoveringMessageId);
   const selectedTask = route.taskRouteId
     ? matchTaskRouteId(tasks, route.taskRouteId)
     : null;
@@ -974,26 +984,32 @@ export function ChatApp({
     }, 1800);
   }
 
-  async function confirmNeedsYou(messageId: string, action: "approve" | "edit") {
+  async function confirmNeedsYou(messageId: string, taskId: string | null) {
+    if (!taskId) {
+      setDecisionError("This card has no task.");
+      return;
+    }
     setDecisionError(null);
-    setPendingDecisions((current) => ({ ...current, [messageId]: action }));
-    setDecidedMessages((current) => ({ ...current, [messageId]: action }));
+    setPendingDecisions((current) => ({ ...current, [messageId]: "approve" }));
+    setDecidedMessages((current) => ({ ...current, [messageId]: "approve" }));
     setMessages((current) =>
       current.map((row) =>
         row.id === messageId
-          ? { ...row, payload: { ...(row.payload ?? {}), decision: action } }
+          ? { ...row, payload: { ...(row.payload ?? {}), decision: "approve" } }
           : row,
       ),
     );
     try {
-      const response = await clientFetch(`/api/needs-you/${messageId}/confirm`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ action }),
-      });
+      const response = await clientFetch(
+        `/api/tasks/${encodeURIComponent(taskId)}/needs-you-action`,
+        {
+          method: "POST",
+          headers,
+        },
+      );
       const body = (await response.json().catch(() => null)) as {
         error?: string;
-        redirect?: string;
+        task?: TaskRow | null;
       } | null;
       if (!response.ok) {
         const message = body?.error ?? "Could not update that decision.";
@@ -1011,9 +1027,12 @@ export function ChatApp({
             return { ...row, payload };
           }),
         );
-      } else if (body?.redirect) {
-        window.location.assign(body.redirect);
-        return;
+      } else if (body?.task) {
+        setTasks((current) =>
+          current.map((task) =>
+            task.id === body.task!.id ? { ...task, ...body.task } : task,
+          ),
+        );
       }
       await Promise.all([refreshTasks(), refreshMessages()]);
     } finally {
@@ -1519,6 +1538,10 @@ export function ChatApp({
                       onConfirmNeedsYou={confirmNeedsYou}
                       onReply={beginReply}
                       onRetryTask={retryTask}
+                      hideRecovering={
+                        isRecoveringStatusMessage(message) &&
+                        message.id !== latestRecoveringMessageId
+                      }
                     />
                     {openTurn ? (
                       <ReplyStatusRow
@@ -1535,6 +1558,12 @@ export function ChatApp({
                   </Fragment>
                 );
               })}
+              {recoveringTask && !hasRecoveringMessage ? (
+                <StatusLine
+                  text={recoveringTask.recovering?.description ?? "Recovering the stalled run."}
+                  recovering
+                />
+              ) : null}
               {workingTasks.map((task) => (
                 <ReplyStatusRow
                   key={`task-progress-${task.id}`}
@@ -1823,6 +1852,7 @@ function ChatRow({
   onConfirmNeedsYou,
   onReply,
   onRetryTask,
+  hideRecovering,
 }: {
   message: ChatMessage;
   messages: ChatMessage[];
@@ -1846,11 +1876,13 @@ function ChatRow({
     planId: string,
     action: ConfirmationDecision,
   ) => Promise<void>;
-  onConfirmNeedsYou: (messageId: string, action: "approve" | "edit") => Promise<void>;
+  onConfirmNeedsYou: (messageId: string, taskId: string | null) => Promise<void>;
   onReply: (message: ChatMessage) => void;
   onRetryTask: (taskId: string) => Promise<void>;
+  hideRecovering?: boolean;
 }) {
   if (isReplyProgressMessage(message)) return null;
+  if (hideRecovering) return null;
   const quote = replyQuoteFromPayload(message.payload);
 
   if (isUserMessage(message)) {
@@ -1884,8 +1916,9 @@ function ChatRow({
 
   const eventType =
     typeof message.payload?.eventType === "string" ? message.payload.eventType : "";
-  const eventUrl =
-    typeof message.payload?.url === "string" ? message.payload.url : null;
+  const eventUrl = safeChatHref(
+    typeof message.payload?.url === "string" ? message.payload.url : null,
+  ) ?? null;
   const eventRef =
     typeof message.payload?.refNumber === "number" ? message.payload.refNumber : null;
   const resultPr = resultPullRequest(message, tasks);
@@ -1915,7 +1948,7 @@ function ChatRow({
           localDecision={decidedMessages[message.id] ?? null}
           highlighted={highlighted}
           error={decisionError}
-          onConfirm={onConfirmNeedsYou}
+          onApprove={() => void onConfirmNeedsYou(message.id, message.taskId ?? null)}
           onEditReply={() => onReply(message)}
         />
       ) : message.kind === "confirmation" &&
@@ -1992,7 +2025,7 @@ function ChatRow({
                   data-testid="pr-link"
                   href={resultPr.url}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3 text-sm font-medium"
                   style={{ minHeight: 44 }}
                 >
@@ -2198,7 +2231,7 @@ function IrreversibleDecisionCard({
               <a
                 href={mergePr.url}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 data-testid="merge-pr-link"
                 className="cursor-pointer font-medium text-[var(--ui-primary)]"
               >
@@ -2433,7 +2466,7 @@ function RecoveryDecisionCard({
   localDecision,
   highlighted,
   error,
-  onConfirm,
+  onApprove,
   onEditReply,
 }: {
   message: ChatMessage;
@@ -2442,25 +2475,28 @@ function RecoveryDecisionCard({
   localDecision: ConfirmationDecision | null;
   highlighted: boolean;
   error: string | null;
-  onConfirm: (messageId: string, action: "approve" | "edit") => Promise<void>;
+  onApprove: () => void;
   onEditReply: () => void;
 }) {
   const payload = message.payload ?? {};
-  const decision = cardDecision(message, pendingDecision, localDecision);
-  const showActions = !decision;
+  const task = message.taskId
+    ? tasks.find((row) => row.id === message.taskId)
+    : undefined;
+  const decision =
+    cardDecision(message, pendingDecision, localDecision) ??
+    confirmationDecision({
+      payloadDecision: message.payload?.decision,
+      localDecision,
+      task,
+    });
+  const showActions = !decision && (!task || (task.status === "needs_you" && !task.editRequested));
   const title = recoveryTitle(payload, message.content);
-  const reason =
-    typeof payload.reason === "string" && payload.reason.trim()
-      ? payload.reason.trim()
-      : message.content;
+  const reason = recoveryReason(payload, message.content);
   const note =
     typeof payload.note === "string" && payload.note.trim()
       ? payload.note.trim()
       : null;
   const attempts = recoveryAttempts(payload);
-  const task = message.taskId
-    ? tasks.find((row) => row.id === message.taskId)
-    : undefined;
   const taskTitle =
     (typeof payload.taskTitle === "string" && payload.taskTitle.trim()) ||
     task?.intention ||
@@ -2486,10 +2522,8 @@ function RecoveryDecisionCard({
       highlighted={highlighted}
       failed
       error={error}
-      onApprove={() => void onConfirm(message.id, "approve")}
-      onEdit={() => {
-        void onConfirm(message.id, "edit").then(onEditReply);
-      }}
+      onApprove={onApprove}
+      onEdit={onEditReply}
       onReply={onEditReply}
     >
       <div className="flex items-center gap-2">

@@ -62,6 +62,12 @@ export function quoteFromMessage(message: {
   };
 }
 
+const QUOTE_TEXT_MAX = 500;
+
+function plainQuoteText(value: string, max: number): string {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, max);
+}
+
 export function parseReplyQuote(value: unknown): ReplyQuote | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
@@ -69,11 +75,12 @@ export function parseReplyQuote(value: unknown): ReplyQuote | null {
   if (typeof row.author !== "string" || !row.author.trim()) return null;
   if (typeof row.snippet !== "string") return null;
   if (typeof row.content !== "string") return null;
+  const author = row.author.trim() === "You" ? "You" : "BusyBoy";
   return {
-    messageId: row.messageId,
-    author: row.author,
-    snippet: row.snippet,
-    content: row.content,
+    messageId: row.messageId.trim().slice(0, 80),
+    author,
+    snippet: plainQuoteText(row.snippet, SNIPPET_MAX),
+    content: plainQuoteText(row.content, QUOTE_TEXT_MAX),
   };
 }
 

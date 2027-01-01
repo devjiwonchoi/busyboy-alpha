@@ -113,3 +113,19 @@ export function safeMarkdownHref(href: string | undefined): string | undefined {
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
   return isPublicHttpUrl(trimmed) ? trimmed : undefined;
 }
+
+/** Chat links: in-app paths, or absolute http/https URLs. Never javascript: or data:. */
+export function safeChatHref(href: string | null | undefined): string | undefined {
+  if (!href) return undefined;
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.includes("\\") || trimmed.includes("\0")) return undefined;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (parsed.username || parsed.password) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}

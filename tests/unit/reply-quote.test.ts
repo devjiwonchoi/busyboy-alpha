@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   formatQuotedUserMessage,
+  parseReplyQuote,
   quoteFromMessage,
   replyChipLabel,
   snippetFromText,
 } from "@/lib/reply-quote";
+import { safeChatHref } from "@/lib/public-http-url";
 import {
   chatCardText,
   notificationTitle,
@@ -33,6 +35,30 @@ describe("reply quotes", () => {
       "Replying to BusyBoy: Please confirm the launch checklist.",
     );
     expect(snippetFromText("a".repeat(120)).endsWith("…")).toBe(true);
+  });
+
+  it("treats stored quote fields as plain text", () => {
+    const quote = parseReplyQuote({
+      messageId: "m1",
+      author: "<img src=x onerror=alert(1)>",
+      snippet: "Hello\u0000world",
+      content: "<script>alert(1)</script> keep this",
+    });
+    expect(quote?.author).toBe("BusyBoy");
+    expect(quote?.snippet).toBe("Helloworld");
+    expect(quote?.content).toBe("<script>alert(1)</script> keep this");
+  });
+});
+
+describe("chat hrefs", () => {
+  it("allows in-app paths and http(s) links only", () => {
+    expect(safeChatHref("/tasks/12")).toBe("/tasks/12");
+    expect(safeChatHref("https://github.com/devjiwonchoi/busyboy-alpha/pull/22")).toBe(
+      "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+    );
+    expect(safeChatHref("javascript:alert(1)")).toBeUndefined();
+    expect(safeChatHref("data:text/html,hi")).toBeUndefined();
+    expect(safeChatHref("//evil.example")).toBeUndefined();
   });
 });
 

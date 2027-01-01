@@ -1,5 +1,6 @@
 import { applyIrreversibleDecision } from "@/lib/agent/irreversible";
 import { formatErrorForUser } from "@/lib/format-error";
+import { isTrustedMutationOrigin } from "@/lib/request-origin";
 import { withAuth } from "@/lib/with-auth";
 import { z } from "zod";
 
@@ -12,6 +13,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   return withAuth(request, async (user) => {
+    if (!isTrustedMutationOrigin(request)) {
+      return Response.json({ error: "Forbidden" }, { status: 403 });
+    }
     const { id } = await context.params;
     const json = await request.json().catch(() => null);
     const parsed = schema.safeParse(json);
