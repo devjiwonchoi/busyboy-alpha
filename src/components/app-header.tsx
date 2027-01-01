@@ -57,7 +57,7 @@ export function AppHeader({
           type="button"
           data-testid="open-menu"
           aria-label={menuLabel}
-          className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ui-foreground)]"
+          className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ui-foreground)] md:hidden"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={onMenu}
         >

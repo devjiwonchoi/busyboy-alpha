@@ -1258,8 +1258,13 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           : "Message Jarvis…";
 
   function handleBack() {
-    if (view === "detail" && selectedTask?.projectId) {
-      router.push(`/projects/${selectedTask.projectId}`);
+    const projectId = selectedTask?.projectId;
+    if (
+      view === "detail" &&
+      projectId &&
+      projects.some((project) => project.id === projectId)
+    ) {
+      router.push(`/projects/${projectId}`);
       return;
     }
     if (view === "project" || view === "detail") {

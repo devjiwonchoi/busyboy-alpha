@@ -69,6 +69,9 @@ async function shot(
     fullPage: options?.fullPage ?? true,
     scale: options?.scale,
   } as const;
+  await page
+    .addStyleTag({ content: "nextjs-portal{display:none!important}" })
+    .catch(() => undefined);
   try {
     fs.mkdirSync(artifacts, { recursive: true });
     await page.screenshot({
@@ -1548,7 +1551,14 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByTestId("app-header-title")).toHaveText(project);
     await expect(page.getByTestId("project-back")).toBeVisible();
+    await expect(page.getByTestId("project-goal")).toBeVisible({ timeout: 45_000 });
     await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("project-task-row").first().click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("detail-back")).toBeVisible();
+    await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
+    await page.getByTestId("detail-back").click();
+    await expect(page.getByTestId("project-screen")).toBeVisible();
     await page.getByTestId("project-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await page.getByTestId("tasks-back").click();
@@ -1595,7 +1605,8 @@ test.describe("mobile chat 390x844", () => {
     await holdTasksMatching(page, slow);
 
     await openMenu(page);
-    await shot(page, "after-02-drawer-open.png", { fullPage: false, scale: "css" });
+    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await shot(page, "after-02-drawer-open.png", { fullPage: false });
     await closeMenu(page);
     await shot(page, "after-01-chat-home.png", { fullPage: false, scale: "css" });
   });

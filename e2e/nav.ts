@@ -1,17 +1,31 @@
 import { expect, type Page } from "@playwright/test";
 
+async function drawerWidth(page: Page) {
+  const drawer = page.getByTestId("app-drawer");
+  if ((await drawer.count()) === 0) return 0;
+  return (await drawer.boundingBox())?.width ?? 0;
+}
+
 export async function openMenu(page: Page) {
   const drawer = page.getByTestId("app-drawer");
-  if (await drawer.isVisible().catch(() => false)) return;
-  await page.getByTestId("open-menu").click();
-  await expect(drawer).toBeVisible();
+  if ((await drawerWidth(page)) < 200) {
+    if ((await drawer.count()) === 0) {
+      await page.getByTestId("open-menu").click();
+    }
+    await expect(drawer).toBeVisible();
+    await expect(page.getByTestId("drawer-jarvis")).toBeVisible();
+    await expect.poll(async () => drawerWidth(page)).toBeGreaterThan(200);
+    await expect
+      .poll(async () => (await drawer.boundingBox())?.x ?? -999)
+      .toBeGreaterThanOrEqual(0);
+  }
 }
 
 export async function closeMenu(page: Page) {
   const drawer = page.getByTestId("app-drawer");
-  if (!(await drawer.isVisible().catch(() => false))) return;
+  if ((await drawer.count()) === 0) return;
   await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
+  await expect(drawer).toHaveCount(0);
 }
 
 export async function openSettings(page: Page) {
