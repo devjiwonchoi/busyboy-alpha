@@ -1,4 +1,17 @@
 export const CLIENT_GET_TIMEOUT_MS = 12_000;
+/** List loads wait through a cold start instead of failing at the short GET budget. */
+export const CLIENT_LIST_TIMEOUT_MS = 30_000;
+
+export function isRetryableClientError(error: unknown): boolean {
+  const name = error instanceof Error ? error.name : "";
+  const message = error instanceof Error ? error.message.trim() : "";
+  return (
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    /signal timed out|timed out|aborted/i.test(message) ||
+    /failed to fetch|networkerror|load failed|network request failed/i.test(message)
+  );
+}
 
 export function friendlyClientError(error: unknown, fallback: string): string {
   const name = error instanceof Error ? error.name : "";

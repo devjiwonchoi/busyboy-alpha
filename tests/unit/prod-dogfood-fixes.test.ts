@@ -3,7 +3,11 @@ import "../helpers";
 import { GET as getProjects } from "@/app/api/projects/route";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { GET as getMessages } from "@/app/api/messages/route";
-import { friendlyClientError } from "@/lib/client-api";
+import {
+  CLIENT_LIST_TIMEOUT_MS,
+  friendlyClientError,
+  isRetryableClientError,
+} from "@/lib/client-api";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
@@ -91,6 +95,10 @@ describe("production dogfood regressions", () => {
     expect(friendlyClientError(new TypeError("Failed to fetch"), "Could not load tasks.")).toBe(
       "Could not load tasks. Try again.",
     );
+    expect(CLIENT_LIST_TIMEOUT_MS).toBeGreaterThan(12_000);
+    expect(isRetryableClientError(timeout)).toBe(true);
+    expect(isRetryableClientError(new TypeError("Failed to fetch"))).toBe(true);
+    expect(isRetryableClientError(new Error("Could not load tasks."))).toBe(false);
   });
 
   it("strips markdown markers from plain-text labels", () => {

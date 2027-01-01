@@ -1046,7 +1046,8 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("usage-today")).toContainText("$");
     await expect(page.getByTestId("usage-by-model")).toContainText("mock/busyboy");
     await shot(page, "mobile_usage_panel.png", { fullPage: false, scale: "css" });
-    await page.getByTestId("usage-back").click();
+    await openMenu(page);
+    await page.getByTestId("drawer-busyboy").click();
     await expect(page).toHaveURL(/\/$/);
 
     const goal = `Draft a usage packing list usage${Date.now()}`;
@@ -1214,10 +1215,15 @@ test.describe("mobile chat 390x844", () => {
     await openSettings(page);
     await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
-    await expect(page.getByTestId("settings-back")).toBeVisible();
+    await expect(page.getByTestId("open-menu")).toBeVisible();
+    await expect(page.getByTestId("settings-back")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByTestId("settings-memory-link")).toBeVisible();
+    await expect(page.getByTestId("settings-usage-link")).toBeVisible();
     await expect(page.getByText("Main router model")).toBeVisible();
     await expect(page.getByText("Worker model")).toBeVisible();
+    await expect(page.getByTestId("main-model-option")).toHaveCount(0);
+    await page.getByTestId("main-model-toggle").click();
 
     const sonnet = page
       .getByTestId("main-model-option")
@@ -1231,6 +1237,7 @@ test.describe("mobile chat 390x844", () => {
     await page.reload();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await page.getByTestId("main-model-toggle").click();
     await expect(
       page
         .getByTestId("main-model-option")
@@ -1343,7 +1350,11 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await page.getByTestId("tasks-back").click();
+    await expect(page.getByTestId("open-menu")).toBeVisible();
+    await expect(page.getByTestId("tasks-back")).toHaveCount(0);
+    await expect(page.getByTestId("app-header-title")).toHaveText("Tasks");
+    await openMenu(page);
+    await page.getByTestId("drawer-busyboy").click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
   });
@@ -1790,6 +1801,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-back")).toHaveCount(0);
     await page.getByTestId("settings-link").click();
-    await expect(page.getByTestId("settings-back")).toBeVisible();
+    await expect(page.getByTestId("settings-back")).toHaveCount(0);
+    await expect(page.getByTestId("open-menu")).toBeHidden();
   });
 });
