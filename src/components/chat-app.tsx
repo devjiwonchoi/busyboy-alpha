@@ -306,13 +306,31 @@ export function ChatApp({
           stats?: { activeProjects: number; working: number; needsYou: number };
         };
         if (epoch !== tasksEpoch.current) return false;
-        setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        setTasks((current) => {
+          const incoming = Array.isArray(data.tasks) ? data.tasks : [];
+          return incoming.map((task) => {
+            const prev = current.find((row) => row.id === task.id);
+            if (!prev) return task;
+            return {
+              ...prev,
+              ...task,
+              stepProgress: task.stepProgress ?? prev.stepProgress,
+              checks: task.checks ?? prev.checks,
+              needsYouAction: task.needsYouAction ?? prev.needsYouAction,
+              recoveryState: task.recoveryState ?? prev.recoveryState,
+              recoveryNote: task.recoveryNote ?? prev.recoveryNote,
+            };
+          });
+        });
         setTaskNeedsYou(Array.isArray(data.needsYou) ? data.needsYou : []);
         setProjects(Array.isArray(projectData.projects) ? projectData.projects : []);
         setNeedsYouItems(projectData.needsYou ?? []);
         setProjectStats(projectData.stats ?? null);
         setTasksError(null);
         setTasksReady(true);
+        if (pathname.startsWith("/tasks/") && pathname !== "/tasks") {
+          setDetailNonce((value) => value + 1);
+        }
         return true;
       };
       try {
@@ -339,7 +357,7 @@ export function ChatApp({
       }
     });
     return tasksRefreshInFlight.current;
-  }, [headers, setNeedsYouItems, setProjectStats, setProjects, setTasks, setTasksError, setTasksReady]);
+  }, [headers, pathname, setNeedsYouItems, setProjectStats, setProjects, setTasks, setTasksError, setTasksReady]);
 
   useEffect(() => {
     refreshTasksRef.current = refreshTasks;
@@ -1254,7 +1272,7 @@ export function ChatApp({
   const isTasksPage = pathname === "/tasks";
   const pushed = view !== "chat";
   const topLevelPage = view === "chat" || isTasksPage;
-  const showHeaderBack = pushed && !topLevelPage;
+  const showHeaderBack = pushed && !topLevelPage && view !== "detail";
   const headerTitle = view === "chat" ? "BusyBoy" : "";
   const headerBackHref =
     view === "project" || view === "detail"

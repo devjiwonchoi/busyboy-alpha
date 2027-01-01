@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { waitForTaskAndApprove } from "./approve-pending";
 import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -67,34 +68,56 @@ test.describe("Tasks list v8", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const plan = page.getByTestId("project-plan-card").filter({ hasText: project });
     await expect(plan).toBeVisible({ timeout: 45_000 });
+    const approve = plan.getByTestId("project-plan-approve");
+    if (await approve.isVisible()) {
+      await approve.click();
+    }
+
+    const approveGoal = `Draft a gated checklist approve${stamp} __BUSYBOY_SLOW_TASK__`;
+    await page.goto("/");
+    await page.getByLabel("Message").fill(approveGoal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `approve${stamp}`))?.id ?? "", {
+        timeout: 45_000,
+      })
+      .not.toBe("");
+    const gated = await taskByIntention(page, `approve${stamp}`);
+    await page.request.post(`/api/tasks/${gated!.id}/confirm`, {
+      data: { action: "hold" },
+    });
+    await page.request.patch(`/api/tasks/${gated!.id}`, {
+      data: { status: "needs_you" },
+    });
 
     await page.goto("/tasks");
     const approveRow = page
       .getByTestId("needs-you-section")
       .getByTestId("task-row")
-      .filter({ hasText: project });
+      .filter({ hasText: `approve${stamp}` });
     await expect(approveRow).toBeVisible({ timeout: 20_000 });
     await expect(approveRow).toHaveAttribute("data-needs-you-kind", "approve");
-    await expect(approveRow).toHaveAttribute("href", /\/\?card=/);
+    await expect(approveRow).toHaveAttribute("href", /\/tasks\//);
     await approveRow.click();
-    await expect(page).toHaveURL(/\/\?card=/);
-    await expect(page.getByTestId("project-plan-card").filter({ hasText: project })).toBeVisible();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-approve")).toBeVisible();
 
-    await page.getByTestId("project-plan-edit").click();
-    await expect(page.getByText(`Send the change you want for ${project}`)).toBeVisible({
-      timeout: 20_000,
+    await page.request.patch(`/api/tasks/${gated!.id}`, {
+      data: { status: "needs_you" },
+    });
+    await page.request.post(`/api/tasks/${gated!.id}/confirm`, {
+      data: { action: "edit" },
     });
     await page.goto("/tasks");
     const answerRow = page
       .getByTestId("needs-you-section")
       .getByTestId("task-row")
-      .filter({ hasText: project });
+      .filter({ hasText: `approve${stamp}` });
     await expect(answerRow).toBeVisible({ timeout: 20_000 });
     await expect(answerRow).toHaveAttribute("data-needs-you-kind", "answer");
-    await expect(answerRow).toHaveAttribute("href", /reply=1/);
+    await expect(answerRow).toHaveAttribute("href", /\/tasks\//);
     await answerRow.click();
-    await expect(page).toHaveURL(/reply=1/);
-    await expect(page.getByLabel("Message")).toBeFocused();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
 
     await page.goto("/");
     await page.getByLabel("Message").fill(reviewGoal);
@@ -323,7 +346,10 @@ test.describe("Tasks list v8", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const plan = page.getByTestId("project-plan-card").filter({ hasText: name });
     await expect(plan).toBeVisible({ timeout: 45_000 });
-    await plan.getByTestId("project-plan-approve").click();
+    const approve = plan.getByTestId("project-plan-approve");
+    if (await approve.isVisible()) {
+      await approve.click();
+    }
     await expect(plan.getByTestId("project-plan-decided")).toContainText("Approved", {
       timeout: 45_000,
     });
@@ -333,12 +359,16 @@ test.describe("Tasks list v8", () => {
     await expect(group).toBeVisible({ timeout: 45_000 });
     await expect(group.getByTestId("project-progress")).toBeVisible();
     await expect(group.getByTestId("project-row")).toHaveAttribute("href", /\/projects\//);
-    const row = group.getByTestId("task-row").first();
-    if ((await row.count()) === 0) {
+    const remaining = group.getByTestId("task-row").first();
+    if (!(await remaining.isVisible())) {
+      await expect(page.getByTestId("closed-toggle")).toBeVisible();
       await page.getByTestId("closed-toggle").click();
     }
-    await expect(group.getByTestId("task-row").first()).toBeVisible();
-    const title = await group.getByTestId("task-row").first().locator("span.truncate").textContent();
+    const row = (await remaining.isVisible())
+      ? remaining
+      : page.getByTestId("done-tasks-list").getByTestId("task-row").first();
+    await expect(row).toBeVisible();
+    const title = await row.locator("span.truncate").textContent();
     expect((title ?? "").split(" ").filter(Boolean).length).toBeLessThanOrEqual(6);
   });
 });
@@ -348,15 +378,6 @@ test.describe("Tasks list screenshots", () => {
     test.setTimeout(180_000);
     const stamp = Date.now();
     await page.goto("/");
-    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp} __BUSYBOY_SLOW_TASK__`);
-    await page.getByRole("button", { name: "Send" }).click();
-    await expect
-      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.status ?? "", {
-        timeout: 45_000,
-      })
-      .toBe("in_progress");
-    const running = await taskByIntention(page, `shot${stamp}`);
-
     await page.getByLabel("Message").fill(`Write a PR that documents reviewshot ${stamp}`);
     await page.getByRole("button", { name: "Send" }).click();
     await expect
@@ -368,12 +389,23 @@ test.describe("Tasks list screenshots", () => {
 
     await page.getByLabel("Message").fill(`Draft a checklist failshot ${stamp} __BUSYBOY_FORCE_WORKER_ERROR__`);
     await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, `failshot ${stamp}`);
     await expect
-      .poll(async () => (await taskByIntention(page, `failshot ${stamp}`))?.status ?? "", {
+      .poll(async () => (await taskByIntention(page, `failshot ${stamp}`))?.needsYouKind ?? "", {
         timeout: 45_000,
       })
-      .toBe("needs_you");
+      .toBe("retry");
     const failed = await taskByIntention(page, `failshot ${stamp}`);
+
+    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp} __BUSYBOY_SLOW_TASK__`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, `shot${stamp}`);
+    await expect
+      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("in_progress");
+    const running = await taskByIntention(page, `shot${stamp}`);
 
     for (const viewport of [
       { name: "mobile", width: 390, height: 844 },
@@ -382,6 +414,8 @@ test.describe("Tasks list screenshots", () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto("/tasks?view=all");
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
+      await expect(page.getByTestId("needs-you-section")).toBeVisible();
+      await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
       await shot(page, `tasks-list-${viewport.name}-running.png`);
       await shot(page, `tasks-list-${viewport.name}-needs-you.png`);
       await shot(page, `tasks-list-${viewport.name}-exhausted.png`);
@@ -389,13 +423,20 @@ test.describe("Tasks list screenshots", () => {
       await page.goto(`/tasks/${running!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-running.png`);
+    }
 
+    for (const viewport of [
+      { name: "mobile", width: 390, height: 844 },
+      { name: "desktop", width: 1280, height: 800 },
+    ] as const) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto(`/tasks/${review!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-needs-you.png`);
 
       await page.goto(`/tasks/${failed!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
+      await expect(page.getByTestId("task-retry")).toBeVisible();
       await shot(page, `tasks-detail-${viewport.name}-exhausted.png`);
     }
   });

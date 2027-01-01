@@ -37,6 +37,7 @@ function stepStatusFor(input: {
 }): TaskStepStatus {
   if (input.taskStatus === "done" || input.taskStatus === "ready_for_review") return "done";
   if (input.index < input.currentStep) return "done";
+  if (input.failed && input.index === input.currentStep) return "failed";
   if (input.index > input.currentStep) return "pending";
   if (input.failed) return "failed";
   if (input.stalled) return "stalled";

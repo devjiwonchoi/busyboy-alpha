@@ -132,8 +132,11 @@ export function TaskDetail({
   const prLink = parseGithubPullUrl(task.prUrl);
   const recovering = task.recoveryState === "recovering";
   const failed =
-    String(task.status) === "failed" || (status === "needs_you" && canRetryTask(task));
-  const stalled = Boolean(task.stalled) && !failed;
+    String(task.status) === "failed" ||
+    (status === "needs_you" && canRetryTask(task)) ||
+    task.needsYouAction?.type === "retry" ||
+    task.needsYouAction?.type === "reconnect_github";
+  const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
   const lifecycle = loopStepperIndex(task.loopPhase, status);
   const steps =
     task.stepProgress && task.stepProgress.length > 0
@@ -145,11 +148,13 @@ export function TaskDetail({
           status:
             status === "done" || index < task.currentStep
               ? "done"
-              : index === task.currentStep && status === "in_progress"
-                ? stalled
-                  ? "stalled"
-                  : "running"
-                : "pending",
+              : failed && index === task.currentStep
+                ? "failed"
+                : index === task.currentStep && status === "in_progress"
+                  ? stalled
+                    ? "stalled"
+                    : "running"
+                  : "pending",
           recoveryNote: null,
         }));
   const checks =
@@ -402,7 +407,10 @@ export function TaskDetail({
           )}
 
           <details data-testid="task-more" className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]">
+            <summary
+              data-testid="task-more-toggle"
+              className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]"
+            >
               More
               <RowChevron />
             </summary>

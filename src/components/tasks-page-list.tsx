@@ -239,7 +239,14 @@ export function TasksPageList({
         (task.listSection === "stalled" || task.listSection === "running") &&
         !needsYouTaskIds.has(task.id),
     );
-    return { groups: groups.filter((group) => group.tasks.length > 0), other };
+    return {
+      groups: groups.filter(
+        (group) =>
+          group.tasks.length > 0 ||
+          classified.some((task) => task.projectId === group.project.id),
+      ),
+      other,
+    };
   }, [classified, listedProjectIds, needsYouTaskIds, projects]);
 
   return (
