@@ -34,6 +34,14 @@ import {
   formatQuotedUserMessage,
   replyQuoteFromPayload,
 } from "../reply-quote";
+import { messageHasChatReply } from "../reply-progress";
+import {
+  createTurnDeadline,
+  isTurnDeadlineError,
+  mainTurnBudgetMs,
+  runWithTurnDeadline,
+} from "./turn-deadline";
+import { STALE_REPLY_ERROR } from "../stale-replies";
 
 const RECENT_MESSAGE_LIMIT = 12;
 
@@ -117,21 +125,67 @@ const COPY = {
     "To start the task, approve it on the confirmation card or type that you approve.",
 };
 
-export async function runMainRouter(userId: string, messageId: string) {
+export async function runMainRouter(
+  userId: string,
+  messageId: string,
+  options?: { continued?: boolean },
+) {
   return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
     runWithSharedModelFallback(() =>
-      runWithUserModels(userId, "main", () => runMainRouterInContext(userId, messageId)),
+      runWithUserModels(userId, "main", () =>
+        runMainRouterInContext(userId, messageId, options?.continued === true),
+      ),
     ),
   );
 }
 
-async function runMainRouterInContext(userId: string, messageId: string) {
+async function insertMainErrorReply(
+  userId: string,
+  message: {
+    id: string;
+    tainted?: boolean | null;
+  },
+  history: StoredHistoryMessage[],
+  error: unknown,
+  extraPayload?: Record<string, unknown>,
+) {
+  const db = createScopedDb(userId);
+  const formatted = formatErrorForUser(error);
+  const window = recentWindow(history, message.id);
+  const stored = await db.listMessageAttachments(message.id);
+  const latest = await db.getMessage(message.id);
+  await db.insertMessage({
+    role: "assistant",
+    kind: "error",
+    content: formatted.content,
+    tainted:
+      latest?.tainted === true ||
+      message.tainted === true ||
+      stored.length > 0 ||
+      window.some((row) => row.tainted === true),
+    payload: withInReplyTo(message.id, {
+      errorName: formatted.errorName,
+      statusCode: formatted.statusCode ?? null,
+      message: formatted.message,
+      ...extraPayload,
+    }),
+  });
+}
+
+async function runMainRouterInContext(
+  userId: string,
+  messageId: string,
+  continued: boolean,
+) {
   const db = createScopedDb(userId);
   const message = await db.getMessage(messageId);
   if (!message) return;
   if (message.thread && message.thread !== "main") return;
 
   const history = await db.listMainMessages();
+  if (messageHasChatReply(history, message.id)) return;
+
+  const deadline = createTurnDeadline(mainTurnBudgetMs(continued));
   try {
     const { getSharedCreditStatus, insertSharedCreditCapChatMessage } = await import(
       "../shared-credit"
@@ -146,8 +200,12 @@ async function runMainRouterInContext(userId: string, messageId: string) {
       return;
     }
     await insertReplyProgress(userId, message.id, "thinking");
-    await routeMainMessage(userId, message, history);
+    await runWithTurnDeadline(deadline, () =>
+      routeMainMessage(userId, message, history),
+    );
   } catch (error) {
+    const latestHistory = await db.listMainMessages();
+    if (messageHasChatReply(latestHistory, message.id)) return;
     const { isSharedCreditCapError, insertSharedCreditCapChatMessage } = await import(
       "../shared-credit"
     );
@@ -159,30 +217,37 @@ async function runMainRouterInContext(userId: string, messageId: string) {
       });
       return;
     }
+    if (isTurnDeadlineError(error) || deadline.expired()) {
+      if (!continued) {
+        try {
+          const { continueMainTurnInBackground } = await import("./continue-main-turn");
+          await continueMainTurnInBackground(userId, message.id);
+          return;
+        } catch (handoffError) {
+          console.error("[busyboy] Failed to continue Main turn", handoffError);
+        }
+      }
+      try {
+        await insertMainErrorReply(
+          userId,
+          message,
+          latestHistory,
+          new Error(STALE_REPLY_ERROR),
+          { staleReply: true, recovery: "resend" },
+        );
+      } catch (insertError) {
+        console.error("[busyboy] Failed to write Main timeout reply", insertError);
+      }
+      return;
+    }
     console.error("[busyboy] Main router failed", error);
-    const formatted = formatErrorForUser(error);
     try {
-      const window = recentWindow(history, message.id);
-      const stored = await db.listMessageAttachments(message.id);
-      const latest = await db.getMessage(message.id);
-      await db.insertMessage({
-        role: "assistant",
-        kind: "error",
-        content: formatted.content,
-        tainted:
-          latest?.tainted === true ||
-          message.tainted === true ||
-          stored.length > 0 ||
-          window.some((row) => row.tainted === true),
-        payload: withInReplyTo(message.id, {
-          errorName: formatted.errorName,
-          statusCode: formatted.statusCode ?? null,
-          message: formatted.message,
-        }),
-      });
+      await insertMainErrorReply(userId, message, history, error);
     } catch (insertError) {
       console.error("[busyboy] Failed to write Main error reply", insertError);
     }
+  } finally {
+    deadline.dispose();
   }
 }
 
@@ -237,6 +302,8 @@ async function routeMainMessage(
     historyTainted,
     inFlightUserMessages: inFlightUserMessages(history, message.id),
   });
+  const latestHistory = await db.listMainMessages();
+  if (messageHasChatReply(latestHistory, message.id)) return;
   const reply = loop.toolErrors.length
     ? [loop.text, ...loop.toolErrors.filter((error) => !loop.text.includes(error))]
         .filter(Boolean)
