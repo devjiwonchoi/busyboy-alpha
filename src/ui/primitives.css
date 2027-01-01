@@ -213,3 +213,6 @@
   .hide-desktop { display: none !important; }
   .only-desktop { display: flex !important; }
 }
+.skip-undo-toast {
+  bottom: calc(var(--ui-tap) + var(--ui-space-8));
+}

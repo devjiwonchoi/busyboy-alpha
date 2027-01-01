@@ -219,7 +219,7 @@ export function TaskDetail({
                   <MenuTrigger
                     data-testid="task-detail-overflow"
                     aria-label="Task actions"
-                    className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ui-foreground)]"
+                    className="inline-flex h-tap w-tap shrink-0 cursor-pointer items-center justify-center rounded-ui-lg text-foreground"
                     style={{ minHeight: 44, minWidth: 44 }}
                   >
                     <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -228,12 +228,12 @@ export function TaskDetail({
                       <circle cx="16" cy="10" r="1.8" fill="currentColor" />
                     </svg>
                   </MenuTrigger>
-                  <MenuContent className="z-50 min-w-40 rounded-xl bg-[var(--ui-background)] p-1 text-[var(--ui-foreground)] shadow-lg">
+                  <MenuContent className="z-50 rounded-ui-lg bg-background p-1 text-foreground shadow-lg">
                     {onCancel && status !== "canceled" && status !== "done" ? (
                       <MenuItem
                         value="cancel"
                         data-testid="task-detail-cancel"
-                        className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm"
+                        className="flex min-h-tap cursor-pointer items-center rounded-ui-lg px-3 text-ui-body"
                       >
                         Cancel
                       </MenuItem>
@@ -242,7 +242,7 @@ export function TaskDetail({
                       <MenuItem
                         value="delete"
                         data-testid="task-detail-delete"
-                        className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm text-[var(--ui-destructive)]"
+                        className="flex min-h-tap cursor-pointer items-center rounded-ui-lg px-3 text-ui-body text-destructive"
                       >
                         Delete
                       </MenuItem>
@@ -351,8 +351,8 @@ export function TaskDetail({
 
           {isTaskResearchBrief(task.researchBrief) ? (
             <section data-testid="task-research-brief">
-              <h2 className="mb-2 text-[17px] leading-6 font-bold">Research</h2>
-              <p className="text-[15px] leading-[22px]">{task.researchBrief.summary}</p>
+              <h2 className="mb-2 text-ui-section font-ui-strong">Research</h2>
+              <p className="text-ui-body">{task.researchBrief.summary}</p>
               {task.researchBrief.sources.length > 0 ? (
                 <ul className="mt-2 flex flex-col gap-1">
                   {task.researchBrief.sources.map((source) => {
@@ -364,12 +364,12 @@ export function TaskDetail({
                             href={href}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-[14px] text-[var(--ui-foreground)] underline"
+                            className="text-ui-meta text-foreground underline"
                           >
                             {source.title}
                           </a>
                         ) : (
-                          <span className="text-[14px] text-[var(--ui-foreground)]">
+                          <span className="text-ui-meta text-foreground">
                             {source.title}
                           </span>
                         )}
@@ -379,14 +379,14 @@ export function TaskDetail({
                 </ul>
               ) : null}
               {task.researchBrief.findings.length > 0 ? (
-                <ul className="mt-2 list-disc pl-5 text-[14px] leading-5">
+                <ul className="mt-2 list-disc pl-6 text-ui-meta">
                   {task.researchBrief.findings.map((finding) => (
                     <li key={finding}>{finding}</li>
                   ))}
                 </ul>
               ) : null}
               {task.researchBrief.practices.length > 0 ? (
-                <ul className="mt-2 list-disc pl-5 text-[14px] leading-5">
+                <ul className="mt-2 list-disc pl-6 text-ui-meta">
                   {task.researchBrief.practices.map((practice) => (
                     <li key={practice}>{practice}</li>
                   ))}
@@ -661,20 +661,20 @@ export function TaskDetail({
           if (!open) setConfirmDelete(false);
         }}
       >
-        <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
+        <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
         <DialogContent
           data-testid="task-detail-delete-confirm"
-          className="fixed inset-x-4 top-1/3 z-50 mx-auto flex w-full max-w-[360px] flex-col gap-4 rounded-2xl bg-[var(--ui-background)] p-4 text-[var(--ui-foreground)] shadow-lg"
+          className="fixed inset-x-4 top-1/3 z-50 mx-auto flex w-full max-w-ui-page flex-col gap-4 rounded-ui-lg bg-background p-4 text-foreground shadow-lg"
         >
-          <DialogTitle className="text-lg font-semibold">Delete this task?</DialogTitle>
-          <p className="text-sm text-[var(--ui-muted-foreground)]">
+          <DialogTitle className="text-ui-section font-ui-strong">Delete this task?</DialogTitle>
+          <p className="text-ui-body text-muted-foreground">
             It will disappear from your lists.
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               data-testid="task-detail-delete-keep"
-              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-muted)] text-sm font-medium"
+              className="min-h-tap flex-1 cursor-pointer rounded-ui-lg bg-muted text-ui-body font-ui-strong"
               style={{ minHeight: 44 }}
               onClick={() => setConfirmDelete(false)}
             >
@@ -683,7 +683,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-detail-delete-confirm-button"
-              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-destructive)] text-sm font-medium text-[var(--ui-background)]"
+              className="min-h-tap flex-1 cursor-pointer rounded-ui-lg bg-destructive text-ui-body font-ui-strong text-background"
               style={{ minHeight: 44 }}
               onClick={() => {
                 setConfirmDelete(false);

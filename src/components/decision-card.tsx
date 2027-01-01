@@ -124,7 +124,7 @@ export function DecisionCard({
               <button
                 type="button"
                 data-testid="decision-reply"
-                className="inline-flex min-h-11 min-w-11 items-center rounded-xl px-3 text-sm font-medium text-[var(--ui-foreground)]"
+                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-foreground"
                 onClick={onReply}
               >
                 Reply
@@ -134,7 +134,7 @@ export function DecisionCard({
               <button
                 type="button"
                 data-testid="decision-skip"
-                className="inline-flex min-h-11 min-w-11 items-center rounded-xl px-3 text-sm font-medium text-[var(--ui-muted-foreground)]"
+                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-muted-foreground"
                 onClick={onSkip}
               >
                 Skip

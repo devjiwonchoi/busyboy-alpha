@@ -508,20 +508,20 @@ export function TasksPageList({
           if (!open) setPendingDeleteId(null);
         }}
       >
-        <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
+        <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
         <DialogContent
           data-testid="task-delete-confirm"
-          className="fixed inset-x-4 top-1/3 z-50 mx-auto flex w-full max-w-[360px] flex-col gap-4 rounded-2xl bg-[var(--ui-background)] p-4 text-[var(--ui-foreground)] shadow-lg"
+          className="fixed inset-x-4 top-1/3 z-50 mx-auto flex w-full max-w-ui-page flex-col gap-4 rounded-ui-lg bg-background p-4 text-foreground shadow-lg"
         >
-          <DialogTitle className="text-lg font-semibold">Delete this task?</DialogTitle>
-          <p className="text-sm text-[var(--ui-muted-foreground)]">
+          <DialogTitle className="text-ui-section font-ui-strong">Delete this task?</DialogTitle>
+          <p className="text-ui-body text-muted-foreground">
             It will disappear from your lists.
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               data-testid="task-delete-cancel"
-              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-muted)] text-sm font-medium"
+              className="min-h-tap flex-1 cursor-pointer rounded-ui-lg bg-muted text-ui-body font-ui-strong"
               style={{ minHeight: 44 }}
               onClick={() => setPendingDeleteId(null)}
             >
@@ -530,7 +530,7 @@ export function TasksPageList({
             <button
               type="button"
               data-testid="task-delete-confirm-button"
-              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-destructive)] text-sm font-medium text-[var(--ui-background)]"
+              className="min-h-tap flex-1 cursor-pointer rounded-ui-lg bg-destructive text-ui-body font-ui-strong text-background"
               style={{ minHeight: 44 }}
               onClick={() => {
                 if (pendingDeleteId) void deleteTask(pendingDeleteId);

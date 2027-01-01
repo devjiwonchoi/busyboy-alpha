@@ -38,7 +38,7 @@ function SkipButton({ onSkip }: { onSkip: () => void }) {
       data-testid="needs-you-skip"
       aria-label="Skip"
       title="Skip"
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ui-muted-foreground)]"
+      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg text-muted-foreground"
       style={{ minHeight: 44, minWidth: 44 }}
       onClick={(event) => {
         event.stopPropagation();

@@ -50,7 +50,7 @@ export function TaskRowActions({
         data-status={status}
         data-section={section}
         data-needs-you-kind={needsYouKind}
-        className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
+        className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 py-2 hover:bg-pressed active:bg-pressed"
         onPointerDown={(event) => {
           startX.current = event.clientX;
           startY.current = event.clientY;
@@ -91,7 +91,7 @@ export function TaskRowActions({
           <button
             type="button"
             data-testid="task-row-cancel"
-            className="min-h-11 cursor-pointer rounded-lg bg-[var(--ui-muted)] px-3 text-sm font-medium text-[var(--ui-foreground)]"
+            className="min-h-tap cursor-pointer rounded-ui-lg bg-muted px-3 text-ui-body font-ui-strong text-foreground"
             style={{ minHeight: 44 }}
             onClick={() => {
               setOpen(false);
@@ -103,7 +103,7 @@ export function TaskRowActions({
           <button
             type="button"
             data-testid="task-row-delete"
-            className="min-h-11 cursor-pointer rounded-lg bg-[var(--ui-destructive)] px-3 text-sm font-medium text-[var(--ui-background)]"
+            className="min-h-tap cursor-pointer rounded-ui-lg bg-destructive px-3 text-ui-body font-ui-strong text-background"
             style={{ minHeight: 44 }}
             onClick={() => {
               setOpen(false);

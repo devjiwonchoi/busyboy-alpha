@@ -2963,7 +2963,7 @@ function QuestionDecisionCard({
       onReply={onReply}
       onSkip={onSkip}
     >
-      <strong className="text-[16px]">{message.content}</strong>
+      <strong className="text-ui-body">{message.content}</strong>
     </DecisionCard>
   );
 }

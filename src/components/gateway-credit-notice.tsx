@@ -25,15 +25,15 @@ export function GatewayCreditNotice({
   const actionLabel = label?.trim() || fallback.label;
   const external = actionHref.startsWith("http");
   const className =
-    "inline-flex min-h-11 w-fit cursor-pointer items-center rounded-xl bg-[var(--ui-primary)] px-4 text-[15px] font-semibold text-[var(--ui-primary-foreground)] no-underline hover:opacity-90";
+    "inline-flex min-h-tap w-fit cursor-pointer items-center rounded-ui-lg bg-primary px-4 text-ui-body font-ui-strong text-primary-foreground no-underline hover:opacity-90";
 
   return (
     <section
       data-testid="gateway-credit-notice"
-      className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-3.5 py-3"
+      className="flex w-full min-w-0 flex-col gap-3 rounded-ui-lg border border-border bg-background px-3 py-3"
       role="alert"
     >
-      <p className="text-[16px] leading-[1.5] text-[var(--ui-foreground)]">{text}</p>
+      <p className="text-ui-body text-foreground">{text}</p>
       {external ? (
         <a
           href={actionHref}
