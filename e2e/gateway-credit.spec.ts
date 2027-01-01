@@ -22,5 +22,6 @@ test.describe("gateway 402 recovery 390x844", () => {
     await expect(action).toHaveAttribute("href", "/settings#ai-gateway-key");
     await action.click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
   });
 });
