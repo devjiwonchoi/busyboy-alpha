@@ -45,6 +45,7 @@ const baseURL = isUpgradeBaseSuite
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: ["**/evals/**"],
   testMatch: isAuthSuite
     ? /auth\.spec\.ts/
     : isAttachmentSuite
