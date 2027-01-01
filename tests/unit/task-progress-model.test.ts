@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkerForCriterion,
+  deriveNeedsYouAction,
+  loopStepperIndex,
+  splitEndStateChecks,
+} from "@/lib/task-progress-model";
+
+describe("task progress model", () => {
+  it("splits end-state text into check rows", () => {
+    expect(
+      splitEndStateChecks("It should run the app locally. It should be easy to follow."),
+    ).toEqual(["It should run the app locally.", "It should be easy to follow."]);
+  });
+
+  it("marks human checks from the criterion text", () => {
+    expect(checkerForCriterion("It should run the app locally.")).toBe("auto");
+    expect(checkerForCriterion("It should be easy to follow.")).toBe("human");
+  });
+
+  it("maps loop phases onto the five stepper labels", () => {
+    expect(loopStepperIndex("align", "needs_you")).toBe(0);
+    expect(loopStepperIndex("implement", "in_progress")).toBe(1);
+    expect(loopStepperIndex("monitor", "in_progress")).toBe(2);
+    expect(loopStepperIndex("ready_for_review", "ready_for_review")).toBe(3);
+    expect(loopStepperIndex("retro", "done")).toBe(4);
+  });
+
+  it("uses the structured recovery action label when present", () => {
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result: "GitHub access expired",
+        currentStep: 1,
+        needsYouAction: {
+          label: "Reconnect GitHub",
+          type: "reconnect_github",
+          payload: {},
+        },
+      })?.label,
+    ).toBe("Reconnect GitHub");
+  });
+});

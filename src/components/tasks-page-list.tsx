@@ -2,6 +2,7 @@
 
 import { FormError } from "@/components/form-error";
 import { NavLink } from "@/components/nav-link";
+import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import type { ProjectListItem, TaskListItem } from "@/components/tasks-list";
 import { taskHref } from "@/lib/app-routes";
 import {
@@ -44,25 +45,26 @@ function asEnriched(task: TasksPageItem): EnrichedListTask {
   return classifyListTask(task);
 }
 
+function sectionIcon(
+  section: "needs_you" | "stalled" | "running",
+  needsYouKind?: string | null,
+): StatusIconKind {
+  if (section === "stalled" || needsYouKind === "retry") return "failed";
+  if (section === "needs_you") return "stalled";
+  return "running";
+}
+
 function StatusDot({
   section,
+  needsYouKind,
 }: {
   section: "needs_you" | "stalled" | "running";
+  needsYouKind?: string | null;
 }) {
-  const color =
-    section === "needs_you"
-      ? "bg-[var(--ui-warning)]"
-      : section === "stalled"
-        ? "bg-[var(--ui-destructive)]"
-        : "bg-[var(--ui-running)]";
   return (
-    <span
-      aria-hidden
-      data-testid={`task-dot-${section}`}
-      className={`h-2 w-2 shrink-0 rounded-full ${color} ${
-        section === "running" ? "task-running-dot" : ""
-      }`}
-    />
+    <span data-testid={`task-dot-${section}`} className="flex h-5 w-5 items-center justify-center">
+      <StatusIcon kind={sectionIcon(section, needsYouKind)} />
+    </span>
   );
 }
 
@@ -83,16 +85,17 @@ function TaskRow({
         data-status={task.status}
         data-section={section}
         data-needs-you-kind={task.needsYouKind ?? undefined}
-        className="flex min-h-11 items-center gap-2.5 py-2"
+        className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
       >
         {section === "needs_you" || section === "stalled" || section === "running" ? (
-          <StatusDot section={section} />
+          <StatusDot section={section} needsYouKind={task.needsYouKind} />
         ) : (
-          <span className="h-2 w-2 shrink-0" aria-hidden />
+          <span className="h-5 w-5 shrink-0" aria-hidden />
         )}
         <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
           {task.shortTitle}
         </span>
+        <RowChevron />
       </NavLink>
     </li>
   );
@@ -320,12 +323,13 @@ export function TasksPageList({
                         data-task-id={row.taskId ?? row.id}
                         data-section="needs_you"
                         data-needs-you-kind={row.needsYouKind}
-                        className="flex min-h-11 items-center gap-2.5 py-2"
+                        className="tap-row -mx-2 flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))] active:bg-[color-mix(in_srgb,var(--ui-foreground)_8%,var(--ui-background))]"
                       >
-                        <StatusDot section="needs_you" />
+                        <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
                         <span className="min-w-0 flex-1 truncate text-[15px] leading-5">
                           {row.shortTitle}
                         </span>
+                        <RowChevron />
                       </NavLink>
                     </li>
                   ))}

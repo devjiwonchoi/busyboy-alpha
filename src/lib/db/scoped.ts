@@ -20,7 +20,9 @@ import {
   runner,
   streamMeta,
   taskEvents,
+  taskChecks,
   taskRetros,
+  taskSteps,
   tasks,
   usageLogs,
   user,
@@ -556,10 +558,15 @@ export function createScopedDb(userId: string) {
         needsYouAction: null,
         shortTitle: normalizeShortTitle(input.shortTitle, input),
         prState: null,
+        recoveryState: null,
+        recoveryNote: null,
+        needsYouAction: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
       await db.insert(tasks).values(row);
+      const { syncTaskProgress } = await import("../task-progress");
+      await syncTaskProgress(uid, row.id);
       return row;
     },
 
@@ -610,6 +617,9 @@ export function createScopedDb(userId: string) {
         } | null;
         shortTitle: string | null;
         prState: string | null;
+        recoveryState: string | null;
+        recoveryNote: string | null;
+        needsYouAction: import("./schema").NeedsYouAction | null;
       }>,
     ) {
       const db = await getDb();
@@ -626,7 +636,30 @@ export function createScopedDb(userId: string) {
         .set(nextPatch)
         .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
         .returning();
-      return rows[0] ? hydrateTask(rows[0]) : null;
+      const row = rows[0] ? hydrateTask(rows[0]) : null;
+      if (row) {
+        const { syncTaskProgress } = await import("../task-progress");
+        await syncTaskProgress(uid, row.id);
+      }
+      return row;
+    },
+
+    async listTaskSteps(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskSteps)
+        .where(and(eq(taskSteps.userId, uid), eq(taskSteps.taskId, taskId)))
+        .orderBy(asc(taskSteps.sortOrder));
+    },
+
+    async listTaskChecks(taskId: string) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(taskChecks)
+        .where(and(eq(taskChecks.userId, uid), eq(taskChecks.taskId, taskId)))
+        .orderBy(asc(taskChecks.sortOrder));
     },
 
     async claimTaskFailure(taskId: string, result: string) {

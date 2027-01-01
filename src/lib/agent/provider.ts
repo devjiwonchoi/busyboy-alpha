@@ -22,7 +22,7 @@ export const classificationSchema = z.object({
 
 export const decompositionSchema = z.object({
   intention: z.string(),
-  short_title: z.string(),
+  short_title: z.string().nullable(),
   end_state: z.string(),
   steps: z.array(z.string()).min(1),
   priority: z.enum(TASK_PRIORITIES),
@@ -105,7 +105,7 @@ export function normalizeDecomposition(
 ): Decomposition {
   return {
     intention: value.intention,
-    short_title: normalizeShortTitle(value.short_title, {
+    short_title: normalizeShortTitle(value.short_title ?? undefined, {
       intention: value.intention,
       endState: value.end_state,
     }),

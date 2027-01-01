@@ -9,13 +9,22 @@ export const maxDuration = 30;
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
-    let rows;
-    let needsYou;
+    let rows: Awaited<ReturnType<typeof syncTasksForList>>["tasks"] = [];
+    let needsYou: Awaited<ReturnType<typeof syncTasksForList>>["needsYou"] = [];
     try {
       await reconcileUserTasks(user.id);
       const synced = await syncTasksForList(user.id);
       rows = synced.tasks;
-      needsYou = synced.needsYou;
+      needsYou = synced.needsYou.map((row) =>
+        row.taskId
+          ? {
+              ...row,
+              actionHref:
+                rows.find((task) => task.id === row.taskId)?.actionHref ??
+                row.actionHref,
+            }
+          : row,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not load tasks.";
       return Response.json(

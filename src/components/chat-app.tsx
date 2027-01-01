@@ -111,7 +111,7 @@ type TaskRow = TaskDetailModel & {
   projectId?: string | null;
   shortTitle?: string | null;
   listSection?: "needs_you" | "stalled" | "running" | "queued" | "done";
-  needsYouKind?: "review" | "approve" | "answer" | null;
+  needsYouKind?: "retry" | "review" | "approve" | "answer" | null;
   actionHref?: string;
   stalled?: boolean;
   prState?: string | null;
@@ -1565,6 +1565,8 @@ export function ChatApp({
             onStatus={(status) => void patchTask(selectedTask.id, { status })}
             onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
             onRetry={() => void retryTask(selectedTask.id)}
+            onApprove={() => void confirm(selectedTask.id, "approve")}
+            onEdit={() => void confirm(selectedTask.id, "edit")}
             retrying={retryingTaskId === selectedTask.id}
           />
         ) : null}

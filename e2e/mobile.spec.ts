@@ -267,6 +267,7 @@ test.describe("mobile chat 390x844", () => {
     try {
       await page.goto(`/tasks/${task!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
+      await page.getByTestId("task-more").locator("summary").click();
       await page.getByTestId("task-work-log-toggle").click();
       await expect(page.getByTestId("task-deliverable")).toContainText(
         "Forced worker failure",
@@ -462,6 +463,7 @@ test.describe("mobile chat 390x844", () => {
     expect(task?.result).toContain("README.md");
     expect(task?.result).toContain("Commands run:");
     await page.goto(`/tasks/${task!.refNumber}`);
+    await page.getByTestId("task-more").locator("summary").click();
     await expect(page.getByTestId("task-work-log")).toBeVisible();
     await page.getByTestId("task-work-log-toggle").click();
     await expect(page.getByTestId("task-deliverable").getByTestId("pr-link")).toBeVisible();
@@ -505,6 +507,7 @@ test.describe("mobile chat 390x844", () => {
     const task = payload.tasks.find((row) => row.intention.includes(goal));
     expect(task).toBeTruthy();
     await page.goto(`/tasks/${task!.refNumber}`);
+    await page.getByTestId("task-more").locator("summary").click();
     await page.getByTestId("task-work-log-toggle").click();
     await expect(page.getByTestId("task-work-log")).not.toContainText("browser_open");
     await expect(page.getByTestId("task-work-log")).not.toContainText("browser_screenshot");
@@ -971,6 +974,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page).toHaveURL(new RegExp(`/tasks/${parent!.refNumber}$`));
       await expect(page.getByTestId("task-detail")).toBeVisible();
       await expect(page.getByTestId("detail-back")).toBeVisible();
+      await page.getByTestId("task-more").locator("summary").click();
       await expect(page.getByTestId("task-ref")).toHaveText(`#${parent!.refNumber} Reference`);
       await expect(page.getByTestId("status-priority-line")).toBeVisible();
       await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
@@ -999,6 +1003,7 @@ test.describe("mobile chat 390x844", () => {
         await page.getByTestId("closed-toggle").click();
       }
       await parentRow.click();
+      await page.getByTestId("task-more").locator("summary").click();
       await page.getByTestId("status-picker").click();
       await page.getByRole("option", { name: "Done" }).click();
       await expect(page.getByTestId("status-picker")).toContainText("Done");
@@ -1264,6 +1269,7 @@ test.describe("mobile chat 390x844", () => {
 
     await row.click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
+    await page.getByTestId("task-more").locator("summary").click();
     await expect(page.getByTestId("status-picker")).toBeVisible();
     await expect(page.getByTestId("priority-picker")).toBeVisible();
     await expect(page.getByTestId("task-ref")).toHaveCount(1);

@@ -67,7 +67,7 @@ describe("tasks list data", () => {
     ).toBe(false);
   });
 
-  it("orders Needs you as review, approve, then answer", () => {
+  it("orders Needs you as retry, review, approve, then answer", () => {
     const rows = sortNeedsYouRows([
       {
         id: "a",
@@ -145,7 +145,7 @@ describe("tasks list data", () => {
       ],
     );
     expect(approve.needsYouKind).toBe("approve");
-    expect(approve.actionHref).toBe("/?card=card-3");
+    expect(approve.actionHref).toBe("/tasks/approve");
 
     const answer = classifyListTask(
       {
@@ -163,6 +163,6 @@ describe("tasks list data", () => {
       ],
     );
     expect(answer.needsYouKind).toBe("answer");
-    expect(answer.actionHref).toBe("/?card=question-4&reply=1");
+    expect(answer.actionHref).toBe("/tasks/answer");
   });
 });

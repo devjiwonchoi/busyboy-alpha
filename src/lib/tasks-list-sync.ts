@@ -120,6 +120,10 @@ export async function syncTasksForList(userId: string): Promise<{
     synced.push(next);
   }
 
+  const { syncTaskProgress } = await import("@/lib/task-progress");
+  for (const task of synced) {
+    await syncTaskProgress(userId, task.id);
+  }
   const classified = synced.map((task) =>
     classifyListTask(task, messages),
   );

@@ -7,6 +7,7 @@ import { recoveringState } from "@/lib/needs-you-action";
 import { TaskUpdateError, updateTaskFields } from "@/lib/task-updates";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { isTaskStalled } from "@/lib/tasks-list-data";
+import { syncTaskProgress } from "@/lib/task-progress";
 import { patchTaskSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
@@ -39,14 +40,19 @@ export async function GET(
     const attachments = await listPublicTaskAttachments(user.id, task.id);
     const screenshots = await listPublicTaskScreenshots(user.id, task.id);
     const events = await db.listTaskEvents(task.id);
+    const progress = await syncTaskProgress(user.id, task.id);
+    const fresh = (await db.getTask(task.id)) ?? task;
     return Response.json(
       {
         task: {
-          ...task,
+          ...fresh,
           attachments,
           screenshots,
-          recovering: recoveringState(task),
-          stalled: isTaskStalled(task),
+          recovering: recoveringState(fresh),
+          stalled: isTaskStalled(fresh),
+          stepProgress: progress?.steps ?? [],
+          checks: progress?.checks ?? [],
+          needsYouAction: fresh.needsYouAction ?? progress?.action ?? null,
         },
         parent,
         children,

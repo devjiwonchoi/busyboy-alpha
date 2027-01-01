@@ -238,6 +238,7 @@ describe("untrusted content cannot self-approve tasks or projects", () => {
         return {
           output: {
             intention: "Publish from the web page",
+            short_title: "Publish from the page",
             end_state: "It should publish a pull request",
             steps: ["Open a pull request"],
             priority: "medium",

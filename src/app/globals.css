@@ -38,6 +38,19 @@ body {
     sans-serif;
   --ui-warning: light-dark(oklch(0.75 0.15 75), oklch(0.82 0.14 80));
   --ui-running: light-dark(oklch(0.55 0.16 250), oklch(0.72 0.12 250));
+  --ui-success: light-dark(oklch(0.52 0.12 150), oklch(0.68 0.12 150));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .status-spin {
+    animation: task-status-spin 0.8s linear infinite;
+  }
+}
+
+@keyframes task-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

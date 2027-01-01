@@ -6,7 +6,7 @@ import type { PrState } from "@/lib/task-result";
 
 export const STALE_AFTER_MS = 10 * 60 * 1000;
 
-export type NeedsYouKind = "review" | "approve" | "answer";
+export type NeedsYouKind = "retry" | "review" | "approve" | "answer";
 export type ListSection = "needs_you" | "stalled" | "running" | "queued" | "done";
 
 export type ListTaskInput = {
@@ -117,7 +117,7 @@ export function deriveNeedsYouKind(
   if (isClosedPrState(task.prState)) return null;
   if (status === "ready_for_review") return "review";
   if (status !== "needs_you") return null;
-  if (canRetryTask(task)) return null;
+  if (canRetryTask(task)) return "retry";
   if (task.editRequested) return "answer";
   return "approve";
 }
@@ -127,51 +127,32 @@ export function classifyListTask(
   messages: ListMessageInput[] = [],
   now = Date.now(),
 ): EnrichedListTask {
+  void messages;
   const shortTitle = listTitle(task);
   const prState = (task.prState as PrState | null | undefined) ?? null;
   const stalled = isTaskStalled({ ...task, prState }, now);
-  const needsYouKind = stalled ? null : deriveNeedsYouKind({ ...task, prState });
   const status = normalizeStatus(task.status);
+  const idle =
+    status === "in_progress" &&
+    lastActivityMs(task) > 0 &&
+    now - lastActivityMs(task) >= STALE_AFTER_MS;
+  const needsYouKind = idle ? null : deriveNeedsYouKind({ ...task, prState });
   let listSection: ListSection = "queued";
   if (isClosedStatus(status) || isClosedPrState(prState)) {
     listSection = "done";
   } else if (needsYouKind) {
     listSection = "needs_you";
-  } else if (stalled) {
+  } else if (idle || stalled) {
     listSection = "stalled";
   } else if (status === "in_progress") {
     listSection = "running";
   } else if (status === "todo") {
     listSection = "queued";
   } else if (status === "needs_you" || status === "ready_for_review") {
-    listSection = stalled || canRetryTask(task) ? "stalled" : "needs_you";
+    listSection = "needs_you";
   }
 
-  let actionHref = taskHref(task);
-  if (needsYouKind === "approve") {
-    const card = latestMessage(
-      messages,
-      (message) =>
-        message.taskId === task.id &&
-        isOpenConfirmationDecision({
-          kind: message.kind,
-          payload: message.payload,
-          taskId: message.taskId,
-          task,
-        }),
-    );
-    actionHref = confirmationHref(card?.id);
-  } else if (needsYouKind === "answer") {
-    const question = latestMessage(
-      messages,
-      (message) =>
-        message.taskId === task.id &&
-        (message.kind === "assistant" || message.kind === "confirmation"),
-    );
-    actionHref = questionHref(question?.id);
-  } else if (needsYouKind === "review") {
-    actionHref = taskHref(task);
-  }
+  const actionHref = taskHref(task);
 
   return {
     ...task,
@@ -185,9 +166,10 @@ export function classifyListTask(
 }
 
 const NEEDS_YOU_RANK: Record<NeedsYouKind, number> = {
-  review: 0,
-  approve: 1,
-  answer: 2,
+  retry: 0,
+  review: 1,
+  approve: 2,
+  answer: 3,
 };
 
 export function sortNeedsYouRows(rows: NeedsYouRow[]): NeedsYouRow[] {

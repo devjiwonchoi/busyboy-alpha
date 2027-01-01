@@ -112,7 +112,7 @@ test.describe("Tasks list v8", () => {
       nodes.map((node) => node.getAttribute("data-needs-you-kind") ?? ""),
     );
     const rank = (kind: string) =>
-      kind === "review" ? 0 : kind === "approve" ? 1 : kind === "answer" ? 2 : 3;
+      kind === "retry" ? 0 : kind === "review" ? 1 : kind === "approve" ? 2 : kind === "answer" ? 3 : 4;
     for (let index = 1; index < kinds.length; index += 1) {
       expect(rank(kinds[index]!)).toBeGreaterThanOrEqual(rank(kinds[index - 1]!));
     }
@@ -135,17 +135,65 @@ test.describe("Tasks list v8", () => {
       })
       .toBe("needs_you");
     const task = await taskByIntention(page, "checklist fail");
-    expect(task?.listSection).toBe("stalled");
+    expect(task?.listSection).toBe("needs_you");
 
     await page.goto("/tasks?view=all");
     const row = page.getByTestId("task-row").filter({ hasText: task!.shortTitle ?? "Draft a checklist" });
     await expect(row).toBeVisible();
-    await expect(row).toHaveAttribute("data-section", "stalled");
-    await expect(row.getByTestId("task-dot-stalled")).toBeVisible();
+    await expect(row).toHaveAttribute("data-section", "needs_you");
+    await expect(row.getByTestId("task-dot-needs_you")).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
     await row.click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("task-retry")).toBeVisible();
+  });
+
+  test("detail renders persisted steps and check links", async ({ page }) => {
+    test.setTimeout(120_000);
+    const stamp = Date.now();
+    await page.goto("/");
+    await page.getByLabel("Message").fill(`Draft a checklist detail${stamp} __BUSYBOY_SLOW_TASK__`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `detail${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("in_progress");
+    const task = await taskByIntention(page, `detail${stamp}`);
+    const detail = await page.request.get(`/api/tasks/${task!.id}`);
+    expect(detail.ok()).toBe(true);
+    const payload = (await detail.json()) as {
+      task: {
+        stepProgress?: Array<{ id: string; title: string }>;
+        checks?: Array<{ id: string; criterion: string; checker: string; status: string }>;
+      };
+    };
+    expect(payload.task.stepProgress?.length ?? 0).toBeGreaterThan(0);
+    expect(payload.task.checks?.length ?? 0).toBeGreaterThan(0);
+    expect(payload.task.checks?.[0]?.checker).toMatch(/auto|human/);
+
+    await page.goto(`/tasks/${task!.refNumber}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Iterate");
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Moniterate");
+    await expect(page.getByRole("heading", { name: "Intention" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "End state" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Steps" })).toBeVisible();
+    const stepLink = page.getByTestId("task-step-row").first();
+    if ((await stepLink.count()) > 0) {
+      await expect(stepLink).toHaveAttribute(
+        "href",
+        new RegExp(`/tasks/${task!.refNumber}/steps/`),
+      );
+    }
+    const checkLink = page.getByTestId("task-check-row").first();
+    if ((await checkLink.count()) > 0) {
+      await expect(checkLink).toHaveAttribute(
+        "href",
+        new RegExp(`/tasks/${task!.refNumber}/checks/`),
+      );
+    }
   });
 
   test("closed PR task is not in Needs you", async ({ page }) => {
@@ -290,37 +338,65 @@ test.describe("Tasks list v8", () => {
       await page.getByTestId("closed-toggle").click();
     }
     await expect(group.getByTestId("task-row").first()).toBeVisible();
-    const title = await group.getByTestId("task-row").first().locator("span").last().textContent();
+    const title = await group.getByTestId("task-row").first().locator("span.truncate").textContent();
     expect((title ?? "").split(" ").filter(Boolean).length).toBeLessThanOrEqual(6);
   });
 });
 
 test.describe("Tasks list screenshots", () => {
-  test("captures light and dark mobile and desktop", async ({ page }) => {
-    test.setTimeout(120_000);
+  test("captures running, needs-you, and exhausted states", async ({ page }) => {
+    test.setTimeout(180_000);
     const stamp = Date.now();
     await page.goto("/");
-    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp}`);
+    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp} __BUSYBOY_SLOW_TASK__`);
     await page.getByRole("button", { name: "Send" }).click();
     await expect
-      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.id ?? "", {
+      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.status ?? "", {
         timeout: 45_000,
       })
-      .not.toBe("");
+      .toBe("in_progress");
+    const running = await taskByIntention(page, `shot${stamp}`);
 
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/tasks");
+    await page.getByLabel("Message").fill(`Write a PR that documents reviewshot ${stamp}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `reviewshot ${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("ready_for_review");
+    const review = await taskByIntention(page, `reviewshot ${stamp}`);
+
+    await page.getByLabel("Message").fill(`Draft a checklist failshot ${stamp} __BUSYBOY_FORCE_WORKER_ERROR__`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `failshot ${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("needs_you");
+    const failed = await taskByIntention(page, `failshot ${stamp}`);
+
+    for (const viewport of [
+      { name: "mobile", width: 390, height: 844 },
+      { name: "desktop", width: 1280, height: 800 },
+    ] as const) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto("/tasks?view=all");
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
-      await shot(page, `tasks-v8-mobile-${scheme}.png`);
-      await page.goto("/tasks?view=all");
-      await shot(page, `tasks-v8-mobile-all-${scheme}.png`);
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto("/tasks");
-      await shot(page, `tasks-v8-desktop-${scheme}.png`);
-      await page.goto("/tasks?view=all");
-      await shot(page, `tasks-v8-desktop-all-${scheme}.png`);
+      await shot(page, `tasks-list-${viewport.name}-running.png`);
+      await shot(page, `tasks-list-${viewport.name}-needs-you.png`);
+      await shot(page, `tasks-list-${viewport.name}-exhausted.png`);
+
+      await page.goto(`/tasks/${running!.refNumber}`);
+      await expect(page.getByTestId("task-detail")).toBeVisible();
+      await shot(page, `tasks-detail-${viewport.name}-running.png`);
+
+      await page.goto(`/tasks/${review!.refNumber}`);
+      await expect(page.getByTestId("task-detail")).toBeVisible();
+      await shot(page, `tasks-detail-${viewport.name}-needs-you.png`);
+
+      await page.goto(`/tasks/${failed!.refNumber}`);
+      await expect(page.getByTestId("task-detail")).toBeVisible();
+      await shot(page, `tasks-detail-${viewport.name}-exhausted.png`);
     }
   });
 });
