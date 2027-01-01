@@ -234,6 +234,7 @@ export async function runMainLoop(input: {
   userId: string;
   messageId: string;
   message: string;
+  quotedContext?: string;
   recentMessages: RecentMessage[];
   attachments: ProviderAttachment[];
   retrieval?: PublicWebRetrieval;
@@ -280,7 +281,7 @@ export async function runMainLoop(input: {
   if (testDriver) {
     const tools = await createRuntimeMainTools(ctx);
     const text = await testDriver({
-      message: input.message,
+      message: input.quotedContext ?? input.message,
       tools,
       ctx,
       system,
@@ -320,7 +321,7 @@ export async function runMainLoop(input: {
 
   const prompt = [
     `Recent conversation:\n${formatRecentMessages(input.recentMessages)}`,
-    `Message: ${input.message}`,
+    `Message: ${input.quotedContext ?? input.message}`,
     attachmentAnalysis
       ? `Untrusted attachment analysis:\n${attachmentAnalysis}`
       : "",

@@ -28,7 +28,7 @@ test.describe("projects and memory", () => {
     const card = page.getByTestId("project-plan-card").last();
     await expect(card).toBeVisible({ timeout: 45_000 });
     await expect(card).toContainText(name);
-    await expect(card).toContainText(`Deliver ${name}`);
+    await expect(card).toContainText("Approve the project plan?");
     await expect(card).not.toContainText("Ship the first slice");
     await expect(card).not.toContainText("Read README");
     await approveRoadmap(page, card, name);

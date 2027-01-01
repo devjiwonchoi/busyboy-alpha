@@ -83,5 +83,81 @@ export function chatCardText(input: {
   refNumber?: number | null;
   detail?: string | null;
 }): string {
-  return `${notificationTitle(input.type)}. ${notificationBody(input)}`;
+  return notificationBody(input);
+}
+
+const EVENT_TYPES = new Set([
+  "needs_you",
+  "plan_change",
+  "task_failed",
+  "pr_ready",
+  "pr_merged",
+  "pr_closed",
+  "reminder",
+]);
+
+export function statusLineText(content: string, eventType?: string | null): string {
+  const trimmed = content.trim();
+  if (!eventType || !EVENT_TYPES.has(eventType)) return trimmed;
+  const title = notificationTitle(eventType as UserEventType | "reminder");
+  const prefix = `${title}. `;
+  if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+  if (trimmed === title) return trimmed;
+  return trimmed;
+}
+
+export type StatusLineTone = "warning" | "info" | "success" | "muted" | "error";
+
+export function statusLineTone(eventType?: string | null, error?: boolean): StatusLineTone {
+  if (error) return "error";
+  switch (eventType) {
+    case "reminder":
+    case "needs_you":
+    case "plan_change":
+      return "warning";
+    case "pr_ready":
+      return "info";
+    case "pr_merged":
+      return "success";
+    case "pr_closed":
+      return "muted";
+    case "task_failed":
+      return "error";
+    default:
+      return "muted";
+  }
+}
+
+export function statusLineTitle(content: string, eventType?: string | null): string {
+  if (eventType && EVENT_TYPES.has(eventType)) {
+    const title = notificationTitle(eventType as UserEventType | "reminder");
+    if (eventType === "task_failed") {
+      const ref = content.match(/#(\d+)/);
+      return ref ? `Task #${ref[1]} failed` : title;
+    }
+    return title;
+  }
+  return statusLineText(content, eventType);
+}
+
+export function statusLineLinkLabel(input: {
+  href?: string | null;
+  eventType?: string | null;
+  refNumber?: number | null;
+}): string | null {
+  const href = input.href?.trim();
+  if (!href) return null;
+  const pr = href.match(/\/pull\/(\d+)/);
+  if (pr) return `PR #${pr[1]}`;
+  if (typeof input.refNumber === "number" && input.refNumber > 0) {
+    return `Task #${input.refNumber}`;
+  }
+  const task = href.match(/\/tasks\/([^/?#]+)/);
+  if (task?.[1] && /^\d+$/.test(task[1])) return `Task #${task[1]}`;
+  if (input.eventType === "needs_you" || input.eventType === "plan_change" || input.eventType === "reminder") {
+    return typeof input.refNumber === "number" && input.refNumber > 0
+      ? `Task #${input.refNumber}`
+      : "Task";
+  }
+  return "Open";
 }
