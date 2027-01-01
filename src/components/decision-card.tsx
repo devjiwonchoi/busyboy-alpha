@@ -6,6 +6,7 @@ import {
   PRIMARY_ACTION_CLASS,
   SECONDARY_ACTION_CLASS,
 } from "@/components/action-styles";
+import { SkipIcon } from "@/components/skip-icon";
 import type { ConfirmationDecision } from "@/lib/confirmation-card";
 import type { ReactNode } from "react";
 
@@ -32,6 +33,7 @@ export function DecisionCard({
   onApprove,
   onEdit,
   onReply,
+  onSkip,
 }: {
   testId: string;
   extraTestIds?: Record<string, string | undefined>;
@@ -49,6 +51,7 @@ export function DecisionCard({
   onApprove: () => void;
   onEdit: () => void;
   onReply?: () => void;
+  onSkip?: () => void;
 }) {
   return (
     <section
@@ -61,7 +64,20 @@ export function DecisionCard({
       {...extraTestIds}
     >
       {failed ? <span data-failed-card="" className="sr-only">Failed</span> : null}
-      {children}
+      {showActions && onSkip ? (
+        <button
+          type="button"
+          data-testid="decision-skip"
+          aria-label="Skip"
+          title="Skip"
+          className="absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full text-[var(--ui-muted-foreground)]"
+          style={{ minHeight: 44, minWidth: 44 }}
+          onClick={onSkip}
+        >
+          <SkipIcon />
+        </button>
+      ) : null}
+      <div className={showActions && onSkip ? "pr-12" : undefined}>{children}</div>
       {irreversible ? (
         <p
           data-testid="decision-irreversible-note"

@@ -24,6 +24,9 @@ export async function POST(request: Request) {
       recovering?: boolean;
       extraPlan?: boolean;
       researchNote?: boolean;
+      githubConnected?: boolean;
+      duplicateCard?: boolean;
+      intention?: string;
     } | null;
     const db = createScopedDb(user.id);
     if (json?.researchNote) {
@@ -43,8 +46,15 @@ export async function POST(request: Request) {
         refNumber: task.refNumber,
       });
     }
+    if (json?.githubConnected) {
+      await db.upsertGithubInstallation({
+        installationId: "e2e-install",
+        accountLogin: "e2e",
+        accountType: "User",
+      });
+    }
     const task = await db.insertTask({
-      intention: "Daily task summary",
+      intention: json?.intention?.trim() || "Daily task summary",
       endState: "Today's tasks are summarized",
       steps: ["Collect open tasks", "Write the summary"],
       status: json?.recovering ? "in_progress" : "needs_you",
@@ -107,6 +117,25 @@ export async function POST(request: Request) {
         status: "needs_you",
       },
     });
+
+    if (json?.duplicateCard) {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "confirmation",
+        content: action.reason,
+        taskId: task.id,
+        payload: {
+          recoveryExhausted: true,
+          title: `${action.label}?`,
+          reason: action.reason,
+          taskTitle: task.intention,
+          taskId: task.id,
+          refNumber: task.refNumber,
+          needsYouAction: action,
+          status: "needs_you",
+        },
+      });
+    }
 
     let planMessageId: string | null = null;
     if (json?.extraPlan) {

@@ -13,6 +13,7 @@ export function fallbackShortTitle(input: {
   if (input.repoFullName?.trim()) {
     text = text.replaceAll(input.repoFullName.trim(), " ");
   }
+  text = text.replace(/https?:\/\/\S+/g, " ");
   text = text.replace(REPO_PREFIX, " ");
   text = text.replace(/[_*#]+/g, " ");
   text = text.replace(/\s+/g, " ").trim();
