@@ -3,12 +3,29 @@ export type StepSessionThreadRef = {
   index: number;
 };
 
+export type StepSessionFileEdit = {
+  path: string;
+  action: string;
+  additions?: number;
+  deletions?: number;
+};
+
+export type StepSessionEvent =
+  | { type: "message"; role: string; content: string }
+  | { type: "command"; command: string; output: string; exitCode: number | null }
+  | { type: "edit"; path: string; additions?: number; deletions?: number }
+  | { type: "artifact"; artifactIds: string[] }
+  | { type: "file"; artifactId: string }
+  | { type: "commit"; sha: string; message?: string | null };
+
 export type StepSessionThread = {
   messages: Array<{ role: string; content: string }>;
   toolCalls: Array<{ name: string; input: unknown; output: unknown }>;
   commands: Array<{ command: string; output: string; exitCode: number | null }>;
-  fileEdits: Array<{ path: string; action: string }>;
+  fileEdits: StepSessionFileEdit[];
   commitSha: string | null;
+  commitMessage?: string | null;
+  events?: StepSessionEvent[];
 };
 
 export type ParsedCliSession = {

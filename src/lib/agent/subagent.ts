@@ -561,6 +561,8 @@ async function runMockSubAgent(userId: string, taskId: string) {
       commitSha: finishedTask?.headCommit ?? null,
     },
     commitSha: finishedTask?.headCommit ?? null,
+    stepIndex: finishedTask?.currentStep ?? 0,
+    stepTitle: finishedTask?.steps[finishedTask.currentStep] ?? null,
     artifacts: screenshotEvidence.map((shot, index) => ({
       name: shot.filename,
       contentType: shot.mediaType || "image/png",

@@ -386,6 +386,26 @@ describe("production schema upgrade", () => {
         "cli_session_id",
         "thread",
         "commit_sha",
+        "step_index",
+        "step_title",
+        "status",
+        "started_at",
+        "finished_at",
+        "commit_message",
+      ]),
+    );
+    expect(await columnNames(db, "task_checks")).toEqual(
+      expect.arrayContaining([
+        "id",
+        "task_id",
+        "text",
+        "kind",
+        "status",
+        "checked_at",
+        "how_checked",
+        "evidence",
+        "session_id",
+        "step_id",
       ]),
     );
     expect(await columnNames(db, "task_step_artifact")).toEqual(

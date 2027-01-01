@@ -43,8 +43,11 @@ import {
   RUNNER_JOB_INDEX_SQL,
   TASK_STEP_SESSION_TABLE_SQL,
   TASK_STEP_SESSION_INDEX_SQL,
+  TASK_STEP_SESSION_ADD_COLUMNS_SQL,
   TASK_STEP_ARTIFACT_TABLE_SQL,
   TASK_STEP_ARTIFACT_INDEX_SQL,
+  TASK_CHECKS_TABLE_SQL,
+  TASK_CHECKS_INDEX_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
   MESSAGE_TAINTED_ADD_SQL,
@@ -244,8 +247,15 @@ async function runMigrations(
   for (const statement of TASK_STEP_SESSION_INDEX_SQL) {
     await query(statement);
   }
+  for (const statement of TASK_STEP_SESSION_ADD_COLUMNS_SQL) {
+    await query(statement);
+  }
   await query(TASK_STEP_ARTIFACT_TABLE_SQL);
   for (const statement of TASK_STEP_ARTIFACT_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(TASK_CHECKS_TABLE_SQL);
+  for (const statement of TASK_CHECKS_INDEX_SQL) {
     await query(statement);
   }
 }
