@@ -17,6 +17,7 @@ export type FakeSandboxSession = SandboxSession & {
   screenshots: number;
   browserUrl: string;
   browserText: string;
+  networkPolicies: string[];
 };
 
 function stripGitSafeArgs(args: string[]): string[] {
@@ -90,6 +91,7 @@ export function createFakeSandboxSession(options?: {
     screenshots: 0,
     browserUrl: "",
     browserText: "BusyBoy browser fixture idle",
+    networkPolicies: [],
     workspaceRoot: "/vercel",
     async runShell(command: string) {
       session.commands.push(command);
@@ -198,8 +200,12 @@ export function createFakeSandboxSession(options?: {
     async stopBrowser() {
       session.browserStops += 1;
     },
-    async allowBrowserNetwork() {},
-    async restrictNetwork() {},
+    async restrictPreviewNetwork(previewUrl: string) {
+      session.networkPolicies.push(`preview:${previewUrl}`);
+    },
+    async restrictNetwork() {
+      session.networkPolicies.push("worker");
+    },
     async runBrowserAction(action) {
       if (action.action === "open") {
         session.browserUrl = action.url ?? "";

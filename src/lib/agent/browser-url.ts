@@ -137,16 +137,32 @@ export function assertBrowserUrlSync(
   if (allowsLocalException(parsed, options)) {
     return parsed;
   }
-  if (options.allowedPreviewUrl) {
-    const preview = assertBrowserUrlSync(options.allowedPreviewUrl, {
-      allowLocalPreview: options.allowLocalPreview,
-      allowTestLocal: options.allowTestLocal,
-    });
-    if (isAllowlistedPreviewUrl(parsed.toString(), preview.toString())) {
-      return parsed;
-    }
+  if (!options.allowedPreviewUrl?.trim()) {
+    throw new Error("Browser navigation is limited to the pull request preview origin");
+  }
+  const preview = new URL(options.allowedPreviewUrl);
+  if (preview.username || preview.password) {
+    throw new Error("URL cannot include credentials");
+  }
+  if (!isAllowlistedPreviewUrl(parsed.toString(), preview.toString())) {
+    throw new Error("Browser navigation is limited to the pull request preview origin");
+  }
+  if (allowsLocalException(preview, options)) {
+    return parsed;
   }
   return assertPublicHttpUrl(parsed.toString());
+}
+
+export function previewUrlForPath(previewUrl: string, path: string): string {
+  const trimmed = path.trim() || "/";
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("://")) {
+    throw new Error("Preview path must stay on the preview origin");
+  }
+  const resolved = new URL(trimmed, previewUrl);
+  if (!isAllowlistedPreviewUrl(resolved.toString(), previewUrl)) {
+    throw new Error("Preview path must stay on the preview origin");
+  }
+  return resolved.toString();
 }
 
 export async function assertBrowserUrl(

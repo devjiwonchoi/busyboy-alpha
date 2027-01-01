@@ -146,21 +146,22 @@ const BROWSER_BLOCKED_SUBNETS = [
 ] as const;
 
 /**
- * Temporary policy used only while a browser tool is running. Public HTTPS is
- * reachable so Chromium can load a preview deployment. Private and metadata
- * subnets stay denied, npm stays on the download-only proxy, and the worker
- * policy is restored after the action so model shell commands keep the
- * original egress limits.
+ * Preview verification runs in its own sandbox. After trusted Playwright setup,
+ * Chromium may reach only the pull request preview host. Private and metadata
+ * subnets stay denied. The worker sandbox policy is never replaced with this.
  */
-export const SANDBOX_BROWSER_NETWORK_POLICY: SandboxNetworkPolicy & {
+export function sandboxPreviewNetworkPolicy(previewUrl: string): SandboxNetworkPolicy & {
   subnets: { deny: string[] };
-} = {
-  allow: {
-    ...SANDBOX_WORKER_NETWORK_POLICY.allow,
-    "*": [],
-  },
-  subnets: { deny: [...BROWSER_BLOCKED_SUBNETS] },
-};
+} {
+  const host = new URL(previewUrl).hostname.trim().toLowerCase();
+  if (!host) {
+    throw new Error("Preview URL host is required");
+  }
+  return {
+    allow: { [host]: [] },
+    subnets: { deny: [...BROWSER_BLOCKED_SUBNETS] },
+  };
+}
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 export const GITHUB_REPO_FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

@@ -4,10 +4,8 @@ import {
   BROWSER_ACTION_TIMEOUT_MS,
   BROWSER_PORT,
   BROWSER_SESSION_TIMEOUT_MS,
-  DESKTOP_VIEWPORT,
   MAX_BROWSER_READ_CHARS,
   MAX_SCREENSHOT_BYTES,
-  MOBILE_VIEWPORT,
   SANDBOX_PREVIEW_DIR,
   truncateSandboxText,
 } from "./sandbox-security";
@@ -28,8 +26,6 @@ import {
   shellQuote,
 } from "./sandbox-preview";
 import type { SandboxSession } from "./sandbox";
-import { isSandboxEnabled } from "../env";
-import { createVercelSandboxSession } from "./sandbox";
 
 export type BrowserViewport = "mobile" | "desktop";
 
@@ -62,10 +58,6 @@ type BrowserAction =
   | { action: "type"; selector: string; text: string }
   | { action: "read" }
   | { action: "screenshot" };
-
-function viewportSize(viewport: BrowserViewport) {
-  return viewport === "desktop" ? DESKTOP_VIEWPORT : MOBILE_VIEWPORT;
-}
 
 function clipResult(result: BrowserActionResult): BrowserActionResult {
   return {
@@ -113,120 +105,8 @@ function decodeActionResult(raw: unknown): BrowserActionResult {
   return clipResult(result);
 }
 
-export function createLocalBrowserSession(
-  options: BrowserUrlOptions = {},
-): BrowserSession {
-  let browser: import("@playwright/test").Browser | null = null;
-  let page: import("@playwright/test").Page | null = null;
-  let viewport: BrowserViewport = "mobile";
-  let closed = false;
-  const startedAt = Date.now();
-
-  async function ensurePage(nextViewport: BrowserViewport) {
-    if (closed) throw new Error("Browser session is closed");
-    if (Date.now() - startedAt > BROWSER_SESSION_TIMEOUT_MS) {
-      throw new Error("Browser session timed out");
-    }
-    const { chromium } = await import("@playwright/test");
-    if (!browser) {
-      browser = await chromium.launch({
-        headless: true,
-        args: ["--no-sandbox", "--disable-dev-shm-usage"],
-      });
-    }
-    if (page) await page.close().catch(() => undefined);
-    viewport = nextViewport;
-    const size = viewportSize(viewport);
-    page = await browser.newPage({ viewport: size });
-    await page.route("**/*", async (route) => {
-      const target = route.request().url();
-      try {
-        await assertBrowserUrl(target, options);
-        await route.continue();
-      } catch {
-        await route.abort();
-      }
-    });
-    return page;
-  }
-
-  async function snapshot(includeShot: boolean): Promise<BrowserActionResult> {
-    if (!page) throw new Error("Open a page before using the browser");
-    const url = page.url();
-    await assertBrowserUrl(url, options);
-    const title = await page.title();
-    const text = (await page.locator("body").innerText().catch(() => "")).slice(
-      0,
-      MAX_BROWSER_READ_CHARS,
-    );
-    if (looksLikeProtectedPreview({ url, title, text })) {
-      return {
-        ok: false,
-        url,
-        title,
-        text,
-        error: BROWSER_PROTECTED_PREVIEW_ERROR,
-      };
-    }
-    const result: BrowserActionResult = {
-      ok: true,
-      url,
-      title,
-      text,
-      viewport,
-      ...viewportSize(viewport),
-    };
-    if (includeShot) {
-      const bytes = await page.screenshot({ fullPage: false, type: "png" });
-      result.mediaType = "image/png";
-      result.bytes = Buffer.from(bytes);
-    }
-    return clipResult(result);
-  }
-
-  return {
-    async open(input) {
-      const parsed = await assertBrowserUrl(input.url, options);
-      const current = await ensurePage(input.viewport === "desktop" ? "desktop" : "mobile");
-      const response = await current.goto(parsed.toString(), {
-        waitUntil: "domcontentloaded",
-        timeout: 30_000,
-      });
-      const snap = await snapshot(false);
-      return { ...snap, status: response?.status() ?? null };
-    },
-    async click(input) {
-      if (!page) throw new Error("Open a page before using the browser");
-      await page.click(input.selector, { timeout: 10_000 });
-      return snapshot(false);
-    },
-    async type(input) {
-      if (!page) throw new Error("Open a page before using the browser");
-      await page.fill(input.selector, input.text, { timeout: 10_000 });
-      return snapshot(false);
-    },
-    async read() {
-      return snapshot(false);
-    },
-    async screenshot() {
-      return snapshot(true);
-    },
-    async close() {
-      closed = true;
-      try {
-        await page?.close();
-      } catch {
-        // Closing a finished page must not hide the original error.
-      }
-      try {
-        await browser?.close();
-      } catch {
-        // Closing a finished browser must not hide the original error.
-      }
-      page = null;
-      browser = null;
-    },
-  };
+export function createLocalBrowserSession(): BrowserSession {
+  throw new Error("Browser verification requires the isolated sandbox");
 }
 
 async function runSandboxAction(
@@ -240,30 +120,25 @@ async function runSandboxAction(
   if (action.action === "open") {
     await assertBrowserUrl(action.url, urlOptions);
   }
-  await session.allowBrowserNetwork?.();
-  try {
-    await session.writePreviewFile(
-      "browser-req.json",
-      Buffer.from(JSON.stringify(action), "utf8"),
-    );
-    const ran = await session.runShell(
-      `cd ${shellQuote(SANDBOX_PREVIEW_DIR)} && node browser-client.cjs`,
-      BROWSER_ACTION_TIMEOUT_MS,
-    );
-    if (ran.exitCode !== 0) {
-      return {
-        ok: false,
-        error: truncateSandboxText(
-          ran.stderr || ran.stdout || "Browser action failed",
-        ),
-      };
-    }
-    const raw = await session.readPreviewFile("browser-res.json", 3_000_000);
-    if (!raw) return { ok: false, error: "Browser action returned no result" };
-    return decodeActionResult(JSON.parse(raw.toString("utf8")));
-  } finally {
-    await session.restrictNetwork?.();
+  await session.writePreviewFile(
+    "browser-req.json",
+    Buffer.from(JSON.stringify(action), "utf8"),
+  );
+  const ran = await session.runShell(
+    `cd ${shellQuote(SANDBOX_PREVIEW_DIR)} && node browser-client.cjs`,
+    BROWSER_ACTION_TIMEOUT_MS,
+  );
+  if (ran.exitCode !== 0) {
+    return {
+      ok: false,
+      error: truncateSandboxText(
+        ran.stderr || ran.stdout || "Browser action failed",
+      ),
+    };
   }
+  const raw = await session.readPreviewFile("browser-res.json", 3_000_000);
+  if (!raw) return { ok: false, error: "Browser action returned no result" };
+  return decodeActionResult(JSON.parse(raw.toString("utf8")));
 }
 
 export async function ensureSandboxBrowser(
@@ -305,6 +180,9 @@ export function createSandboxBrowserSession(
   session: SandboxSession,
   options: BrowserUrlOptions = {},
 ): BrowserSession {
+  if (!options.allowedPreviewUrl?.trim()) {
+    throw new Error("Browser verification requires the pull request preview URL");
+  }
   let ready: Promise<void> | null = null;
   const startedAt = Date.now();
 
@@ -347,61 +225,4 @@ export function createSandboxBrowserSession(
       }
     },
   };
-}
-
-export function createLazyBrowserSession(factory: () => Promise<BrowserSession>): BrowserSession {
-  let pending: Promise<BrowserSession> | null = null;
-  async function session() {
-    pending ??= factory();
-    return pending;
-  }
-  return {
-    async open(input) {
-      return (await session()).open(input);
-    },
-    async click(input) {
-      return (await session()).click(input);
-    },
-    async type(input) {
-      return (await session()).type(input);
-    },
-    async read() {
-      return (await session()).read();
-    },
-    async screenshot() {
-      return (await session()).screenshot();
-    },
-    async close() {
-      if (!pending) return;
-      const current = await pending.catch(() => null);
-      await current?.close();
-    },
-  };
-}
-
-export async function createMainBrowserSession(): Promise<BrowserSession> {
-  if (isSandboxEnabled()) {
-    const sandbox = await createVercelSandboxSession({
-      timeoutMs: BROWSER_SESSION_TIMEOUT_MS,
-    });
-    if (!sandbox.captureScreenshot && sandbox.writePreviewFile && sandbox.readPreviewFile) {
-      try {
-        await ensurePreviewRuntime(sandbox);
-      } catch {
-        // The first browser action reports a missing runtime.
-      }
-    }
-    await sandbox.restrictNetwork?.();
-    const browser = createSandboxBrowserSession(sandbox, { allowLocalPreview: false });
-    return {
-      ...browser,
-      async close() {
-        await browser.close();
-        await sandbox.stop();
-      },
-    };
-  }
-  return createLocalBrowserSession({
-    allowLocalPreview: false,
-  });
 }

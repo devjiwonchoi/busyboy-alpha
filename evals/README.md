@@ -29,4 +29,4 @@ This eval sends the dogfood request that adds a Local development section to REA
 pnpm eval:browser
 ```
 
-This check opens `https://example.com` in headless Chromium, reads the page, and captures a screenshot. It does not run in CI. Production preview verification still needs a reachable preview URL, and Vercel-protected previews stay blocked unless a deployment-protection bypass is already configured.
+Browser verification runs only in the isolated preview sandbox, after CI is green. The app host does not open pages. This eval does not run in CI. Production preview verification still needs a reachable preview URL, and Vercel-protected previews stay blocked.

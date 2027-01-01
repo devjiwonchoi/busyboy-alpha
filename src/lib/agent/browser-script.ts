@@ -67,6 +67,7 @@ async function allowedRequest(raw, allowLocalPreview, allowTestLocal, previewUrl
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
     if (parsed.username || parsed.password) return false;
     if (SECRET.test(raw)) return false;
+    if (!samePreviewOrigin(parsed, previewUrl)) return false;
     const host = parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
     const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
     if ((host === "127.0.0.1" || host === "localhost") && String(port) === String(PREVIEW_PORT) && allowLocalPreview) {
@@ -76,11 +77,9 @@ async function allowedRequest(raw, allowLocalPreview, allowTestLocal, previewUrl
       return true;
     }
     if (blockedAddress(host) || /^\\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
-    const previewOk = samePreviewOrigin(parsed, previewUrl);
-    if (!previewOk && blockedAddress(host)) return false;
     const records = await dns.lookup(host, { all: true, verbatim: true });
     if (!records.length || records.some((record) => blockedAddress(record.address))) return false;
-    return previewOk || !blockedAddress(host);
+    return true;
   } catch {
     return false;
   }

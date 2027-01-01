@@ -27,10 +27,6 @@ import type { ProviderAttachment, RecentMessage } from "./provider";
 import { createScopedDb } from "../db/scoped";
 import { formatClockContext } from "../clock";
 import { getUserTimeZone } from "../model-settings";
-import {
-  createLazyBrowserSession,
-  createMainBrowserSession,
-} from "./browser-session";
 
 export type MainLoopDriver = (input: {
   message: string;
@@ -266,7 +262,6 @@ export async function runMainLoop(input: {
     agentNotes,
     clock,
   });
-  const browser = createLazyBrowserSession(() => createMainBrowserSession());
   const ctx: MainToolContext = {
     userId: input.userId,
     messageId: input.messageId,
@@ -275,7 +270,6 @@ export async function runMainLoop(input: {
     attachments: input.attachments,
     sources: [...retrieval.sources],
     toolErrors: [],
-    browser,
     untrustedContent:
       input.attachments.length > 0 ||
       retrieval.sources.length > 0 ||
@@ -283,7 +277,6 @@ export async function runMainLoop(input: {
       input.historyTainted === true ||
       input.recentMessages.some((row) => row.tainted === true),
   };
-  try {
   if (testDriver) {
     const tools = await createRuntimeMainTools(ctx);
     const text = await testDriver({
@@ -359,7 +352,4 @@ export async function runMainLoop(input: {
     toolErrors: ctx.toolErrors,
     tainted: ctx.untrustedContent,
   };
-  } finally {
-    await browser.close();
-  }
 }

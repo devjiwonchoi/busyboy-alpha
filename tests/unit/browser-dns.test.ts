@@ -18,6 +18,7 @@ describe("browser DNS guards", () => {
       assertBrowserUrl("https://preview.example/latest", {
         allowTestLocal: false,
         allowLocalPreview: false,
+        allowedPreviewUrl: "https://preview.example/",
       }),
     ).rejects.toThrow(/not allowed/);
   });
@@ -29,6 +30,7 @@ describe("browser DNS guards", () => {
       assertBrowserUrl("https://cdn.example/redirect", {
         allowTestLocal: false,
         allowLocalPreview: false,
+        allowedPreviewUrl: "https://cdn.example/",
       }),
     ).rejects.toThrow(/not allowed/);
   });
@@ -40,6 +42,7 @@ describe("browser DNS guards", () => {
       assertBrowserUrl("https://example.com/app", {
         allowTestLocal: false,
         allowLocalPreview: false,
+        allowedPreviewUrl: "https://example.com/",
       }),
     ).resolves.toMatchObject({ hostname: "example.com" });
   });

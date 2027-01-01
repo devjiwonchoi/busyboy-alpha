@@ -12,7 +12,6 @@ import {
   type MainToolContext,
 } from "./agent/main-tools";
 import { createGithubReadTools } from "./agent/github-tools";
-import { BROWSER_TOOL_NAMES } from "./agent/browser-tools";
 import { getUserAiGatewayKeyStatus } from "./ai-gateway-key";
 import {
   connectorRuntimeStatusLabel,
@@ -90,7 +89,6 @@ export function listRegisteredWorkerToolNames(): string[] {
   return [
     ...Object.keys(createGithubReadTools(null)),
     ...SANDBOX_WORKER_FILE_TOOL_NAMES,
-    ...BROWSER_TOOL_NAMES,
   ];
 }
 
@@ -210,7 +208,9 @@ export async function getCapabilitiesPayload(
     tools,
     execution: {
       sandboxEnabled,
-      sandboxLabel: sandboxEnabled ? "Vercel Sandbox on" : "Vercel Sandbox off",
+      sandboxLabel: sandboxEnabled
+        ? "Vercel Sandbox on. Preview verification runs in a separate sandbox."
+        : "Vercel Sandbox off. Preview verification is disabled.",
       tools: executionTools,
     },
     connections,

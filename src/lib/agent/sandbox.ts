@@ -7,7 +7,7 @@ import {
   MAX_IMAGE_READ_BYTES,
   SANDBOX_DEFAULT_CWD,
   SANDBOX_PREVIEW_DIR,
-  SANDBOX_BROWSER_NETWORK_POLICY,
+  sandboxPreviewNetworkPolicy,
   SANDBOX_SETUP_NETWORK_POLICY,
   SANDBOX_WORKER_NETWORK_POLICY,
   assertSafeArgv,
@@ -50,7 +50,7 @@ export type SandboxSession = {
   startBrowserServer?(command: string): Promise<void>;
   stopPreview?(): Promise<void>;
   stopBrowser?(): Promise<void>;
-  allowBrowserNetwork?(): Promise<void>;
+  restrictPreviewNetwork?(previewUrl: string): Promise<void>;
   runBrowserAction?(action: {
     action: "open" | "click" | "type" | "read" | "screenshot";
     url?: string;
@@ -390,12 +390,12 @@ export async function createVercelSandboxSession(opts: {
         networkPolicy: SANDBOX_WORKER_NETWORK_POLICY,
       });
     },
-    async allowBrowserNetwork() {
+    async restrictPreviewNetwork(previewUrl: string) {
       if (typeof sandbox.update !== "function") {
-        throw new Error("Sandbox cannot apply the browser network policy");
+        throw new Error("Sandbox cannot apply the preview network policy");
       }
       await sandbox.update({
-        networkPolicy: SANDBOX_BROWSER_NETWORK_POLICY,
+        networkPolicy: sandboxPreviewNetworkPolicy(previewUrl),
       });
     },
     async stop() {
