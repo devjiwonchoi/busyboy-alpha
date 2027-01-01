@@ -66,18 +66,8 @@ describe("Main router", () => {
     await send("Write a launch checklist");
     expect(decompose).toHaveBeenCalled();
     const decomposeInput = decompose.mock.calls.at(-1)?.[0];
-    expect(decomposeInput?.recentMessages).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          role: "user",
-          kind: "user",
-          content: "We were talking about the offsite.",
-        }),
-      ]),
-    );
-    expect(
-      decomposeInput?.recentMessages.some((row) => row.kind === "error"),
-    ).toBe(false);
+    expect(decomposeInput?.message).toBe("Write a launch checklist");
+    expect(decomposeInput?.recentMessages).toEqual([]);
   });
 
   it("answers task status with the live pull request state and does not create a task", async () => {

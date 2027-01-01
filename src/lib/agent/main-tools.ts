@@ -101,6 +101,23 @@ export function turnHasOnlyTypedUserMessage(ctx: MainToolContext) {
   );
 }
 
+async function findTaskForOriginatingMessage(
+  db: ReturnType<typeof createScopedDb>,
+  messageId: string,
+) {
+  const tasks = await db.listTasks();
+  for (const task of tasks) {
+    const events = await db.listTaskEvents(task.id);
+    const created = events.find((event) => event.type === "created");
+    const payload =
+      created?.payload && typeof created.payload === "object"
+        ? (created.payload as Record<string, unknown>)
+        : null;
+    if (payload?.originatingMessageId === messageId) return task;
+  }
+  return null;
+}
+
 async function queueTaskNeedsYou(
   ctx: MainToolContext,
   task: {
@@ -375,19 +392,33 @@ export function createMainTools(ctx: MainToolContext) {
     }),
     start_task: tool({
       description:
-        "Start a task through the align, iterate, CI, ready-for-review, and retro worker loop.",
+        "Start a task through the align, iterate, CI, ready-for-review, and retro worker loop. One task per originating user message unless the user explicitly asked for several.",
       inputSchema: z.object({
         goal: z.string().trim().min(1).max(4000),
         projectId: z.string().trim().max(80).optional(),
+        allowAdditional: z.boolean().optional(),
       }),
-      execute: async ({ goal, projectId }) =>
+      execute: async ({ goal, projectId, allowAdditional }) =>
         withToolErrors(ctx, async () => {
           await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
+          if (!allowAdditional) {
+            const existing = await findTaskForOriginatingMessage(db, ctx.messageId);
+            if (existing) {
+              return {
+                taskId: existing.id,
+                refNumber: existing.refNumber,
+                status: existing.status,
+                endState: existing.endState,
+                alreadyStarted: true,
+                pendingApproval: existing.status === "needs_you",
+              };
+            }
+          }
           const memories = (await db.listMemories("global")).map((row) => row.content);
           const decomposition = await getAgentProvider().decompose({
             message: goal,
             memories,
-            recentMessages: ctx.recentMessages,
+            recentMessages: [],
             attachments: ctx.attachments,
           });
           const project = projectId
@@ -422,6 +453,7 @@ export function createMainTools(ctx: MainToolContext) {
             type: "created",
             payload: {
               typedRequest: ctx.typedRequest,
+              originatingMessageId: ctx.messageId,
               end_state: task.endState,
               steps: task.steps,
             },
