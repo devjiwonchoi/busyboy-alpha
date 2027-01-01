@@ -1282,6 +1282,53 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_capabilities.png", { fullPage: false, scale: "css" });
   });
 
+  test("settings shows Memory, Usage, and Capabilities links that open those pages", async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("settings-memory-link")).toBeVisible();
+    await expect(page.getByTestId("settings-usage-link")).toBeVisible();
+    await expect(page.getByTestId("settings-capabilities-link")).toBeVisible();
+
+    await page.getByTestId("settings-memory-link").click();
+    await expect(page).toHaveURL(/\/memory$/);
+    await expect(page.getByTestId("memory-screen")).toBeVisible();
+    await expect(page.getByTestId("memory-settings-back")).toHaveText("Settings");
+    await page.getByTestId("memory-settings-back").click();
+    await expect(page).toHaveURL(/\/settings$/);
+
+    await page.getByTestId("settings-usage-link").click();
+    await expect(page).toHaveURL(/\/usage$/);
+    await expect(page.getByTestId("usage-panel")).toBeVisible();
+    await expect(page.getByTestId("usage-settings-back")).toHaveText("Settings");
+    await page.getByTestId("usage-settings-back").click();
+    await expect(page).toHaveURL(/\/settings$/);
+
+    await page.getByTestId("settings-capabilities-link").click();
+    await expect(page).toHaveURL(/\/settings\/capabilities$/);
+    await expect(page.getByTestId("capabilities-screen")).toBeVisible();
+    await expect(page.getByTestId("capabilities-settings-back")).toHaveText(
+      "Settings",
+    );
+  });
+
+  test("project and task pages show a Tasks back link", async ({ page }) => {
+    await page.goto("/projects/demo");
+    await expect(page.getByTestId("project-screen")).toBeVisible();
+    const projectBack = page.getByTestId("project-tasks-back");
+    await expect(projectBack).toHaveText("Tasks");
+    await expect(projectBack).toHaveAttribute("href", "/tasks");
+
+    await page.goto("/tasks/1");
+    await expect(
+      page.getByTestId("task-detail").or(page.getByTestId("task-missing")),
+    ).toBeVisible();
+    const taskBack = page.getByTestId("task-tasks-back");
+    await expect(taskBack).toHaveText("Tasks");
+    await expect(taskBack).toHaveAttribute("href", "/tasks");
+  });
+
   test("direct /usage and /tasks routes render and survive refresh", async ({
     page,
   }) => {
