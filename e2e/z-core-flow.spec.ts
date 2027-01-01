@@ -28,7 +28,7 @@ test.describe("core project flow", () => {
     await openOverview(page);
     await expect(page.getByTestId("tasks-error")).toHaveCount(0);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(page.getByText("No tasks yet.")).toBeVisible();
+    await expect(page.getByTestId("needs-you-clear")).toHaveText("All clear");
   });
 
   test("chat history is not a blank pane on first load", async ({ page }) => {
@@ -209,17 +209,17 @@ test.describe("core project flow", () => {
     await openOverview(page);
     const row = page.getByTestId("project-row").first();
     await expect(row).toBeVisible();
-    await expect(
-      page.getByTestId("task-row").filter({
-        hasText: "Add a Local development section to README.md",
-      }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByTestId("task-row")
-        .filter({ hasText: "Add a Local development section to README.md" })
-        .getByTestId("task-row-state"),
-    ).toBeVisible();
+    const readmeTask = page.getByTestId("task-row").filter({
+      hasText: "Add a Local development",
+    });
+    if ((await readmeTask.count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await expect(readmeTask).toBeVisible();
+    await expect(readmeTask).toHaveAttribute(
+      "data-section",
+      /running|queued|needs_you|stalled|done/,
+    );
   });
 
   test("home chat shows a PR chip when a task is ready", async ({ page }) => {

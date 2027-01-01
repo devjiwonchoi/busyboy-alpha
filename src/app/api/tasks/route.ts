@@ -1,19 +1,21 @@
 import { hydratePublicTaskFiles } from "@/lib/attachments/hydrate";
-import { createScopedDb } from "@/lib/db/scoped";
 import { recoveringState } from "@/lib/needs-you-action";
 import { workingTaskCount } from "@/lib/task-model";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
+import { syncTasksForList } from "@/lib/tasks-list-sync";
 import { withAuth } from "@/lib/with-auth";
 
 export const maxDuration = 30;
 
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
-    const db = createScopedDb(user.id);
     let rows;
+    let needsYou;
     try {
       await reconcileUserTasks(user.id);
-      rows = await db.listTasks();
+      const synced = await syncTasksForList(user.id);
+      rows = synced.tasks;
+      needsYou = synced.needsYou;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not load tasks.";
       return Response.json(
@@ -33,11 +35,9 @@ export async function GET(request: Request) {
     }));
     const working = workingTaskCount(rows);
     const active = rows.filter((task) => task.status === "in_progress").length;
-    const awaiting = rows.filter(
-      (task) => task.status === "needs_you" && !task.editRequested,
-    ).length;
+    const awaiting = needsYou.length;
     return Response.json(
-      { tasks, working, active, awaiting },
+      { tasks, needsYou, working, active, awaiting },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   });

@@ -56,6 +56,8 @@ export type TaskDetailModel = {
   } | null;
   headBranch?: string | null;
   screenshots?: PublicAttachment[];
+  stalled?: boolean;
+  updatedAt?: string | Date | null;
 };
 
 const PICKER_CLASS =

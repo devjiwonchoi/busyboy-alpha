@@ -318,8 +318,8 @@ export async function claimApprovedTaskRetry(userId: string, taskId: string) {
   if (decision !== "approve" && decision != null) {
     throw new Error("Cannot retry a task that is not approved");
   }
-  if (task.parentTaskId) {
-    const parent = await db.getTask(task.parentTaskId);
+  if (current.parentTaskId) {
+    const parent = await db.getTask(current.parentTaskId);
     if (parent && parent.status !== "done") {
       throw new Error("Cannot retry a task whose parent is not done");
     }

@@ -239,6 +239,8 @@ export const tasks = pgTable(
     recoveryWorkerModel: text("recovery_worker_model"),
     recoveryFreshSandbox: boolean("recovery_fresh_sandbox").notNull().default(false),
     needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
+    shortTitle: text("short_title"),
+    prState: text("pr_state"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

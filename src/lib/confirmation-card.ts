@@ -86,12 +86,14 @@ export function canRetryTask(task: {
   editRequested?: boolean;
   result?: string | null;
   currentStep?: number;
+  stalled?: boolean;
   needsYouAction?: {
     kind?: string | null;
     payload?: Record<string, unknown> | null;
   } | null;
 }): boolean {
   if (task.editRequested) return false;
+  if (task.status === "failed") return true;
   if (task.status !== "needs_you") return false;
   if (task.needsYouAction?.kind) {
     return (

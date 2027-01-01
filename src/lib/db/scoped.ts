@@ -39,6 +39,7 @@ import {
   type TaskStatus,
 } from "./schema";
 import { newId } from "../ids";
+import { normalizeShortTitle } from "../short-title";
 import {
   DEFAULT_TASK_PRIORITY,
   normalizePriority,
@@ -507,6 +508,7 @@ export function createScopedDb(userId: string) {
       repoFullName?: string | null;
       typedRequest?: string | null;
       approvedHash?: string | null;
+      shortTitle?: string | null;
     }) {
       const db = await getDb();
       const row = {
@@ -552,6 +554,8 @@ export function createScopedDb(userId: string) {
         recoveryWorkerModel: null,
         recoveryFreshSandbox: false,
         needsYouAction: null,
+        shortTitle: normalizeShortTitle(input.shortTitle, input),
+        prState: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -604,6 +608,8 @@ export function createScopedDb(userId: string) {
           reason: string;
           attempts: Array<{ what: string; outcome: string; at: string }>;
         } | null;
+        shortTitle: string | null;
+        prState: string | null;
       }>,
     ) {
       const db = await getDb();

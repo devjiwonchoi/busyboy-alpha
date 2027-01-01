@@ -401,6 +401,7 @@ export function createMainTools(ctx: MainToolContext) {
           const task = await db.insertTask({
             projectId: project.id,
             intention: decomposition.intention,
+            shortTitle: decomposition.short_title,
             endState: plan.endState,
             steps: plan.steps,
             priority: decomposition.priority,
@@ -529,6 +530,7 @@ export function createMainTools(ctx: MainToolContext) {
           });
           await db.updateTask(target.id, {
             intention: decomposition.intention,
+            shortTitle: decomposition.short_title,
             endState: plan.endState,
             steps: plan.steps,
             priority: decomposition.priority,

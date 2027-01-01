@@ -26,6 +26,7 @@ import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { TasksPageList } from "@/components/tasks-page-list";
+import type { NeedsYouRow } from "@/lib/tasks-list-data";
 import { UsagePanel, type UsageSummaryView } from "@/components/usage-panel";
 import {
   MemoriesView,
@@ -106,7 +107,14 @@ function messageAttachments(message: ChatMessage): PublicAttachment[] {
 type TaskRow = TaskDetailModel & {
   editRequested?: boolean;
   createdAt?: string | Date | null;
+  updatedAt?: string | Date | null;
   projectId?: string | null;
+  shortTitle?: string | null;
+  listSection?: "needs_you" | "stalled" | "running" | "queued" | "done";
+  needsYouKind?: "review" | "approve" | "answer" | null;
+  actionHref?: string;
+  stalled?: boolean;
+  prState?: string | null;
 };
 
 function isUserMessage(message: ChatMessage) {
@@ -145,6 +153,7 @@ export function ChatApp({
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [needsYouItems, setNeedsYouItems] = useState<NeedsYouItem[]>([]);
+  const [taskNeedsYou, setTaskNeedsYou] = useState<NeedsYouRow[]>([]);
   const [projectStats, setProjectStats] = useState<{
     activeProjects: number;
     working: number;
@@ -281,7 +290,10 @@ export function ChatApp({
           setTasksReady(true);
           return false;
         }
-        const data = (await taskRes.json()) as { tasks?: TaskRow[] };
+        const data = (await taskRes.json()) as {
+          tasks?: TaskRow[];
+          needsYou?: NeedsYouRow[];
+        };
         if (epoch !== tasksEpoch.current) return false;
         if (!projectRes.ok) {
           setTasksError(await readApiError(projectRes, "Could not load projects."));
@@ -295,6 +307,7 @@ export function ChatApp({
         };
         if (epoch !== tasksEpoch.current) return false;
         setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        setTaskNeedsYou(Array.isArray(data.needsYou) ? data.needsYou : []);
         setProjects(Array.isArray(projectData.projects) ? projectData.projects : []);
         setNeedsYouItems(projectData.needsYou ?? []);
         setProjectStats(projectData.stats ?? null);
@@ -504,6 +517,13 @@ export function ChatApp({
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
   }, [messages, sendErrors, taskActivity, tasks, view]);
 
+  const focusCardId = searchParams.get("card");
+  const focusReplyReady = searchParams.get("reply") === "1";
+
+  useEffect(() => {
+    focusedCard.current = false;
+  }, [focusCardId, focusReplyReady]);
+
   useEffect(() => {
     if (!tasks.some((task) => task.status === "in_progress")) return;
     const timer = window.setInterval(() => {
@@ -515,17 +535,21 @@ export function ChatApp({
 
   useEffect(() => {
     if (view !== "chat" || focusedCard.current) return;
-    const cardId =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("card")
-        : null;
-    if (!cardId) return;
-    const node = document.querySelector(`[data-message-id="${CSS.escape(cardId)}"]`);
-    if (!node) return;
+    if (!focusCardId && !focusReplyReady) return;
+    if (focusCardId) {
+      const node = document.querySelector(`[data-message-id="${CSS.escape(focusCardId)}"]`);
+      if (!node) return;
+      node.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
     focusedCard.current = true;
     pinnedToBottom.current = false;
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [messages, view]);
+    if (focusReplyReady) {
+      const composer = document.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Message"]',
+      );
+      composer?.focus();
+    }
+  }, [messages, view, focusCardId, focusReplyReady]);
 
   useEffect(() => {
     if (view !== "chat") return;
@@ -1429,6 +1453,7 @@ export function ChatApp({
             <TasksPageList
               tasks={tasks}
               projects={projects}
+              needsYou={taskNeedsYou}
               view={tasksView}
               loading={!tasksReady && !tasksError}
               error={tasksError}

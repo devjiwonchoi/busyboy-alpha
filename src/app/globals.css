@@ -36,6 +36,24 @@ body {
 :root {
   --ui-font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
+  --ui-warning: light-dark(oklch(0.75 0.15 75), oklch(0.82 0.14 80));
+  --ui-running: light-dark(oklch(0.55 0.16 250), oklch(0.72 0.12 250));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-running-dot {
+    animation: task-running-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes task-running-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .markdown-message,

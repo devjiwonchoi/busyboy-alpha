@@ -1,378 +1,326 @@
-import { expect, test, type Locator, type Page } from "./fixtures";
-import { waitForTaskAndApprove } from "./approve-pending";
+import { expect, test, type Page } from "./fixtures";
+import { createHmac } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
-const testApiHeaders = {
-  "Cache-Control": "no-cache",
-};
+const headers = { "Cache-Control": "no-cache" };
+const artifacts = "/opt/cursor/artifacts";
 
-type ListedProject = { id: string; name: string };
 type ListedTask = {
   id: string;
   intention: string;
+  shortTitle?: string | null;
   status: string;
-  projectId?: string | null;
+  refNumber: number;
+  prUrl?: string | null;
+  listSection?: string;
+  needsYouKind?: string | null;
+  actionHref?: string;
 };
 
-async function listProjects(page: Page): Promise<ListedProject[]> {
-  const listed = await page.request.get(`/api/projects?ts=${Date.now()}`, {
-    headers: testApiHeaders,
-  });
+type NeedsYouRow = {
+  id: string;
+  taskId: string | null;
+  shortTitle: string;
+  needsYouKind: string;
+  actionHref: string;
+};
+
+async function listPayload(page: Page) {
+  const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, { headers });
   expect(listed.ok()).toBe(true);
-  const payload = (await listed.json()) as { projects?: ListedProject[] };
-  return payload.projects ?? [];
+  return (await listed.json()) as { tasks: ListedTask[]; needsYou?: NeedsYouRow[] };
 }
 
-async function listTasks(page: Page): Promise<ListedTask[]> {
-  const listed = await page.request.get(`/api/tasks?ts=${Date.now()}`, {
-    headers: testApiHeaders,
+async function taskByIntention(page: Page, needle: string) {
+  return (await listPayload(page)).tasks.find((task) => task.intention.includes(needle)) ?? null;
+}
+
+async function shot(page: Page, name: string) {
+  fs.mkdirSync(artifacts, { recursive: true });
+  await page.screenshot({
+    path: path.join(artifacts, name),
+    fullPage: false,
   });
-  expect(listed.ok()).toBe(true);
-  const payload = (await listed.json()) as { tasks?: ListedTask[] };
-  return payload.tasks ?? [];
 }
 
-async function holdTasksMatching(page: Page, needle: string) {
-  for (const task of await listTasks(page)) {
-    if (!task.intention.includes(needle)) continue;
-    if (
-      task.status !== "needs_you" &&
-      task.status !== "failed" &&
-      task.status !== "in_progress" &&
-      task.status !== "ready_for_review"
-    ) {
-      continue;
-    }
-    const held = await page.request.post(`/api/tasks/${task.id}/confirm`, {
-      headers: testApiHeaders,
-      data: { action: "hold" },
-    });
-    expect(held.ok()).toBe(true);
-  }
-}
-
-async function revealScopedTaskRow(scope: Locator, title: string) {
-  const row = scope.getByTestId("task-row").filter({ hasText: title });
-  await expect
-    .poll(
-      async () => {
-        if ((await row.count()) > 0) return true;
-        const doneToggle = scope.getByTestId("closed-toggle");
-        if ((await doneToggle.count()) === 0) return false;
-        if (await scope.getByTestId("done-tasks-list").count()) {
-          return (await row.count()) > 0;
-        }
-        await doneToggle.click();
-        return (await row.count()) > 0;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  await expect(row).toBeVisible();
-  return row;
-}
-
-async function assertTasksViews(page: Page) {
-  const stamp = Date.now();
-  const project = `TasksPage${stamp}`;
-  const standalone = `TasksAlone${stamp}`;
-
-  await page.goto("/");
-  await page.getByLabel("Message").fill(`Start a project: ${project}`);
-  await page.getByRole("button", { name: "Send" }).click();
-  const plan = page.getByTestId("project-plan-card").filter({ hasText: project });
-  await expect(plan).toBeVisible({ timeout: 45_000 });
-  const approve = plan.getByTestId("project-plan-approve");
-  const decided = plan.getByTestId("project-plan-decided");
-  await expect(approve.or(decided)).toBeVisible({ timeout: 45_000 });
-  if (await approve.isVisible()) {
-    await approve.click();
-  }
-  await expect(decided).toContainText("Approved", {
-    timeout: 45_000,
-  });
-
-  await page.getByLabel("Message").fill(`Draft a checklist ${standalone}`);
-  await page.getByRole("button", { name: "Send" }).click();
-  await waitForTaskAndApprove(page, standalone);
-  await holdTasksMatching(page, standalone);
-
-  let projectId = "";
-  let projectTaskTitle = "";
-  await expect
-    .poll(
-      async () => {
-        const listedProject = (await listProjects(page)).find((row) => row.name === project);
-        if (!listedProject) return "";
-        const listedTask = (await listTasks(page)).find(
-          (task) => task.projectId === listedProject.id,
-        );
-        if (!listedTask) return "";
-        projectId = listedProject.id;
-        projectTaskTitle = listedTask.intention.split("\n")[0] ?? listedTask.intention;
-        return listedTask.id;
-      },
-      { timeout: 45_000 },
-    )
-    .not.toBe("");
-
-  await page.goto("/tasks");
-  await expect(page.getByTestId("tasks-screen")).toBeVisible();
-  await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-  await expect(page.getByTestId("tasks-view-projects")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  const projectRow = page.locator(
-    `[data-testid="project-row"][data-project-id="${projectId}"]`,
-  );
-  await expect(projectRow).toBeVisible({ timeout: 45_000 });
-  await expect(projectRow).toHaveAttribute("href", `/projects/${projectId}`);
-  const projectGroup = page.locator(
-    `[data-testid="project-group"][data-project-id="${projectId}"]`,
-  );
-  const projectTask = await revealScopedTaskRow(projectGroup, projectTaskTitle);
-  await expect(projectTask).toHaveAttribute("href", /\/tasks\//);
-  await projectTask.click();
-  await expect(page.getByTestId("task-detail")).toBeVisible();
-
-  await page.goto("/tasks?view=projects");
-  await projectRow.click();
-  await expect(page.getByTestId("project-screen")).toBeVisible();
-
-  await page.goto("/tasks?view=all");
-  await expect(page.getByTestId("tasks-screen")).toBeVisible();
-  await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-  await expect(page.getByTestId("tasks-view-all")).toHaveAttribute("aria-current", "page");
-  const allList = page.getByTestId("tasks-list");
-  await expect(allList).toBeVisible();
-  const standaloneRow = await revealScopedTaskRow(allList, standalone);
-  await expect(standaloneRow).toHaveAttribute("href", /\/tasks\//);
-  const openRows = allList.locator(":scope > ul").getByTestId("task-row");
-  const states = await openRows.evaluateAll((nodes) =>
-    nodes.map((node) => node.getAttribute("data-status") ?? ""),
-  );
-  const rank = (status: string) =>
-    status === "needs_you" || status === "ready_for_review"
-      ? 0
-      : status === "in_progress"
-        ? 1
-        : status === "todo"
-          ? 2
-          : 3;
-  for (let index = 1; index < states.length; index += 1) {
-    expect(rank(states[index]!)).toBeGreaterThanOrEqual(rank(states[index - 1]!));
-  }
-  await standaloneRow.click();
-  await expect(page.getByTestId("task-detail")).toBeVisible();
-
-  await holdTasksMatching(page, standalone);
-  await holdTasksMatching(page, project);
-}
-
-test.describe("Tasks page 390x844", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("Projects and All views render and link", async ({ page }) => {
-    test.setTimeout(120_000);
-    await assertTasksViews(page);
-  });
-});
-
-test.describe("Tasks page desktop", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-
-  test("desktop Projects and All views render and link", async ({ page }) => {
-    test.setTimeout(120_000);
-    await assertTasksViews(page);
-  });
-});
-
-async function createProjectWithTask(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByLabel("Message").fill(`Start a project: ${name}`);
-  await page.getByRole("button", { name: "Send" }).click();
-  const plan = page.getByTestId("project-plan-card").filter({ hasText: name });
-  await expect(plan).toBeVisible({ timeout: 45_000 });
-  const approve = plan.getByTestId("project-plan-approve");
-  const decided = plan.getByTestId("project-plan-decided");
-  await expect(approve.or(decided)).toBeVisible({ timeout: 45_000 });
-  if (await approve.isVisible()) {
-    await approve.click();
-  }
-  await expect(decided).toContainText("Approved", { timeout: 45_000 });
-
-  let projectId = "";
-  let taskTitle = "";
-  let taskId = "";
-  await expect
-    .poll(
-      async () => {
-        const listedProject = (await listProjects(page)).find((row) => row.name === name);
-        if (!listedProject) return "";
-        const listedTask = (await listTasks(page)).find(
-          (task) => task.projectId === listedProject.id,
-        );
-        if (!listedTask) return "";
-        projectId = listedProject.id;
-        taskId = listedTask.id;
-        taskTitle = listedTask.intention.split("\n")[0] ?? listedTask.intention;
-        return listedTask.id;
-      },
-      { timeout: 45_000 },
-    )
-    .not.toBe("");
-  return { projectId, taskId, taskTitle };
-}
-
-test.describe("Tasks page prod regressions 390x844", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("mobile Tasks chrome matches the v6 structure", async ({ page }) => {
-    const stamp = Date.now();
-    const project = `Struct${stamp}`;
-    const created = await createProjectWithTask(page, project);
+test.describe("Tasks list v8", () => {
+  test("All clear when nothing needs the user", async ({ page }) => {
     await page.goto("/tasks");
-    const screen = page.getByTestId("tasks-screen");
+    await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    await expect(page.getByTestId("open-menu")).toBeVisible();
-    await expect(page.getByTestId("tasks-back")).toHaveCount(0);
-    await expect(page.getByLabel("Message")).toHaveCount(0);
-
-    const heading = screen.getByRole("heading", { name: "Tasks" });
-    const viewSwitch = screen.getByRole("navigation", { name: "Task views" });
-    const headingBox = await heading.boundingBox();
-    const switchBox = await viewSwitch.boundingBox();
-    expect(headingBox).toBeTruthy();
-    expect(switchBox).toBeTruthy();
-    expect(switchBox!.y).toBeGreaterThan(headingBox!.y + headingBox!.height - 1);
-    expect(switchBox!.width).toBeGreaterThan(280);
-
-    const group = page.locator(
-      `[data-testid="project-group"][data-project-id="${created.projectId}"]`,
-    );
-    await expect(group.getByTestId("project-progress")).toHaveText(/\d+\/\d+/);
-    const title = await revealScopedTaskRow(group, created.taskTitle);
-    const titleStyle = await title.locator("span").first().evaluate((node) => {
-      const style = getComputedStyle(node);
-      return { overflow: style.overflow, textOverflow: style.textOverflow, whiteSpace: style.whiteSpace };
-    });
-    expect(titleStyle.textOverflow).not.toBe("ellipsis");
-    expect(titleStyle.whiteSpace).not.toBe("nowrap");
-
-    await holdTasksMatching(page, project);
+    await expect(page.getByTestId("needs-you-section")).toBeVisible();
+    await expect(page.getByTestId("needs-you-clear")).toHaveText("All clear");
+    await expect(page.getByRole("button", { name: /Review|Approve|Answer|Retry/ })).toHaveCount(0);
   });
 
-  test("done tasks collapse inside their project group", async ({ page }) => {
-    test.setTimeout(120_000);
+  test("Needs you rows deep-link by derived kind and stay ordered", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
     const stamp = Date.now();
-    const project = `DoneGroup${stamp}`;
-    const created = await createProjectWithTask(page, project);
-    const current = (await listTasks(page)).find((task) => task.id === created.taskId);
-    if (current?.status === "needs_you") {
-      const approved = await page.request.post(`/api/tasks/${created.taskId}/confirm`, {
-        headers: testApiHeaders,
-        data: { action: "approve" },
-      });
-      expect(approved.ok()).toBe(true);
-    }
-    await expect
-      .poll(
-        async () =>
-          (await listTasks(page)).find((task) => task.id === created.taskId)?.status ?? "",
-        { timeout: 45_000 },
-      )
-      .toBe("done");
+    const project = `Plan${stamp}`;
+    const reviewGoal = `Write a PR that documents review ${stamp}`;
+
+    await page.goto("/");
+    await page.getByLabel("Message").fill(`Start a project: ${project}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    const plan = page.getByTestId("project-plan-card").filter({ hasText: project });
+    await expect(plan).toBeVisible({ timeout: 45_000 });
 
     await page.goto("/tasks");
-    const group = page.locator(
-      `[data-testid="project-group"][data-project-id="${created.projectId}"]`,
-    );
-    await expect(group).toBeVisible({ timeout: 20_000 });
-    await expect(group.getByTestId("task-row").filter({ hasText: created.taskTitle })).toHaveCount(0);
-    const doneToggle = group.getByTestId("closed-toggle");
-    await expect(doneToggle).toBeVisible();
-    await expect(doneToggle).toHaveText(/\d+ done/);
-    const other = page.getByTestId("standalone-tasks");
-    if ((await other.count()) > 0) {
-      await expect(
-        other.getByTestId("task-row").filter({ hasText: created.taskTitle }),
-      ).toHaveCount(0);
-    }
-    await doneToggle.click();
-    await expect(
-      group.getByTestId("done-tasks-list").getByTestId("task-row").filter({
-        hasText: created.taskTitle,
-      }),
-    ).toBeVisible();
-  });
-});
+    const approveRow = page
+      .getByTestId("needs-you-section")
+      .getByTestId("task-row")
+      .filter({ hasText: project });
+    await expect(approveRow).toBeVisible({ timeout: 20_000 });
+    await expect(approveRow).toHaveAttribute("data-needs-you-kind", "approve");
+    await expect(approveRow).toHaveAttribute("href", /\/\?card=/);
+    await approveRow.click();
+    await expect(page).toHaveURL(/\/\?card=/);
+    await expect(page.getByTestId("project-plan-card").filter({ hasText: project })).toBeVisible();
 
-test.describe("Tasks page settings and desktop structure", () => {
-  test("settings puts Memory and Usage above collapsed model lists", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/settings");
-    const settings = page.getByTestId("settings-screen");
-    await expect(settings).toBeVisible();
-    const memory = settings.getByTestId("settings-memory-link");
-    const usage = settings.getByTestId("settings-usage-link");
-    const models = settings.getByTestId("main-model-toggle");
-    await expect(memory).toBeVisible();
-    await expect(usage).toBeVisible();
-    await settings.getByTestId("settings-model-row").click();
-    await expect(models).toBeVisible();
-    await expect(settings.getByTestId("main-model-option")).toHaveCount(0);
-    const memoryBox = await memory.boundingBox();
-    const modelBox = await models.boundingBox();
-    expect(memoryBox).toBeTruthy();
-    expect(modelBox).toBeTruthy();
-    expect(memoryBox!.y).toBeLessThan(modelBox!.y);
-    await models.click();
-    await expect(settings.getByTestId("main-model-option").first()).toBeVisible();
-  });
+    await page.getByTestId("project-plan-edit").click();
+    await expect(page.getByText(`Send the change you want for ${project}`)).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.goto("/tasks");
+    const answerRow = page
+      .getByTestId("needs-you-section")
+      .getByTestId("task-row")
+      .filter({ hasText: project });
+    await expect(answerRow).toBeVisible({ timeout: 20_000 });
+    await expect(answerRow).toHaveAttribute("data-needs-you-kind", "answer");
+    await expect(answerRow).toHaveAttribute("href", /reply=1/);
+    await answerRow.click();
+    await expect(page).toHaveURL(/reply=1/);
+    await expect(page.getByLabel("Message")).toBeFocused();
 
-  test("desktop Tasks list is wide and puts status on the right", async ({
-    page,
-  }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const title = `WideRow${Date.now()}`;
     await page.goto("/");
-    await page.getByLabel("Message").fill(`Draft a checklist ${title}`);
+    await page.getByLabel("Message").fill(reviewGoal);
     await page.getByRole("button", { name: "Send" }).click();
     await expect
-      .poll(
-        async () =>
-          (await listTasks(page)).some((task) => task.intention.includes(title)),
-        { timeout: 45_000 },
-      )
-      .toBe(true);
+      .poll(async () => (await taskByIntention(page, `review ${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("ready_for_review");
+
     await page.goto("/tasks?view=all");
-    const screen = page.getByTestId("tasks-screen");
-    await expect(screen).toBeVisible();
-    await expect(page.getByLabel("Message")).toHaveCount(0);
-    await expect(page.getByTestId("app-header")).toHaveCount(0);
-    const list = screen.getByTestId("tasks-list");
-    const doneToggle = screen.getByTestId("closed-toggle");
-    const row = screen.getByTestId("task-row").filter({ hasText: title });
+    const rows = page.getByTestId("needs-you-section").getByTestId("task-row");
+    await expect(rows.first()).toHaveAttribute("data-needs-you-kind", "review");
+    const kinds = await rows.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-needs-you-kind") ?? ""),
+    );
+    const rank = (kind: string) =>
+      kind === "review" ? 0 : kind === "approve" ? 1 : kind === "answer" ? 2 : 3;
+    for (let index = 1; index < kinds.length; index += 1) {
+      expect(rank(kinds[index]!)).toBeGreaterThanOrEqual(rank(kinds[index - 1]!));
+    }
+    const reviewRow = rows.filter({ hasText: /Write a PR that/ });
+    await expect(reviewRow).toHaveAttribute("href", /\/tasks\//);
+    await reviewRow.click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-loop-pr")).toBeVisible();
+  });
+
+  test("failed tasks show a red row that opens Retry on detail", async ({ page }) => {
+    test.setTimeout(120_000);
+    const goal = `Draft a checklist fail ${Date.now()} __BUSYBOY_FORCE_WORKER_ERROR__`;
+    await page.goto("/");
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, "checklist fail"))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("needs_you");
+    const task = await taskByIntention(page, "checklist fail");
+    expect(task?.listSection).toBe("stalled");
+
+    await page.goto("/tasks?view=all");
+    const row = page.getByTestId("task-row").filter({ hasText: task!.shortTitle ?? "Draft a checklist" });
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("data-section", "stalled");
+    await expect(row.getByTestId("task-dot-stalled")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await row.click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-retry")).toBeVisible();
+  });
+
+  test("closed PR task is not in Needs you", async ({ page }) => {
+    test.setTimeout(120_000);
+    const goal = `Write a PR that covers closed list ${Date.now()}`;
+    await page.goto("/");
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
     await expect
       .poll(async () => {
-        if ((await row.count()) > 0) return true;
-        if ((await doneToggle.count()) === 0) return false;
-        await doneToggle.click();
-        return (await row.count()) > 0;
-      })
+        const current = await taskByIntention(page, "closed list");
+        return current?.status === "ready_for_review" && Boolean(current.prUrl);
+      }, { timeout: 45_000 })
       .toBe(true);
-    await expect(row).toBeVisible();
-    const listBox = await (await list.count() ? list : screen).boundingBox();
-    expect(listBox).toBeTruthy();
-    expect(listBox!.width).toBeGreaterThan(760);
-    const titleBox = await row.locator("span").first().boundingBox();
-    const stateBox = await row.getByTestId("task-row-state").boundingBox();
-    expect(titleBox).toBeTruthy();
-    expect(stateBox).toBeTruthy();
-    expect(stateBox!.x).toBeGreaterThan(titleBox!.x + 40);
-    await holdTasksMatching(page, title);
+    const task = await taskByIntention(page, "closed list");
+    await page.goto("/tasks");
+    await expect(
+      page.getByTestId("needs-you-section").getByTestId("task-row").filter({
+        hasText: task!.shortTitle ?? "Write a PR",
+      }),
+    ).toBeVisible();
+
+    const body = JSON.stringify({
+      action: "closed",
+      repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+      pull_request: {
+        html_url: task!.prUrl,
+        number: Number(task!.prUrl!.split("/").pop()),
+        merged: false,
+        state: "closed",
+      },
+    });
+    const signature = `sha256=${createHmac("sha256", "test-github-webhook-secret")
+      .update(body)
+      .digest("hex")}`;
+    const webhook = await page.request.post("/api/github/webhook", {
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "pull_request",
+        "x-hub-signature-256": signature,
+      },
+      data: body,
+    });
+    expect(webhook.ok()).toBe(true);
+
+    await expect
+      .poll(async () => (await taskByIntention(page, "closed list"))?.status ?? "", {
+        timeout: 20_000,
+      })
+      .toBe("canceled");
+    await page.goto("/tasks");
+    await expect(
+      page.getByTestId("needs-you-section").getByTestId("task-row").filter({
+        hasText: task!.shortTitle ?? "Write a PR",
+      }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("needs-you-clear")).toHaveText("All clear");
+  });
+
+  test("Queued and Done expand inline and short titles render", async ({ page }) => {
+    test.setTimeout(120_000);
+    const stamp = Date.now();
+    const queuedGoal = `Draft a queued checklist ${stamp} __BUSYBOY_SLOW_TASK__`;
+    const doneGoal = `Draft a finished checklist ${stamp}`;
+
+    await page.goto("/");
+    await page.getByLabel("Message").fill(queuedGoal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `queued checklist ${stamp}`))?.id ?? "", {
+        timeout: 45_000,
+      })
+      .not.toBe("");
+    const queued = await taskByIntention(page, `queued checklist ${stamp}`);
+    await page.getByLabel("Message").fill(`hold the queued checklist ${stamp}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `queued checklist ${stamp}`))?.status ?? "", {
+        timeout: 20_000,
+      })
+      .toBe("todo");
+    expect(queued?.id).toBeTruthy();
+
+    await page.getByLabel("Message").fill(doneGoal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `finished checklist ${stamp}`))?.status ?? "", {
+        timeout: 45_000,
+      })
+      .toBe("done");
+
+    const queuedTask = await taskByIntention(page, `queued checklist ${stamp}`);
+    const doneTask = await taskByIntention(page, `finished checklist ${stamp}`);
+    expect(queuedTask?.shortTitle).toBeTruthy();
+    expect(doneTask?.shortTitle).toBeTruthy();
+    expect((queuedTask?.shortTitle ?? "").split(" ").length).toBeLessThanOrEqual(6);
+
+    await page.goto("/tasks?view=all");
+    await expect(page.getByTestId("queued-toggle")).toHaveText(/Queued \d+ ›/);
+    await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+ ›/);
+    await expect(
+      page.getByTestId("task-row").filter({ hasText: queuedTask!.shortTitle! }),
+    ).toHaveCount(0);
+    await page.getByTestId("queued-toggle").click();
+    const queuedRow = page
+      .getByTestId("queued-tasks-list")
+      .getByTestId("task-row")
+      .filter({ hasText: queuedTask!.shortTitle! });
+    await expect(queuedRow).toBeVisible();
+    await expect(queuedRow).toHaveAttribute("href", `/tasks/${queuedTask!.refNumber}`);
+    await page.getByTestId("closed-toggle").click();
+    await expect(
+      page
+        .getByTestId("done-tasks-list")
+        .getByTestId("task-row")
+        .filter({ hasText: doneTask!.shortTitle! }),
+    ).toBeVisible();
+  });
+
+  test("Projects tab groups remaining work under muted project names", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const name = `Group${Date.now()}`;
+    await page.goto("/");
+    await page.getByLabel("Message").fill(`Start a project: ${name}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    const plan = page.getByTestId("project-plan-card").filter({ hasText: name });
+    await expect(plan).toBeVisible({ timeout: 45_000 });
+    await plan.getByTestId("project-plan-approve").click();
+    await expect(plan.getByTestId("project-plan-decided")).toContainText("Approved", {
+      timeout: 45_000,
+    });
+
+    await page.goto("/tasks");
+    const group = page.getByTestId("project-group").filter({ hasText: name });
+    await expect(group).toBeVisible({ timeout: 45_000 });
+    await expect(group.getByTestId("project-progress")).toBeVisible();
+    await expect(group.getByTestId("project-row")).toHaveAttribute("href", /\/projects\//);
+    const row = group.getByTestId("task-row").first();
+    if ((await row.count()) === 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await expect(group.getByTestId("task-row").first()).toBeVisible();
+    const title = await group.getByTestId("task-row").first().locator("span").last().textContent();
+    expect((title ?? "").split(" ").filter(Boolean).length).toBeLessThanOrEqual(6);
+  });
+});
+
+test.describe("Tasks list screenshots", () => {
+  test("captures light and dark mobile and desktop", async ({ page }) => {
+    test.setTimeout(120_000);
+    const stamp = Date.now();
+    await page.goto("/");
+    await page.getByLabel("Message").fill(`Draft a checklist shot${stamp}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect
+      .poll(async () => (await taskByIntention(page, `shot${stamp}`))?.id ?? "", {
+        timeout: 45_000,
+      })
+      .not.toBe("");
+
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/tasks");
+      await expect(page.getByTestId("tasks-screen")).toBeVisible();
+      await shot(page, `tasks-v8-mobile-${scheme}.png`);
+      await page.goto("/tasks?view=all");
+      await shot(page, `tasks-v8-mobile-all-${scheme}.png`);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto("/tasks");
+      await shot(page, `tasks-v8-desktop-${scheme}.png`);
+      await page.goto("/tasks?view=all");
+      await shot(page, `tasks-v8-desktop-all-${scheme}.png`);
+    }
   });
 });
