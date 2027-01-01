@@ -8,8 +8,12 @@ function sqlLiteral(value: string): string {
 }
 
 function asRows(result: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(result)) return [];
-  return result.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
+  const rows = Array.isArray(result)
+    ? result
+    : result && typeof result === "object" && Array.isArray((result as { rows?: unknown }).rows)
+      ? (result as { rows: unknown[] }).rows
+      : [];
+  return rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
 }
 
 function readString(row: Record<string, unknown>, ...keys: string[]): string {
@@ -29,12 +33,24 @@ function readNullableString(row: Record<string, unknown>, ...keys: string[]): st
   return null;
 }
 
-function parseMilestones(value: unknown): ProjectPlanMilestone[] {
-  const parsed = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
-  if (!Array.isArray(parsed)) {
-    throw new Error("Approved plan milestones are missing.");
+function parseMilestones(value: unknown): ProjectPlanMilestone[] | null {
+  try {
+    const parsed = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+    if (!Array.isArray(parsed)) return null;
+    return parsed as ProjectPlanMilestone[];
+  } catch {
+    return null;
   }
-  return parsed as ProjectPlanMilestone[];
+}
+
+function snapshotLiteral(value: unknown): string | null {
+  try {
+    const json = typeof value === "string" ? value : JSON.stringify(value);
+    if (!json) return null;
+    return sqlLiteral(json);
+  } catch {
+    return null;
+  }
 }
 
 async function tableHasColumn(query: QueryFn, table: string, column: string): Promise<boolean> {
@@ -71,25 +87,31 @@ export async function backfillLegacyApprovedPlans(query: QueryFn): Promise<numbe
     const id = readString(row, "id");
     if (!id) continue;
     const milestones = parseMilestones(row.milestones);
-    const existingHash = readNullableString(row, "approved_hash", "approvedHash");
-    const hash =
-      existingHash ??
-      hashProjectPlanScope({
-        goal: readString(row, "goal"),
-        completionCriterion: readString(row, "completion_criterion", "completionCriterion"),
-        repoFullName: readNullableString(row, "repo_full_name", "repoFullName"),
-        milestones,
-      });
-    const snapshot = row.approved_snapshot ?? row.approvedSnapshot ?? milestones;
-    await query(
-      `UPDATE project_plans
-       SET approved_hash = ${sqlLiteral(hash)},
-           approved_snapshot = ${sqlLiteral(JSON.stringify(snapshot))}::jsonb
-       WHERE id = ${sqlLiteral(id)}
-         AND status = 'approved'
-         AND (approved_hash IS NULL OR approved_snapshot IS NULL)`,
-    );
-    updated += 1;
+    if (!milestones) continue;
+    try {
+      const existingHash = readNullableString(row, "approved_hash", "approvedHash");
+      const hash =
+        existingHash ??
+        hashProjectPlanScope({
+          goal: readString(row, "goal"),
+          completionCriterion: readString(row, "completion_criterion", "completionCriterion"),
+          repoFullName: readNullableString(row, "repo_full_name", "repoFullName"),
+          milestones,
+        });
+      const snapshot = snapshotLiteral(row.approved_snapshot ?? row.approvedSnapshot ?? milestones);
+      if (!snapshot) continue;
+      await query(
+        `UPDATE project_plans
+         SET approved_hash = ${sqlLiteral(hash)},
+             approved_snapshot = ${snapshot}::jsonb
+         WHERE id = ${sqlLiteral(id)}
+           AND status = 'approved'
+           AND (approved_hash IS NULL OR approved_snapshot IS NULL)`,
+      );
+      updated += 1;
+    } catch (error) {
+      console.error("[busyboy] Skipped legacy plan backfill", id, error);
+    }
   }
   return updated;
 }

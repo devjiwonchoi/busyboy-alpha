@@ -59,16 +59,21 @@ test.describe("upgrade from PR base database 390x844", () => {
     await shot(page, "upgrade_from_base_signin_chat.png");
 
     const tasks = await page.request.get("/api/tasks");
-    expect(tasks.ok()).toBe(true);
+    expect(tasks.status()).toBe(200);
     const body = (await tasks.json()) as {
       tasks: Array<{ intention?: string }>;
+      error?: string;
     };
+    expect(body.error).toBeUndefined();
     expect(body.tasks.some((task) => task.intention === "Keep the base task")).toBe(
       true,
     );
 
+    const projects = await page.request.get("/api/projects");
+    expect(projects.status()).toBe(200);
+
     const messages = await page.request.get("/api/messages");
-    expect(messages.ok()).toBe(true);
+    expect(messages.status()).toBe(200);
     const messageBody = (await messages.json()) as {
       messages: Array<{ content?: string }>;
     };

@@ -55,24 +55,33 @@ test.describe("upgrade pre-#37 database 390x844", () => {
     await shot(page, "upgrade_signin_chat.png");
 
     const tasks = await page.request.get("/api/tasks");
-    expect(tasks.ok()).toBe(true);
+    expect(tasks.status()).toBe(200);
     const body = (await tasks.json()) as {
       tasks: Array<{ intention?: string }>;
+      error?: string;
     };
+    expect(body.error).toBeUndefined();
     expect(body.tasks.some((task) => task.intention === "Keep the old task")).toBe(
       true,
     );
 
     const messages = await page.request.get("/api/messages");
-    expect(messages.ok()).toBe(true);
+    expect(messages.status()).toBe(200);
     const messageBody = (await messages.json()) as {
       messages: Array<{ content?: string }>;
+      error?: string;
     };
+    expect(messageBody.error).toBeUndefined();
     expect(
       messageBody.messages.some(
         (message) => message.content === "hello from the old database",
       ),
     ).toBe(true);
+
+    const projects = await page.request.get("/api/projects");
+    expect(projects.status()).toBe(200);
+    const projectBody = (await projects.json()) as { error?: string };
+    expect(projectBody.error).toBeUndefined();
     await shot(page, "upgrade_preserved_rows.png");
   });
 });
