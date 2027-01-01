@@ -2,25 +2,30 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FormError } from "@/components/form-error";
-import { PageBackLink } from "@/components/page-back-link";
 import {
+  ChatBubbleIcon,
+  CheckStatusIcon,
   CommitIcon,
   CopyIcon,
   FileEditIcon,
   FileIcon,
   ImageIcon,
-  SessionStatusIcon,
   TerminalIcon,
 } from "@/components/status-icons";
+import {
+  SubpageRow,
+  SubpageSection,
+  SubpageShell,
+  SubpageStatus,
+} from "@/components/subpage";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import type { StepSessionEvent, StepSessionThread } from "@/lib/db/schema";
 import {
-  commandSummary,
   commitHref,
-  formatBytes,
-  formatSessionClock,
-  formatSessionDuration,
-  sessionLocationLabel,
+  formatCheckedTime,
+  sessionRunnerMeta,
+  sessionStatusWord,
+  sessionSummary,
   sessionTimeline,
   shortSha,
   type PublicSessionArtifact,
@@ -74,7 +79,7 @@ export function StepSessionScreen({
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
-  const [openCommands, setOpenCommands] = useState<Record<string, boolean>>({});
+  const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
   const [viewer, setViewer] = useState<PublicSessionArtifact | null>(null);
 
   async function load() {
@@ -145,18 +150,10 @@ export function StepSessionScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, taskRouteId, stepId]);
 
-  const artifactsById = useMemo(() => {
-    const map = new Map<string, PublicSessionArtifact>();
-    for (const artifact of data?.session.artifacts ?? []) map.set(artifact.id, artifact);
-    return map;
-  }, [data]);
-
   const events = useMemo(() => {
     if (!data) return [] as StepSessionEvent[];
     return sessionTimeline(data.session.thread, data.session.artifacts);
   }, [data]);
-
-  const taskHref = `/tasks/${encodeURIComponent(taskRouteId)}`;
 
   if (loading && !data) {
     return (
@@ -172,7 +169,6 @@ export function StepSessionScreen({
         data-testid="session-missing"
         className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] px-5 py-4 text-[var(--ui-foreground)] md:px-10"
       >
-        <PageBackLink href={taskHref} label="Task" testId="session-task-back" />
         <FormError data-testid="session-load-error">{error || "Session not found."}</FormError>
       </div>
     );
@@ -183,11 +179,15 @@ export function StepSessionScreen({
     session.stepTitle ||
     (typeof session.stepIndex === "number" ? task.steps[session.stepIndex] : null) ||
     "Step session";
-  const media = session.artifacts.filter(isMedia);
-  const files = session.artifacts.filter((artifact) => !isMedia(artifact));
-  const started = formatSessionClock(session.startedAt);
-  const duration = formatSessionDuration(session.startedAt, session.finishedAt, Boolean(running));
+  const started = formatCheckedTime(session.startedAt);
   const resume = session.runnerKind === "local" ? session.resumeCommand : null;
+  const summary = sessionSummary(events, Boolean(running));
+  const activity = events.filter((event) => {
+    if (event.type === "artifact" || event.type === "file") return false;
+    if (event.type === "message") return Boolean(running) && event.content !== summary;
+    return true;
+  });
+  const artifacts = session.artifacts;
 
   async function copyResume() {
     if (!resume) return;
@@ -201,276 +201,177 @@ export function StepSessionScreen({
   }
 
   return (
-    <div
-      data-testid="step-session"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
-    >
-      <div className="hidden px-5 pt-6 md:block md:px-10">
-        <PageBackLink href={taskHref} label="Task" testId="session-task-back-desktop" />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-4">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
-          <header>
-            <h1 className="flex items-start gap-2.5 text-[28px] leading-8 font-[750] tracking-[-0.03em] md:text-[36px] md:leading-10">
-              <span className="mt-1 flex h-8 w-5 items-center justify-center">
-                <SessionStatusIcon running={Boolean(running)} size={running ? 20 : 18} />
-              </span>
-              <span>{title}</span>
-            </h1>
-            <p className="mt-2.5 text-[15px] leading-5 font-medium">
-              {sessionLocationLabel({
-                runnerKind: session.runnerKind,
-                cli: session.cli,
-                running: Boolean(running),
-              })}
-            </p>
-            <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--ui-muted-foreground)]">
-              Started {started}
-              {duration ? ` · ${duration}` : ""}
-            </p>
-            {resume ? (
-              <button
-                type="button"
-                data-testid="session-resume"
-                aria-label="Copy resume command"
-                className="mt-2 flex min-h-8 w-full cursor-pointer items-center justify-between gap-2.5 border-0 bg-transparent p-0 text-left text-[var(--ui-foreground)]"
-                onClick={() => void copyResume()}
-              >
-                <code className="font-[family-name:var(--ui-font-mono)] text-[13px] leading-5">
-                  {resume}
-                </code>
-                <span className="flex items-center gap-1.5 text-[13px] text-[var(--ui-muted-foreground)]">
-                  <CopyIcon />
-                  {copied ? "Copied" : "Copy"}
-                </span>
-              </button>
-            ) : null}
-            {copyError ? <FormError data-testid="session-copy-error">{copyError}</FormError> : null}
-          </header>
-
-          <section aria-label="Session" className="flex flex-col gap-3" data-testid="session-thread">
-            {events.map((event, index) => {
-              if (event.type === "message") {
-                return (
-                  <p key={`message-${index}`} className="text-[15px] leading-[21px]">
-                    {event.content}
-                  </p>
-                );
+    <>
+      <SubpageShell
+        testId="step-session"
+        title={title}
+        backHref={`/tasks/${encodeURIComponent(taskRouteId)}`}
+        backTestId="session-task-back-desktop"
+        status={
+          <SubpageStatus
+            tone={running ? "running" : "passed"}
+            word={sessionStatusWord(Boolean(running))}
+            meta={[started, sessionRunnerMeta(session)].filter(Boolean).join(" · ")}
+          />
+        }
+      >
+        <SubpageSection title="Summary">
+          {summary ? (
+            <SubpageRow
+              icon={
+                running ? (
+                  <CheckStatusIcon status="running" size={20} />
+                ) : (
+                  <ChatBubbleIcon />
+                )
               }
+              text={summary}
+            />
+          ) : (
+            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No summary yet.</p>
+          )}
+        </SubpageSection>
+
+        <SubpageSection title="Activity" testId="session-thread">
+          {activity.length === 0 && !running ? (
+            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No activity yet.</p>
+          ) : (
+            activity.map((event, index) => {
               if (event.type === "command") {
                 const key = `command-${index}`;
-                const open = Boolean(openCommands[key]);
+                const open = Boolean(openRows[key]);
                 return (
                   <div key={key}>
-                    <button
-                      type="button"
-                      data-testid="session-command"
-                      aria-expanded={open}
-                      className="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left"
+                    <SubpageRow
+                      testId="session-command"
+                      icon={<TerminalIcon size={20} />}
+                      text={event.command}
+                      chevron
+                      expanded={open}
                       onClick={() =>
-                        setOpenCommands((current) => ({ ...current, [key]: !current[key] }))
+                        setOpenRows((current) => ({ ...current, [key]: !current[key] }))
                       }
-                    >
-                      <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden>
-                        <TerminalIcon size={16} />
-                      </span>
-                      <code className="min-w-0 flex-1 truncate font-[family-name:var(--ui-font-mono)] text-[12.5px] font-medium">
-                        {event.command}
-                      </code>
-                      <span aria-hidden className="text-[var(--ui-muted-foreground)]">
-                        {open ? "▾" : "›"}
-                      </span>
-                    </button>
+                    />
                     {open ? (
-                      <pre className="mt-1 pl-8 font-[family-name:var(--ui-font-mono)] text-[12px] leading-[18px] whitespace-pre-wrap text-[var(--ui-muted-foreground)]">
+                      <pre className="mb-2 ml-8 overflow-x-auto font-[family-name:var(--ui-font-mono)] text-[12.5px] leading-[19px] whitespace-pre-wrap text-[var(--ui-muted-foreground)]">
                         {event.output || "No output"}
                       </pre>
-                    ) : (
-                      <p className="truncate pl-8 text-[12.5px] leading-[18px] text-[var(--ui-muted-foreground)]">
-                        {event.exitCode === 0 ? "✓ " : ""}
-                        {commandSummary(event.output, event.exitCode)}
-                      </p>
-                    )}
+                    ) : null}
                   </div>
                 );
               }
               if (event.type === "edit") {
+                const key = `edit-${index}`;
+                const open = Boolean(openRows[key]);
                 return (
-                  <div
-                    key={`edit-${index}`}
-                    className="flex items-center gap-2.5 text-[13px]"
-                  >
-                    <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden>
-                      <FileEditIcon />
-                    </span>
-                    <code className="min-w-0 flex-1 truncate font-[family-name:var(--ui-font-mono)] text-[12.5px]">
-                      {event.path}
-                    </code>
-                    {typeof event.additions === "number" || typeof event.deletions === "number" ? (
-                      <span className="ml-auto flex gap-1.5 text-[12.5px] font-semibold tabular-nums">
+                  <div key={key}>
+                    <SubpageRow
+                      testId="session-edit"
+                      icon={<FileEditIcon size={20} />}
+                      text={`Edited ${event.path}`}
+                      chevron
+                      expanded={open}
+                      onClick={() =>
+                        setOpenRows((current) => ({ ...current, [key]: !current[key] }))
+                      }
+                    />
+                    {open &&
+                    (typeof event.additions === "number" || typeof event.deletions === "number") ? (
+                      <p className="mb-2 ml-8 text-[13px] font-semibold tabular-nums">
                         {typeof event.additions === "number" ? (
                           <span className="text-[var(--ui-success)]">+{event.additions}</span>
-                        ) : null}
+                        ) : null}{" "}
                         {typeof event.deletions === "number" ? (
                           <span className="text-[var(--ui-destructive)]">−{event.deletions}</span>
                         ) : null}
-                      </span>
+                      </p>
                     ) : null}
                   </div>
-                );
-              }
-              if (event.type === "artifact") {
-                const items = event.artifactIds
-                  .map((id) => artifactsById.get(id))
-                  .filter((item): item is PublicSessionArtifact => Boolean(item));
-                return (
-                  <div key={`artifact-${index}`} className="flex items-start gap-3">
-                    <span className="mt-1 flex w-5 shrink-0 items-center justify-center" aria-hidden>
-                      <ImageIcon />
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                    {items.map((artifact) => (
-                      <button
-                        key={artifact.id}
-                        type="button"
-                        data-testid="session-artifact-thumb"
-                        aria-label={`Open ${artifact.name}`}
-                        className="h-16 w-24 cursor-pointer overflow-hidden rounded-[7px] border-0 bg-[var(--ui-muted)] p-0"
-                        onClick={() => setViewer(artifact)}
-                      >
-                        {artifact.contentType.startsWith("image/") ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={artifact.href}
-                            alt={artifact.name}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <span className="flex h-full items-center justify-center text-[12px]">
-                            {artifact.name}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                    </div>
-                  </div>
-                );
-              }
-              if (event.type === "file") {
-                const artifact = artifactsById.get(event.artifactId);
-                if (!artifact) return null;
-                return (
-                  <a
-                    key={`file-${index}`}
-                    href={artifact.href}
-                    data-testid="session-file"
-                    className="flex items-center gap-3 text-[13.5px] text-[var(--ui-foreground)] no-underline"
-                  >
-                    <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden>
-                      <FileIcon />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{artifact.name}</span>
-                    <span className="text-[12.5px] text-[var(--ui-muted-foreground)]">
-                      {formatBytes(artifact.size)}
-                    </span>
-                  </a>
                 );
               }
               if (event.type === "commit") {
                 const href = commitHref(task.repoFullName, event.sha);
+                const label = `${shortSha(event.sha)}${event.message ? ` · ${event.message}` : ""}`;
                 return (
-                  <div key={`commit-${index}`} className="flex items-center gap-3 text-[14px]">
-                    <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden>
-                      <CommitIcon />
-                    </span>
-                    {href ? (
-                      <a
-                        href={href}
-                        data-testid="session-commit"
-                        className="font-[family-name:var(--ui-font-mono)] font-semibold text-[var(--ui-accent)] underline underline-offset-[3px]"
-                      >
-                        {shortSha(event.sha)}
-                      </a>
-                    ) : (
-                      <code data-testid="session-commit">{shortSha(event.sha)}</code>
-                    )}
-                    {event.message ? (
-                      <span className="truncate">{event.message}</span>
-                    ) : null}
-                  </div>
+                  <SubpageRow
+                    key={`commit-${index}`}
+                    testId="session-commit"
+                    icon={<CommitIcon size={20} />}
+                    text={label}
+                    href={href ?? undefined}
+                    chevron
+                  />
+                );
+              }
+              if (event.type === "message") {
+                return (
+                  <SubpageRow
+                    key={`message-${index}`}
+                    icon={<CheckStatusIcon status="running" size={20} />}
+                    text={event.content}
+                  />
                 );
               }
               return null;
-            })}
-            {running ? (
-              <div
-                data-testid="session-working"
-                role="status"
-                className="flex items-center gap-3 text-[15px] leading-[22px] font-semibold"
-              >
-                <SessionStatusIcon running size={20} />
-                <span>Working…</span>
-              </div>
-            ) : null}
-          </section>
-
-          <section data-testid="session-artifacts">
-            <div className="mb-2.5 flex items-center justify-between gap-2.5">
-              <h2 className="text-[17px] leading-6 font-bold">Artifacts</h2>
-              {files[0] ? (
-                <a
-                  href={files[0].href}
-                  className="truncate text-[12.5px] font-medium text-[var(--ui-foreground)] no-underline"
-                >
-                  {files[0].name} {formatBytes(files[0].size)}
-                </a>
-              ) : null}
+            })
+          )}
+          {running ? (
+            <div data-testid="session-working" role="status">
+              <SubpageRow
+                icon={<CheckStatusIcon status="running" size={20} />}
+                text="Working…"
+              />
             </div>
-            {media.length === 0 && files.length === 0 ? (
-              <p className="text-[14px] text-[var(--ui-muted-foreground)]">No artifacts yet.</p>
-            ) : (
-              <div className="grid grid-cols-4 gap-2">
-                {media.map((artifact) => (
-                  <button
-                    key={artifact.id}
-                    type="button"
-                    aria-label={`Open ${artifact.name}`}
-                    className="aspect-[3/2] cursor-pointer overflow-hidden rounded-[7px] border-0 bg-[var(--ui-muted)] p-0"
-                    onClick={() => setViewer(artifact)}
-                  >
-                    {artifact.contentType.startsWith("image/") ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={artifact.href}
-                        alt={artifact.name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-full items-center justify-center px-1 text-[11px]">
-                        {artifact.name}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-            {files.length > 1
-              ? files.slice(1).map((artifact) => (
-                  <a
-                    key={artifact.id}
-                    href={artifact.href}
-                    className="mt-2 flex items-center justify-between text-[13.5px] text-[var(--ui-foreground)] no-underline"
-                  >
-                    <span>{artifact.name}</span>
-                    <span className="text-[var(--ui-muted-foreground)]">
-                      {formatBytes(artifact.size)}
-                    </span>
-                  </a>
-                ))
-              : null}
-          </section>
-        </div>
-      </div>
+          ) : null}
+        </SubpageSection>
+
+        <SubpageSection title="Artifacts" testId="session-artifacts">
+          {artifacts.length === 0 ? (
+            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No artifacts yet.</p>
+          ) : (
+            artifacts.map((artifact) =>
+              isMedia(artifact) ? (
+                <SubpageRow
+                  key={artifact.id}
+                  testId="session-artifact-thumb"
+                  icon={<ImageIcon size={20} />}
+                  text={artifact.name}
+                  chevron
+                  ariaLabel={`Open ${artifact.name}`}
+                  onClick={() => setViewer(artifact)}
+                />
+              ) : (
+                <SubpageRow
+                  key={artifact.id}
+                  testId="session-file"
+                  icon={<FileIcon size={20} />}
+                  text={artifact.name}
+                  href={artifact.href}
+                  chevron
+                />
+              ),
+            )
+          )}
+        </SubpageSection>
+
+        {resume ? (
+          <SubpageSection title="Resume">
+            <SubpageRow
+              testId="session-resume"
+              icon={<TerminalIcon size={20} />}
+              text={copied ? "Copied" : resume}
+              ariaLabel="Copy resume command"
+              trailing={
+                <span className="text-[var(--ui-muted-foreground)]">
+                  <CopyIcon size={18} />
+                </span>
+              }
+              onClick={() => void copyResume()}
+            />
+            {copyError ? <FormError data-testid="session-copy-error">{copyError}</FormError> : null}
+          </SubpageSection>
+        ) : null}
+      </SubpageShell>
 
       {viewer ? (
         <div
@@ -510,41 +411,8 @@ export function StepSessionScreen({
               <p>{viewer.name}</p>
             )}
           </div>
-          <div className="px-6 pb-6">
-            <p className="mb-3 text-[17px] font-bold">Artifacts</p>
-            <div className="grid grid-cols-2 gap-3">
-              {media.map((artifact) => (
-                <button
-                  key={artifact.id}
-                  type="button"
-                  className="cursor-pointer border-0 bg-transparent p-0 text-left text-[12px] text-[var(--ui-background)]"
-                  onClick={() => setViewer(artifact)}
-                >
-                  {artifact.contentType.startsWith("image/") ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={artifact.href}
-                      alt={artifact.name}
-                      className="aspect-[3/2] w-full rounded-[7px] object-cover"
-                    />
-                  ) : null}
-                  <span className="mt-1 block">{artifact.name}</span>
-                </button>
-              ))}
-            </div>
-            {files.map((artifact) => (
-              <a
-                key={artifact.id}
-                href={artifact.href}
-                className="mt-2 flex items-center justify-between text-[14px] text-[var(--ui-background)] no-underline"
-              >
-                <span>{artifact.name}</span>
-                <span>{formatBytes(artifact.size)}</span>
-              </a>
-            ))}
-          </div>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

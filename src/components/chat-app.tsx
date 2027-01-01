@@ -23,6 +23,7 @@ import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
 import { AppDrawer, DrawerBody } from "@/components/app-drawer";
 import { AppHeader } from "@/components/app-header";
+import { BottomNav } from "@/components/bottom-nav";
 import { PageBackLink } from "@/components/page-back-link";
 import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
@@ -1317,6 +1318,7 @@ export function ChatApp({
             backHref={headerBackHref}
             backLabel={headerBackLabel}
             backTestId={backTestId}
+            iconOnly={view === "check" || view === "session"}
             onMenu={() => setDrawerOpen(true)}
           />
         )}
@@ -1643,14 +1645,12 @@ export function ChatApp({
           </form>
         ) : null}
 
-        {view === "chat" || view === "check" || view === "session" ? (
+        {view === "chat" ? (
           <form
             className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-3 md:px-10"
             onSubmit={(event) => {
               event.preventDefault();
-              void send(draft).then(() => {
-                if (view !== "chat") router.push("/");
-              });
+              void send(draft);
             }}
           >
             <ComposerAttachments
@@ -1676,6 +1676,13 @@ export function ChatApp({
               <ComposerSendButton />
             </ComposerAttachments>
           </form>
+        ) : null}
+
+        {view === "detail" || view === "check" || view === "session" ? (
+          <BottomNav
+            view={view}
+            needsYou={listNeedsYou > 0 || pendingCount > 0}
+          />
         ) : null}
 
       </div>

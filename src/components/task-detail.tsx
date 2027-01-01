@@ -118,7 +118,7 @@ export function TaskDetail({
             </button>
           ) : null}
 
-          <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
+          <h1 className="text-[28px] leading-[1.15] font-bold tracking-[-0.03em]">
             {taskTitle(task)}
           </h1>
           <div className="mt-3 text-[16px] leading-[1.45] text-[var(--ui-muted-foreground)]">

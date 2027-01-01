@@ -3,6 +3,9 @@ import {
   commandSummary,
   commitHref,
   sessionLocationLabel,
+  sessionRunnerMeta,
+  sessionStatusWord,
+  sessionSummary,
   sessionTimeline,
   shortSha,
 } from "@/lib/step-session-view";
@@ -18,6 +21,17 @@ describe("step session view helpers", () => {
     expect(
       sessionLocationLabel({ runnerKind: "local", cli: "claude", running: true }),
     ).toBe("Running on MacBook · Claude Code");
+    expect(sessionRunnerMeta({ runnerKind: "local", cli: "claude" })).toBe(
+      "MacBook · Claude Code",
+    );
+    expect(sessionStatusWord(false)).toBe("Done");
+    expect(sessionStatusWord(true)).toBe("Running");
+    expect(
+      sessionSummary(
+        [{ type: "message", role: "assistant", content: "The app runs on a fresh clone." }],
+        false,
+      ),
+    ).toBe("The app runs on a fresh clone.");
   });
 
   it("builds a timeline from stored thread arrays when events are missing", () => {

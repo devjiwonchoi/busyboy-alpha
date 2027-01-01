@@ -10,6 +10,36 @@ export type PublicSessionArtifact = {
   href: string;
 };
 
+export function sessionRunnerMeta(input: {
+  runnerKind: string;
+  cli: string | null;
+}): string {
+  const cliLabel =
+    input.cli === "claude"
+      ? "Claude Code"
+      : input.cli === "codex"
+        ? "Codex"
+        : null;
+  const place = input.runnerKind === "local" ? "MacBook" : "cloud sandbox";
+  return cliLabel ? `${place} · ${cliLabel}` : place;
+}
+
+export function sessionStatusWord(running: boolean): string {
+  return running ? "Running" : "Done";
+}
+
+export function sessionSummary(
+  events: StepSessionEvent[],
+  running: boolean,
+): string | null {
+  const messages = events.filter(
+    (event): event is Extract<StepSessionEvent, { type: "message" }> =>
+      event.type === "message" && Boolean(event.content.trim()),
+  );
+  if (messages.length === 0) return null;
+  return (running ? messages.at(-1) : messages[0])?.content ?? null;
+}
+
 export function sessionLocationLabel(input: {
   runnerKind: string;
   cli: string | null;

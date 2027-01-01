@@ -54,6 +54,18 @@ export function CheckStatusIcon({
       </svg>
     );
   }
+  if (status === "human" || status === "pending") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="var(--ui-needs)" />
+        <circle cx="12" cy="8.5" r="3" fill="var(--ui-background)" />
+        <path
+          d="M6.5 18.2c.5-5 10.5-5 11 0z"
+          fill="var(--ui-background)"
+        />
+      </svg>
+    );
+  }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle cx="12" cy="12" r="10.6" stroke="var(--ui-muted-foreground)" strokeWidth="2.8" />
@@ -155,6 +167,46 @@ export function ExpandIcon({ size = 14 }: { size?: number }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+export function ChevronIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m9 5 7 7-7 7" />
+    </svg>
+  );
+}
+
+export function GlobeIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path
+        d="M2 9h20M2 15h20M12 2c-5.5 6-5.5 16 0 20M12 2c5.5 6 5.5 16 0 20"
+        fill="none"
+        stroke="var(--ui-background)"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
+export function ChatBubbleIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M5 3.5h14A3.5 3.5 0 0 1 22.5 7v9A3.5 3.5 0 0 1 19 19.5h-6.2L7 23v-3.5H5A3.5 3.5 0 0 1 1.5 16V7A3.5 3.5 0 0 1 5 3.5Z" />
     </svg>
   );
 }
