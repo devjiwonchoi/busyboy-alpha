@@ -326,7 +326,7 @@ export function TasksPageList({
           </nav>
         }
       />
-      <div className="mx-auto flex min-h-0 w-full max-w-[540px] flex-1 flex-col overflow-y-auto px-5 pt-4 pb-8">
+      <div className="column flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-8">
         {loading ? (
           <p data-testid="tasks-loading" className="py-6 text-sm text-[var(--ui-muted-foreground)]">
             Loading tasks…

@@ -52,7 +52,7 @@ export function Page({
       {header}
       <div
         className={cx(
-          "mx-auto flex min-h-0 w-full max-w-ui-page flex-1 flex-col overflow-y-auto px-ui-4 pb-ui-8 pt-ui-2 md:px-ui-8 md:pt-ui-4",
+          "column flex min-h-0 flex-1 flex-col overflow-y-auto pb-ui-8 pt-ui-2",
           contentClassName,
         )}
       >

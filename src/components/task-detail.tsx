@@ -190,8 +190,8 @@ export function TaskDetail({
       <div className="sr-only">
         <StatusPill status={status} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2 md:px-0">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4 pt-2">
+        <div className="column flex w-full flex-col gap-6">
           {parent ? (
             <button
               type="button"
@@ -562,8 +562,8 @@ export function TaskDetail({
       </div>
 
       {recovering ? null : showAlign ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
-          <div className="mx-auto grid w-full max-w-[760px] grid-cols-2 gap-2.5">
+        <div className="sticky bottom-0 bg-[var(--ui-background)] py-2">
+          <div className="column grid w-full grid-cols-2 gap-2">
             <button
               type="button"
               data-testid="task-edit"
@@ -583,8 +583,8 @@ export function TaskDetail({
           </div>
         </div>
       ) : action ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
-          <div className="mx-auto w-full max-w-[760px]">
+        <div className="sticky bottom-0 bg-[var(--ui-background)] py-2">
+          <div className="column w-full">
             {action.type === "retry" ? (
               <button
                 type="button"

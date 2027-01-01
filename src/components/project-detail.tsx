@@ -113,7 +113,7 @@ export function ProjectDetail({
         backLabel="Tasks"
         backTestId="project-tasks-back"
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-4">
+      <div className="column min-h-0 flex-1 overflow-y-auto pb-10 pt-2">
         {loading ? (
           <div
             data-testid="project-loading"
@@ -141,7 +141,7 @@ export function ProjectDetail({
         ) : !detail ? (
           <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">Project not found.</p>
         ) : (
-          <div className="mx-auto flex w-full max-w-[720px] flex-col">
+          <div className="flex w-full flex-col">
             <p className="sr-only" data-testid="project-goal">
               {detail.project.goal || "No goal yet."}
             </p>

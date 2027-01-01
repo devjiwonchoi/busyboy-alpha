@@ -1838,7 +1838,7 @@ export function ChatApp({
                 />
               ) : (
                 <>
-                  <PageHeader barLabel="Task" />
+                  <PageHeader />
                   <p className="page-title-row column">Select a task</p>
                 </>
               )}
