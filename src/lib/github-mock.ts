@@ -301,6 +301,48 @@ export async function mockGithubFetch(
   const parsed = new URL(url);
   const method = (init?.method ?? "GET").toUpperCase();
   const body = init?.body ? JSON.parse(String(init.body)) : null;
+  const mockRepo = {
+    full_name: "devjiwonchoi/busyboy-alpha",
+    permissions: { pull: true, push: true, admin: false },
+  };
+
+  if (
+    parsed.hostname === "github.com" &&
+    parsed.pathname === "/login/oauth/access_token" &&
+    method === "POST"
+  ) {
+    return json(200, { access_token: "ghu_mock_user_token", token_type: "bearer" });
+  }
+
+  if (parsed.pathname === "/user" && method === "GET") {
+    return json(200, { id: 1001, login: "e2e-github" });
+  }
+
+  if (parsed.pathname === "/user/installations" && method === "GET") {
+    return json(200, { installations: [{ id: 42 }] });
+  }
+
+  const userInstallRepos = parsed.pathname.match(
+    /^\/user\/installations\/([0-9]{1,20})\/repositories$/,
+  );
+  if (userInstallRepos?.[1] && method === "GET") {
+    return json(200, { repositories: [mockRepo] });
+  }
+
+  const appInstallation = parsed.pathname.match(/^\/app\/installations\/([0-9]{1,20})$/);
+  if (appInstallation?.[1] && method === "GET") {
+    return json(200, {
+      id: Number(appInstallation[1]),
+      account: { login: "e2e-github", type: "User" },
+    });
+  }
+
+  const accessTokens = parsed.pathname.match(
+    /^\/app\/installations\/([0-9]{1,20})\/access_tokens$/,
+  );
+  if (accessTokens?.[1] && method === "POST") {
+    return json(201, { token: "ghs_mock_token" });
+  }
 
   if (parsed.pathname === "/search/code" && method === "GET") {
     return json(200, {

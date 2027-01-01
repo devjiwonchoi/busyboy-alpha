@@ -1,4 +1,9 @@
+import { generateKeyPairSync } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+
+const e2eGithubAppPrivateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  .privateKey.export({ type: "pkcs8", format: "pem" })
+  .toString();
 
 const requested = process.env.PLAYWRIGHT_SUITE;
 const suite =
@@ -113,9 +118,11 @@ export default defineConfig({
           BETTER_AUTH_URL: baseURL,
           NODE_ENV: "development",
           GITHUB_TOKEN: "",
-          GITHUB_APP_ID: "",
-          GITHUB_APP_PRIVATE_KEY: "",
-          GITHUB_APP_SLUG: "",
+          GITHUB_APP_ID: "1",
+          GITHUB_APP_PRIVATE_KEY: e2eGithubAppPrivateKey,
+          GITHUB_APP_SLUG: "busyboy-e2e",
+          GITHUB_APP_CLIENT_ID: "e2e-github-client",
+          GITHUB_APP_CLIENT_SECRET: "e2e-github-client-secret",
           BUSYBOY_CONNECTOR_MOCK: "1",
           BUSYBOY_GITHUB_MOCK: "1",
           GITHUB_APP_WEBHOOK_SECRET: "test-github-webhook-secret",
