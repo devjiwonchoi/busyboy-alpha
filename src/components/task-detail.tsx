@@ -1,6 +1,18 @@
 "use client";
 
 import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -38,6 +50,7 @@ import {
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
 import Link from "next/link";
+import { useState } from "react";
 
 export type TaskStepProgress = {
   id: string;
@@ -109,6 +122,8 @@ export function TaskDetail({
   onNeedsYouAction,
   onApprove,
   onEdit,
+  onCancel,
+  onDelete,
   retrying = false,
 }: {
   task: TaskDetailModel;
@@ -123,8 +138,11 @@ export function TaskDetail({
   onNeedsYouAction?: () => void;
   onApprove?: () => void;
   onEdit?: () => void;
+  onCancel?: () => void;
+  onDelete?: () => void;
   retrying?: boolean;
 }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
@@ -176,9 +194,55 @@ export function TaskDetail({
           ) : null}
 
           <header className="flex flex-col gap-4">
-            <h1 className="text-[28px] leading-8 font-[750] tracking-[-0.035em] md:text-[36px] md:leading-10">
-              {title}
-            </h1>
+            <div className="flex items-start gap-2">
+              <h1
+                data-testid="task-detail-title"
+                className="min-w-0 flex-1 text-[28px] leading-8 font-[750] tracking-[-0.035em] break-words md:text-[36px] md:leading-10"
+              >
+                {title}
+              </h1>
+              {onCancel || onDelete ? (
+                <Menu
+                  onAction={(value) => {
+                    if (value === "cancel") onCancel?.();
+                    if (value === "delete") setConfirmDelete(true);
+                  }}
+                >
+                  <MenuTrigger
+                    data-testid="task-detail-overflow"
+                    aria-label="Task actions"
+                    className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ui-foreground)]"
+                    style={{ minHeight: 44, minWidth: 44 }}
+                  >
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                      <circle cx="4" cy="10" r="1.8" fill="currentColor" />
+                      <circle cx="10" cy="10" r="1.8" fill="currentColor" />
+                      <circle cx="16" cy="10" r="1.8" fill="currentColor" />
+                    </svg>
+                  </MenuTrigger>
+                  <MenuContent className="z-50 min-w-40 rounded-xl bg-[var(--ui-background)] p-1 text-[var(--ui-foreground)] shadow-lg">
+                    {onCancel && status !== "canceled" && status !== "done" ? (
+                      <MenuItem
+                        value="cancel"
+                        data-testid="task-detail-cancel"
+                        className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm"
+                      >
+                        Cancel
+                      </MenuItem>
+                    ) : null}
+                    {onDelete ? (
+                      <MenuItem
+                        value="delete"
+                        data-testid="task-detail-delete"
+                        className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm text-[var(--ui-destructive)]"
+                      >
+                        Delete
+                      </MenuItem>
+                    ) : null}
+                  </MenuContent>
+                </Menu>
+              ) : null}
+            </div>
             {failed && failureText ? (
               <p className="text-[15px] leading-[22px] text-[var(--ui-foreground)]">
                 {failureText}
@@ -213,13 +277,15 @@ export function TaskDetail({
                   ? "done"
                   : !current
                     ? "pending"
-                    : failed
-                      ? "failed"
-                      : stalled
-                        ? "stalled"
-                        : waitingOnGithub
-                          ? "pending"
-                          : "running";
+                    : status === "canceled"
+                      ? "pending"
+                      : failed
+                        ? "failed"
+                        : stalled
+                          ? "stalled"
+                          : waitingOnGithub
+                            ? "pending"
+                            : "running";
                 return (
                   <li
                     key={label}
@@ -535,6 +601,46 @@ export function TaskDetail({
           </div>
         </div>
       ) : null}
+      <Dialog
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(false);
+        }}
+      >
+        <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
+        <DialogContent
+          data-testid="task-detail-delete-confirm"
+          className="fixed inset-x-4 top-1/3 z-50 mx-auto flex w-full max-w-[360px] flex-col gap-4 rounded-2xl bg-[var(--ui-background)] p-4 text-[var(--ui-foreground)] shadow-lg"
+        >
+          <DialogTitle className="text-lg font-semibold">Delete this task?</DialogTitle>
+          <p className="text-sm text-[var(--ui-muted-foreground)]">
+            It will disappear from your lists.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="task-detail-delete-keep"
+              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-muted)] text-sm font-medium"
+              style={{ minHeight: 44 }}
+              onClick={() => setConfirmDelete(false)}
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              data-testid="task-detail-delete-confirm-button"
+              className="min-h-11 flex-1 cursor-pointer rounded-lg bg-[var(--ui-destructive)] text-sm font-medium text-[var(--ui-background)]"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setConfirmDelete(false);
+                onDelete?.();
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

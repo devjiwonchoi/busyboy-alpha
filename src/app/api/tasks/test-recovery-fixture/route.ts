@@ -27,6 +27,7 @@ export async function POST(request: Request) {
       githubConnected?: boolean;
       duplicateCard?: boolean;
       intention?: string;
+      failedCheck?: boolean;
     } | null;
     const db = createScopedDb(user.id);
     if (json?.researchNote) {
@@ -166,6 +167,28 @@ export async function POST(request: Request) {
         },
       });
       planMessageId = planCard.id;
+    }
+
+    if (json?.failedCheck) {
+      const { syncTaskProgress } = await import("@/lib/task-progress");
+      await syncTaskProgress(user.id, task.id);
+      const checks = await db.listTaskProgressChecks(task.id);
+      const first = checks[0];
+      if (first) {
+        const { getDb } = await import("@/lib/db/client");
+        const { taskChecks } = await import("@/lib/db/schema");
+        const { and, eq } = await import("drizzle-orm");
+        const sql = await getDb();
+        await sql
+          .update(taskChecks)
+          .set({
+            status: "failed",
+            howChecked: "The homepage did not load.",
+            checkedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(taskChecks.userId, user.id), eq(taskChecks.id, first.id)));
+      }
     }
 
     return Response.json({

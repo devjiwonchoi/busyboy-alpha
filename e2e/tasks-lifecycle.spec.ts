@@ -175,10 +175,90 @@ test.describe("tasks lifecycle isolated flows", () => {
     const detail = await page.request.get(`/api/tasks/${seeded.taskId}`);
     expect(detail.ok()).toBe(true);
     const body = (await detail.json()) as {
-      task: { checks?: Array<{ status: string; checkedAt?: string | null }> };
+      task: {
+        refNumber: number;
+        shortTitle?: string;
+        checks?: Array<{ status: string; checkedAt?: string | null }>;
+      };
     };
     expect(body.task.checks?.length).toBeGreaterThan(0);
     expect(body.task.checks?.every((check) => check.status === "pending")).toBe(true);
     expect(body.task.checks?.every((check) => !check.checkedAt)).toBe(true);
+
+    await page.goto(`/tasks/${body.task.refNumber}`);
+    const checks = page.getByTestId("task-contract-end-state").locator("li");
+    await expect(checks.first()).toBeVisible({ timeout: 20_000 });
+    await expect(checks.first()).toHaveAttribute("data-check-status", "pending");
+    await expect(checks.first().locator(".status-pending")).toBeVisible();
+    await expect(checks.first().locator(".status-failed")).toHaveCount(0);
+    await expect(page.getByTestId("task-detail-title")).toHaveText(
+      body.task.shortTitle ?? "",
+    );
+  });
+
+  test("a check that ran and failed shows the failed icon", async ({ page }) => {
+    await page.goto("/");
+    const seeded = await seedRecovery(page, { failedCheck: true });
+    await page.goto(`/tasks/${seeded.refNumber}`);
+    const failed = page
+      .getByTestId("task-contract-end-state")
+      .locator('li[data-check-status="fail"]');
+    await expect(failed).toBeVisible({ timeout: 20_000 });
+    await expect(failed.locator(".status-failed")).toBeVisible();
+  });
+
+  test("task detail overflow cancels without confirm and deletes after confirm", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const seeded = await seedRecovery(page, {
+      intention:
+        "Open https://example.com in a browser, capture the homepage, and save a screenshot",
+    });
+    const detail = await page.request.get(`/api/tasks/${seeded.taskId}`);
+    const body = (await detail.json()) as {
+      task: { refNumber: number; shortTitle?: string; intention: string };
+    };
+    await page.goto(`/tasks/${body.task.refNumber}`);
+    const heading = page.getByTestId("task-detail-title");
+    await expect(heading).toBeVisible({ timeout: 20_000 });
+    await expect(heading).toHaveText(body.task.shortTitle ?? "");
+    await expect(heading).toHaveText("Open in a browser");
+    await expect(heading).not.toContainText("https://example.com");
+    const clipped = await heading.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none";
+    });
+    expect(clipped).toBe(false);
+
+    await page.getByTestId("task-detail-overflow").click();
+    await page.getByTestId("task-detail-cancel").click();
+    await expect
+      .poll(async () => {
+        const listed = await page.request.get("/api/tasks");
+        const payload = (await listed.json()) as {
+          tasks: Array<{ id: string; status: string }>;
+        };
+        return payload.tasks.find((task) => task.id === seeded.taskId)?.status;
+      })
+      .toBe("canceled");
+
+    await page.getByTestId("task-detail-overflow").click();
+    await page.getByTestId("task-detail-delete").click();
+    await expect(page.getByTestId("task-detail-delete-confirm")).toBeVisible();
+    await page.getByTestId("task-detail-delete-keep").click();
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+
+    await page.getByTestId("task-detail-overflow").click();
+    await page.getByTestId("task-detail-delete").click();
+    await page.getByTestId("task-detail-delete-confirm-button").click();
+    await expect(page).toHaveURL(/\/tasks\/?$/);
+    await expect
+      .poll(async () => {
+        const listed = await page.request.get("/api/tasks");
+        const payload = (await listed.json()) as { tasks: Array<{ id: string }> };
+        return payload.tasks.some((task) => task.id === seeded.taskId);
+      })
+      .toBe(false);
   });
 });
