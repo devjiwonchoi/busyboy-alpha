@@ -2442,7 +2442,7 @@ function TaskDecisionCard({
       <Link
         href={href}
         data-testid="plan-card-open"
-        className="-mx-1.5 -mt-1 flex flex-col gap-3 rounded-xl px-1.5 py-1 no-underline active:bg-[var(--ui-muted)]"
+        className="-mx-1.5 flex flex-col gap-3 rounded-xl px-1.5 pt-3 pb-1 no-underline active:bg-[var(--ui-muted)]"
       >
         <span className="flex items-start justify-between gap-3">
           <strong className="text-[16px] leading-[1.3] text-[var(--ui-foreground)]">
