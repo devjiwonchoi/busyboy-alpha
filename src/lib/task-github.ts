@@ -135,7 +135,12 @@ export async function resolveTaskRepoFullName(
   const repos = await listAccessibleGithubRepos(userId);
   if (repos[0]?.fullName) return repos[0].fullName;
 
-  if ((await userMayUseOwnerDefaultRepo(userId)) || process.env.VITEST === "true") {
+  const { isGithubMockEnabled } = await import("./github-mock");
+  if (
+    isGithubMockEnabled() ||
+    (await userMayUseOwnerDefaultRepo(userId)) ||
+    process.env.VITEST === "true"
+  ) {
     return githubRepoFullName(parseGithubHttpsRepo(getDefaultRepoUrl()));
   }
   return null;

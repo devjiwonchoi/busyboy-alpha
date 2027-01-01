@@ -311,14 +311,14 @@ async function finishMockPullRequestLoop(
     return reason;
   }
 
-  await db.updateTask(task.id, { loopPhase: "implement", repoFullName });
+  await db.updateTask(task.id, { loopPhase: "execute", repoFullName });
   const target = await resolvePublishBranch({
     task: { ...task, repoFullName },
     token,
     defaultBranch: sandboxBranchName(task.id),
   });
   await db.updateTask(task.id, {
-    loopPhase: "self_review",
+    loopPhase: "review",
     headBranch: target.branch,
   });
   const published = await publishMockPullRequest({
@@ -393,7 +393,7 @@ async function finishMockPullRequestLoop(
           prUrl: published.prUrl,
           changedFiles: ["README.md"],
           commandsRun: ["write_file README.md", "pnpm test"],
-          phase: "fix_ci",
+          phase: "moniterate",
         }),
       };
     },
@@ -754,7 +754,7 @@ async function runSandboxSubAgent(
       })
     : { branch: sandboxBranchName(taskId), reuseExisting: false, prNumber: null, prUrl: null };
   await db.updateTask(taskId, {
-    loopPhase: "implement",
+    loopPhase: "execute",
     headBranch: publishTarget.branch,
     repoFullName,
   });

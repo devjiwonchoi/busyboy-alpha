@@ -94,7 +94,9 @@ describe("reply progress", () => {
   });
 
   it("maps worker loop phases onto live status labels", () => {
+    expect(statusFromTaskActivity({ loopPhase: "execute" })).toBe("Writing code");
     expect(statusFromTaskActivity({ loopPhase: "implement" })).toBe("Writing code");
+    expect(statusFromTaskActivity({ loopPhase: "push" })).toBe("Opening PR");
     expect(statusFromTaskActivity({ loopPhase: "publish" })).toBe("Opening PR");
     expect(statusFromTaskActivity({ eventType: "started" })).toBe("Working on it");
   });

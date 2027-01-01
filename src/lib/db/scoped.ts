@@ -52,6 +52,8 @@ import {
   normalizeStatus,
   sortTasks,
 } from "../task-model";
+import { normalizeLoopPhase } from "../loop-model";
+import type { TaskResearchBrief } from "../research-brief";
 
 function requireUserId(userId: string): string {
   const value = userId.trim();
@@ -66,14 +68,20 @@ function asNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function hydrateTask<T extends { status: string; priority: unknown; costUsd?: unknown }>(
-  row: T,
-) {
+function hydrateTask<
+  T extends {
+    status: string;
+    priority: unknown;
+    costUsd?: unknown;
+    loopPhase?: string | null;
+  },
+>(row: T) {
   return {
     ...row,
     status: normalizeStatus(row.status),
     priority: normalizePriority(row.priority),
     costUsd: asNumber(row.costUsd, 0),
+    loopPhase: row.loopPhase ? (normalizeLoopPhase(row.loopPhase) ?? row.loopPhase) : row.loopPhase,
   };
 }
 
@@ -537,6 +545,7 @@ export function createScopedDb(userId: string) {
         costUsd: 0,
         repoFullName: input.repoFullName ?? null,
         loopPhase: "align",
+        researchBrief: null,
         prUrl: null,
         prNumber: null,
         headBranch: null,
@@ -590,6 +599,7 @@ export function createScopedDb(userId: string) {
         costUsd: number;
         repoFullName: string | null;
         loopPhase: string | null;
+        researchBrief: TaskResearchBrief | null;
         prUrl: string | null;
         prNumber: number | null;
         headBranch: string | null;

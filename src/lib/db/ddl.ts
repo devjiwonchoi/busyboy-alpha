@@ -337,6 +337,7 @@ export const TASK_MODEL_ADD_COLUMNS_SQL = [
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS needs_you_action jsonb`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS short_title text`,
   `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pr_state text`,
+  `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS research_brief jsonb`,
   `CREATE INDEX IF NOT EXISTS tasks_pr_url_idx ON tasks(pr_url)`,
   `CREATE INDEX IF NOT EXISTS tasks_milestone_id_idx ON tasks(milestone_id)`,
 ] as const;
@@ -644,6 +645,18 @@ export const TASK_PRIORITY_TO_TEXT_SQL = [
   )`,
   `ALTER TABLE tasks ALTER COLUMN priority SET DEFAULT 'medium'`,
   `ALTER TABLE tasks ALTER COLUMN priority SET NOT NULL`,
+] as const;
+
+export const TASK_LOOP_PHASE_MIGRATION_SQL = [
+  `UPDATE tasks SET loop_phase = CASE loop_phase
+    WHEN 'implement' THEN 'execute'
+    WHEN 'self_review' THEN 'review'
+    WHEN 'publish' THEN 'push'
+    WHEN 'monitor' THEN 'moniterate'
+    WHEN 'fix_ci' THEN 'moniterate'
+    ELSE loop_phase
+  END
+  WHERE loop_phase IN ('implement', 'self_review', 'publish', 'monitor', 'fix_ci')`,
 ] as const;
 
 export const TASK_STATUS_MIGRATION_SQL = [
