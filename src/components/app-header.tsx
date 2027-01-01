@@ -77,6 +77,14 @@ export function AppHeader({
           >
             <path d="M4 6h16M4 12h16M4 18h16" />
           </svg>
+          {pendingCount > 0 ? (
+            <span
+              data-testid="menu-decision-count"
+              className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ui-destructive)] px-1 text-[10px] font-semibold text-white"
+            >
+              {pendingCount}
+            </span>
+          ) : null}
         </button>
       )}
       <h1

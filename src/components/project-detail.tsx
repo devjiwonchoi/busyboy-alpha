@@ -2,6 +2,7 @@
 
 import { FormError } from "@/components/form-error";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { NavLink } from "@/components/nav-link";
 import { PageBackLink } from "@/components/page-back-link";
 import { taskHref } from "@/lib/app-routes";
 import { parseGithubPullUrl } from "@/lib/task-result";
@@ -75,7 +76,7 @@ export function ProjectDetail({
   detail: ProjectDetailModel | null;
   loading: boolean;
   error: string | null;
-  onOpenTask: (taskId: string) => void;
+  onOpenTask?: () => void;
   onMessageAgent?: () => void;
   onRetry: () => void;
 }) {
@@ -217,13 +218,13 @@ export function ProjectDetail({
                               task.status === "ready_for_review" ||
                               task.status === "in_progress";
                             return (
-                              <button
+                              <NavLink
                                 key={task.id}
-                                type="button"
+                                href={taskHref(task)}
                                 data-testid="project-task-row"
                                 className="flex min-h-11 w-full cursor-pointer items-center gap-2 py-2 pl-1 text-left hover:opacity-80"
                                 style={{ minHeight: 44 }}
-                                onClick={() => onOpenTask(task.id)}
+                                onClick={() => onOpenTask?.()}
                               >
                                 {active ? (
                                   <span
@@ -240,7 +241,7 @@ export function ProjectDetail({
                                 >
                                   {taskTitle(task)}
                                 </span>
-                              </button>
+                              </NavLink>
                             );
                           })
                         : null}

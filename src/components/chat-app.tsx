@@ -32,7 +32,7 @@ import {
   type MemoryView as RetroMemoryView,
   type RetroView,
 } from "@/components/memories-view";
-import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
+import { matchTaskRouteId, parseAppPath } from "@/lib/app-routes";
 import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import {
@@ -868,18 +868,12 @@ export function ChatApp({
     await refreshTasks();
   }
 
-  function openDetail(taskId: string) {
-    const task = tasks.find((row) => row.id === taskId);
+  function openTaskSideEffects() {
     setCopiedRef(null);
-    router.push(task ? taskHref(task) : `/tasks/${taskId}`);
     void refreshTasks();
   }
 
-  function openProject(projectId: string) {
-    router.push(`/projects/${projectId}`);
-  }
-
-  function jumpToPendingDecision() {
+  function pendingDecisionHref() {
     const card = [...messages]
       .reverse()
       .find(
@@ -888,9 +882,12 @@ export function ChatApp({
           !isConfirmationDecision(row.payload?.decision) &&
           !decidedMessages[row.id],
       );
+    return card ? `/?card=${encodeURIComponent(card.id)}` : "/";
+  }
+
+  function preparePendingFocus() {
     focusedCard.current = false;
     pinnedToBottom.current = false;
-    router.push(card ? `/?card=${encodeURIComponent(card.id)}` : "/");
   }
 
   const refreshProject = useCallback(async () => {
@@ -1273,7 +1270,10 @@ export function ChatApp({
     <DrawerBody
       view={view}
       needsYou={listNeedsYou > 0 || pendingCount > 0}
+      pendingHref={pendingDecisionHref()}
+      pendingCount={pendingCount}
       onNavigate={() => setDrawerOpen(false)}
+      onPendingNavigate={preparePendingFocus}
     />
   );
 
@@ -1304,6 +1304,13 @@ export function ChatApp({
             onMenu={() => setDrawerOpen(true)}
           />
         )}
+        {view !== "chat" ? (
+          <PendingDecisionBanner
+            count={pendingCount}
+            href={pendingDecisionHref()}
+            onNavigate={preparePendingFocus}
+          />
+        ) : null}
         {copiedRef ? (
           <span
             data-testid="ref-copied"
@@ -1439,15 +1446,8 @@ export function ChatApp({
               loading={!tasksReady}
               error={tasksReady ? tasksError : null}
               showClosed={showClosed}
-              onOpen={openDetail}
-              onOpenProject={openProject}
-              onOpenNeedsYou={(item) => {
-                if (item.kind === "task" && item.taskId) {
-                  openDetail(item.taskId);
-                  return;
-                }
-                jumpToPendingDecision();
-              }}
+              pendingHref={pendingDecisionHref()}
+              onOpenTask={openTaskSideEffects}
               onToggleClosed={() => setShowClosed((current) => !current)}
               onRetry={() => {
                 setTasksReady(false);
@@ -1472,7 +1472,7 @@ export function ChatApp({
         ) : null}
 
         {view === "settings" ? (
-          <SettingsView headers={headers} onBack={() => router.push("/")} />
+          <SettingsView headers={headers} />
         ) : null}
 
         {view === "capabilities" ? (
@@ -1505,7 +1505,7 @@ export function ChatApp({
             error={
               projectSettledFor === route.projectRouteId ? projectError : null
             }
-            onOpenTask={openDetail}
+            onOpenTask={openTaskSideEffects}
             onMessageAgent={() => {
               document
                 .querySelector<HTMLTextAreaElement>(
@@ -1517,17 +1517,13 @@ export function ChatApp({
           />
         ) : null}
 
-        {view !== "chat" ? (
-          <PendingDecisionBanner count={pendingCount} onView={jumpToPendingDecision} />
-        ) : null}
-
         {view === "detail" && selectedTask ? (
           <TaskDetail
             task={selectedTask}
             parent={parentTask}
             childTasks={childTasks}
             copied={copiedRef === selectedTask.refNumber}
-            onOpen={openDetail}
+            onOpen={openTaskSideEffects}
             onReference={() => void referenceTask(selectedTask)}
             onStatus={(status) => void patchTask(selectedTask.id, { status })}
             onPriority={(priority) => void patchTask(selectedTask.id, { priority })}

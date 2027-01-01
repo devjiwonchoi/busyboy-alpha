@@ -27,7 +27,9 @@ import {
 } from "@/lib/loop-model";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { MessageAttachments } from "@/components/message-attachments";
+import { NavLink } from "@/components/nav-link";
 import { PageBackLink } from "@/components/page-back-link";
+import { taskHref } from "@/lib/app-routes";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import Link from "next/link";
 
@@ -82,7 +84,7 @@ export function TaskDetail({
   parent: TaskDetailModel | null;
   childTasks: TaskDetailModel[];
   copied: boolean;
-  onOpen: (taskId: string) => void;
+  onOpen?: () => void;
   onReference: () => void;
   onStatus: (status: TaskStatus) => void;
   onPriority: (priority: TaskPriority) => void;
@@ -107,15 +109,15 @@ export function TaskDetail({
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-4">
         <div className="mx-auto flex w-full max-w-[720px] flex-col">
           {parent ? (
-            <button
-              type="button"
+            <NavLink
+              href={taskHref(parent)}
               data-testid="parent-link"
-              className="mb-3 min-h-11 cursor-pointer self-start text-left text-sm text-[var(--ui-muted-foreground)]"
+              className="mb-3 min-h-11 cursor-pointer self-start text-left text-sm text-[var(--ui-muted-foreground)] hover:opacity-80"
               style={{ minHeight: 44 }}
-              onClick={() => onOpen(parent.id)}
+              onClick={() => onOpen?.()}
             >
               ↳ #{parent.refNumber} {taskTitle(parent)}
-            </button>
+            </NavLink>
           ) : null}
 
           <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
@@ -284,16 +286,16 @@ export function TaskDetail({
             <div data-testid="next-tasks" className="mt-4 flex flex-col gap-1">
               <h2 className="text-sm text-[var(--ui-muted-foreground)]">Next tasks</h2>
               {childTasks.map((child) => (
-                <button
+                <NavLink
                   key={child.id}
-                  type="button"
+                  href={taskHref(child)}
                   data-testid="child-link"
-                  className="min-h-11 cursor-pointer text-left"
+                  className="min-h-11 cursor-pointer text-left hover:opacity-80"
                   style={{ minHeight: 44 }}
-                  onClick={() => onOpen(child.id)}
+                  onClick={() => onOpen?.()}
                 >
                   ↳ {taskTitle(child)}
-                </button>
+                </NavLink>
               ))}
             </div>
           ) : null}

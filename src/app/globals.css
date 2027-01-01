@@ -38,6 +38,34 @@ body {
     sans-serif;
 }
 
+a[href],
+button:not(:disabled),
+summary,
+[role="button"]:not([aria-disabled="true"]),
+[data-slot="button"]:not([data-disabled]) {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"],
+[data-slot="button"][data-disabled] {
+  cursor: not-allowed;
+}
+
+a[href]:hover,
+button:not(:disabled):hover,
+[data-slot="button"]:not([data-disabled]):hover {
+  opacity: 0.9;
+}
+
+a[href]:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[data-slot="button"]:focus-visible {
+  outline: 2px solid var(--ui-ring, #3154d5);
+  outline-offset: 2px;
+}
+
 .markdown-message,
 .markdown-message [data-streamdown="code-block"],
 .markdown-message [data-streamdown="table-wrapper"],

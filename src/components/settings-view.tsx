@@ -159,10 +159,8 @@ function repoCountLabel(installation: GithubInstallationView) {
 
 export function SettingsView({
   headers,
-  onBack,
 }: {
   headers: Record<string, string>;
-  onBack: () => void;
 }) {
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
@@ -950,9 +948,9 @@ export function SettingsView({
           ) : null}
         </section>
 
-        <button type="button" className="sr-only" onClick={onBack}>
+        <Link href="/" className="sr-only">
           Back to chat
-        </button>
+        </Link>
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ const isolatedSpecs = new Set([
   "harness.spec.ts",
   "loop.spec.ts",
   "mobile.spec.ts",
+  "nav-links.spec.ts",
   "notifications.spec.ts",
   "projects.spec.ts",
   "tasks.spec.ts",

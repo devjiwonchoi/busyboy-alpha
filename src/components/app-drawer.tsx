@@ -15,11 +15,17 @@ const NAV_ROW_CLASS =
 export function DrawerBody({
   view,
   needsYou,
+  pendingHref,
+  pendingCount = 0,
   onNavigate,
+  onPendingNavigate,
 }: {
   view: string;
   needsYou: boolean;
+  pendingHref?: string;
+  pendingCount?: number;
   onNavigate?: () => void;
+  onPendingNavigate?: () => void;
 }) {
   const settingsSelected =
     view === "settings" ||
@@ -71,6 +77,24 @@ export function DrawerBody({
             ) : null}
           </NavLink>
         </div>
+
+        {pendingCount > 0 && pendingHref ? (
+          <NavLink
+            href={pendingHref}
+            data-testid="drawer-pending-decision"
+            className="mt-3 flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl bg-[var(--ui-background)] px-3.5 py-3 text-left text-[15px] font-medium text-[var(--ui-foreground)] hover:bg-[var(--ui-border)]"
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              onPendingNavigate?.();
+              onNavigate?.();
+            }}
+          >
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ui-destructive)]" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">
+              {pendingCount === 1 ? "1 decision needs you" : `${pendingCount} decisions need you`}
+            </span>
+          </NavLink>
+        ) : null}
 
         <div className="mt-auto pt-4">
           <NavLink

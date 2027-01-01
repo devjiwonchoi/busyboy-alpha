@@ -1,7 +1,9 @@
 "use client";
 
+import { NavLink } from "@/components/nav-link";
 import { FormError } from "@/components/form-error";
 import { StatusPill } from "@/components/status-pill";
+import { taskHref } from "@/lib/app-routes";
 import {
   isClosedStatus,
   normalizeStatus,
@@ -20,6 +22,7 @@ export type TaskListItem = {
   parentTaskId?: string | null;
   projectId?: string | null;
   createdAt?: string | Date | null;
+  refNumber?: number | null;
 };
 
 export type ProjectMilestoneItem = {
@@ -95,9 +98,8 @@ export function TasksList({
   loading = false,
   error = null,
   showClosed,
-  onOpen,
-  onOpenProject,
-  onOpenNeedsYou,
+  pendingHref = "/",
+  onOpenTask,
   onToggleClosed,
   onRetry,
 }: {
@@ -108,9 +110,8 @@ export function TasksList({
   loading?: boolean;
   error?: string | null;
   showClosed: boolean;
-  onOpen: (taskId: string) => void;
-  onOpenProject?: (projectId: string) => void;
-  onOpenNeedsYou?: (item: NeedsYouItem) => void;
+  pendingHref?: string;
+  onOpenTask?: () => void;
   onToggleClosed: () => void;
   onRetry?: () => void;
 }) {
@@ -191,20 +192,22 @@ export function TasksList({
         ) : (
           <div className="flex flex-col gap-3">
             {needsYouCards.map((item) => (
-              <button
+              <NavLink
                 key={`${item.kind}-${item.id}`}
-                type="button"
+                href={needsYouItemHref(item, tasks, pendingHref)}
                 data-testid="needs-you-row"
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3 text-left"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3 text-left hover:opacity-90"
                 style={{ minHeight: 52 }}
-                onClick={() => onOpenNeedsYou?.(item)}
+                onClick={() => {
+                  if (item.kind === "task" && item.taskId) onOpenTask?.();
+                }}
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ui-destructive)]" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-[15px]">{item.title}</span>
                 <span aria-hidden className="text-[var(--ui-muted-foreground)]">
                   ›
                 </span>
-              </button>
+              </NavLink>
             ))}
 
             {visibleProjects.length > 0 ? (
@@ -217,12 +220,11 @@ export function TasksList({
                     "Waiting for a confirmed roadmap.";
                   return (
                     <li key={project.id}>
-                      <button
-                        type="button"
+                      <NavLink
+                        href={`/projects/${project.id}`}
                         data-testid="project-row"
                         data-project-id={project.id}
-                        className="flex w-full flex-col gap-2 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 py-3 text-left"
-                        onClick={() => onOpenProject?.(project.id)}
+                        className="flex w-full flex-col gap-2 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 py-3 text-left hover:opacity-90"
                       >
                         <span className="flex items-center justify-between gap-3">
                           <span className="min-w-0 truncate text-[15px] font-medium">
@@ -259,7 +261,7 @@ export function TasksList({
                         >
                           {status}
                         </span>
-                      </button>
+                      </NavLink>
                     </li>
                   );
                 })}
@@ -273,13 +275,13 @@ export function TasksList({
               >
                 {rows.map((task) => (
                   <li key={task.id}>
-                    <button
-                      type="button"
+                    <NavLink
+                      href={taskHref(task)}
                       data-testid="task-row"
                       data-task-id={task.id}
                       className="flex min-h-[52px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-[var(--ui-muted)] active:bg-[var(--ui-border)]"
                       style={{ minHeight: 52 }}
-                      onClick={() => onOpen(task.id)}
+                      onClick={() => onOpenTask?.()}
                     >
                       <span
                         aria-hidden
@@ -294,7 +296,7 @@ export function TasksList({
                       >
                         ›
                       </span>
-                    </button>
+                    </NavLink>
                   </li>
                 ))}
               </ul>
@@ -307,7 +309,7 @@ export function TasksList({
         <button
           type="button"
           data-testid="closed-toggle"
-          className="min-h-11 shrink-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left text-sm text-[var(--ui-muted-foreground)]"
+          className="min-h-11 shrink-0 cursor-pointer px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left text-sm text-[var(--ui-muted-foreground)] hover:opacity-80"
           style={{ minHeight: 44 }}
           onClick={onToggleClosed}
         >
@@ -320,4 +322,16 @@ export function TasksList({
       )}
     </div>
   );
+}
+
+function needsYouItemHref(
+  item: NeedsYouItem,
+  tasks: TaskListItem[],
+  pendingHref: string,
+) {
+  if (item.kind === "task" && item.taskId) {
+    const task = tasks.find((row) => row.id === item.taskId);
+    return taskHref(task ?? { id: item.taskId });
+  }
+  return pendingHref;
 }
