@@ -101,7 +101,9 @@ export function statusLineText(content: string, eventType?: string | null): stri
   if (!eventType || !EVENT_TYPES.has(eventType)) return trimmed;
   const title = notificationTitle(eventType as UserEventType | "reminder");
   const prefix = `${title}. `;
-  if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+  if (trimmed.toLowerCase().startsWith(prefix.toLowerCase())) {
+    return trimmed.slice(prefix.length);
+  }
   if (trimmed === title) return trimmed;
   return trimmed;
 }
