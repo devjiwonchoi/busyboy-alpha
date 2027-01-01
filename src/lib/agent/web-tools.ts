@@ -176,7 +176,9 @@ export async function searchPublicWeb(
   if (!trimmed) throw new Error("Search query is required");
   const count = params.count ?? 5;
   if (agentProviderName() === "mock") {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (process.env.VITEST !== "true") {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
     return sanitizeSearchResults({
       results: [
         {

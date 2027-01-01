@@ -54,7 +54,7 @@ export default defineConfig({
         ? /upgrade\.spec\.ts/
         : isUpgradeBaseSuite
           ? /upgrade-base\.spec\.ts/
-          : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|tasks|redesign|detail-screens|shared-credit|non-repo-github|overlapping-plans|stale-reply)\.spec\.ts/,
+          : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|tasks|redesign|detail-screens|shared-credit|non-repo-github|overlapping-plans|stale-reply|research)\.spec\.ts/,
   fullyParallel: !(isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite),
   workers: isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite ? 1 : 2,
   timeout: 90_000,

@@ -392,7 +392,7 @@ export function createMainTools(ctx: MainToolContext) {
     }),
     start_task: tool({
       description:
-        "Start a task through the align, iterate, CI, ready-for-review, and retro worker loop. One task per originating user message unless the user explicitly asked for several.",
+        "Start a task through intention, research, plan, align, execute, review, iterate, push, moniterate, ready for review, and retro. One task per originating user message unless the user explicitly asked for several.",
       inputSchema: z.object({
         goal: z.string().trim().min(1).max(4000),
         projectId: z.string().trim().max(80).optional(),
@@ -400,7 +400,7 @@ export function createMainTools(ctx: MainToolContext) {
       }),
       execute: async ({ goal, projectId, allowAdditional }) =>
         withToolErrors(ctx, async () => {
-          await insertReplyProgress(ctx.userId, ctx.messageId, "planning");
+          await insertReplyProgress(ctx.userId, ctx.messageId, "searching");
           if (!allowAdditional) {
             const existing = await findTaskForOriginatingMessage(db, ctx.messageId);
             if (existing) {
@@ -415,56 +415,75 @@ export function createMainTools(ctx: MainToolContext) {
             }
           }
           const memories = (await db.listMemories("global")).map((row) => row.content);
-          const decomposition = await getAgentProvider().decompose({
-            message: goal,
+          const { prepareTaskResearchAndPlan } = await import("./task-research");
+          const researched = await prepareTaskResearchAndPlan({
+            userId: ctx.userId,
+            goal,
             memories,
-            recentMessages: [],
+            recentMessages: ctx.recentMessages,
             attachments: ctx.attachments,
+            projectId: projectId ?? null,
+            repoFullName: extractGithubRepoFullName(goal),
           });
+          if (researched.tainted) markUntrustedContent(ctx);
           const project = projectId
             ? await db.getProject(projectId)
-            : await db.getOrCreateProject(decomposition.projectName ?? "default");
+            : await db.getOrCreateProject("default");
           if (!project) throw new Error("Project not found");
           const plan = compactPlanCopy({
-            endState: decomposition.end_state,
-            steps: decomposition.steps,
+            endState: researched.endState,
+            steps: researched.steps,
           });
           const task = await db.insertTask({
             projectId: project.id,
-            intention: decomposition.intention,
-            shortTitle: decomposition.short_title,
+            intention: researched.intention,
+            shortTitle: researched.shortTitle,
             endState: plan.endState,
             steps: plan.steps,
-            priority: decomposition.priority,
+            priority: researched.priority,
             status: "needs_you",
             repoFullName: extractGithubRepoFullName(
-              [goal, decomposition.intention, decomposition.end_state, ...decomposition.steps].join(
-                "\n",
-              ),
+              [goal, researched.intention, plan.endState, ...plan.steps].join("\n"),
             ),
             typedRequest: ctx.typedRequest,
+          });
+          await db.updateTask(task.id, {
+            researchBrief: researched.brief,
+            loopPhase: "align",
           });
           await db.bindAttachmentsToTask(
             ctx.attachments.map((item) => item.id),
             task.id,
           );
+          const planned = (await db.getTask(task.id)) ?? task;
+          for (const phase of ["intention", "research", "plan", "align"] as const) {
+            await db.insertTaskEvent({
+              taskId: task.id,
+              type: "loop_phase",
+              payload:
+                phase === "plan"
+                  ? { phase, researchBrief: researched.brief }
+                  : { phase },
+            });
+          }
           await db.insertTaskEvent({
             taskId: task.id,
             type: "created",
             payload: {
               typedRequest: ctx.typedRequest,
               originatingMessageId: ctx.messageId,
-              end_state: task.endState,
-              steps: task.steps,
+              end_state: planned.endState,
+              steps: planned.steps,
+              researchBrief: planned.researchBrief,
             },
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
-            await queueTaskNeedsYou(ctx, task);
+            await queueTaskNeedsYou(ctx, planned);
             return {
-              taskId: task.id,
-              refNumber: task.refNumber,
+              taskId: planned.id,
+              refNumber: planned.refNumber,
               status: "needs_you",
-              endState: task.endState,
+              endState: planned.endState,
               pendingApproval: true,
             };
           }
@@ -476,10 +495,10 @@ export function createMainTools(ctx: MainToolContext) {
           await startApprovedTask(ctx.userId, task.id);
           const current = await db.getTask(task.id);
           return {
-            taskId: task.id,
-            refNumber: task.refNumber,
+            taskId: planned.id,
+            refNumber: planned.refNumber,
             status: current?.status ?? "in_progress",
-            endState: task.endState,
+            endState: planned.endState,
           };
         }),
     }),
