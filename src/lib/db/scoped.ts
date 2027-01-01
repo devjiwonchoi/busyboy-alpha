@@ -634,6 +634,7 @@ export function createScopedDb(userId: string) {
         .set({
           status: "in_progress",
           editRequested: false,
+          loopError: null,
           lastProgressAt: now,
           updatedAt: now,
         })

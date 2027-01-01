@@ -144,4 +144,36 @@ describe("retry approved Needs You tasks", () => {
     expect(retried?.status).toBe("done");
     expect(retried?.result).toMatch(/requested work is finished/i);
   });
+
+  it("clears the previous stall error when a failed task is retried", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Write a stalled draft __BUSYBOY_STALL_TASK__",
+      endState: "It should write a stalled draft",
+      steps: ["write"],
+      priority: 1,
+      status: "needs_you",
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: task.endState,
+      taskId: task.id,
+      payload: {
+        end_state: task.endState,
+        steps: task.steps,
+        decision: "approve",
+      },
+    });
+    await db.updateTask(task.id, {
+      status: "failed",
+      currentStep: 1,
+      loopError: "This task stopped making progress.",
+      result: "This task stopped making progress.",
+    });
+
+    const retried = await retryApprovedTask("tester", task.id);
+    expect(retried?.status).toBe("done");
+    expect(retried?.loopError).toBeNull();
+  });
 });

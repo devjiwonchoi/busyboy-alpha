@@ -351,6 +351,9 @@ test.describe("mobile chat 390x844", () => {
         )
         .toMatch(/done|ready_for_review/);
       await expect(page.getByText("Writing code")).toHaveCount(0);
+      await page.goto(`/tasks/${task!.refNumber}`);
+      await expect(page.getByTestId("task-status")).not.toHaveText("Failed");
+      await expect(page.getByTestId("task-loop-error")).toHaveCount(0);
     } finally {
       await holdTasksMatching(page, goal);
     }
