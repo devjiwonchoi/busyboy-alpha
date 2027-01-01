@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  messageHasFinalReply,
   openReplyTurns,
   replyProgressLabel,
   statusFromTaskActivity,
@@ -91,6 +92,32 @@ describe("reply progress", () => {
       },
     ]);
     expect(turns.map((turn) => turn.userMessageId)).toEqual(["u2"]);
+  });
+
+  it("treats a legacy unlabeled reply before the next user message as final", () => {
+    expect(
+      messageHasFinalReply(
+        [
+          { id: "u1", role: "user", kind: "user" },
+          { id: "a1", role: "assistant", kind: "assistant" },
+          { id: "u2", role: "user", kind: "user" },
+        ],
+        "u1",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not treat a later unlabeled reply as the answer to an earlier overlapping message", () => {
+    expect(
+      messageHasFinalReply(
+        [
+          { id: "u1", role: "user", kind: "user" },
+          { id: "u2", role: "user", kind: "user" },
+          { id: "a2", role: "assistant", kind: "assistant" },
+        ],
+        "u1",
+      ),
+    ).toBe(false);
   });
 
   it("maps worker loop phases onto live status labels", () => {

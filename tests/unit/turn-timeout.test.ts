@@ -73,6 +73,45 @@ describe("turn timeout and stale replies", () => {
     expect(error?.payload?.recovery).toBe("resend");
   });
 
+  it("does not mark a legacy answered message stale after a later user message", async () => {
+    const db = createScopedDb("tester");
+    const first = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "안녕?",
+      createdAt: new Date(Date.now() - 50 * 60 * 1000),
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "assistant",
+      content: "안녕하세요.",
+      createdAt: new Date(Date.now() - 49 * 60 * 1000),
+    });
+    const second = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "다음 질문",
+      createdAt: new Date(Date.now() - 40 * 60 * 1000),
+    });
+    await db.insertMessage({
+      role: "assistant",
+      kind: "assistant",
+      content: "다음 답변",
+      createdAt: new Date(Date.now() - 39 * 60 * 1000),
+    });
+
+    await resolveStalePendingReplies("tester");
+    const rows = await db.listMainMessages();
+    expect(
+      rows.some(
+        (row) =>
+          row.kind === "error" &&
+          (row.payload?.inReplyTo === first.id ||
+            row.payload?.inReplyTo === second.id),
+      ),
+    ).toBe(false);
+  });
+
   it("does not let a later unlabeled reply hide a stale unanswered message", async () => {
     const seeded = await seedStalePending(
       authedRequest("http://localhost/api/messages/test-stale-pending", {
