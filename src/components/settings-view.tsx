@@ -11,6 +11,8 @@ import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
+import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
+import { Button, Page, Stack, Text } from "@/ui/layout";
 
 type CatalogModel = {
   id: string;
@@ -499,18 +501,14 @@ export function SettingsView({
   }
 
   return (
-    <div
-      data-testid="settings-screen"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
-    >
-      <div className="mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-12">
-        <h1 className="mb-6 text-[34px] leading-[1.15] font-semibold tracking-[-0.035em] md:text-[40px]">
+    <Page testId="settings-screen">
+        <Text variant="title" className="mb-ui-6">
           Settings
-        </h1>
+        </Text>
         {loading ? (
           <p
             data-testid="settings-loading"
-            className="mb-3 text-sm text-[var(--ui-muted-foreground)]"
+            className="mb-ui-3 text-ui-meta text-muted-foreground"
           >
             Loading…
           </p>
@@ -523,13 +521,13 @@ export function SettingsView({
         {saveState === "saved" ? (
           <p
             data-testid="settings-saved"
-            className="mb-3 text-sm text-[var(--ui-muted-foreground)]"
+            className="mb-ui-3 text-ui-meta text-muted-foreground"
           >
             Saved
           </p>
         ) : null}
         {saveState === "saving" ? (
-          <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">Saving…</p>
+          <p className="mb-ui-3 text-ui-meta text-muted-foreground">Saving…</p>
         ) : null}
         {saveError ? (
           <FormError data-testid="settings-error">{saveError}</FormError>
@@ -537,35 +535,33 @@ export function SettingsView({
 
         <NotificationsSettings headers={headers} />
 
-        <div className="mb-2 flex flex-col">
+        <div className="mb-ui-2 flex flex-col">
           <button
             type="button"
             data-testid="settings-model-row"
-            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-left text-[17px] hover:opacity-80"
-            style={{ minHeight: 56 }}
+            className="flex min-h-14 w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
             onClick={() => setModelRowOpen((current) => !current)}
           >
             <span>Model</span>
-            <span className="text-[var(--ui-muted-foreground)]">
-              {currentModelLabel} <span aria-hidden>⌄</span>
+            <span className="text-muted-foreground">
+              {currentModelLabel} <CaretDownIcon size={16} className="inline" />
             </span>
           </button>
           <button
             type="button"
             data-testid="settings-gateway-row"
-            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-left text-[17px] hover:opacity-80"
-            style={{ minHeight: 56 }}
+            className="flex min-h-14 w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
             onClick={() => setGatewayRowOpen((current) => !current)}
           >
             <span>AI Gateway key</span>
-            <span className="tracking-[0.2em] text-[var(--ui-muted-foreground)]">
+            <span className="text-muted-foreground">
               {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
             </span>
           </button>
           {settings?.sharedCredit?.applies ? (
             <p
               data-testid="settings-shared-credit-usage"
-              className="border-b border-[var(--ui-border)] py-3 text-sm text-[var(--ui-muted-foreground)]"
+              className="py-ui-3 text-ui-meta text-muted-foreground"
             >
               {formatIncludedCreditUsage(
                 settings.sharedCredit.spentUsd,
@@ -575,61 +571,49 @@ export function SettingsView({
           ) : null}
         </div>
 
-        <nav data-testid="settings-nav-links" className="mb-8 flex flex-col">
+        <nav data-testid="settings-nav-links" className="mb-ui-8 flex flex-col">
           <Link
             href="/memory"
             data-testid="settings-memory-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
-            style={{ minHeight: 56 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Memory
-            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
-              ›
-            </span>
+            <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
           <Link
             href="/usage"
             data-testid="settings-usage-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
-            style={{ minHeight: 56 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Usage
-            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
-              ›
-            </span>
+            <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
           <Link
             href="/settings/capabilities"
             data-testid="settings-capabilities-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
-            style={{ minHeight: 56 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Capabilities
-            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
-              ›
-            </span>
+            <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
           <Link
             href="/settings/password"
             data-testid="settings-password-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
-            style={{ minHeight: 56 }}
+            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Password
-            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
-              ›
-            </span>
+            <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
         </nav>
 
         <section
-          className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
+          className={`flex flex-col gap-ui-2 pt-ui-6 ${
             modelRowOpen ? "" : "hidden"
           }`}
         >
           <Field name="main-model">
             <FieldLabel>Main router model</FieldLabel>
-            <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
+            <p className="mb-ui-2 text-ui-meta text-muted-foreground">
               Current {settings?.effectiveMainModel ?? defaultModel ?? "default"}
             </p>
             <Input
@@ -641,12 +625,11 @@ export function SettingsView({
               onValueChange={setMainQuery}
             />
           </Field>
-          <div className="mt-2 flex flex-col">
+          <div className="mt-ui-2 flex flex-col">
             <button
               type="button"
               data-testid="main-model-default"
-              className="min-h-11 rounded-xl px-2 text-left text-sm"
-              style={{ minHeight: 44 }}
+              className="min-h-11 px-ui-2 text-left text-ui-body"
               onClick={() => void save({ mainModel: null })}
             >
               Use default
@@ -655,8 +638,7 @@ export function SettingsView({
             <button
               type="button"
               data-testid="main-model-toggle"
-              className="min-h-11 rounded-xl px-2 text-left text-sm"
-              style={{ minHeight: 44 }}
+              className="min-h-11 px-ui-2 text-left text-ui-body"
               onClick={() => setMainModelsOpen((current) => !current)}
             >
               {mainModelsOpen || mainQuery.trim()
@@ -670,15 +652,14 @@ export function SettingsView({
                 type="button"
                 data-testid="main-model-option"
                 data-model-id={model.id}
-                className="min-h-11 rounded-xl px-2 text-left"
-                style={{ minHeight: 44 }}
+                className="min-h-11 px-ui-2 text-left"
                 onClick={() => void save({ mainModel: model.id })}
               >
-                <span className="block truncate text-sm">
+                <span className="block truncate text-ui-body">
                   {model.name}
                   {settings?.mainModel === model.id ? " ✓" : ""}
                 </span>
-                <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
+                <span className="block truncate text-ui-meta text-muted-foreground">
                   {model.id}
                 </span>
               </button>
@@ -688,13 +669,13 @@ export function SettingsView({
         </section>
 
         <section
-          className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
+          className={`flex flex-col gap-ui-2 pt-ui-6 ${
             modelRowOpen ? "" : "hidden"
           }`}
         >
           <Field name="worker-model">
             <FieldLabel>Worker model</FieldLabel>
-            <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
+            <p className="mb-ui-2 text-ui-meta text-muted-foreground">
               Current {settings?.effectiveWorkerModel ?? defaultModel ?? "default"}
             </p>
             <Input
@@ -706,12 +687,11 @@ export function SettingsView({
               onValueChange={setWorkerQuery}
             />
           </Field>
-          <div className="mt-2 flex flex-col">
+          <div className="mt-ui-2 flex flex-col">
             <button
               type="button"
               data-testid="worker-model-same"
-              className="min-h-11 rounded-xl px-2 text-left text-sm"
-              style={{ minHeight: 44 }}
+              className="min-h-11 px-ui-2 text-left text-ui-body"
               onClick={() => void save({ workerModel: null })}
             >
               Same as main model
@@ -720,8 +700,7 @@ export function SettingsView({
             <button
               type="button"
               data-testid="worker-model-toggle"
-              className="min-h-11 rounded-xl px-2 text-left text-sm"
-              style={{ minHeight: 44 }}
+              className="min-h-11 px-ui-2 text-left text-ui-body"
               onClick={() => setWorkerModelsOpen((current) => !current)}
             >
               {workerModelsOpen || workerQuery.trim()
@@ -735,15 +714,14 @@ export function SettingsView({
                 type="button"
                 data-testid="worker-model-option"
                 data-model-id={model.id}
-                className="min-h-11 rounded-xl px-2 text-left"
-                style={{ minHeight: 44 }}
+                className="min-h-11 px-ui-2 text-left"
                 onClick={() => void save({ workerModel: model.id })}
               >
-                <span className="block truncate text-sm">
+                <span className="block truncate text-ui-body">
                   {model.name}
                   {settings?.workerModel === model.id ? " ✓" : ""}
                 </span>
-                <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
+                <span className="block truncate text-ui-meta text-muted-foreground">
                   {model.id}
                 </span>
               </button>
@@ -756,7 +734,7 @@ export function SettingsView({
           ref={gatewaySectionRef}
           id="ai-gateway-key"
           data-testid="settings-gateway-key"
-          className={`mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3 ${
+          className={`flex flex-col gap-ui-2 pt-ui-6 ${
             gatewayRowOpen ? "" : "hidden"
           }`}
         >
@@ -764,11 +742,11 @@ export function SettingsView({
             <FieldLabel>AI Gateway API key</FieldLabel>
             <p
               data-testid="settings-gateway-key-status"
-              className="mb-2 text-sm text-[var(--ui-muted-foreground)]"
+              className="mb-ui-2 text-ui-meta text-muted-foreground"
             >
               {gatewayKeyStatusText(settings)}
             </p>
-            <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
+            <p className="mb-ui-2 text-ui-meta text-muted-foreground">
               Create a key in Vercel, then paste it here.{" "}
               <a
                 href={AI_GATEWAY_KEY_CREATE_URL}
@@ -796,37 +774,31 @@ export function SettingsView({
               {gatewayKeyError}
             </FormError>
           ) : null}
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
+          <Stack gap={2} className="mt-ui-2">
+            <Button
               data-testid="settings-gateway-key-save"
-              className="min-h-11 rounded-xl px-3 text-sm"
-              style={{ minHeight: 44 }}
               disabled={gatewayKeyBusy || !gatewayKey.trim()}
               onClick={() => void saveGatewayKey(gatewayKey)}
             >
               {gatewayKeyBusy ? "Saving…" : "Save"}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
               data-testid="settings-gateway-key-clear"
-              className="min-h-11 rounded-xl px-3 text-sm"
-              style={{ minHeight: 44 }}
               disabled={gatewayKeyBusy || !settings?.aiGatewayKeyConfigured}
               onClick={() => void saveGatewayKey(null)}
             >
               Clear
-            </button>
-          </div>
+            </Button>
+          </Stack>
         </section>
 
-        <section className="mb-8 mt-8">
+        <section className="mb-ui-8 mt-ui-8">
           <h2 className="sr-only">Account</h2>
           <button
             type="button"
             data-testid="settings-sign-out"
-            className="min-h-11 cursor-pointer px-0 text-left text-[17px] text-[var(--ui-foreground)] hover:opacity-80"
-            style={{ minHeight: 44 }}
+            className="min-h-11 cursor-pointer px-ui-0 text-left text-ui-section text-foreground hover:opacity-80"
             onClick={() => {
               void (async () => {
                 await releaseBrowserPushSubscription(headers);
@@ -843,27 +815,27 @@ export function SettingsView({
 
         <section
           data-testid="settings-connections"
-          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="flex flex-col gap-ui-2 pt-ui-8"
         >
-          <h2 className="text-sm font-medium">Connections</h2>
+          <h2 className="text-ui-section">Connections</h2>
           {loading && !connectors && !connectorError ? (
-            <p className="mt-2 text-sm text-[var(--ui-muted-foreground)]">Loading…</p>
+            <p className="mt-ui-2 text-ui-meta text-muted-foreground">Loading…</p>
           ) : null}
           {connectorError ? (
             <FormError data-testid="settings-connections-error">{connectorError}</FormError>
           ) : null}
-          <div className="mt-2 flex flex-col">
+          <div className="mt-ui-2 flex flex-col">
             {(connectors ?? []).map((connector) => (
               <div
                 key={connector.id}
                 data-testid={`settings-connector-${connector.id}`}
-                className="flex min-h-11 items-center justify-between gap-2 py-1"
+                className="flex min-h-11 items-center justify-between gap-ui-2 py-ui-1"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm">{connector.name}</p>
+                  <p className="truncate text-ui-body">{connector.name}</p>
                   <p
                     data-testid={`settings-connector-${connector.id}-status`}
-                    className="truncate text-sm text-[var(--ui-muted-foreground)]"
+                    className="truncate text-ui-meta text-muted-foreground"
                   >
                     {connector.status === "not_configured"
                       ? "Not configured"
@@ -877,7 +849,7 @@ export function SettingsView({
                 {connector.status === "not_configured" ? (
                   <span
                     data-testid={`settings-connector-${connector.id}-unconfigured`}
-                    className="shrink-0 text-sm text-[var(--ui-muted-foreground)]"
+                    className="shrink-0 text-ui-meta text-muted-foreground"
                   >
                     Not configured
                   </span>
@@ -885,8 +857,7 @@ export function SettingsView({
                   <button
                     type="button"
                     data-testid={`settings-connector-${connector.id}-disconnect`}
-                    className="min-h-11 shrink-0 px-2 text-sm"
-                    style={{ minHeight: 44 }}
+                    className="min-h-11 shrink-0 px-ui-2 text-ui-body"
                     disabled={connectorBusyId === connector.id}
                     onClick={() => void disconnectConnector(connector.id)}
                   >
@@ -896,8 +867,7 @@ export function SettingsView({
                   <a
                     href={`/api/connectors/${connector.id}/connect`}
                     data-testid={`settings-connector-${connector.id}-connect`}
-                    className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm"
-                    style={{ minHeight: 44 }}
+                    className="inline-flex min-h-11 shrink-0 items-center px-ui-2 text-ui-body"
                   >
                     {connector.status === "needs_reconnect" ? "Reconnect" : "Connect"}
                   </a>
@@ -909,24 +879,24 @@ export function SettingsView({
 
         <section
           data-testid="settings-github"
-          className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          className="flex flex-col gap-ui-2 pt-ui-8"
         >
-          <h2 className="text-sm font-medium">GitHub</h2>
+          <h2 className="text-ui-section">GitHub</h2>
           {loading && !github && !githubError ? (
-            <p className="mt-2 text-sm text-[var(--ui-muted-foreground)]">Loading…</p>
+            <p className="mt-ui-2 text-ui-meta text-muted-foreground">Loading…</p>
           ) : null}
           {githubError ? (
             <FormError data-testid="settings-github-error">{githubError}</FormError>
           ) : null}
           {!githubError && github && !github.configured ? (
-            <div data-testid="settings-github-unconfigured" className="mt-2">
-              <p className="text-sm text-[var(--ui-muted-foreground)]">
+            <div data-testid="settings-github-unconfigured" className="mt-ui-2">
+              <p className="text-ui-meta text-muted-foreground">
                 GitHub App environment variables are not configured.
               </p>
               {github.fallbackPatConfigured ? (
                 <p
                   data-testid="settings-github-fallback"
-                  className="mt-1 text-sm text-[var(--ui-muted-foreground)]"
+                  className="mt-ui-1 text-ui-meta text-muted-foreground"
                 >
                   A fallback GitHub token is configured for the default repository.
                 </p>
@@ -934,39 +904,38 @@ export function SettingsView({
             </div>
           ) : null}
           {!githubError && github?.configured && github.installations.length === 0 ? (
-            <div className="mt-2">
-              <p className="mb-2 text-sm text-[var(--ui-muted-foreground)]">
+            <div className="mt-ui-2">
+              <p className="mb-ui-2 text-ui-meta text-muted-foreground">
                 Connect a GitHub account to authorize repositories.
               </p>
               <a
                 href="/api/github/install"
                 data-testid="settings-github-connect"
-                className="inline-flex min-h-11 items-center text-sm"
-                style={{ minHeight: 44 }}
+                className="inline-flex min-h-11 items-center text-ui-body"
               >
                 Connect GitHub
               </a>
             </div>
           ) : null}
           {!githubError && github?.configured && github.installations.length > 0 ? (
-            <div className="mt-2 flex flex-col">
+            <div className="mt-ui-2 flex flex-col">
               {github.installations.map((installation) => (
                 <div
                   key={installation.installationId}
                   data-testid="settings-github-installation"
                   data-installation-id={installation.installationId}
-                  className="flex min-h-11 items-center justify-between gap-2 py-1"
+                  className="flex min-h-11 items-center justify-between gap-ui-2 py-ui-1"
                 >
                   <div className="min-w-0">
                     <p
                       data-testid="settings-github-account"
-                      className="truncate text-sm"
+                      className="truncate text-ui-body"
                     >
                       {installation.accountLogin}
                     </p>
                     <p
                       data-testid="settings-github-repos"
-                      className="truncate text-sm text-[var(--ui-muted-foreground)]"
+                      className="truncate text-ui-meta text-muted-foreground"
                     >
                       {repoCountLabel(installation)}
                     </p>
@@ -974,8 +943,7 @@ export function SettingsView({
                   <button
                     type="button"
                     data-testid="settings-github-disconnect"
-                    className="min-h-11 shrink-0 px-2 text-sm"
-                    style={{ minHeight: 44 }}
+                    className="min-h-11 shrink-0 px-ui-2 text-ui-body"
                     disabled={githubBusyId === installation.installationId}
                     onClick={() => void disconnectGithub(installation.installationId)}
                   >
@@ -988,8 +956,7 @@ export function SettingsView({
               <a
                 href="/api/github/install"
                 data-testid="settings-github-manage"
-                className="inline-flex min-h-11 items-center text-sm"
-                style={{ minHeight: 44 }}
+                className="inline-flex min-h-11 items-center text-ui-body"
               >
                 Connect another account / Manage
               </a>
@@ -1000,7 +967,6 @@ export function SettingsView({
         <button type="button" className="sr-only" onClick={onBack}>
           Back to chat
         </button>
-      </div>
-    </div>
+    </Page>
   );
 }

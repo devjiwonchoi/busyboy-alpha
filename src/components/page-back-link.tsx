@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CaretLeftIcon } from "@/ui/icons";
 
 export function PageBackLink({
   href,
@@ -13,12 +14,9 @@ export function PageBackLink({
     <Link
       href={href}
       data-testid={testId}
-      className="inline-flex min-h-11 cursor-pointer items-center gap-1 px-1 text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-70"
-      style={{ minHeight: 44 }}
+      className="inline-flex min-h-11 cursor-pointer items-center gap-ui-1 px-ui-1 text-ui-section text-foreground no-underline hover:opacity-70"
     >
-      <span aria-hidden className="text-[22px] leading-none">
-        ‹
-      </span>
+      <CaretLeftIcon size={20} />
       {label}
     </Link>
   );

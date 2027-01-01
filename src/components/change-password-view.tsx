@@ -1,12 +1,12 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { useState } from "react";
 import { FormError } from "@/components/form-error";
 import { PageBackLink } from "@/components/page-back-link";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
+import { Button, Page, Text } from "@/ui/layout";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -60,23 +60,23 @@ export function ChangePasswordView() {
   const [saving, setSaving] = useState(false);
 
   return (
-    <div
-      data-testid="password-screen"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+    <Page
+      testId="password-screen"
+      header={
+        <div className="hidden px-ui-4 pt-ui-6 md:block">
+          <PageBackLink
+            href="/settings"
+            label="Settings"
+            testId="password-settings-back"
+          />
+        </div>
+      }
     >
-      <div className="hidden px-5 pt-6 md:block">
-        <PageBackLink
-          href="/settings"
-          label="Settings"
-          testId="password-settings-back"
-        />
-      </div>
-      <div className="mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-6">
-        <h1 className="mb-6 text-[34px] leading-[1.15] font-semibold tracking-[-0.035em] md:text-[40px]">
+        <Text variant="title" className="mb-ui-6">
           Password
-        </h1>
+        </Text>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-ui-3"
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
@@ -152,23 +152,21 @@ export function ChangePasswordView() {
             <FormError data-testid="change-password-error">{error}</FormError>
           ) : null}
           {success ? (
-            <p
-              data-testid="change-password-success"
-              className="text-sm text-[var(--ui-muted-foreground)]"
+            <Text
+              variant="meta"
+              testId="change-password-success"
             >
               {success}
-            </p>
+            </Text>
           ) : null}
           <Button
             type="submit"
-            className="min-h-11"
             disabled={saving}
             data-testid="change-password-save"
           >
             {saving ? "Saving…" : "Save"}
           </Button>
         </form>
-      </div>
-    </div>
+    </Page>
   );
 }
