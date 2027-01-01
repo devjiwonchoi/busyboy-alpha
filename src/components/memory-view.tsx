@@ -61,7 +61,7 @@ export function MemoryView({
   return (
     <div
       data-testid="memory-screen"
-      className="flex min-h-0 flex-1 flex-col bg-zinc-50 text-[var(--ui-foreground)] dark:bg-black"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="hidden px-5 pt-6 md:block">
         <PageBackLink href="/settings" label="Settings" testId="memory-settings-back" />
@@ -70,13 +70,13 @@ export function MemoryView({
         <input
           data-testid="memory-search"
           aria-label="Search memory"
-          className="min-h-11 w-full rounded-full border border-black/8 bg-white px-3 text-sm dark:border-white/10 dark:bg-zinc-900"
+          className="min-h-11 w-full rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 text-sm text-[var(--ui-foreground)]"
           style={{ minHeight: 44 }}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search"
         />
-        <div className="grid grid-cols-3 rounded-full bg-zinc-100 p-1 dark:bg-zinc-900">
+        <div className="grid grid-cols-3 rounded-full bg-[var(--ui-muted)] p-1">
           {layers.map((value) => (
             <button
               key={value}
@@ -84,8 +84,8 @@ export function MemoryView({
               data-testid={`memory-layer-${value === "agent" ? "projects" : value}`}
               className={`min-h-11 rounded-full text-sm ${
                 layer === value
-                  ? "bg-white font-medium shadow-sm dark:bg-zinc-800"
-                  : "text-zinc-500"
+                  ? "bg-[var(--ui-background)] font-medium shadow-sm"
+                  : "text-[var(--ui-muted-foreground)]"
               }`}
               style={{ minHeight: 44 }}
               onClick={() => onLayer(value)}
@@ -106,7 +106,7 @@ export function MemoryView({
           <div className="flex items-center gap-2">
             <span
               aria-hidden
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-sm font-medium text-blue-700"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--ui-muted)] text-sm font-medium text-[var(--ui-foreground)]"
             >
               {(selectedProject?.name ?? "P").charAt(0).toUpperCase()}
             </span>
@@ -129,7 +129,7 @@ export function MemoryView({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
         {loading ? (
-          <p data-testid="memory-loading" className="px-1 py-6 text-sm text-zinc-500">
+          <p data-testid="memory-loading" className="px-1 py-6 text-sm text-[var(--ui-muted-foreground)]">
             Loading memories…
           </p>
         ) : error ? (
@@ -145,7 +145,7 @@ export function MemoryView({
             </button>
           </div>
         ) : visible.length === 0 ? (
-          <p data-testid="memory-empty" className="px-1 py-6 text-sm text-zinc-500">
+          <p data-testid="memory-empty" className="px-1 py-6 text-sm text-[var(--ui-muted-foreground)]">
             No memories in this layer yet.
           </p>
         ) : (
@@ -153,7 +153,7 @@ export function MemoryView({
             {visible.map((memory) => {
               const open = openId === memory.id;
               return (
-                <li key={memory.id} data-testid="memory-row" className="border-b border-black/6 py-3 dark:border-white/8">
+                <li key={memory.id} data-testid="memory-row" className="border-b border-[var(--ui-border)] py-3">
                   <button
                     type="button"
                     className="w-full text-left text-[15px] leading-relaxed"
@@ -162,7 +162,7 @@ export function MemoryView({
                     {memory.content}
                   </button>
                   {open ? (
-                    <div className="mt-2 flex items-start justify-between gap-3 text-sm text-zinc-500">
+                    <div className="mt-2 flex items-start justify-between gap-3 text-sm text-[var(--ui-muted-foreground)]">
                       <p data-testid="memory-meta">
                         {MEMORY_LAYER_LABELS[memory.layer]}
                         {memory.owner ? ` · Owner: ${memory.owner}` : ""}

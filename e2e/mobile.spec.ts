@@ -1697,8 +1697,6 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
-    await expect(page.getByTestId("project-screen")).toBeVisible();
-    await page.getByTestId("project-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await openMenu(page);
     await page.getByTestId("drawer-chat").click();
@@ -1738,8 +1736,6 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("detail-back").click();
-    await expect(page.getByTestId("project-screen")).toBeVisible();
-    await page.getByTestId("project-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await openMenu(page);
     await page.getByTestId("drawer-chat").click();

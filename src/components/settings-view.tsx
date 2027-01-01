@@ -478,7 +478,7 @@ export function SettingsView({
   return (
     <div
       data-testid="settings-screen"
-      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-y-auto px-5 pb-10 pt-2 md:px-10 md:pt-12">
         <h1 className="mb-6 text-[34px] leading-[1.15] font-semibold tracking-[-0.035em] md:text-[40px]">
@@ -516,24 +516,24 @@ export function SettingsView({
           <button
             type="button"
             data-testid="settings-model-row"
-            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[#efefec] text-left text-[17px] hover:opacity-80"
+            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-left text-[17px] hover:opacity-80"
             style={{ minHeight: 56 }}
             onClick={() => setModelRowOpen((current) => !current)}
           >
             <span>Model</span>
-            <span className="text-[#777772]">
+            <span className="text-[var(--ui-muted-foreground)]">
               {currentModelLabel} <span aria-hidden>⌄</span>
             </span>
           </button>
           <button
             type="button"
             data-testid="settings-gateway-row"
-            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[#efefec] text-left text-[17px] hover:opacity-80"
+            className="flex min-h-14 w-full cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-left text-[17px] hover:opacity-80"
             style={{ minHeight: 56 }}
             onClick={() => setGatewayRowOpen((current) => !current)}
           >
             <span>AI Gateway key</span>
-            <span className="tracking-[0.2em] text-[#777772]">
+            <span className="tracking-[0.2em] text-[var(--ui-muted-foreground)]">
               {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
             </span>
           </button>
@@ -543,33 +543,33 @@ export function SettingsView({
           <Link
             href="/memory"
             data-testid="settings-memory-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[#efefec] text-[17px] no-underline hover:opacity-80"
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
             style={{ minHeight: 56 }}
           >
             Memory
-            <span aria-hidden className="text-[#b0b0aa]">
+            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
               ›
             </span>
           </Link>
           <Link
             href="/usage"
             data-testid="settings-usage-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[#efefec] text-[17px] no-underline hover:opacity-80"
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
             style={{ minHeight: 56 }}
           >
             Usage
-            <span aria-hidden className="text-[#b0b0aa]">
+            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
               ›
             </span>
           </Link>
           <Link
             href="/settings/capabilities"
             data-testid="settings-capabilities-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[#efefec] text-[17px] no-underline hover:opacity-80"
+            className="flex min-h-14 cursor-pointer items-center justify-between border-b border-[var(--ui-border)] text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-80"
             style={{ minHeight: 56 }}
           >
             Capabilities
-            <span aria-hidden className="text-[#b0b0aa]">
+            <span aria-hidden className="text-[var(--ui-muted-foreground)]">
               ›
             </span>
           </Link>
@@ -776,7 +776,7 @@ export function SettingsView({
           <button
             type="button"
             data-testid="settings-sign-out"
-            className="min-h-11 cursor-pointer px-0 text-left text-[17px] hover:opacity-80"
+            className="min-h-11 cursor-pointer px-0 text-left text-[17px] text-[var(--ui-foreground)] hover:opacity-80"
             style={{ minHeight: 44 }}
             onClick={() => {
               void (async () => {

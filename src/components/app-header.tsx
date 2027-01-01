@@ -39,14 +39,14 @@ export function AppHeader({
   return (
     <header
       data-testid="app-header"
-      className="grid h-14 w-full shrink-0 grid-cols-[minmax(52px,auto)_1fr_52px] items-center bg-white px-3 pt-[env(safe-area-inset-top)] md:hidden"
+      className="grid h-14 w-full shrink-0 grid-cols-[minmax(52px,auto)_1fr_52px] items-center bg-[var(--ui-background)] px-3 pt-[env(safe-area-inset-top)] text-[var(--ui-foreground)] md:hidden"
     >
       {pushed && backHref ? (
         <Link
           href={backHref}
           data-testid={backTestId ?? "nav-back"}
           aria-label={backLabel ? `Back to ${backLabel}` : "Back"}
-          className="inline-flex min-h-11 cursor-pointer items-center gap-1 pr-2 text-[17px] text-[#191919] no-underline hover:opacity-70"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-1 pr-2 text-[17px] text-[var(--ui-foreground)] no-underline hover:opacity-70"
           style={{ minHeight: 44 }}
         >
           <span aria-hidden className="text-[22px] leading-none">
@@ -60,7 +60,7 @@ export function AppHeader({
           type="button"
           data-testid="open-menu"
           aria-label={menuLabel}
-          className="relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border-0 bg-transparent text-[#191919] shadow-none outline-none hover:bg-[#f4f4f1] focus:outline-none focus-visible:outline-none"
+          className="relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border-0 bg-transparent text-[var(--ui-foreground)] shadow-none outline-none hover:bg-[var(--ui-muted)] focus:outline-none focus-visible:outline-none"
           style={{ minHeight: 44, minWidth: 44 }}
           onClick={onMenu}
         >

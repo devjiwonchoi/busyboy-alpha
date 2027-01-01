@@ -69,6 +69,7 @@ export function ProjectDetail({
   loading,
   error,
   onOpenTask,
+  onMessageAgent,
   onRetry,
 }: {
   detail: ProjectDetailModel | null;
@@ -84,6 +85,8 @@ export function ProjectDetail({
     return open?.id ?? detail.milestones[0]?.id ?? null;
   }, [detail]);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
+  const [showThread, setShowThread] = useState(false);
   const expandedId = openId ?? currentId;
   const pr = useMemo(() => {
     if (!detail) return null;
@@ -99,7 +102,7 @@ export function ProjectDetail({
   return (
     <div
       data-testid="project-screen"
-      className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
       <div className="hidden px-5 pt-6 md:block md:px-10">
         <PageBackLink href="/tasks" label="Tasks" testId="project-tasks-back" />
@@ -112,9 +115,9 @@ export function ProjectDetail({
             aria-busy="true"
             aria-label="Loading project"
           >
-            <div className="h-8 w-2/3 animate-pulse rounded bg-zinc-200" />
-            <div className="h-10 w-full animate-pulse rounded bg-zinc-100" />
-            <div className="h-10 w-full animate-pulse rounded bg-zinc-100" />
+            <div className="h-8 w-2/3 animate-pulse rounded bg-[var(--ui-muted)]" />
+            <div className="h-10 w-full animate-pulse rounded bg-[var(--ui-muted)]" />
+            <div className="h-10 w-full animate-pulse rounded bg-[var(--ui-muted)]" />
           </div>
         ) : error ? (
           <div className="flex flex-col items-start gap-2 py-6">
@@ -130,7 +133,7 @@ export function ProjectDetail({
             </button>
           </div>
         ) : !detail ? (
-          <p className="py-6 text-sm text-[#777772]">Project not found.</p>
+          <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">Project not found.</p>
         ) : (
           <div className="mx-auto flex w-full max-w-[720px] flex-col">
             <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[40px]">
@@ -145,15 +148,29 @@ export function ProjectDetail({
             <p className="sr-only" data-testid="project-next-step">
               {detail.project.nextStep}
             </p>
-            <div className="sr-only" data-testid="project-agent-card">
-              Project agent
+            <div
+              data-testid="project-agent-card"
+              className="mt-6 flex items-center gap-3"
+            >
+              <p className="min-w-0 flex-1 truncate text-[15px] text-[var(--ui-muted-foreground)]">
+                Project agent
+              </p>
+              <button
+                type="button"
+                data-testid="message-agent"
+                className="min-h-11 cursor-pointer px-2 text-[15px] text-[var(--ui-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={() => {
+                  setShowThread(true);
+                  onMessageAgent?.();
+                }}
+              >
+                Message
+              </button>
             </div>
-            <button type="button" data-testid="message-agent" className="sr-only">
-              Message
-            </button>
 
             {detail.milestones.length === 0 ? (
-              <p className="mt-8 text-sm text-[#777772]">
+              <p className="mt-8 text-sm text-[var(--ui-muted-foreground)]">
                 Approve the roadmap in chat to create milestones.
               </p>
             ) : (
@@ -165,7 +182,7 @@ export function ProjectDetail({
                     <section
                       key={milestone.id}
                       data-testid="project-milestone"
-                      className="border-b border-[#efefec]"
+                      className="border-b border-[var(--ui-border)]"
                     >
                       <button
                         type="button"
@@ -185,11 +202,11 @@ export function ProjectDetail({
                           {milestone.title}
                         </span>
                         {done ? (
-                          <span aria-hidden className="text-[#777772]">
+                          <span aria-hidden className="text-[var(--ui-muted-foreground)]">
                             ✓
                           </span>
                         ) : null}
-                        <span aria-hidden className="text-[#b0b0aa]">
+                        <span aria-hidden className="text-[var(--ui-muted-foreground)]">
                           {expanded ? "⌄" : "›"}
                         </span>
                       </button>
@@ -210,7 +227,7 @@ export function ProjectDetail({
                               >
                                 {active ? (
                                   <span
-                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3154d5]"
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ui-primary)]"
                                     aria-hidden
                                   />
                                 ) : (
@@ -218,7 +235,7 @@ export function ProjectDetail({
                                 )}
                                 <span
                                   className={`min-w-0 flex-1 text-[16px] ${
-                                    active ? "font-medium" : "text-[#777772]"
+                                    active ? "font-medium" : "text-[var(--ui-muted-foreground)]"
                                   }`}
                                 >
                                   {taskTitle(task)}
@@ -238,7 +255,7 @@ export function ProjectDetail({
                 href={pr.url}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-6 cursor-pointer text-[16px] text-[#3154d5] no-underline hover:underline"
+                className="mt-6 cursor-pointer text-[16px] text-[var(--ui-foreground)] no-underline hover:underline"
               >
                 PR #{pr.number}
               </a>
@@ -251,21 +268,79 @@ export function ProjectDetail({
               </Link>
             )}
 
-            <section data-testid="project-more" className="sr-only">
-              <button type="button" data-testid="project-more-toggle">
+            <section data-testid="project-more" className="mt-6">
+              <button
+                type="button"
+                data-testid="project-more-toggle"
+                className="flex min-h-11 w-full cursor-pointer items-center justify-between text-left text-[15px] text-[var(--ui-muted-foreground)]"
+                style={{ minHeight: 44 }}
+                onClick={() => setShowMore((current) => !current)}
+              >
                 More
+                <span aria-hidden>{showMore ? "⌄" : "›"}</span>
               </button>
-              <div data-testid="project-criterion">
-                <MarkdownMessage>
-                  {detail.project.completionCriterion || "No completion criterion yet."}
-                </MarkdownMessage>
-              </div>
-              <div data-testid="project-decisions">
-                {detail.decisions.map((row) => (
-                  <MarkdownMessage key={row.id}>{row.content}</MarkdownMessage>
-                ))}
-              </div>
+              {showMore ? (
+                <div className="flex flex-col gap-3 pb-2">
+                  <div
+                    data-testid="project-criterion"
+                    className="text-sm text-[var(--ui-muted-foreground)]"
+                  >
+                    <MarkdownMessage>
+                      {detail.project.completionCriterion || "No completion criterion yet."}
+                    </MarkdownMessage>
+                  </div>
+                  <div data-testid="project-decisions">
+                    {detail.decisions.length === 0 ? (
+                      <p className="text-sm text-[var(--ui-muted-foreground)]">
+                        No decisions yet.
+                      </p>
+                    ) : (
+                      detail.decisions.map((row) => (
+                        <div key={row.id} className="py-2 text-sm">
+                          <MarkdownMessage>{row.content}</MarkdownMessage>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="sr-only">
+                  <div data-testid="project-criterion">
+                    <MarkdownMessage>
+                      {detail.project.completionCriterion || "No completion criterion yet."}
+                    </MarkdownMessage>
+                  </div>
+                  <div data-testid="project-decisions">
+                    {detail.decisions.map((row) => (
+                      <MarkdownMessage key={row.id}>{row.content}</MarkdownMessage>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
+            {showThread || detail.thread.length > 0 ? (
+              <section data-testid="project-thread" className="mt-6">
+                {detail.thread.map((message) => (
+                  <div
+                    key={message.id}
+                    data-testid={
+                      message.role === "user"
+                        ? "project-bubble-user"
+                        : message.kind === "error"
+                          ? "project-bubble-error"
+                          : "project-bubble-agent"
+                    }
+                    className={`mb-2 max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                      message.role === "user"
+                        ? "ml-auto bg-[var(--ui-muted)] text-[var(--ui-foreground)]"
+                        : "border border-[var(--ui-border)] bg-[var(--ui-background)]"
+                    }`}
+                  >
+                    <MarkdownMessage>{message.content}</MarkdownMessage>
+                  </div>
+                ))}
+              </section>
+            ) : null}
             <div className="sr-only">
               {detail.milestones.flatMap((milestone) =>
                 milestone.tasks.map((task) => (

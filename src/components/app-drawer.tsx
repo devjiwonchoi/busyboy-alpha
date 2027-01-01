@@ -10,7 +10,7 @@ import { NavLink } from "@/components/nav-link";
 import type { ReactNode } from "react";
 
 const NAV_ROW_CLASS =
-  "flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3.5 text-left text-[17px] leading-none no-underline transition-colors hover:bg-[#ecece8]";
+  "flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3.5 text-left text-[17px] leading-none no-underline transition-colors hover:bg-[var(--ui-border)]";
 
 export function DrawerBody({
   view,
@@ -31,7 +31,7 @@ export function DrawerBody({
   return (
     <div
       data-testid="app-drawer"
-      className="flex h-full min-h-0 flex-col bg-[#f7f7f5] px-3 pb-5 pt-4"
+      className="flex h-full min-h-0 flex-col bg-[var(--ui-muted)] px-3 pb-5 pt-4 text-[var(--ui-foreground)]"
     >
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-col gap-1">
@@ -41,8 +41,8 @@ export function DrawerBody({
             aria-current={view === "chat" ? "page" : undefined}
             className={`${NAV_ROW_CLASS} ${
               view === "chat"
-                ? "bg-[#ecece8] font-medium text-[#191919]"
-                : "font-normal text-[#191919]"
+                ? "bg-[var(--ui-border)] font-medium text-[var(--ui-foreground)]"
+                : "font-normal text-[var(--ui-foreground)]"
             }`}
             style={{ minHeight: 44 }}
             onClick={onNavigate}
@@ -55,8 +55,8 @@ export function DrawerBody({
             aria-current={view === "tasks" ? "page" : undefined}
             className={`${NAV_ROW_CLASS} ${
               view === "tasks"
-                ? "bg-[#ecece8] font-medium text-[#191919]"
-                : "font-normal text-[#191919]"
+                ? "bg-[var(--ui-border)] font-medium text-[var(--ui-foreground)]"
+                : "font-normal text-[var(--ui-foreground)]"
             }`}
             style={{ minHeight: 44 }}
             onClick={onNavigate}
@@ -65,7 +65,7 @@ export function DrawerBody({
             {needsYou ? (
               <span
                 data-testid="drawer-tasks-needs-you"
-                className="h-2 w-2 shrink-0 rounded-full bg-[#e08a1e]"
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--ui-destructive)]"
                 aria-label="Needs you"
               />
             ) : null}
@@ -79,8 +79,8 @@ export function DrawerBody({
             aria-current={settingsSelected ? "page" : undefined}
             className={`${NAV_ROW_CLASS} ${
               settingsSelected
-                ? "bg-[#ecece8] font-medium text-[#191919]"
-                : "font-normal text-[#191919]"
+                ? "bg-[var(--ui-border)] font-medium text-[var(--ui-foreground)]"
+                : "font-normal text-[var(--ui-foreground)]"
             }`}
             style={{ minHeight: 44 }}
             onClick={onNavigate}
@@ -106,7 +106,7 @@ export function AppDrawer({
 }) {
   if (desktop) {
     return (
-      <aside className="hidden h-full w-[232px] shrink-0 border-r border-[#ecece8] md:flex md:flex-col">
+      <aside className="hidden h-full w-[232px] shrink-0 border-r border-[var(--ui-border)] md:flex md:flex-col">
         {children}
       </aside>
     );
@@ -114,8 +114,8 @@ export function AppDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} side="left">
-      <DrawerBackdrop className="bg-black/30" />
-      <DrawerContent className="h-full w-[min(300px,86vw)] bg-[#f7f7f5] p-0">
+      <DrawerBackdrop className="bg-[var(--ui-overlay)]" />
+      <DrawerContent className="h-full w-[min(300px,86vw)] bg-[var(--ui-muted)] p-0">
         <DrawerTitle className="sr-only">Menu</DrawerTitle>
         {children}
       </DrawerContent>

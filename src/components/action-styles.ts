@@ -1,5 +1,5 @@
 export const PRIMARY_ACTION_CLASS =
-  "min-h-11 min-w-11 rounded-xl border-0 bg-[#3154d5] px-4 text-[15px] font-semibold text-white hover:bg-[#2746b8]";
+  "min-h-11 min-w-11 rounded-xl border-0 bg-[var(--ui-primary)] px-4 text-[15px] font-semibold text-[var(--ui-primary-foreground)] hover:opacity-90";
 
 export const SECONDARY_ACTION_CLASS =
   "min-h-11 min-w-11 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 text-[15px] font-semibold text-[var(--ui-foreground)]";
