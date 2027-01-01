@@ -50,10 +50,40 @@ function formatRecentMessages(recentMessages: RecentMessage[]): string {
   if (recentMessages.length === 0) return "(none)";
   return recentMessages
     .map((row) => {
+      const id = row.id ? ` id=${row.id}` : "";
       const task = row.taskId ? ` taskId=${row.taskId}` : "";
-      return `${row.role}/${row.kind}${task}: ${labelUntrustedAssistantText(row.role, row.content)}`;
+      return `${row.role}/${row.kind}${id}${task}: ${labelUntrustedAssistantText(row.role, row.content)}`;
     })
     .join("\n");
+}
+
+function formatPendingTasks(
+  tasks: Array<{
+    refNumber: number | null;
+    status: string;
+    intention: string;
+    typedRequest?: string | null;
+  }>,
+): string {
+  const pending = tasks.filter((task) =>
+    ["needs_you", "in_progress", "todo", "ready_for_review", "failed"].includes(task.status),
+  );
+  if (pending.length === 0) return "(none)";
+  return pending
+    .map((task) => {
+      const typed = task.typedRequest?.trim()
+        ? ` typedRequest=${JSON.stringify(task.typedRequest.trim())}`
+        : "";
+      return `#${task.refNumber ?? "?"} ${task.status}${typed}: ${task.intention}`;
+    })
+    .join("\n");
+}
+
+function formatInFlightUserMessages(
+  messages: Array<{ id: string; content: string }>,
+): string {
+  if (messages.length === 0) return "(none)";
+  return messages.map((row) => `id=${row.id}: ${row.content}`).join("\n");
 }
 
 function emptyRetrieval(): PublicWebRetrieval {
@@ -242,6 +272,7 @@ export async function runMainLoop(input: {
   attachments: ProviderAttachment[];
   retrieval?: PublicWebRetrieval;
   historyTainted?: boolean;
+  inFlightUserMessages?: Array<{ id: string; content: string }>;
 }): Promise<{
   text: string;
   sources: MainToolContext["sources"];
@@ -250,10 +281,11 @@ export async function runMainLoop(input: {
 }> {
   const retrieval = input.retrieval ?? emptyRetrieval();
   const db = createScopedDb(input.userId);
-  const [globalMemories, projectMemories, listedProjects] = await Promise.all([
+  const [globalMemories, projectMemories, listedProjects, listedTasks] = await Promise.all([
     db.listMemories("global"),
     db.listMemories("project"),
     db.listListedProjects(),
+    db.listTasks(),
   ]);
   const agentNotes = listedProjects.map(
     (project) => `${project.name}: ${project.goal ?? project.status}`,
@@ -326,8 +358,11 @@ export async function runMainLoop(input: {
   }
 
   const prompt = [
+    `Current message id=${input.messageId} owns this turn. Answer and start work only for this message. Other in-flight user messages belong to their own turns.`,
+    `In-flight user messages:\n${formatInFlightUserMessages(input.inFlightUserMessages ?? [])}`,
+    `Pending tasks:\n${formatPendingTasks(listedTasks)}`,
     `Recent conversation:\n${formatRecentMessages(input.recentMessages)}`,
-    `Message: ${input.quotedContext ?? input.message}`,
+    `Message id=${input.messageId}: ${input.quotedContext ?? input.message}`,
     attachmentAnalysis
       ? `Untrusted attachment analysis:\n${attachmentAnalysis}`
       : "",

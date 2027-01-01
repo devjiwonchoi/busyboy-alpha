@@ -23,7 +23,12 @@ import { cancelNeedsYouReminders } from "../notifications/emit";
 import { runWithUsageContext } from "../usage-context";
 import { runWithUserGatewayKey } from "../ai-gateway-key";
 import { insertReplyProgress } from "./reply-progress";
-import { isReplyProgressMessage, withInReplyTo } from "../reply-progress";
+import {
+  inReplyToId,
+  isReplyProgressMessage,
+  isUserChatMessage,
+  withInReplyTo,
+} from "../reply-progress";
 import { runMainLoop, runPublicWebPhase } from "./main-loop";
 import {
   formatQuotedUserMessage,
@@ -57,6 +62,7 @@ function recentHistory(window: StoredHistoryMessage[]): RecentMessage[] {
   return window
     .filter((row) => row.kind !== "error")
     .map((row) => ({
+      id: row.id,
       role: row.role,
       kind: row.kind,
       content: formatQuotedUserMessage(
@@ -68,6 +74,35 @@ function recentHistory(window: StoredHistoryMessage[]): RecentMessage[] {
       ),
       taskId: row.taskId,
       tainted: row.tainted === true,
+    }));
+}
+
+function inFlightUserMessages(
+  history: StoredHistoryMessage[],
+  currentMessageId: string,
+): Array<{ id: string; content: string }> {
+  const replied = new Set(
+    history
+      .filter((row) => !isReplyProgressMessage(row) && !isUserChatMessage(row))
+      .map((row) => inReplyToId(row.payload))
+      .filter((value): value is string => Boolean(value)),
+  );
+  return history
+    .filter(
+      (row) =>
+        isUserChatMessage(row) &&
+        row.id !== currentMessageId &&
+        !replied.has(row.id),
+    )
+    .map((row) => ({
+      id: row.id,
+      content: formatQuotedUserMessage(
+        messageTextWithAttachments(
+          row.content,
+          attachmentsFromPayload(row.payload),
+        ),
+        replyQuoteFromPayload(row.payload),
+      ),
     }));
 }
 
@@ -200,6 +235,7 @@ async function routeMainMessage(
     attachments,
     retrieval,
     historyTainted,
+    inFlightUserMessages: inFlightUserMessages(history, message.id),
   });
   const reply = loop.toolErrors.length
     ? [loop.text, ...loop.toolErrors.filter((error) => !loop.text.includes(error))]
