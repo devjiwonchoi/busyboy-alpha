@@ -3,6 +3,15 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg", "@vercel/blob", "web-push"],
+  async redirects() {
+    return [
+      {
+        source: "/memories",
+        destination: "/memory",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {

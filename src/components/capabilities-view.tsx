@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
+import { PageBackLink } from "@/components/page-back-link";
 
 type CapabilityTool = {
   name: string;
@@ -94,10 +94,8 @@ function ToolRow({ tool }: { tool: CapabilityTool }) {
 
 export function CapabilitiesView({
   headers,
-  onBack,
 }: {
   headers: Record<string, string>;
-  onBack: () => void;
 }) {
   const [payload, setPayload] = useState<CapabilitiesPayload | null>(null);
   const [error, setError] = useState("");
@@ -152,6 +150,11 @@ export function CapabilitiesView({
       data-testid="capabilities-screen"
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
+      <PageBackLink
+        href="/settings"
+        label="Settings"
+        testId="capabilities-settings-back"
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">
           Everything the connected model can use. This list is read-only.
@@ -265,16 +268,6 @@ export function CapabilitiesView({
             </section>
           </>
         ) : null}
-
-        <div className="mt-4">
-          <Button
-            className="min-h-11"
-            style={{ minHeight: 44 }}
-            onClick={onBack}
-          >
-            Back to settings
-          </Button>
-        </div>
       </div>
     </div>
   );

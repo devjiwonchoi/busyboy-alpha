@@ -21,6 +21,7 @@ import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import { AppDrawer, DrawerBody, type RecentThread } from "@/components/app-drawer";
 import { AppHeader } from "@/components/app-header";
+import { PageBackLink } from "@/components/page-back-link";
 import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
@@ -34,7 +35,8 @@ import {
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 import { parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
-import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
+import { CLIENT_GET_TIMEOUT_MS, clientFetch, friendlyClientError } from "@/lib/client-api";
+import { plainTextFromMarkdown } from "@/lib/plain-text";
 import {
   confirmationDecision,
   isConfirmationDecision,
@@ -127,6 +129,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   const tasksView = parseTasksView(searchParams.get("view"));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messagesReady, setMessagesReady] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [needsYouItems, setNeedsYouItems] = useState<NeedsYouItem[]>([]);
@@ -291,11 +294,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         return true;
       } catch (error) {
         if (epoch !== tasksEpoch.current) return false;
-        setTasksError(
-          error instanceof Error && error.message.trim()
-            ? error.message
-            : "Could not load tasks.",
-        );
+        setTasksError(friendlyClientError(error, "Could not load tasks."));
         setTasksReady(true);
         return false;
       }
@@ -321,6 +320,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
       if (!messageRes.ok) {
+        setMessagesError("Could not load chat. Try again.");
         setMessagesReady(true);
         return;
       }
@@ -331,9 +331,10 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         ...decidedFromMessages(data.messages),
       }));
       lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+      setMessagesError(null);
       setMessagesReady(true);
-    } catch {
-      // History refresh is best-effort; SSE remains the live path.
+    } catch (error) {
+      setMessagesError(friendlyClientError(error, "Could not load chat."));
       setMessagesReady(true);
     }
   }, [headers, setDecidedMessages, setMessages]);
@@ -390,6 +391,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         });
         if (cancelled) return;
         if (!messageRes.ok) {
+          setMessagesError("Could not load chat. Try again.");
           setMessagesReady(true);
           return;
         }
@@ -401,10 +403,13 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           ...decidedFromMessages(data.messages),
         }));
         lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+        setMessagesError(null);
         setMessagesReady(true);
-      } catch {
-        // Chat history can retry through SSE reconnect.
-        if (!cancelled) setMessagesReady(true);
+      } catch (error) {
+        if (!cancelled) {
+          setMessagesError(friendlyClientError(error, "Could not load chat."));
+          setMessagesReady(true);
+        }
       }
     }
     void loadMessages();
@@ -1262,7 +1267,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     }),
   ];
   const decisionsReady = tasksReady && messagesReady;
-  const pendingCount = decisionsReady ? pendingItems.length : 0;
+  const pendingCount = decisionsReady ? pendingCards.length : 0;
   const pushed = view !== "chat";
   const showHeaderBack =
     pushed && !(desktopNav && (view === "tasks" || view === "memory"));
@@ -1317,7 +1322,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     .reverse()
     .map((message) => ({
       id: message.id,
-      title: message.content.trim() || "Attachment",
+      title: plainTextFromMarkdown(message.content) || "Attachment",
     }));
   const composerPlaceholder =
     view === "project"
@@ -1458,6 +1463,34 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
                   <div className="h-16 w-5/6 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />
                 </div>
               ) : null}
+              {messagesReady && messagesError ? (
+                <div
+                  data-testid="chat-history-error"
+                  className="flex flex-col items-start gap-2 px-1 py-2"
+                >
+                  <FormError>{messagesError}</FormError>
+                  <button
+                    type="button"
+                    data-testid="chat-history-retry"
+                    className="min-h-11 rounded-full border border-[var(--ui-border)] px-3 text-sm font-medium"
+                    onClick={() => {
+                      setMessagesReady(false);
+                      setMessagesError(null);
+                      void refreshMessages();
+                    }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : null}
+              {messagesReady && !messagesError && messages.length === 0 ? (
+                <p
+                  data-testid="chat-history-empty"
+                  className="px-1 py-2 text-sm text-[var(--ui-muted-foreground)]"
+                >
+                  Send a message to start.
+                </p>
+              ) : null}
               {messages.map((message) => {
                 if (isReplyProgressMessage(message)) return null;
                 const openTurn = isUserMessage(message)
@@ -1566,10 +1599,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         ) : null}
 
         {view === "capabilities" ? (
-          <CapabilitiesView
-            headers={headers}
-            onBack={() => router.push("/settings")}
-          />
+          <CapabilitiesView headers={headers} />
         ) : null}
 
         {view === "memory" ? (
@@ -1630,6 +1660,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             data-testid="task-missing"
             className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
           >
+            <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
             {detailError && detailSettledFor === route.taskRouteId ? (
               <div className="flex flex-col items-start gap-2 px-4 py-3">
                 <FormError data-testid="task-load-error">{detailError}</FormError>
@@ -2064,10 +2095,12 @@ function ProjectPlanCard({
       data-testid="project-plan-card"
       data-plan-id={planId}
     >
-      <strong className="text-[15px]">{name}</strong>
-      {goal ? <p className="text-sm">{goal}</p> : null}
+      <MarkdownMessage className="text-[15px] font-semibold">{name}</MarkdownMessage>
+      {goal ? <MarkdownMessage className="text-sm">{goal}</MarkdownMessage> : null}
       {completionCriterion ? (
-        <p className="text-sm text-zinc-600">Done when: {completionCriterion}</p>
+        <MarkdownMessage className="text-sm text-zinc-600">
+          {`Done when: ${completionCriterion}`}
+        </MarkdownMessage>
       ) : null}
       {repoFullName ? (
         <p className="text-sm text-zinc-600">Repository: {repoFullName}</p>
@@ -2078,7 +2111,8 @@ function ProjectPlanCard({
             <details open={milestones.length === 1}>
               <summary className="flex cursor-pointer items-baseline justify-between gap-3">
                 <span>
-                  {index + 1}  {milestone.title}
+                  {index + 1}{" "}
+                  {plainTextFromMarkdown(milestone.title ?? "")}
                 </span>
                 <span className="shrink-0 text-zinc-500">
                   {(milestone.tasks ?? []).length} task
@@ -2095,9 +2129,13 @@ function ProjectPlanCard({
                     className="rounded-lg bg-zinc-50 px-3 py-2"
                     data-testid="project-plan-task"
                   >
-                    <p className="font-medium">{task.intention}</p>
+                    <MarkdownMessage className="font-medium">
+                      {task.intention ?? ""}
+                    </MarkdownMessage>
                     {task.endState ? (
-                      <p className="mt-1 text-zinc-600">End state: {task.endState}</p>
+                      <MarkdownMessage className="mt-1 text-zinc-600">
+                        {`End state: ${task.endState}`}
+                      </MarkdownMessage>
                     ) : null}
                     {(task.steps ?? []).length > 0 ? (
                       <ol className="mt-1 list-decimal pl-4 text-zinc-600">
