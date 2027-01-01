@@ -226,10 +226,6 @@ async function createProjectWithTask(page: Page, name: string) {
 test.describe("Tasks page prod regressions 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("mobile Tasks chrome matches the v6 structure", async ({ page }) => {
     const stamp = Date.now();
     const project = `Struct${stamp}`;
@@ -311,10 +307,6 @@ test.describe("Tasks page prod regressions 390x844", () => {
 });
 
 test.describe("Tasks page settings and desktop structure", () => {
-  test.afterEach(async ({ request }) => {
-    await resetE2eUserState(request);
-  });
-
   test("settings puts Memory and Usage above collapsed model lists", async ({
     page,
   }) => {
