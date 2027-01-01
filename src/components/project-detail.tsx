@@ -137,7 +137,6 @@ export function ProjectDetail({
           <p className="py-6 text-sm text-[var(--ui-muted-foreground)]">Project not found.</p>
         ) : (
           <div className="mx-auto flex w-full max-w-[720px] flex-col">
-            <h1 className="sr-only">{detail.project.name}</h1>
             <p className="sr-only" data-testid="project-goal">
               {detail.project.goal || "No goal yet."}
             </p>

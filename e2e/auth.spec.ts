@@ -308,7 +308,7 @@ test.describe("real Better Auth 390x844", () => {
     await page.getByTestId("settings-password-link").click();
     await expect(page).toHaveURL(/\/settings\/password$/);
     await expect(page.getByTestId("password-screen")).toBeVisible();
-    await expect(page.getByTestId("password-back")).toHaveText("‹Settings");
+    await expect(page.getByTestId("password-back")).toHaveText("Settings");
 
     await page.getByTestId("change-password-current").fill(oldPassword);
     await page.getByTestId("change-password-new").fill("short");

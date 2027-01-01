@@ -1750,7 +1750,13 @@ export function ChatApp({
           title={headerTitle || undefined}
           backHref={showHeaderBack ? headerBackHref : undefined}
           backLabel={headerBackLabel}
-          backTestId={view === "detail" ? "task-tasks-back" : backTestId}
+          backTestId={
+            view === "detail"
+              ? "task-tasks-back"
+              : view === "project"
+                ? "project-tasks-back"
+                : backTestId
+          }
           action={
             view === "chat" || view === "tasks" ? (
               <Link
