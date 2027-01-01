@@ -170,6 +170,8 @@ export function SettingsView({
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [mainQuery, setMainQuery] = useState("");
   const [workerQuery, setWorkerQuery] = useState("");
+  const [mainModelsOpen, setMainModelsOpen] = useState(false);
+  const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -501,6 +503,39 @@ export function SettingsView({
           <FormError data-testid="settings-error">{saveError}</FormError>
         ) : null}
 
+        <nav
+          data-testid="settings-nav-links"
+          className="mb-4 flex flex-col rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)]"
+        >
+          <Link
+            href="/memory"
+            data-testid="settings-memory-link"
+            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
+            style={{ minHeight: 44 }}
+          >
+            Memory
+            <span aria-hidden>›</span>
+          </Link>
+          <Link
+            href="/usage"
+            data-testid="settings-usage-link"
+            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
+            style={{ minHeight: 44 }}
+          >
+            Usage
+            <span aria-hidden>›</span>
+          </Link>
+          <Link
+            href="/settings/capabilities"
+            data-testid="settings-capabilities-link"
+            className="flex min-h-11 items-center justify-between px-3.5 text-sm"
+            style={{ minHeight: 44 }}
+          >
+            Capabilities
+            <span aria-hidden>›</span>
+          </Link>
+        </nav>
+
         <section className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3">
           <Field name="main-model">
             <FieldLabel>Main router model</FieldLabel>
@@ -527,7 +562,19 @@ export function SettingsView({
               Use default
               {settings?.mainModel == null ? " ✓" : ""}
             </button>
-            {filteredMain.map((model) => (
+            <button
+              type="button"
+              data-testid="main-model-toggle"
+              className="min-h-11 rounded-xl px-2 text-left text-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => setMainModelsOpen((current) => !current)}
+            >
+              {mainModelsOpen || mainQuery.trim()
+                ? "Hide models"
+                : `Show models (${filteredMain.length})`}
+            </button>
+            {mainModelsOpen || mainQuery.trim()
+              ? filteredMain.map((model) => (
               <button
                 key={model.id}
                 type="button"
@@ -545,7 +592,8 @@ export function SettingsView({
                   {model.id}
                 </span>
               </button>
-            ))}
+            ))
+              : null}
           </div>
         </section>
 
@@ -575,7 +623,19 @@ export function SettingsView({
               Same as main model
               {settings?.workerModel == null ? " ✓" : ""}
             </button>
-            {filteredWorker.map((model) => (
+            <button
+              type="button"
+              data-testid="worker-model-toggle"
+              className="min-h-11 rounded-xl px-2 text-left text-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => setWorkerModelsOpen((current) => !current)}
+            >
+              {workerModelsOpen || workerQuery.trim()
+                ? "Hide models"
+                : `Show models (${filteredWorker.length})`}
+            </button>
+            {workerModelsOpen || workerQuery.trim()
+              ? filteredWorker.map((model) => (
               <button
                 key={model.id}
                 type="button"
@@ -593,7 +653,8 @@ export function SettingsView({
                   {model.id}
                 </span>
               </button>
-            ))}
+            ))
+              : null}
           </div>
         </section>
 
@@ -660,39 +721,6 @@ export function SettingsView({
             </button>
           </div>
         </section>
-
-        <nav
-          data-testid="settings-nav-links"
-          className="mb-4 flex flex-col rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)]"
-        >
-          <Link
-            href="/memory"
-            data-testid="settings-memory-link"
-            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
-            style={{ minHeight: 44 }}
-          >
-            Memory
-            <span aria-hidden>›</span>
-          </Link>
-          <Link
-            href="/usage"
-            data-testid="settings-usage-link"
-            className="flex min-h-11 items-center justify-between border-b border-[var(--ui-border)] px-3.5 text-sm"
-            style={{ minHeight: 44 }}
-          >
-            Usage
-            <span aria-hidden>›</span>
-          </Link>
-          <Link
-            href="/settings/capabilities"
-            data-testid="settings-capabilities-link"
-            className="flex min-h-11 items-center justify-between px-3.5 text-sm"
-            style={{ minHeight: 44 }}
-          >
-            Capabilities
-            <span aria-hidden>›</span>
-          </Link>
-        </nav>
 
         <section
           data-testid="settings-connections"

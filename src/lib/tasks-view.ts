@@ -39,6 +39,17 @@ export function isDoneTask(status: string): boolean {
   return isClosedStatus(normalizeStatus(status));
 }
 
+export function isNeedsYouTask(status: string): boolean {
+  const normalized = normalizeStatus(status);
+  return normalized === "needs_you" || normalized === "ready_for_review";
+}
+
+export function listNeedsYouCount(
+  tasks: Array<{ status: string }>,
+): number {
+  return tasks.filter((task) => isNeedsYouTask(task.status)).length;
+}
+
 export const TASK_STATE_LABELS: Record<TaskStatus, string> = {
   needs_you: "Needs you",
   in_progress: "In progress",

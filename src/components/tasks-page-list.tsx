@@ -4,10 +4,12 @@ import { FormError } from "@/components/form-error";
 import { NavLink } from "@/components/nav-link";
 import type { ProjectListItem, TaskListItem } from "@/components/tasks-list";
 import { taskHref } from "@/lib/app-routes";
+import { projectCounts } from "@/lib/project-model";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { taskTitle } from "@/lib/task-model";
 import {
   isDoneTask,
+  isNeedsYouTask,
   parseTasksView,
   sortAllViewTasks,
   taskStateLabel,
@@ -20,6 +22,12 @@ type TasksPageItem = TaskListItem & {
   prUrl?: string | null;
 };
 
+function statusClass(status: string) {
+  if (isNeedsYouTask(status)) return "text-[#b86a12]";
+  if (status === "in_progress") return "text-[#3154d5]";
+  return "text-[#777772]";
+}
+
 function TaskRow({
   task,
   projectName,
@@ -28,23 +36,36 @@ function TaskRow({
   projectName?: string | null;
 }) {
   const pr = parseGithubPullUrl(task.prUrl);
+  const needsYou = isNeedsYouTask(task.status);
   return (
-    <li className="flex min-h-[52px] items-center gap-3 border-b border-[#efefec] py-3 last:border-b-0">
+    <li className="flex min-h-[52px] items-start gap-3 border-b border-[#efefec] py-3 last:border-b-0 md:items-center">
       <NavLink
         href={taskHref(task)}
         data-testid="task-row"
         data-task-id={task.id}
         data-status={task.status}
-        className="flex min-w-0 flex-1 flex-col gap-0.5"
+        className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-4"
       >
-        <span className="truncate text-[15px] leading-[1.35]">{taskTitle(task)}</span>
-        <span className="flex min-w-0 items-center gap-2 text-sm text-[#777772]">
+        <span className="min-w-0 flex-1 break-words text-[15px] leading-[1.35]">
+          {taskTitle(task)}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm md:shrink-0 md:justify-end">
           {projectName ? (
-            <span data-testid="task-row-project" className="truncate">
+            <span data-testid="task-row-project" className="break-words text-[#777772]">
               {projectName}
             </span>
           ) : null}
-          <span data-testid="task-row-state">{taskStateLabel(task.status)}</span>
+          <span
+            data-testid="task-row-state"
+            className={`inline-flex items-center gap-1.5 ${statusClass(task.status)}`}
+          >
+            {needsYou ? (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#e08a1e]" aria-hidden />
+            ) : statusClass(task.status) === "text-[#3154d5]" ? (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3154d5]" aria-hidden />
+            ) : null}
+            {taskStateLabel(task.status)}
+          </span>
         </span>
       </NavLink>
       {pr ? (
@@ -53,7 +74,7 @@ function TaskRow({
           target="_blank"
           rel="noreferrer"
           data-testid="task-row-pr"
-          className="shrink-0 text-sm font-medium text-[#3154d5] hover:underline"
+          className="shrink-0 pt-0.5 text-sm font-medium text-[#3154d5] hover:underline md:pt-0"
         >
           PR #{pr.number}
         </a>
@@ -74,7 +95,7 @@ function DoneGroup({
   const [open, setOpen] = useState(false);
   if (tasks.length === 0) return null;
   return (
-    <div className="mt-4">
+    <div className="mt-1">
       <button
         type="button"
         data-testid="closed-toggle"
@@ -82,7 +103,7 @@ function DoneGroup({
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
-        {open ? "Hide done" : `Done (${tasks.length})`}
+        {open ? "Hide done" : `${tasks.length} done`}
       </button>
       {open ? (
         <ul data-testid="done-tasks-list" className="flex flex-col">
@@ -99,6 +120,47 @@ function DoneGroup({
           ))}
         </ul>
       ) : null}
+    </div>
+  );
+}
+
+function ProjectHeading({
+  project,
+  done,
+  total,
+  needsYou,
+}: {
+  project: ProjectListItem;
+  done: number;
+  total: number;
+  needsYou: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <NavLink
+        href={`/projects/${project.id}`}
+        data-testid="project-row"
+        data-project-id={project.id}
+        className="flex min-w-0 flex-1 items-center gap-2 text-[17px] font-semibold leading-[1.35] hover:underline hover:underline-offset-[3px]"
+      >
+        <span className="min-w-0 break-words">{project.name}</span>
+        {needsYou ? (
+          <span
+            data-testid="project-needs-you"
+            className="h-2 w-2 shrink-0 rounded-full bg-[#e08a1e]"
+            aria-label="Needs you"
+          />
+        ) : null}
+        <span aria-hidden className="text-zinc-400">
+          ›
+        </span>
+      </NavLink>
+      <span
+        data-testid="project-progress"
+        className="shrink-0 text-sm text-[#777772]"
+      >
+        {done}/{total}
+      </span>
     </div>
   );
 }
@@ -144,21 +206,24 @@ export function TasksPageList({
       data-testid="tasks-screen"
       className="flex min-h-0 flex-1 flex-col bg-white text-[#191919]"
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col overflow-y-auto px-5 pt-3 pb-8 md:px-10 md:pt-[88px]">
-        <div className="mb-6 flex items-center gap-4">
+      <div className="mx-auto flex min-h-0 w-full max-w-[960px] flex-1 flex-col overflow-y-auto px-5 pt-3 pb-8 md:px-10 md:pt-10">
+        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center">
           <h1 className="text-[28px] leading-[1.2] font-semibold tracking-[-0.035em] md:text-[34px]">
             Tasks
           </h1>
-          <nav aria-label="Task views" className="ml-auto flex items-center gap-3 text-sm">
+          <nav
+            aria-label="Task views"
+            className="flex w-full items-center rounded-full bg-[#f1f1ee] p-1 text-sm md:ml-auto md:w-auto"
+          >
             <NavLink
               href="/tasks?view=projects"
               data-testid="tasks-view-projects"
               aria-current={tasksView === "projects" ? "page" : undefined}
-              className={
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-4 md:flex-none ${
                 tasksView === "projects"
-                  ? "font-semibold text-[#191919]"
+                  ? "bg-white font-semibold text-[#191919] shadow-sm"
                   : "text-[#777772] hover:text-[#191919]"
-              }
+              }`}
             >
               Projects
             </NavLink>
@@ -166,11 +231,11 @@ export function TasksPageList({
               href="/tasks?view=all"
               data-testid="tasks-view-all"
               aria-current={tasksView === "all" ? "page" : undefined}
-              className={
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-4 md:flex-none ${
                 tasksView === "all"
-                  ? "font-semibold text-[#191919]"
+                  ? "bg-white font-semibold text-[#191919] shadow-sm"
                   : "text-[#777772] hover:text-[#191919]"
-              }
+              }`}
             >
               All
             </NavLink>
@@ -227,26 +292,26 @@ export function TasksPageList({
           <div data-testid="projects-list" className="flex flex-col gap-8">
             {projects.map((project) => {
               const projectTasks = tasks.filter((task) => task.projectId === project.id);
+              const counts = projectCounts(projectTasks);
               const open = sortAllViewTasks(
                 projectTasks.filter((task) => !isDoneTask(task.status)),
               );
               const done = sortAllViewTasks(
                 projectTasks.filter((task) => isDoneTask(task.status)),
               );
+              const needsYou = projectTasks.some((task) => isNeedsYouTask(task.status));
               return (
                 <section
                   key={project.id}
                   data-testid="project-group"
                   data-project-id={project.id}
                 >
-                  <NavLink
-                    href={`/projects/${project.id}`}
-                    data-testid="project-row"
-                    data-project-id={project.id}
-                    className="text-[17px] font-semibold leading-[1.35] hover:underline hover:underline-offset-[3px]"
-                  >
-                    {project.name}
-                  </NavLink>
+                  <ProjectHeading
+                    project={project}
+                    done={counts.done}
+                    total={counts.total}
+                    needsYou={needsYou}
+                  />
                   {open.length > 0 ? (
                     <ul className="mt-2 flex flex-col">
                       {open.map((task) => (

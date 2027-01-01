@@ -33,9 +33,15 @@ import {
   type RetroView,
 } from "@/components/memories-view";
 import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
-import { parseTasksView } from "@/lib/tasks-view";
+import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
-import { CLIENT_GET_TIMEOUT_MS, clientFetch, friendlyClientError } from "@/lib/client-api";
+import {
+  CLIENT_GET_TIMEOUT_MS,
+  CLIENT_LIST_TIMEOUT_MS,
+  clientFetch,
+  friendlyClientError,
+  isRetryableClientError,
+} from "@/lib/client-api";
 import { plainTextFromMarkdown } from "@/lib/plain-text";
 import {
   confirmationDecision,
@@ -254,15 +260,15 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     }
     const run = (async () => {
       const epoch = ++tasksEpoch.current;
-      try {
+      const loadOnce = async () => {
         const [taskRes, projectRes] = await Promise.all([
           clientFetch("/api/tasks", {
             headers,
-            timeoutMs: CLIENT_GET_TIMEOUT_MS,
+            timeoutMs: CLIENT_LIST_TIMEOUT_MS,
           }),
           clientFetch("/api/projects", {
             headers,
-            timeoutMs: CLIENT_GET_TIMEOUT_MS,
+            timeoutMs: CLIENT_LIST_TIMEOUT_MS,
           }),
         ]);
         if (epoch !== tasksEpoch.current) return false;
@@ -273,7 +279,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         }
         const data = (await taskRes.json()) as { tasks?: TaskRow[] };
         if (epoch !== tasksEpoch.current) return false;
-        setTasks(Array.isArray(data.tasks) ? data.tasks : []);
         if (!projectRes.ok) {
           setTasksError(await readApiError(projectRes, "Could not load projects."));
           setTasksReady(true);
@@ -284,14 +289,24 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           needsYou?: NeedsYouItem[];
           stats?: { activeProjects: number; working: number; needsYou: number };
         };
-        if (epoch === tasksEpoch.current) {
-          setProjects(Array.isArray(projectData.projects) ? projectData.projects : []);
-          setNeedsYouItems(projectData.needsYou ?? []);
-          setProjectStats(projectData.stats ?? null);
-        }
+        if (epoch !== tasksEpoch.current) return false;
+        setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        setProjects(Array.isArray(projectData.projects) ? projectData.projects : []);
+        setNeedsYouItems(projectData.needsYou ?? []);
+        setProjectStats(projectData.stats ?? null);
         setTasksError(null);
         setTasksReady(true);
         return true;
+      };
+      try {
+        try {
+          return await loadOnce();
+        } catch (error) {
+          if (!isRetryableClientError(error) || epoch !== tasksEpoch.current) {
+            throw error;
+          }
+          return await loadOnce();
+        }
       } catch (error) {
         if (epoch !== tasksEpoch.current) return false;
         setTasksError(friendlyClientError(error, "Could not load tasks."));
@@ -452,14 +467,11 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         const liveTask = taskFromConfirmation(data);
         const decided = isConfirmationDecision(data.payload?.decision);
         if (liveTask && !decided) {
-          tasksEpoch.current += 1;
           setTasks((current) =>
             current.some((task) => task.id === liveTask.id)
               ? current
               : mergeTask(current, liveTask as TaskRow),
           );
-          setTasksReady(true);
-          setTasksError(null);
         }
         if (data.kind === "confirmation" || data.taskId || data.payload?.projectPlanId) {
           void refreshTasks();
@@ -473,7 +485,6 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
             type?: string;
             payload?: Record<string, unknown> | null;
           };
-          tasksEpoch.current += 1;
           setTasks((current) => applyTaskEvent(current, payload));
           if (payload.taskId) {
             const loopPhase =
@@ -1268,9 +1279,16 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
   ];
   const decisionsReady = tasksReady && messagesReady;
   const pendingCount = decisionsReady ? pendingCards.length : 0;
+  const listNeedsYou = tasksReady ? listNeedsYouCount(tasks) : 0;
+  const isTasksPage = pathname === "/tasks";
   const pushed = view !== "chat";
-  const showHeaderBack =
-    pushed && !(desktopNav && (view === "tasks" || view === "memory"));
+  const topLevelPage =
+    view === "chat" ||
+    isTasksPage ||
+    view === "settings" ||
+    view === "memory" ||
+    view === "usage";
+  const showHeaderBack = pushed && !topLevelPage;
   const selectedProjectName =
     view === "project"
       ? (projectDetail?.project.name ??
@@ -1284,7 +1302,9 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
     view === "chat"
       ? "BusyBoy"
       : view === "tasks"
-        ? "Overview"
+        ? pathname === "/tasks"
+          ? "Tasks"
+          : "Overview"
         : view === "project"
           ? selectedProjectName ?? "Project"
           : view === "detail"
@@ -1359,7 +1379,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
       view={view}
       projects={projects}
       needsYou={pendingItems}
-      needsYouCount={pendingCount}
+      needsYouCount={listNeedsYou}
       workingCount={working}
       recentThreads={recentThreads}
       accountName={accountName}
@@ -1419,17 +1439,23 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
         </AppDrawer>
       )}
 
-      <div className="mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col md:max-w-3xl">
-        <AppHeader
-          title={headerTitle}
-          pushed={showHeaderBack}
-          pendingCount={pendingCount}
-          right={view === "chat" ? "new-chat" : view === "memory" ? "search" : "none"}
-          backTestId={backTestId}
-          onMenu={() => setDrawerOpen(true)}
-          onBack={handleBack}
-          onNewChat={startNewChat}
-        />
+      <div
+        className={`mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${
+          isTasksPage ? "md:max-w-5xl" : "md:max-w-3xl"
+        }`}
+      >
+        {desktopNav && isTasksPage ? null : (
+          <AppHeader
+            title={headerTitle}
+            pushed={showHeaderBack}
+            pendingCount={pendingCount}
+            right={view === "chat" ? "new-chat" : view === "memory" ? "search" : "none"}
+            backTestId={backTestId}
+            onMenu={() => setDrawerOpen(true)}
+            onBack={handleBack}
+            onNewChat={startNewChat}
+          />
+        )}
         {copiedRef ? (
           <span
             data-testid="ref-copied"
@@ -1545,8 +1571,8 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
               tasks={tasks}
               projects={projects}
               view={tasksView}
-              loading={!tasksReady}
-              error={tasksReady ? tasksError : null}
+              loading={!tasksReady && !tasksError}
+              error={tasksError}
               onRetry={() => {
                 setTasksReady(false);
                 setTasksError(null);
@@ -1692,7 +1718,7 @@ export function ChatApp({ testAuth }: { testAuth: boolean }) {
           <PendingDecisionBanner count={pendingCount} onView={jumpToPendingDecision} />
         ) : null}
 
-        {view === "project" ? (
+        {isTasksPage ? null : view === "project" ? (
           <form
             className="mt-auto flex w-full shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             onSubmit={(event) => {

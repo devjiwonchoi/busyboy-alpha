@@ -1,6 +1,8 @@
 import { listProjectOverviews } from "@/lib/projects";
 import { withAuth } from "@/lib/with-auth";
 
+export const maxDuration = 30;
+
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     try {

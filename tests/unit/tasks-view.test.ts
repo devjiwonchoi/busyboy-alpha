@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  isNeedsYouTask,
+  listNeedsYouCount,
   parseTasksView,
   sortAllViewTasks,
   taskStateLabel,
@@ -35,5 +37,19 @@ describe("tasks view", () => {
     expect(taskStateLabel("needs_you")).toBe("Needs you");
     expect(taskStateLabel("in_progress")).toBe("In progress");
     expect(taskStateLabel("todo")).toBe("Next");
+  });
+
+  it("counts Needs you from the same statuses the list labels", () => {
+    expect(isNeedsYouTask("needs_you")).toBe(true);
+    expect(isNeedsYouTask("ready_for_review")).toBe(true);
+    expect(isNeedsYouTask("in_progress")).toBe(false);
+    expect(
+      listNeedsYouCount([
+        { status: "needs_you" },
+        { status: "ready_for_review" },
+        { status: "in_progress" },
+        { status: "todo" },
+      ]),
+    ).toBe(2);
   });
 });

@@ -3,6 +3,8 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { workingTaskCount } from "@/lib/task-model";
 import { withAuth } from "@/lib/with-auth";
 
+export const maxDuration = 30;
+
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     const db = createScopedDb(user.id);
