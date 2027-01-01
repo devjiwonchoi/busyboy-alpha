@@ -1,5 +1,30 @@
 import { expect, test, type Page } from "./fixtures";
 
+const PLAN_PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d4948445200000190000000c80802000000497720b5000002054944415478daedd4310d00000804b1778244b4e208150c244daae0864bf500bc100900c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c1500c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c00c302302cc0b0000c0bc0b000c302302c00c3020c0bc0b0000c0b302c803b0b54bb90955ffcbe6d0000000049454e44ae426082",
+  "hex",
+);
+
+async function sendPlanRequest(page: Page, goal: string) {
+  await expect(page.getByLabel("Message")).toBeEnabled();
+  await expect(page.getByTestId("attach-button")).toBeVisible();
+  const file = {
+    name: `plan-${Date.now()}.png`,
+    mimeType: "image/png",
+    buffer: PLAN_PNG,
+  };
+  await expect
+    .poll(async () => {
+      if ((await page.getByTestId("composer-attachment").count()) === 0) {
+        await page.locator('input[type="file"]').setInputFiles(file);
+      }
+      return page.getByTestId("composer-attachment").getAttribute("data-status");
+    })
+    .toBe("ready");
+  await page.getByLabel("Message").fill(goal);
+  await page.getByRole("button", { name: "Send" }).click();
+}
+
 async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
   const box = await locator.boundingBox();
   expect(box).toBeTruthy();
@@ -124,28 +149,69 @@ test.describe("chat redesign isolated flows", () => {
     await expect(sent.getByTestId("message-quote")).toContainText("You");
   });
 
-  test("plan card summarizes steps and links to the task detail page", async ({
+  test("plan card shows the full contract and opens the task detail page", async ({
     page,
   }) => {
     await page.goto("/");
-    const seeded = await page.request.post("/api/tasks/test-recovery-fixture", {
-      headers: { "content-type": "application/json" },
-      data: { extraPlan: true },
-    });
-    expect(seeded.ok()).toBe(true);
-    const body = (await seeded.json()) as { planMessageId: string };
-    await page.reload();
-    const card = page.locator(
-      `[data-testid="confirmation-card"][data-message-id="${body.planMessageId}"]`,
+    const goal = `Write a plan card contract ${Date.now()}`;
+    await sendPlanRequest(page, goal);
+    const card = page.getByTestId("confirmation-card").last();
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    await expect(card.getByTestId("plan-card-open")).toBeVisible();
+    await expect(card.getByTestId("plan-card-intention")).toContainText(goal);
+    await expect(card.getByTestId("plan-card-end-state")).toContainText("It should");
+    await expect(card.getByTestId("plan-card-steps")).toContainText("Align the end state");
+    await expect(card.getByTestId("plan-card-steps")).toContainText("Carry out the work");
+    await expect(card.getByTestId("plan-card-steps")).toContainText(
+      "Verify the result against the end state",
     );
-    await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(card.getByTestId("plan-card-summary")).toHaveText(
-      "Steps 5 · End state 2",
-    );
-    const view = card.getByTestId("plan-card-view");
-    await expect(view).toHaveAttribute("href", /\/tasks\//);
     await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(card.getByText("View plan")).toHaveCount(0);
+
+    const intention = (await card.getByTestId("plan-card-intention").innerText()).trim();
+    const endState = (
+      await card
+        .getByTestId("plan-card-end-state")
+        .locator("li > span:not(.sr-only)")
+        .allInnerTexts()
+    )
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const steps = (
+      await card.getByTestId("plan-card-steps").locator("li > span:not(.sr-only)").allInnerTexts()
+    )
+      .map((line) => line.trim())
+      .filter(Boolean);
+    expect(intention).toContain(goal);
+    expect(endState.length).toBeGreaterThan(0);
+    expect(steps).toEqual([
+      "Align the end state",
+      "Carry out the work",
+      "Verify the result against the end state",
+    ]);
+
+    await card.getByTestId("plan-card-open").click();
+    await expect(page).toHaveURL(/\/tasks\//);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+  });
+
+  test("approved plan card updates step progress live without reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const goal = `Write a live plan card ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    await sendPlanRequest(page, goal);
+    const card = page.getByTestId("confirmation-card").last();
+    await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
+    await expect(card.locator('[data-step-state="pending"]')).toHaveCount(3);
+    await card.getByTestId("confirm-approve").click();
+    await expect(
+      card.locator('[data-step-state="running"], [data-step-state="complete"]').first(),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(card.locator('[data-end-state="complete"]').first()).toBeVisible({
+      timeout: 45_000,
+    });
   });
 
   test("exhausted recovery card and recovering status stay quiet until a decision", async ({
