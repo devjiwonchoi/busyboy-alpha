@@ -72,4 +72,32 @@ describe("step session from task events", () => {
     expect(session.artifacts[0]?.href).toBe("/api/attachments/shot-1");
     expect(session.thread.events?.some((event) => event.type === "command")).toBe(true);
   });
+
+  it("marks the current in-progress step running and a finished task done", () => {
+    const startedAt = new Date("2027-01-01T12:00:00.000Z");
+    const task = {
+      id: "task-1",
+      steps: ["Verify setup", "Document installation", "Document running the app"],
+      currentStep: 2,
+      status: "in_progress",
+      createdAt: startedAt,
+      updatedAt: startedAt,
+      headCommit: null,
+    };
+    const running = buildStepSession({
+      task,
+      stepIndex: 2,
+      events: [],
+      attachments: [],
+    });
+    expect(running.status).toBe("running");
+
+    const finished = buildStepSession({
+      task: { ...task, status: "done", currentStep: 3 },
+      stepIndex: 2,
+      events: [],
+      attachments: [],
+    });
+    expect(finished.status).toBe("done");
+  });
 });
