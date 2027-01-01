@@ -225,8 +225,10 @@ export async function wakeProjectAgent(
   }
 
   if (event.type === "plan_approved") {
-    const plan = await db.getProjectPlan(event.planId);
-    if (!plan) throw new Error("Project plan not found");
+    const stored = await db.getProjectPlan(event.planId);
+    if (!stored) throw new Error("Project plan not found");
+    const { bindLegacyApprovedPlan } = await import("./approved-task-scope");
+    const plan = (await bindLegacyApprovedPlan(userId, stored.id)) ?? stored;
     const snapshot = plan.approvedSnapshot ?? plan.milestones;
     const currentHash = hashProjectPlanScope({
       goal: plan.goal,

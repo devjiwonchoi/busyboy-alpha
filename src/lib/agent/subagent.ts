@@ -149,7 +149,7 @@ async function taskOutputTainted(
   return files.length > 0;
 }
 
-async function markTaskFailed(
+export async function failRunningTask(
   userId: string,
   taskId: string,
   error: unknown,
@@ -1042,12 +1042,12 @@ export async function runSubAgent(
     if (task.status !== "in_progress") {
       throw new UnapprovedTaskError(taskId, task.status);
     }
-    const { assertApprovedTaskScope } = await import("./approved-task-scope");
-    await assertApprovedTaskScope(userId, taskId);
 
     const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
 
     try {
+      const { assertApprovedTaskScope } = await import("./approved-task-scope");
+      await assertApprovedTaskScope(userId, taskId);
       if (useSandbox) {
         return await runWithUsageContext(
           { userId, taskId, role: "sandbox" },
@@ -1059,7 +1059,7 @@ export async function runSubAgent(
         () => runMockSubAgent(userId, taskId),
       );
     } catch (error) {
-      await markTaskFailed(userId, taskId, error);
+      await failRunningTask(userId, taskId, error);
       throw error;
     }
   });

@@ -1,12 +1,14 @@
 import "server-only";
 
 import { createScopedDb } from "../db/scoped";
+import type { ProjectPlanMilestone } from "../db/schema";
 import {
   findApprovedPlanTask,
   hashProjectPlanScope,
   type ApprovedPublishScope,
   type ProjectPlanScope,
 } from "./project-plan-scope";
+import { taskFieldsMatchApproval } from "./task-approval";
 import { historyHasTaint } from "./taint";
 
 function planScope(input: {
@@ -21,6 +23,35 @@ function planScope(input: {
     repoFullName: input.repoFullName,
     milestones: input.milestones,
   };
+}
+
+export async function bindLegacyApprovedPlan(userId: string, planId: string) {
+  const db = createScopedDb(userId);
+  const plan = await db.getProjectPlan(planId);
+  if (!plan || plan.status !== "approved") return plan;
+  if (plan.approvedHash && plan.approvedSnapshot) return plan;
+  const project = await db.getProject(plan.projectId);
+  const hash =
+    plan.approvedHash ??
+    hashProjectPlanScope(
+      planScope({
+        goal: plan.goal,
+        completionCriterion: plan.completionCriterion,
+        repoFullName: project?.repoFullName ?? null,
+        milestones: plan.milestones,
+      }),
+    );
+  return db.updateProjectPlan(planId, {
+    approvedHash: hash,
+    approvedSnapshot: plan.approvedSnapshot ?? plan.milestones,
+  });
+}
+
+function confirmationDecision(
+  confirmation: { payload?: Record<string, unknown> | null } | null,
+): string | null {
+  const decision = confirmation?.payload?.decision;
+  return typeof decision === "string" ? decision : null;
 }
 
 export async function assertApprovedTaskScope(
@@ -40,11 +71,12 @@ export async function assertApprovedTaskScope(
 
   if (task.milestoneId && task.projectId) {
     const plans = await db.listProjectPlans(task.projectId);
-    const approved = [...plans].reverse().find((plan) => plan.status === "approved");
-    if (!approved) {
+    const found = [...plans].reverse().find((plan) => plan.status === "approved");
+    if (!found) {
       throw new Error("This project task has no approved roadmap.");
     }
-    const snapshotMilestones = approved.approvedSnapshot ?? approved.milestones;
+    const approved = (await bindLegacyApprovedPlan(userId, found.id)) ?? found;
+    const snapshotMilestones = (approved.approvedSnapshot ?? approved.milestones) as ProjectPlanMilestone[];
     const currentHash = hashProjectPlanScope(
       planScope({
         goal: approved.goal,
@@ -69,17 +101,24 @@ export async function assertApprovedTaskScope(
       endState: task.endState,
       steps: task.steps,
     });
-    if (!matched) {
+    const userApprovedCurrent =
+      confirmationDecision(confirmation) === "approve" && taskFieldsMatchApproval(task);
+    if (!matched && !userApprovedCurrent) {
       throw new Error("The task body differs from the approved roadmap.");
     }
+    const scopedTask = matched ?? {
+      intention: task.intention,
+      endState: task.endState,
+      steps: task.steps,
+    };
     const planCard = (await db.listMainMessages()).find(
       (row) => row.kind === "confirmation" && row.payload?.projectPlanId === approved.id,
     );
     untrustedProvenance = untrustedProvenance || planCard?.tainted === true;
     return {
-      intention: matched.intention,
-      endState: matched.endState,
-      steps: matched.steps,
+      intention: scopedTask.intention,
+      endState: scopedTask.endState,
+      steps: scopedTask.steps,
       repoFullName,
       untrustedProvenance,
     };

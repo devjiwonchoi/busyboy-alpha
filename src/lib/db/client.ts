@@ -44,6 +44,7 @@ import {
   MESSAGE_TAINTED_MARKER_TABLE_SQL,
   MESSAGE_TAINTED_NULL_SQL,
 } from "./ddl";
+import { backfillLegacyApprovedPlans } from "./legacy-plan-backfill";
 import * as schema from "./schema";
 
 export type AppDb = ReturnType<typeof drizzlePglite<typeof schema>>;
@@ -204,6 +205,7 @@ async function runMigrations(
   for (const statement of PROJECT_MODEL_SQL) {
     await query(statement);
   }
+  await backfillLegacyApprovedPlans(query);
   await migrateMessageTainted(query);
 }
 
