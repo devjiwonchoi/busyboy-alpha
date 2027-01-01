@@ -176,6 +176,19 @@ async function runStatementsInPgliteTransaction(
   }
 }
 
+function queryRows(result: unknown): unknown[] {
+  if (Array.isArray(result)) return result;
+  if (
+    result &&
+    typeof result === "object" &&
+    "rows" in result &&
+    Array.isArray((result as { rows: unknown }).rows)
+  ) {
+    return (result as { rows: unknown[] }).rows;
+  }
+  return [];
+}
+
 async function runMigrations(
   query: (sqlText: string) => Promise<unknown>,
   runInTransaction?: (statementsToRun: readonly string[]) => Promise<void>,
@@ -249,7 +262,7 @@ async function runMigrations(
     WHERE table_schema = current_schema()
       AND table_name = 'task_progress_checks'
   `);
-  if (Array.isArray(progressTables) && progressTables.length > 0) {
+  if (queryRows(progressTables).length > 0) {
     await query(TASK_CHECKS_MERGE_SQL);
     await query(TASK_CHECKS_DROP_PROGRESS_SQL);
   }

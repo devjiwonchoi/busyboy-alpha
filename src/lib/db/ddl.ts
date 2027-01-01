@@ -388,7 +388,17 @@ SELECT
   sort_order,
   COALESCE(updated_at, now()),
   COALESCE(updated_at, now())
-FROM task_progress_checks
+FROM task_progress_checks AS progress
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM task_checks AS existing
+  WHERE existing.id = progress.id
+     OR (
+       existing.task_id = progress.task_id
+       AND existing.sort_order IS NOT NULL
+       AND existing.sort_order = progress.sort_order
+     )
+)
 ON CONFLICT (id) DO NOTHING
 `;
 

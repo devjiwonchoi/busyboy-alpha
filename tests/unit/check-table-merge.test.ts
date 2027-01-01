@@ -74,6 +74,55 @@ describe("task check table merge", () => {
     expect(leftover.rows).toEqual([]);
   });
 
+  it("boots when leftover progress checks collide with existing task_checks sort orders", async () => {
+    const pglite = new PGlite();
+    await pglite.exec(SCHEMA_SQL);
+    await pglite.exec(`
+      ALTER TABLE task_checks ADD COLUMN IF NOT EXISTS sort_order integer;
+      CREATE UNIQUE INDEX IF NOT EXISTS task_checks_task_order_idx
+        ON task_checks(task_id, sort_order) WHERE sort_order IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS task_progress_checks (
+        id text PRIMARY KEY,
+        user_id text NOT NULL,
+        task_id text NOT NULL,
+        sort_order integer NOT NULL,
+        criterion text NOT NULL,
+        status text NOT NULL,
+        checker text NOT NULL,
+        checked_at timestamptz,
+        how_checked text,
+        evidence_refs jsonb NOT NULL DEFAULT '[]'::jsonb,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `);
+    await pglite.query(
+      `INSERT INTO task_checks
+        (id, user_id, task_id, text, kind, status, evidence, sort_order)
+       VALUES ($1, $2, $3, $4, 'auto', 'pending', '[]'::jsonb, 0)`,
+      ["check-existing-1", "user-1", "task-1", "Existing criterion"],
+    );
+    await pglite.query(
+      `INSERT INTO task_progress_checks
+        (id, user_id, task_id, sort_order, criterion, status, checker)
+       VALUES ($1, $2, $3, 0, $4, 'pass', 'auto')`,
+      ["check-progress-collide", "user-1", "task-1", "Progress criterion"],
+    );
+    await resetDbForTests(pglite);
+    await applyPendingMigrations();
+    await applyPendingMigrations();
+
+    const kept = await pglite.query<{ id: string; text: string }>(
+      `SELECT id, text FROM task_checks WHERE task_id = $1 ORDER BY id`,
+      ["task-1"],
+    );
+    expect(kept.rows).toEqual([{ id: "check-existing-1", text: "Existing criterion" }]);
+    const leftover = await pglite.query(
+      `SELECT 1 AS present FROM information_schema.tables
+       WHERE table_schema = current_schema() AND table_name = 'task_progress_checks'`,
+    );
+    expect(leftover.rows).toEqual([]);
+  });
+
   it("lets evidence read the same check id the task detail lists", async () => {
     const db = createScopedDb("tester");
     const task = await db.insertTask({
