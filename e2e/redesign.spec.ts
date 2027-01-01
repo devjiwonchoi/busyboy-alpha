@@ -6,15 +6,21 @@ const PLAN_PNG = Buffer.from(
 );
 
 async function sendPlanRequest(page: Page, goal: string) {
-  await page.locator('input[type="file"]').setInputFiles({
+  await expect(page.getByLabel("Message")).toBeEnabled();
+  await expect(page.getByTestId("attach-button")).toBeVisible();
+  const file = {
     name: `plan-${Date.now()}.png`,
     mimeType: "image/png",
     buffer: PLAN_PNG,
-  });
-  await expect(page.getByTestId("composer-attachment")).toHaveAttribute(
-    "data-status",
-    "ready",
-  );
+  };
+  await expect
+    .poll(async () => {
+      if ((await page.getByTestId("composer-attachment").count()) === 0) {
+        await page.locator('input[type="file"]').setInputFiles(file);
+      }
+      return page.getByTestId("composer-attachment").getAttribute("data-status");
+    })
+    .toBe("ready");
   await page.getByLabel("Message").fill(goal);
   await page.getByRole("button", { name: "Send" }).click();
 }
