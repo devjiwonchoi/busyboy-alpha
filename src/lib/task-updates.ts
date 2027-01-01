@@ -21,6 +21,72 @@ export class TaskUpdateError extends Error {
   }
 }
 
+async function childHasGenuineApproval(
+  userId: string,
+  child: {
+    id: string;
+    intention: string;
+    endState: string;
+    steps: string[];
+    repoFullName: string | null;
+    approvedHash: string | null;
+  },
+) {
+  const { taskFieldsMatchApproval } = await import("./agent/task-approval");
+  if (!taskFieldsMatchApproval(child)) return false;
+  const confirmation = await createScopedDb(userId).getLatestConfirmation(child.id);
+  if (!confirmation) return true;
+  const decision = (confirmation.payload as { decision?: string } | null)?.decision;
+  return decision === "approve";
+}
+
+async function leaveChildNeedsYou(
+  userId: string,
+  child: {
+    id: string;
+    intention: string;
+    endState: string;
+    steps: string[];
+    priority: string;
+    refNumber: number | null;
+  },
+  parentTaskId: string,
+) {
+  const db = createScopedDb(userId);
+  await db.updateTask(child.id, { status: "needs_you", editRequested: false });
+  const confirmation = await db.getLatestConfirmation(child.id);
+  const decision = (confirmation?.payload as { decision?: string } | null)?.decision;
+  if (!confirmation || decision) {
+    await db.insertMessage({
+      role: "assistant",
+      kind: "confirmation",
+      content: child.endState,
+      taskId: child.id,
+      payload: {
+        taskId: child.id,
+        intention: child.intention,
+        end_state: child.endState,
+        steps: child.steps,
+        priority: child.priority,
+        refNumber: child.refNumber ?? null,
+        status: "needs_you",
+      },
+    });
+  }
+  await db.insertTaskEvent({
+    taskId: child.id,
+    type: "unblocked",
+    payload: { parentTaskId, status: "needs_you" },
+  });
+  const { emitTaskNeedsYou } = await import("./notifications/emit");
+  await emitTaskNeedsYou({
+    userId,
+    taskId: child.id,
+    refNumber: child.refNumber,
+    detail: child.intention,
+  });
+}
+
 export async function promoteDependentTodos(userId: string, parentTaskId: string) {
   const db = createScopedDb(userId);
   const parent = await db.getTask(parentTaskId);
@@ -31,12 +97,15 @@ export async function promoteDependentTodos(userId: string, parentTaskId: string
   );
   const promoted: string[] = [];
   for (const child of children) {
+    if (!(await childHasGenuineApproval(userId, child))) {
+      await leaveChildNeedsYou(userId, child, parentTaskId);
+      continue;
+    }
     const updated = await db.updateTask(child.id, {
       status: "in_progress",
       editRequested: false,
     });
     if (!updated) continue;
-    await db.setLatestConfirmationDecision(child.id, "approve");
     await db.insertTaskEvent({
       taskId: child.id,
       type: "unblocked",

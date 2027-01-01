@@ -114,6 +114,8 @@ async function queueTaskNeedsYou(
   },
 ) {
   const db = createScopedDb(ctx.userId);
+  const { clearTaskApproval } = await import("./task-approval");
+  await clearTaskApproval(ctx.userId, task.id);
   await db.updateTask(task.id, { status: "needs_you", editRequested: false });
   const card = await db.insertMessage({
     role: "assistant",
@@ -436,6 +438,8 @@ export function createMainTools(ctx: MainToolContext) {
           }
           const claimed = await db.claimTaskApproval(task.id, ["needs_you"]);
           if (!claimed) throw new Error("Could not start the task");
+          const { recordTaskApproval } = await import("./task-approval");
+          await recordTaskApproval(ctx.userId, task.id);
           await db.insertTaskEvent({ taskId: task.id, type: "approved" });
           await startApprovedTask(ctx.userId, task.id);
           const current = await db.getTask(task.id);
@@ -472,6 +476,8 @@ export function createMainTools(ctx: MainToolContext) {
             payload: { message: detail },
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
+            const { clearTaskApproval } = await import("./task-approval");
+            await clearTaskApproval(ctx.userId, target.id);
             await queueTaskNeedsYou(ctx, {
               id: target.id,
               intention: updated?.intention ?? `${target.intention}\n${detail}`,
@@ -486,6 +492,8 @@ export function createMainTools(ctx: MainToolContext) {
               pendingApproval: true,
             };
           }
+          const { recordTaskApproval } = await import("./task-approval");
+          await recordTaskApproval(ctx.userId, target.id);
           return { taskId: target.id, intention: updated?.intention ?? target.intention };
         }),
     }),
@@ -528,6 +536,8 @@ export function createMainTools(ctx: MainToolContext) {
             typedRequest: [target.typedRequest, change].filter(Boolean).join("\n"),
           });
           if (!turnHasOnlyTypedUserMessage(ctx)) {
+            const { clearTaskApproval } = await import("./task-approval");
+            await clearTaskApproval(ctx.userId, target.id);
             await queueTaskNeedsYou(ctx, {
               id: target.id,
               intention: decomposition.intention,
@@ -542,6 +552,8 @@ export function createMainTools(ctx: MainToolContext) {
               pendingApproval: true,
             };
           }
+          const { recordTaskApproval } = await import("./task-approval");
+          await recordTaskApproval(ctx.userId, target.id);
           return { taskId: target.id, endState: plan.endState };
         }),
     }),
@@ -558,6 +570,11 @@ export function createMainTools(ctx: MainToolContext) {
             (taskId ? tasks.find((task) => task.id === taskId) : null) ??
             (refNumber ? tasks.find((task) => task.refNumber === refNumber) : null);
           if (!target) throw new Error("Task not found");
+          if (target.status === "needs_you") {
+            return { taskId: target.id, status: "needs_you" };
+          }
+          const { clearTaskApproval } = await import("./task-approval");
+          await clearTaskApproval(ctx.userId, target.id);
           await db.updateTask(target.id, { status: "todo", editRequested: false });
           await db.insertTaskEvent({ taskId: target.id, type: "held" });
           await cancelNeedsYouReminders(ctx.userId, { taskId: target.id });

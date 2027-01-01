@@ -6,6 +6,7 @@ import { applyConfirmation, runMainRouter } from "@/lib/agent/main";
 import { executeApprovedTask, UnapprovedTaskError } from "@/lib/agent/worker";
 import { FORCE_SLOW_TASK_INTENTION } from "@/lib/agent/mock-provider";
 import { updateTaskFields } from "@/lib/task-updates";
+import { hashTaskFields } from "@/lib/agent/task-approval";
 import { PATCH as patchTask } from "@/app/api/tasks/[id]/route";
 import { authedRequest } from "../helpers";
 
@@ -55,6 +56,11 @@ describe("task lifecycle", () => {
       priority: "urgent",
       status: "todo",
       parentTaskId: parent.id,
+      approvedHash: hashTaskFields({
+        intention: "Urgent child follow-up",
+        endState: "It should finish the urgent child",
+        steps: ["do urgent"],
+      }),
     });
     const laterChild = await db.insertTask({
       intention: "Later child follow-up",
@@ -63,6 +69,11 @@ describe("task lifecycle", () => {
       priority: "low",
       status: "todo",
       parentTaskId: parent.id,
+      approvedHash: hashTaskFields({
+        intention: "Later child follow-up",
+        endState: "It should finish the later child",
+        steps: ["do later"],
+      }),
     });
 
     await expect(executeApprovedTask("tester", parent.id)).rejects.toBeInstanceOf(
@@ -158,6 +169,11 @@ describe("task lifecycle", () => {
       priority: "low",
       status: "todo",
       parentTaskId: parent.id,
+      approvedHash: hashTaskFields({
+        intention: "Low child",
+        endState: "It should finish low",
+        steps: ["low"],
+      }),
     });
     const urgent = await db.insertTask({
       intention: "Urgent child",
@@ -166,6 +182,11 @@ describe("task lifecycle", () => {
       priority: "urgent",
       status: "todo",
       parentTaskId: parent.id,
+      approvedHash: hashTaskFields({
+        intention: "Urgent child",
+        endState: "It should finish urgent",
+        steps: ["urgent"],
+      }),
     });
     const children = await db.listChildTasks(parent.id);
     expect(children[0]?.id).toBe(urgent.id);

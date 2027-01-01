@@ -494,6 +494,7 @@ export function createScopedDb(userId: string) {
       editRequested?: boolean;
       repoFullName?: string | null;
       typedRequest?: string | null;
+      approvedHash?: string | null;
     }) {
       const db = await getDb();
       const row = {
@@ -524,6 +525,7 @@ export function createScopedDb(userId: string) {
         loopAttempt: 0,
         loopError: null,
         typedRequest: input.typedRequest ?? null,
+        approvedHash: input.approvedHash ?? null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -558,6 +560,7 @@ export function createScopedDb(userId: string) {
         loopAttempt: number;
         loopError: string | null;
         typedRequest: string | null;
+        approvedHash: string | null;
       }>,
     ) {
       const db = await getDb();

@@ -203,6 +203,7 @@ export const tasks = pgTable(
     loopAttempt: integer("loop_attempt").notNull().default(0),
     loopError: text("loop_error"),
     typedRequest: text("typed_request"),
+    approvedHash: text("approved_hash"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

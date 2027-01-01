@@ -96,12 +96,23 @@ export async function assertApprovedTaskScope(
     if (payload?.decision && payload.decision !== "approve") {
       throw new Error("The task confirmation is not approved.");
     }
+    if (payload?.decision === "approve" && task.approvedHash) {
+      const { taskFieldsMatchApproval } = await import("./task-approval");
+      if (!taskFieldsMatchApproval(task)) {
+        throw new Error("The task fields differ from the approved confirmation.");
+      }
+    }
     if (payload?.intention && payload.intention !== task.intention) {
       throw new Error("The task intention differs from the approved confirmation.");
     }
     const approvedEndState = payload?.end_state ?? payload?.endState;
     if (approvedEndState && approvedEndState !== task.endState) {
       throw new Error("The task end state differs from the approved confirmation.");
+    }
+  } else if (task.approvedHash) {
+    const { taskFieldsMatchApproval } = await import("./task-approval");
+    if (!taskFieldsMatchApproval(task)) {
+      throw new Error("The task fields differ from the approved confirmation.");
     }
   }
 

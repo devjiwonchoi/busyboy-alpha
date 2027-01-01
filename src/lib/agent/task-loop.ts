@@ -47,10 +47,24 @@ export async function taskApprovalStillActive(
   if (!task || task.status !== "in_progress" || task.editRequested) {
     return false;
   }
+  const { taskFieldsMatchApproval } = await import("./task-approval");
   const confirmation = await db.getLatestConfirmation(taskId);
-  if (!confirmation) return true;
-  const decision = (confirmation.payload as { decision?: string } | null)?.decision;
-  return decision === "approve";
+  if (confirmation) {
+    const payload = confirmation.payload as {
+      decision?: string;
+      intention?: string;
+      end_state?: string;
+      endState?: string;
+    } | null;
+    if (payload?.decision !== "approve") return false;
+    if (task.approvedHash) return taskFieldsMatchApproval(task);
+    if (payload.intention && payload.intention !== task.intention) return false;
+    const approvedEndState = payload.end_state ?? payload.endState;
+    if (approvedEndState && approvedEndState !== task.endState) return false;
+    return true;
+  }
+  if (task.approvedHash) return taskFieldsMatchApproval(task);
+  return true;
 }
 
 async function setLoop(

@@ -27,6 +27,7 @@ import {
 } from "../github-read";
 import { historyHasTaint, repoContextIsUntrusted } from "./taint";
 import { hashProjectPlanScope } from "./project-plan-scope";
+import { hashTaskFields } from "./task-approval";
 
 export type ProjectAgentEvent =
   | { type: "user_message"; message: string; thread: "main" | "project" }
@@ -265,6 +266,11 @@ export async function wakeProjectAgent(
           steps: taskPlan.steps,
           status: parentTaskId ? "todo" : "in_progress",
           typedRequest: project.typedRequest ?? "",
+          approvedHash: hashTaskFields({
+            intention: taskPlan.intention,
+            endState: taskPlan.endState,
+            steps: taskPlan.steps,
+          }),
         });
         keyToTaskId.set(taskPlan.key, task.id);
         createdTaskIds.push(task.id);

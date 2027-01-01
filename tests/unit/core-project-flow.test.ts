@@ -265,7 +265,7 @@ describe("core project flow regressions", () => {
         userId: "tester",
         taskId: task.id,
       }),
-    ).rejects.toThrow(/differs from the approved/i);
+    ).rejects.toThrow(/differs from the approved|approval was revoked/i);
 
     await db.updateProjectPlan(plan.id, {
       milestones: [

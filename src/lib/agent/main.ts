@@ -191,6 +191,8 @@ export async function applyConfirmation(
   }
 
   if (action === "hold") {
+    const { clearTaskApproval } = await import("./task-approval");
+    await clearTaskApproval(userId, taskId);
     await db.updateTask(taskId, { status: "todo", editRequested: false });
     await db.setLatestConfirmationDecision(taskId, "hold");
     await cancelNeedsYouReminders(userId, { taskId });
@@ -206,6 +208,8 @@ export async function applyConfirmation(
   }
 
   if (action === "edit") {
+    const { clearTaskApproval } = await import("./task-approval");
+    await clearTaskApproval(userId, taskId);
     await db.updateTask(taskId, {
       status: "needs_you",
       editRequested: true,
@@ -232,6 +236,8 @@ export async function applyConfirmation(
     task.status === "done"
   ) {
     await db.setLatestConfirmationDecision(taskId, "approve");
+    const { recordTaskApproval } = await import("./task-approval");
+    await recordTaskApproval(userId, taskId);
     return task;
   }
   if (task.status !== "needs_you" && task.status !== "todo") {
@@ -254,11 +260,15 @@ export async function applyConfirmation(
         current.status === "done")
     ) {
       await db.setLatestConfirmationDecision(taskId, "approve");
+      const { recordTaskApproval } = await import("./task-approval");
+      await recordTaskApproval(userId, taskId);
       return current;
     }
     throw new Error(`Cannot approve a task in status ${current?.status ?? "missing"}`);
   }
   await db.setLatestConfirmationDecision(taskId, "approve");
+  const { recordTaskApproval } = await import("./task-approval");
+  await recordTaskApproval(userId, taskId);
   await cancelNeedsYouReminders(userId, { taskId });
   await db.insertTaskEvent({ taskId, type: "approved" });
   await db.insertMessage({
@@ -305,6 +315,8 @@ export async function claimApprovedTaskRetry(userId: string, taskId: string) {
     throw new Error("Cannot retry a task that is no longer waiting");
   }
   await db.setLatestConfirmationDecision(taskId, "approve");
+  const { recordTaskApproval } = await import("./task-approval");
+  await recordTaskApproval(userId, taskId);
   await cancelNeedsYouReminders(userId, { taskId });
   await db.insertTaskEvent({ taskId, type: "retried" });
   await db.insertMessage({
