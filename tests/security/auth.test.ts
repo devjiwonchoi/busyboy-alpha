@@ -105,6 +105,17 @@ describe("unauthenticated API and SSE routes", () => {
     expect(action.status).toBe(401);
   });
 
+  it("rejects a cross-origin needs-you action", async () => {
+    const response = await postNeedsYouAction(
+      authedRequest("http://localhost/api/tasks/abc/needs-you-action", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(response.status).toBe(403);
+  });
+
   it("returns 401 for task detail and patch", async () => {
     const getResponse = await getTask(new Request("http://localhost/api/tasks/abc"), {
       params: Promise.resolve({ id: "abc" }),

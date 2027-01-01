@@ -91,12 +91,41 @@ export function heuristicNeedsYouAction(input: {
   return {
     label: "Approve a smaller scope",
     kind: "approve_scope",
-    payload: { intention: input.intention ?? null },
+    payload: {},
     reason: /scope|too large|end state/.test(lower)
       ? "The current scope is larger than this run could finish."
       : "Automatic recovery ran out of attempts for this failure.",
     attempts,
   };
+}
+
+const ENV_NAME = /^[A-Z][A-Z0-9_]{1,64}$/;
+const MODEL_ID = /^[a-z0-9][a-z0-9._:/-]{0,119}$/i;
+
+export function sanitizeNeedsYouPayload(
+  kind: NeedsYouActionKind,
+  payload: Record<string, unknown>,
+): Record<string, unknown> {
+  if (kind === "reconnect_github") return { href: "/settings" };
+  if (kind === "add_env_var") {
+    return typeof payload.name === "string" && ENV_NAME.test(payload.name)
+      ? { name: payload.name }
+      : {};
+  }
+  if (kind === "switch_runner") {
+    return {
+      runner: payload.runner === "local" || payload.runner === "cloud" ? payload.runner : "cloud",
+    };
+  }
+  if (kind === "approve_scope") return {};
+  const next: Record<string, unknown> = {};
+  if (payload.retry === true) next.retry = true;
+  if (payload.transient === true) next.transient = true;
+  if (payload.runner === "local" || payload.runner === "cloud") next.runner = payload.runner;
+  if (typeof payload.model === "string" && MODEL_ID.test(payload.model.trim())) {
+    next.model = payload.model.trim();
+  }
+  return next;
 }
 
 export function parseNeedsYouAction(value: unknown): NeedsYouAction | null {
@@ -105,10 +134,11 @@ export function parseNeedsYouAction(value: unknown): NeedsYouAction | null {
   if (typeof row.label !== "string" || !row.label.trim()) return null;
   if (!isNeedsYouActionKind(row.kind)) return null;
   if (typeof row.reason !== "string" || !row.reason.trim()) return null;
-  const payload =
+  const rawPayload =
     row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
       ? (row.payload as Record<string, unknown>)
       : {};
+  const payload = sanitizeNeedsYouPayload(row.kind, rawPayload);
   const attempts = Array.isArray(row.attempts)
     ? row.attempts.flatMap((item) => {
         if (!item || typeof item !== "object") return [];

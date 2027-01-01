@@ -65,11 +65,13 @@ export async function runWithWorkerModel<T>(
   const settings = await getUserModelSettings(userId).catch(() =>
     resolveEffectiveModels({}),
   );
+  const { isAvailableModelId } = await import("../models");
+  const allowed = await isAvailableModelId(workerModel).catch(() => false);
   return runWithUserGatewayKey(userId, () =>
     modelStore.run(
       {
         mainModel: settings.effectiveMainModel,
-        workerModel,
+        workerModel: allowed ? workerModel : settings.effectiveWorkerModel,
         role: "worker",
       },
       work,

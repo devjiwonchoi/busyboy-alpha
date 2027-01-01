@@ -7,6 +7,7 @@ import {
 import { startApprovedTask } from "@/lib/agent/start-task";
 import { formatErrorForUser } from "@/lib/format-error";
 import { scheduleBackground } from "@/lib/schedule";
+import { isTrustedMutationOrigin } from "@/lib/request-origin";
 import { claimNeedsYouAction } from "@/lib/task-recovery";
 import { withAuth } from "@/lib/with-auth";
 
@@ -15,6 +16,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   return withAuth(request, async (user) => {
+    if (!isTrustedMutationOrigin(request)) {
+      return Response.json({ error: "Forbidden" }, { status: 403 });
+    }
     const { id } = await context.params;
     try {
       const oidcToken = await captureGatewayOidcToken(request);
