@@ -122,6 +122,7 @@ const eslintConfig = defineConfig([
             "list-row",
             "trail",
             "tier-row",
+            "tier-sheet-layer",
             "picker-list",
             "tier-counts",
             "stat",

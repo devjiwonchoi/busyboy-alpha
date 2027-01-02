@@ -457,6 +457,20 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); min-height: var(--ui-tap); }
 .sheet-head .icon-btn { margin-right: calc(-1 * var(--ui-space-3)); }
+.tier-sheet-layer {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  gap: 0;
+}
 .picker-list { display: flex; flex-direction: column; gap: var(--ui-space-1); max-height: min(70dvh, 100%); overflow: auto; }
 .picker-list .list-row[aria-pressed="true"] { background: var(--ui-muted); }
 .tier-row { display: flex; align-items: center; gap: var(--ui-space-3); width: calc(100% + 2 * var(--ui-space-3)); margin-left: calc(-1 * var(--ui-space-3)); min-height: var(--ui-control-h); padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-lg); text-align: left; }

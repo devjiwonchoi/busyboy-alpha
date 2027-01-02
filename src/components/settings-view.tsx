@@ -205,12 +205,16 @@ function DifficultyTierPicker({
   return (
     <Dialog
       open
+      presentation="sheet"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <DialogBackdrop className="scrim" />
-      <DialogContent data-testid="difficulty-tier-sheet" className="sheet-layer">
+      <DialogContent
+        data-testid="difficulty-tier-sheet"
+        className="sheet-layer tier-sheet-layer"
+      >
         <div className="sheet" data-tier-sheet="">
           <div className="sheet-head">
             <DialogTitle className="t-section">
