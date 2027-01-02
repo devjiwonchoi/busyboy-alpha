@@ -933,7 +933,6 @@ test.describe("mobile chat 390x844", () => {
         }, { timeout: 45_000 })
         .toBe("in_progress");
       await openOverview(page);
-      await page.getByTestId("tasks-view-all").click();
       await expect(
         page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }),
       ).toHaveAttribute("data-section", "running");
@@ -971,7 +970,6 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
       await expect(page.getByTestId("tasks-back")).toHaveCount(0);
-      await page.getByTestId("tasks-view-all").click();
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
       if ((await parentRow.count()) === 0) {
@@ -1018,7 +1016,6 @@ test.describe("mobile chat 390x844", () => {
       );
 
       await openOverview(page);
-      await page.getByTestId("tasks-view-all").click();
       if ((await parentRow.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
         await page.getByTestId("queued-toggle").click();
       }
@@ -1067,7 +1064,6 @@ test.describe("mobile chat 390x844", () => {
 
       await page.getByTestId("task-tasks-back").click();
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
-      await page.getByTestId("tasks-view-all").click();
       const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
       if ((await childRow.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
         await page.getByTestId("queued-toggle").click();
@@ -1177,11 +1173,6 @@ test.describe("mobile chat 390x844", () => {
 
     await openOverview(page);
     await expect(page).toHaveURL(/\/tasks/);
-    await page.getByTestId("tasks-view-all").click();
-    await expect(page.getByTestId("tasks-view-all")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
     await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
     const usageRow = page
       .getByTestId("task-row")
@@ -1277,7 +1268,6 @@ test.describe("mobile chat 390x844", () => {
 
     await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await page.getByTestId("tasks-view-all").click();
     const list = page.getByTestId("tasks-list");
     await expect(list).toBeVisible();
 
@@ -1519,7 +1509,6 @@ test.describe("mobile chat 390x844", () => {
         }, { timeout: 20_000 })
         .toBe("in_progress");
       await openOverview(page);
-      await page.getByTestId("tasks-view-all").click();
       await expect(
         page.getByTestId("task-row").filter({ hasText: String(stamp) }),
       ).toHaveAttribute("data-section", "running");
@@ -1587,7 +1576,6 @@ test.describe("mobile chat 390x844", () => {
         })
         .toBe("todo");
       await openOverview(page);
-      await page.getByTestId("tasks-view-all").click();
       await page.getByTestId("queued-toggle").click();
       await expect(
         page.getByTestId("task-row").filter({ hasText: goal.split(" ").slice(-2)[0] ?? goal }),
@@ -1786,10 +1774,28 @@ test.describe("mobile chat 390x844", () => {
     }
 
     await openOverview(page);
-    await expect(page.getByTestId("project-row").filter({ hasText: project })).toBeVisible({
-      timeout: 45_000,
-    });
-    await page.getByTestId("project-row").filter({ hasText: project }).click();
+    await expect
+      .poll(async () => {
+        if ((await page.getByTestId("task-project-name").filter({ hasText: project }).count()) > 0) {
+          return true;
+        }
+        if ((await page.getByTestId("queued-toggle").count()) > 0) {
+          await page.getByTestId("queued-toggle").click();
+        }
+        if ((await page.getByTestId("closed-toggle").count()) > 0) {
+          await page.getByTestId("closed-toggle").click();
+        }
+        return (await page.getByTestId("task-project-name").filter({ hasText: project }).count()) > 0;
+      }, { timeout: 45_000 })
+      .toBe(true);
+    const listedProjects = await page.request.get(`/api/projects?ts=${Date.now()}`);
+    expect(listedProjects.ok()).toBe(true);
+    const projectPayload = (await listedProjects.json()) as {
+      projects: Array<{ id: string; name: string }>;
+    };
+    const projectId = projectPayload.projects.find((row) => row.name === project)?.id;
+    expect(projectId).toBeTruthy();
+    await page.goto(`/projects/${projectId}`);
     await expect(page).toHaveURL(/\/projects\//);
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: project })).toBeVisible();
@@ -1834,7 +1840,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
     await shot(page, "after-02-tasks-nav.png", { fullPage: false });
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await page.getByTestId("project-row").filter({ hasText: project }).click();
+    await page.goto(`/projects/${projectId}`);
     await expect(page).toHaveURL(/\/projects\//);
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByTestId("pending-decision-banner")).toBeVisible();

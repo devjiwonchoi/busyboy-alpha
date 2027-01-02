@@ -206,11 +206,17 @@ test.describe("core project flow", () => {
     }
 
     await openOverview(page);
-    const row = page.getByTestId("project-row").first();
-    await expect(row).toBeVisible();
+    if ((await page.getByTestId("queued-toggle").count()) > 0) {
+      await page.getByTestId("queued-toggle").click();
+    }
+    await expect(page.getByTestId("task-project-name").first()).toBeVisible();
+    await expect(page.getByTestId("project-group")).toHaveCount(0);
     const readmeTask = page.getByTestId("task-row").filter({
       hasText: "Add a Local development",
     });
+    if ((await readmeTask.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
+      await page.getByTestId("queued-toggle").click();
+    }
     if ((await readmeTask.count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
       await page.getByTestId("closed-toggle").click();
     }

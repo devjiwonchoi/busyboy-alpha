@@ -1,6 +1,15 @@
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { openMemory, openOverview } from "./nav";
 
+async function openProjectByName(page: Page, name: string) {
+  const listed = await page.request.get(`/api/projects?ts=${Date.now()}`);
+  expect(listed.ok()).toBe(true);
+  const payload = (await listed.json()) as { projects: Array<{ id: string; name: string }> };
+  const project = payload.projects.find((row) => row.name === name);
+  expect(project?.id).toBeTruthy();
+  await page.goto(`/projects/${project!.id}`);
+}
+
 async function approveRoadmap(page: Page, card: Locator, name: string) {
   const approve = card.getByTestId("project-plan-approve");
   const decided = card.getByTestId("project-plan-decided");
@@ -36,17 +45,24 @@ test.describe("projects and memory", () => {
     await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    const row = page.getByTestId("project-row").filter({ hasText: name });
-    await expect(row).toBeVisible();
-    await expect(
-      page.getByTestId("project-group").filter({ hasText: name }).getByTestId("project-progress"),
-    ).toBeVisible();
+    if ((await page.getByTestId("queued-toggle").count()) > 0) {
+      await page.getByTestId("queued-toggle").click();
+    }
+    if ((await page.getByTestId("closed-toggle").count()) > 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await expect(page.getByTestId("task-project-name").filter({ hasText: name }).first()).toBeVisible();
+    await expect(page.getByTestId("project-group")).toHaveCount(0);
     const deliver = page.getByTestId("task-row").filter({ hasText: `Deliver ${name}` });
-    if ((await deliver.count()) === 0) {
+    if ((await deliver.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
+      await page.getByTestId("queued-toggle").click();
+    }
+    if ((await deliver.count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
       await page.getByTestId("closed-toggle").click();
     }
     await expect(deliver).toBeVisible();
-    await row.click();
+    await expect(deliver.getByTestId("task-project-name")).toHaveText(name);
+    await openProjectByName(page, name);
 
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -90,11 +106,15 @@ test.describe("projects and memory", () => {
     }
 
     await openOverview(page);
-    await expect(page.getByTestId("project-row").filter({ hasText: first })).toBeVisible();
-    await expect(page.getByTestId("project-row").filter({ hasText: second })).toBeVisible();
-    await expect(
-      page.getByTestId("project-group").filter({ hasText: first }).getByTestId("project-progress"),
-    ).toBeVisible();
+    if ((await page.getByTestId("queued-toggle").count()) > 0) {
+      await page.getByTestId("queued-toggle").click();
+    }
+    if ((await page.getByTestId("closed-toggle").count()) > 0) {
+      await page.getByTestId("closed-toggle").click();
+    }
+    await expect(page.getByTestId("task-project-name").filter({ hasText: first }).first()).toBeVisible();
+    await expect(page.getByTestId("task-project-name").filter({ hasText: second }).first()).toBeVisible();
+    await expect(page.getByTestId("project-group")).toHaveCount(0);
 
     await page.goto("/");
     await page.getByLabel("Message").fill(`Hand off context from ${first} to ${second}`);
