@@ -103,6 +103,43 @@ describe("SSE egress regressions", () => {
     expect(text).not.toContain("event: message");
   });
 
+  it("returns a stored gateway error on the incremental chat load path", async () => {
+    const db = createScopedDb("tester");
+    const userMessage = await db.insertMessage({
+      role: "user",
+      kind: "user",
+      content: "hello",
+    });
+    const listed = await getMessages(authedRequest("http://localhost/api/messages"));
+    const before = (await listed.json()) as { latestSeq: number };
+    await db.insertMessage({
+      role: "assistant",
+      kind: "error",
+      content: "BusyBoy's shared credit is unavailable right now",
+      payload: {
+        inReplyTo: userMessage.id,
+        gatewayInsufficientFunds: true,
+        statusCode: 402,
+      },
+    });
+
+    const incremental = await getMessages(
+      authedRequest(`http://localhost/api/messages?afterSeq=${before.latestSeq}`),
+    );
+    expect(incremental.status).toBe(200);
+    const payload = (await incremental.json()) as {
+      messages: Array<{ kind: string; content: string; seq: number }>;
+      latestSeq: number;
+    };
+    expect(payload.messages.some((row) => row.kind === "error")).toBe(true);
+    expect(payload.latestSeq).toBeGreaterThanOrEqual(
+      payload.messages.at(-1)?.seq ?? 0,
+    );
+    expect(payload.messages.every((row) => row.seq <= payload.latestSeq)).toBe(
+      true,
+    );
+  });
+
   it("keeps idle SSE query count low across a simulated 60s", async () => {
     const db = createScopedDb("tester");
     for (let i = 0; i < 12; i += 1) {
