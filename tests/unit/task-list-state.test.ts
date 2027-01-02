@@ -88,6 +88,20 @@ describe("task list state", () => {
       }),
     ).toBe("in_progress");
     expect(
+      taskListState({
+        id: "parent",
+        status: "done",
+        codingSessions: [
+          {
+            id: "code2",
+            text: "Document test commands",
+            prUrl: "https://github.com/example/busyboy-alpha/pull/166",
+            prState: "open",
+          },
+        ],
+      }),
+    ).toBe("in_progress");
+    expect(
       taskListState(parent, [
         { id: "child", parentTaskId: "parent", status: "canceled" },
         {

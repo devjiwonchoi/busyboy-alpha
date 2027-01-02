@@ -1,4 +1,8 @@
 import { normalizeStatus, TASK_STATUSES } from "@/lib/task-model";
+import {
+  codingSessionsFinished,
+  type TaskCodingSession,
+} from "@/lib/task-coding-sessions";
 
 export const TASK_LIST_STATES = [
   "needs_you",
@@ -50,6 +54,7 @@ export type TaskListStateInput = {
   status: string;
   prState?: string | null;
   prUrl?: string | null;
+  codingSessions?: TaskCodingSession[] | null;
   steps?: string[] | null;
   currentStep?: number | null;
   stepProgress?: TaskListStepInput[] | null;
@@ -77,9 +82,7 @@ function subtasksFinished(task: TaskListStateInput): boolean {
 }
 
 function codingSessionFinished(task: TaskListStateInput): boolean {
-  if (normalizeStatus(task.status) === "canceled") return true;
-  if (!task.prUrl) return true;
-  return (task.prState?.trim() || null) !== "open";
+  return codingSessionsFinished(task);
 }
 
 function descendantsOf(

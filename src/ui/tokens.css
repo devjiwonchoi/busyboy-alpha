@@ -20,6 +20,7 @@
   --ui-warning: light-dark(oklch(0.75 0.16 75), oklch(0.82 0.14 80));
   --ui-needs: light-dark(oklch(0.52 0.12 70), oklch(0.82 0.12 80));
   --ui-running: light-dark(oklch(0.55 0.16 255), oklch(0.72 0.14 255));
+  --ui-merged: light-dark(oklch(0.5 0.22 300), oklch(0.7 0.2 300));
   --ui-destructive: light-dark(oklch(0.552 0.224 25.5), oklch(0.712 0.181 22.8));
   --ui-pressed: var(--ui-muted);
 

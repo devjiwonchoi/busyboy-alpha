@@ -87,7 +87,7 @@ test.describe("task research 390x844", () => {
     await expect(page.getByTestId("task-research-brief")).toBeVisible();
     await expect(page.getByTestId("task-research-brief").getByRole("link").first()).toBeVisible();
     await expect(page.getByTestId("task-research-brief")).toContainText("Web article");
-    const stepsBox = await page.getByRole("heading", { name: "Steps" }).boundingBox();
+    const stepsBox = await page.getByRole("heading", { name: "Subtasks" }).boundingBox();
     const researchBox = await page
       .getByTestId("task-research-brief")
       .getByRole("heading", { name: "Research" })

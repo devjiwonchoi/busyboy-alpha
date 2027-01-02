@@ -772,6 +772,24 @@ export const iconRegistry = {
       { kind: "path", d: "M4.5 7.5v9M19.5 16.5V9a4.5 4.5 0 0 0-4.5-4.5h-4m3-3-3 3 3 3", fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
     ],
   },
+  "git-merge": {
+    style: "fill",
+    shapes: [
+      { kind: "circle", cx: 4.5, cy: 4.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "circle", cx: 4.5, cy: 19.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "circle", cx: 19.5, cy: 12, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "path", d: "M4.5 7.5v9m0-9c0 4.5 5 4.5 12 4.5", fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+    ],
+  },
+  "git-pull-request-closed": {
+    style: "fill",
+    shapes: [
+      { kind: "circle", cx: 4.5, cy: 4.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "circle", cx: 4.5, cy: 19.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "circle", cx: 19.5, cy: 19.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "path", d: "M4.5 7.5v9M19.5 16.5V12M16.5 2l6 6m0-6-6 6", fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+    ],
+  },
   "check-circle-muted": {
     style: "fill",
     shapes: [

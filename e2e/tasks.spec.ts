@@ -211,7 +211,7 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("task-loop-stepper")).not.toContainText("Moniterate");
     await expect(page.getByRole("heading", { name: "Intention" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "End state" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Steps" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Subtasks" })).toBeVisible();
     const stepLink = page.getByTestId("task-step-row").first();
     if ((await stepLink.count()) > 0) {
       await expect(stepLink).toHaveAttribute(
@@ -477,9 +477,52 @@ test.describe("Tasks list v8", () => {
     await expect(canceledStep.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
     await expect(canceledStep.locator('[data-icon="x-circle"]')).toBeVisible();
     const coding = page.getByTestId("task-loop-pr");
+    await expect(page.getByRole("heading", { name: "Coding" })).toBeVisible();
     await expect(coding).toHaveAttribute("data-pr-state", "canceled");
     await expect(coding.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
     await expect(coding.locator('[data-icon="x-circle"]')).toBeVisible();
+    await expect(coding).toContainText("Canceled");
+
+    const listedSessions = await page.request.get("/api/tasks");
+    const sessionTasks = (await listedSessions.json()) as {
+      tasks: Array<{ shortTitle?: string | null; refNumber: number }>;
+    };
+    const openSession = sessionTasks.tasks.find((task) => task.shortTitle === "Match app to the prototype");
+    await page.goto(`/tasks/${openSession!.refNumber}`);
+    await expect(page.getByTestId("task-loop-pr")).toHaveAttribute("data-pr-state", "open");
+    await expect(page.getByTestId("task-loop-pr")).toContainText("Open");
+    await expect(page.getByTestId("task-loop-pr").locator('[data-icon="git-pull-request"]')).toBeVisible();
+
+    const mergedSession = sessionTasks.tasks.find((task) => task.shortTitle === "Fix sign-in redirect");
+    await page.goto(`/tasks/${mergedSession!.refNumber}`);
+    const mergedRows = page.locator("[data-coding-session]");
+    await expect(mergedRows).toHaveCount(3);
+    await expect(mergedRows.nth(0)).toHaveAttribute("data-pr-state", "merged");
+    await expect(mergedRows.nth(1)).toHaveAttribute("data-pr-state", "closed");
+    await expect(mergedRows.nth(0).locator('[data-icon="git-merge"]')).toBeVisible();
+    await expect(mergedRows.nth(1).locator('[data-icon="git-pull-request-closed"]')).toBeVisible();
+  });
+
+  test("fixture sections keep Needs you, In progress, Ready for review, then Todo", async ({
+    page,
+  }) => {
+    const seeded = await page.request.post("/api/tasks/test-visual-fixture");
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    await page.goto("/tasks");
+    const alpha = page.getByTestId("project-section").filter({ hasText: "busyboy-alpha" });
+    await expect(alpha.locator('[data-testid="task-row"]:visible')).toHaveText([
+      /Review local setup guide/,
+      /Write local development guide/,
+      /Match app to the prototype/,
+      /Document GitHub App setup/,
+    ]);
+    await expect(alpha.locator('[data-testid="task-row"][data-section="needs_you"]')).toHaveCount(1);
+    await expect(alpha.locator('[data-testid="task-row"][data-section="in_progress"]')).toHaveCount(1);
+    await expect(alpha.locator('[data-testid="task-row"][data-section="ready_for_review"]')).toHaveCount(1);
+    await expect(alpha.locator('[data-testid="task-row"][data-section="todo"]')).toHaveCount(1);
+    await expect(
+      alpha.getByTestId("task-row").filter({ hasText: "Document GitHub App setup" }).getByTestId("task-status-todo"),
+    ).toBeVisible();
   });
 });
 

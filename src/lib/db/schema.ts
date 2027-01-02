@@ -13,6 +13,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { TaskPriority, TaskStatus } from "../task-model";
 import type { TaskResearchBrief } from "../research-brief";
+import type { TaskCodingSession } from "../task-coding-sessions";
 
 export type NeedsYouActionKind =
   | "reconnect_github"
@@ -245,6 +246,7 @@ export const tasks = pgTable(
     needsYouAction: jsonb("needs_you_action").$type<NeedsYouAction | null>(),
     shortTitle: text("short_title"),
     prState: text("pr_state"),
+    codingSessions: jsonb("coding_sessions").$type<TaskCodingSession[] | null>(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

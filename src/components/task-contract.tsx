@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons/icon";
 import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
@@ -45,14 +46,54 @@ export function TaskContract({
   interactive = false,
   showAlign = false,
   taskHref,
+  stepsHeading = "Steps",
+  endStateAfterSteps = false,
+  afterSteps,
 }: {
   task: TaskContractSource;
   interactive?: boolean;
   showAlign?: boolean;
   taskHref?: (suffix: string) => string;
+  stepsHeading?: string;
+  endStateAfterSteps?: boolean;
+  afterSteps?: ReactNode;
 }) {
   const checks = taskContractChecks(task);
   const steps = taskContractSteps(task);
+  const endState = (
+    <section className="section">
+      <SectionHeader>End state</SectionHeader>
+      <ul data-testid="task-contract-end-state" className="stack stack-1">
+        {checks.map((check) => (
+          <CheckRow
+            key={check.id}
+            check={check}
+            interactive={
+              interactive &&
+              !showAlign &&
+              (check.status === "pass" || check.status === "fail")
+            }
+            href={taskHref?.(`/checks/${check.id}`)}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+  const stepList = (
+    <section className="section" data-subtasks={endStateAfterSteps ? "" : undefined}>
+      <SectionHeader>{stepsHeading}</SectionHeader>
+      <ol data-testid="task-steps" className="stack stack-1">
+        {steps.map((step) => (
+          <StepRow
+            key={step.id}
+            step={step}
+            interactive={interactive}
+            href={taskHref?.(`/steps/${step.id}`)}
+          />
+        ))}
+      </ol>
+    </section>
+  );
 
   return (
     <div data-testid="task-contract" className="contents">
@@ -63,37 +104,18 @@ export function TaskContract({
         </p>
       </section>
 
-      <section className="section">
-        <SectionHeader>End state</SectionHeader>
-        <ul data-testid="task-contract-end-state" className="stack stack-1">
-          {checks.map((check) => (
-            <CheckRow
-              key={check.id}
-              check={check}
-              interactive={
-                interactive &&
-                !showAlign &&
-                (check.status === "pass" || check.status === "fail")
-              }
-              href={taskHref?.(`/checks/${check.id}`)}
-            />
-          ))}
-        </ul>
-      </section>
-
-      <section className="section">
-        <SectionHeader>Steps</SectionHeader>
-        <ol data-testid="task-steps" className="stack stack-1">
-          {steps.map((step) => (
-            <StepRow
-              key={step.id}
-              step={step}
-              interactive={interactive}
-              href={taskHref?.(`/steps/${step.id}`)}
-            />
-          ))}
-        </ol>
-      </section>
+      {endStateAfterSteps ? (
+        <>
+          {stepList}
+          {afterSteps}
+          {endState}
+        </>
+      ) : (
+        <>
+          {endState}
+          {stepList}
+        </>
+      )}
     </div>
   );
 }

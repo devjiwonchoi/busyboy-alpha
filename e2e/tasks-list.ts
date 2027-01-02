@@ -28,9 +28,11 @@ export async function expandDoneGroups(page: Page) {
 export async function expectTaskRow(page: Page, text: string | RegExp) {
   await waitForTasksList(page);
   const row = page.getByTestId("task-row").filter({ hasText: text }).first();
-  if ((await row.count()) === 0 || !(await row.isVisible())) {
-    await expandDoneGroups(page);
-  }
-  await expect(row).toBeVisible();
+  await expect(async () => {
+    if ((await row.count()) === 0 || !(await row.isVisible())) {
+      await expandDoneGroups(page);
+    }
+    await expect(row).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   return row;
 }
