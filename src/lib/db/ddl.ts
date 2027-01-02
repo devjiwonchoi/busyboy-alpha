@@ -986,3 +986,248 @@ BEGIN
   WHERE id = 'owner';
 END;
 $$`;
+
+export const COST_MEASUREMENT_VIEW_SQL = [
+  `DROP VIEW IF EXISTS busyboy_cost_summary`,
+  `DROP VIEW IF EXISTS busyboy_cost_by_model`,
+  `DROP VIEW IF EXISTS busyboy_cost_by_role`,
+  `DROP VIEW IF EXISTS busyboy_session_cost`,
+  `DROP VIEW IF EXISTS busyboy_unattributed_spend`,
+  `DROP VIEW IF EXISTS busyboy_usage_calls`,
+  `DROP VIEW IF EXISTS busyboy_task_cost`,
+  `CREATE VIEW busyboy_usage_calls AS
+SELECT
+  u.id,
+  u.user_id,
+  u.task_id,
+  u.role,
+  u.model,
+  u.requested_model,
+  u.generation_id,
+  u.auto_tier,
+  u.input_tokens,
+  u.output_tokens,
+  u.total_tokens,
+  NULL::integer AS cached_input_tokens,
+  NULL::integer AS reasoning_tokens,
+  u.cost_usd,
+  u.credit_source,
+  u.created_at
+FROM usage_logs u`,
+  `CREATE VIEW busyboy_task_cost AS
+SELECT
+  t.user_id,
+  t.id AS task_id,
+  t.ref_number,
+  t.project_id,
+  t.intention,
+  t.status,
+  t.pr_url,
+  t.pr_state,
+  t.deleted_at,
+  t.attempt,
+  t.loop_attempt,
+  t.recovery_attempt,
+  t.created_at,
+  t.updated_at,
+  EXTRACT(EPOCH FROM (t.updated_at - t.created_at))::double precision AS duration_seconds,
+  CASE
+    WHEN t.pr_url IS NOT NULL AND (
+      lower(coalesce(t.pr_state, '')) = 'merged'
+      OR r.outcome = 'merged'
+      OR t.status = 'done'
+    ) THEN 'merged'
+    WHEN t.pr_url IS NOT NULL AND (
+      lower(coalesce(t.pr_state, '')) = 'closed'
+      OR r.outcome = 'closed'
+    ) THEN 'failed'
+    WHEN t.status = 'done' THEN 'completed'
+    WHEN t.status = 'failed' THEN 'failed'
+    WHEN t.status = 'canceled' THEN 'cancelled'
+    WHEN t.deleted_at IS NOT NULL THEN 'cancelled'
+    WHEN t.status = 'needs_you' THEN 'waiting'
+    ELSE 'open'
+  END AS outcome,
+  CASE
+    WHEN t.pr_url IS NOT NULL AND (
+      lower(coalesce(t.pr_state, '')) = 'merged'
+      OR r.outcome = 'merged'
+      OR t.status = 'done'
+    ) THEN true
+    WHEN t.status = 'done' AND (t.pr_url IS NULL OR t.pr_url = '') THEN true
+    ELSE false
+  END AS succeeded,
+  coalesce(u.cost_usd, 0)::double precision AS cost_usd,
+  coalesce(t.cost_usd, 0)::double precision AS recorded_cost_usd,
+  coalesce(u.input_tokens, 0)::bigint AS input_tokens,
+  coalesce(u.output_tokens, 0)::bigint AS output_tokens,
+  coalesce(u.total_tokens, 0)::bigint AS total_tokens,
+  NULL::bigint AS cached_input_tokens,
+  NULL::bigint AS reasoning_tokens,
+  coalesce(u.calls, 0)::bigint AS calls,
+  u.models,
+  u.roles,
+  (
+    SELECT count(*)::integer
+    FROM task_events e
+    WHERE e.user_id = t.user_id
+      AND e.task_id = t.id
+      AND e.type = 'retried'
+  ) AS retry_count,
+  r.outcome AS retro_outcome,
+  r.went_well,
+  r.remember_next
+FROM tasks t
+LEFT JOIN task_retros r
+  ON r.user_id = t.user_id
+ AND r.task_id = t.id
+LEFT JOIN (
+  SELECT
+    user_id,
+    task_id,
+    sum(cost_usd) AS cost_usd,
+    sum(input_tokens) AS input_tokens,
+    sum(output_tokens) AS output_tokens,
+    sum(total_tokens) AS total_tokens,
+    count(*) AS calls,
+    string_agg(DISTINCT model, ', ' ORDER BY model) AS models,
+    string_agg(DISTINCT role, ', ' ORDER BY role) AS roles
+  FROM usage_logs
+  WHERE task_id IS NOT NULL
+  GROUP BY user_id, task_id
+) u
+  ON u.user_id = t.user_id
+ AND u.task_id = t.id`,
+  `CREATE VIEW busyboy_unattributed_spend AS
+SELECT
+  user_id,
+  role,
+  model,
+  count(*)::bigint AS calls,
+  sum(input_tokens)::bigint AS input_tokens,
+  sum(output_tokens)::bigint AS output_tokens,
+  sum(total_tokens)::bigint AS total_tokens,
+  sum(cost_usd)::double precision AS cost_usd
+FROM usage_logs
+WHERE task_id IS NULL
+GROUP BY user_id, role, model`,
+  `CREATE VIEW busyboy_session_cost AS
+WITH step_windows AS (
+  SELECT
+    user_id,
+    task_id,
+    (payload->>'index')::integer AS step_index,
+    min(created_at) AS started_at,
+    max(created_at) AS ended_at,
+    count(*)::bigint AS event_count
+  FROM task_events
+  WHERE payload ? 'index'
+    AND (payload->>'index') ~ '^[0-9]+$'
+  GROUP BY user_id, task_id, (payload->>'index')::integer
+)
+SELECT
+  w.user_id,
+  w.task_id,
+  'step'::text AS session_kind,
+  w.step_index::text AS session_key,
+  w.step_index,
+  NULL::text AS role,
+  w.started_at,
+  w.ended_at,
+  EXTRACT(EPOCH FROM (w.ended_at - w.started_at))::double precision AS duration_seconds,
+  w.event_count,
+  coalesce(sum(u.cost_usd), 0)::double precision AS cost_usd,
+  coalesce(sum(u.input_tokens), 0)::bigint AS input_tokens,
+  coalesce(sum(u.output_tokens), 0)::bigint AS output_tokens,
+  coalesce(sum(u.total_tokens), 0)::bigint AS total_tokens,
+  NULL::bigint AS cached_input_tokens,
+  NULL::bigint AS reasoning_tokens,
+  coalesce(count(u.id), 0)::bigint AS calls,
+  string_agg(DISTINCT u.model, ', ' ORDER BY u.model) AS models
+FROM step_windows w
+LEFT JOIN usage_logs u
+  ON u.user_id = w.user_id
+ AND u.task_id = w.task_id
+ AND u.created_at >= w.started_at
+ AND u.created_at <= w.ended_at
+GROUP BY
+  w.user_id,
+  w.task_id,
+  w.step_index,
+  w.started_at,
+  w.ended_at,
+  w.event_count
+UNION ALL
+SELECT
+  u.user_id,
+  u.task_id,
+  'role'::text AS session_kind,
+  u.role AS session_key,
+  NULL::integer AS step_index,
+  u.role,
+  min(u.created_at) AS started_at,
+  max(u.created_at) AS ended_at,
+  EXTRACT(EPOCH FROM (max(u.created_at) - min(u.created_at)))::double precision AS duration_seconds,
+  NULL::bigint AS event_count,
+  sum(u.cost_usd)::double precision AS cost_usd,
+  sum(u.input_tokens)::bigint AS input_tokens,
+  sum(u.output_tokens)::bigint AS output_tokens,
+  sum(u.total_tokens)::bigint AS total_tokens,
+  NULL::bigint AS cached_input_tokens,
+  NULL::bigint AS reasoning_tokens,
+  count(*)::bigint AS calls,
+  string_agg(DISTINCT u.model, ', ' ORDER BY u.model) AS models
+FROM usage_logs u
+WHERE u.task_id IS NOT NULL
+GROUP BY u.user_id, u.task_id, u.role`,
+  `CREATE VIEW busyboy_cost_by_model AS
+SELECT
+  user_id,
+  model,
+  count(*)::bigint AS calls,
+  sum(input_tokens)::bigint AS input_tokens,
+  sum(output_tokens)::bigint AS output_tokens,
+  sum(total_tokens)::bigint AS total_tokens,
+  sum(cost_usd)::double precision AS cost_usd
+FROM usage_logs
+GROUP BY user_id, model`,
+  `CREATE VIEW busyboy_cost_by_role AS
+SELECT
+  user_id,
+  role,
+  count(*)::bigint AS calls,
+  sum(input_tokens)::bigint AS input_tokens,
+  sum(output_tokens)::bigint AS output_tokens,
+  sum(total_tokens)::bigint AS total_tokens,
+  sum(cost_usd)::double precision AS cost_usd
+FROM usage_logs
+GROUP BY user_id, role`,
+  `CREATE VIEW busyboy_cost_summary AS
+SELECT
+  t.user_id,
+  count(*)::bigint AS tasks,
+  count(*) FILTER (WHERE t.outcome IN ('merged', 'completed'))::bigint AS completed_tasks,
+  count(*) FILTER (WHERE t.outcome IN ('failed', 'cancelled'))::bigint AS unsuccessful_tasks,
+  count(*) FILTER (WHERE t.outcome IN ('open', 'waiting'))::bigint AS open_tasks,
+  coalesce(sum(t.cost_usd), 0)::double precision AS task_spend_usd,
+  coalesce(sum(t.cost_usd) FILTER (WHERE t.outcome IN ('failed', 'cancelled')), 0)::double precision AS wasted_spend_usd,
+  coalesce(sum(t.cost_usd) FILTER (WHERE t.outcome IN ('open', 'waiting')), 0)::double precision AS in_flight_spend_usd,
+  coalesce((
+    SELECT sum(u.cost_usd)
+    FROM usage_logs u
+    WHERE u.user_id = t.user_id
+      AND u.task_id IS NULL
+  ), 0)::double precision AS unattributed_spend_usd,
+  CASE
+    WHEN count(*) FILTER (WHERE t.outcome IN ('merged', 'completed')) = 0 THEN NULL
+    ELSE coalesce(sum(t.cost_usd), 0)
+      / count(*) FILTER (WHERE t.outcome IN ('merged', 'completed'))
+  END AS cost_per_completed_task_usd,
+  CASE
+    WHEN count(*) FILTER (WHERE t.outcome IN ('merged', 'completed', 'failed', 'cancelled')) = 0 THEN NULL
+    ELSE count(*) FILTER (WHERE t.outcome IN ('merged', 'completed'))::double precision
+      / count(*) FILTER (WHERE t.outcome IN ('merged', 'completed', 'failed', 'cancelled'))
+  END AS completion_rate
+FROM busyboy_task_cost t
+GROUP BY t.user_id`,
+] as const;
