@@ -43,16 +43,157 @@ export function getGatewayProvider(oidcToken?: string) {
   return gateway;
 }
 
-function wrapModelWithSharedCreditCap<T>(model: T): T {
+function readChunkGenerationId(chunk: unknown): string | null {
+  if (!chunk || typeof chunk !== "object") return null;
+  const record = chunk as { id?: unknown; providerMetadata?: unknown };
+  if (typeof record.id === "string" && record.id.trim()) return record.id.trim();
+  const metadata = record.providerMetadata;
+  if (!metadata || typeof metadata !== "object") return null;
+  const gateway = (metadata as { gateway?: unknown }).gateway;
+  if (!gateway || typeof gateway !== "object") return null;
+  const generationId = (gateway as { generationId?: unknown }).generationId;
+  return typeof generationId === "string" && generationId.trim()
+    ? generationId.trim()
+    : null;
+}
+
+export function wrapGatewayStreamResult(
+  result: unknown,
+  modelId: string,
+  attribution?: {
+    userId: string;
+    taskId: string | null;
+    role: "main" | "worker" | "sandbox";
+  } | null,
+): unknown {
+  if (!result || typeof result !== "object") return result;
+  const stream = (result as { stream?: unknown }).stream;
+  if (
+    !stream ||
+    typeof stream !== "object" ||
+    typeof (stream as ReadableStream<unknown>).getReader !== "function"
+  ) {
+    return result;
+  }
+
+  const reader = (stream as ReadableStream<unknown>).getReader();
+  let recorded = false;
+  let generationId: string | null = null;
+
+  const finishRecording = async (chunk?: unknown) => {
+    if (recorded) return;
+    recorded = true;
+    const { recordGatewayCallFailure, recordGatewayGenerationId, recordGatewayModelCall } =
+      await import("../usage");
+    if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "finish") {
+      await recordGatewayModelCall(
+        {
+          usage: (chunk as { usage?: unknown }).usage,
+          providerMetadata: (chunk as { providerMetadata?: unknown }).providerMetadata,
+        },
+        modelId,
+        attribution ?? undefined,
+      );
+      return;
+    }
+    if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "error") {
+      await recordGatewayCallFailure(
+        (chunk as { error?: unknown }).error,
+        modelId,
+        attribution ?? undefined,
+      );
+      return;
+    }
+    if (generationId) {
+      await recordGatewayGenerationId(generationId, modelId, attribution ?? undefined);
+    }
+  };
+
+  const wrapped = new ReadableStream<unknown>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          await finishRecording();
+          controller.close();
+          return;
+        }
+        if (value && typeof value === "object") {
+          const type = (value as { type?: unknown }).type;
+          const chunkId = readChunkGenerationId(value);
+          if (chunkId) generationId = chunkId;
+          if (type === "finish" || type === "error") {
+            await finishRecording(value);
+          }
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        await finishRecording();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await finishRecording();
+      await reader.cancel(reason);
+    },
+  });
+
+  return { ...(result as object), stream: wrapped };
+}
+
+function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
   if (!model || typeof model !== "object") return model;
   return new Proxy(model as object, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
-      if ((prop === "doGenerate" || prop === "doStream") && typeof value === "function") {
+      if (prop === "doGenerate" && typeof value === "function") {
         return async (...args: unknown[]) => {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
           await assertSharedCreditForCurrentCall();
-          return value.apply(target, args);
+          try {
+            const result = await value.apply(target, args);
+            const { captureGatewayUsageAttribution, recordGatewayModelCall } =
+              await import("../usage");
+            await recordGatewayModelCall(
+              result,
+              modelId,
+              (await captureGatewayUsageAttribution()) ?? undefined,
+            );
+            return result;
+          } catch (error) {
+            const { captureGatewayUsageAttribution, recordGatewayCallFailure } =
+              await import("../usage");
+            await recordGatewayCallFailure(
+              error,
+              modelId,
+              (await captureGatewayUsageAttribution()) ?? undefined,
+            );
+            throw error;
+          }
+        };
+      }
+      if (prop === "doStream" && typeof value === "function") {
+        return async (...args: unknown[]) => {
+          const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+          await assertSharedCreditForCurrentCall();
+          try {
+            const result = await value.apply(target, args);
+            const { captureGatewayUsageAttribution } = await import("../usage");
+            return wrapGatewayStreamResult(
+              result,
+              modelId,
+              await captureGatewayUsageAttribution(),
+            );
+          } catch (error) {
+            const { captureGatewayUsageAttribution, recordGatewayCallFailure } =
+              await import("../usage");
+            await recordGatewayCallFailure(
+              error,
+              modelId,
+              (await captureGatewayUsageAttribution()) ?? undefined,
+            );
+            throw error;
+          }
         };
       }
       return typeof value === "function" ? value.bind(target) : value;
@@ -92,6 +233,7 @@ function wrapModelWithSharedRestrictedFallback<T>(
             noteResolvedProviderModel(notice.toModel);
             const fallback = wrapModelWithSharedCreditCap(
               getGatewayProvider(oidcToken)(sharedCreditModel()),
+              sharedCreditModel(),
             );
             const fallbackFn = (fallback as Record<string, unknown>)[prop as string];
             if (typeof fallbackFn !== "function") throw error;
@@ -135,6 +277,7 @@ function wrapModelWithDifficultyRouting<T>(
           noteResolvedProviderModel(routed.model);
           const next = wrapModelWithSharedCreditCap(
             getGatewayProvider(oidcToken)(routed.model),
+            routed.model,
           );
           const nextFn = (next as Record<string, unknown>)[prop as string];
           if (typeof nextFn !== "function") {
@@ -150,7 +293,10 @@ function wrapModelWithDifficultyRouting<T>(
 
 export function getGatewayModel(oidcToken?: string, modelId?: string) {
   const resolvedModel = resolveGatewayModelId(oidcToken, modelId);
-  const model = wrapModelWithSharedCreditCap(getGatewayProvider(oidcToken)(resolvedModel));
+  const model = wrapModelWithSharedCreditCap(
+    getGatewayProvider(oidcToken)(resolvedModel),
+    resolvedModel,
+  );
   const routed = wrapModelWithDifficultyRouting(model, resolvedModel, oidcToken);
   return wrapModelWithSharedRestrictedFallback(routed, resolvedModel, oidcToken);
 }

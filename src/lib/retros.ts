@@ -82,26 +82,33 @@ export async function writeTaskRetro(input: {
   const { generateText, Output } = await import("ai");
   const { z } = await import("zod");
   const { getGatewayModel } = await import("./agent/gateway-provider");
-  const { getActiveGatewayModelId } = await import("./agent/model-context");
+  const { getActiveGatewayModelId, runWithUserModels } = await import("./agent/model-context");
   const { recordGenerateTextUsage } = await import("./usage");
+  const { runWithUsageContext } = await import("./usage-context");
   const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
-  await assertSharedCreditForCurrentCall();
-  const result = await generateText({
-    model: getGatewayModel(),
-    output: Output.object({
-      schema: z.object({
-        wentWell: z.string().trim().min(1).max(600),
-        rememberNext: z.string().trim().min(1).max(600),
+  const result = await runWithUsageContext(
+    { userId: input.userId, role: "main", taskId: task.id },
+    () =>
+      runWithUserModels(input.userId, "main", async () => {
+        await assertSharedCreditForCurrentCall();
+        return generateText({
+          model: getGatewayModel(),
+          output: Output.object({
+            schema: z.object({
+              wentWell: z.string().trim().min(1).max(600),
+              rememberNext: z.string().trim().min(1).max(600),
+            }),
+          }),
+          prompt: [
+            "Write a short task retro from this history.",
+            "wentWell: what went well.",
+            "rememberNext: what to remember next time.",
+            "Use only facts from the history. Do not invent causes.",
+            history,
+          ].join("\n"),
+        });
       }),
-    }),
-    prompt: [
-      "Write a short task retro from this history.",
-      "wentWell: what went well.",
-      "rememberNext: what to remember next time.",
-      "Use only facts from the history. Do not invent causes.",
-      history,
-    ].join("\n"),
-  });
+  );
   await recordGenerateTextUsage(result, {
     role: "main",
     model: getActiveGatewayModelId(),

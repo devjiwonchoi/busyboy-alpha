@@ -91,6 +91,13 @@ function asNonNegativeInt(value: unknown): number {
   return Math.max(0, Math.round(parsed));
 }
 
+function tokenCount(value: unknown): number {
+  if (value && typeof value === "object" && "total" in value) {
+    return asNonNegativeInt((value as { total?: unknown }).total);
+  }
+  return asNonNegativeInt(value);
+}
+
 function asCost(value: unknown): number {
   const parsed = asFiniteNumber(value);
   if (parsed == null || parsed < 0) return 0;
@@ -220,8 +227,8 @@ function readUsageTokens(result: unknown): {
     (record.totalUsage && typeof record.totalUsage === "object"
       ? (record.totalUsage as Record<string, unknown>)
       : null);
-  const inputTokens = asNonNegativeInt(usage?.inputTokens);
-  const outputTokens = asNonNegativeInt(usage?.outputTokens);
+  const inputTokens = tokenCount(usage?.inputTokens);
+  const outputTokens = tokenCount(usage?.outputTokens);
   const totalTokens =
     asNonNegativeInt(usage?.totalTokens) || inputTokens + outputTokens;
   return { inputTokens, outputTokens, totalTokens };
@@ -354,23 +361,82 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
   const creditSource = input.creditSource ?? currentCreditSource();
 
   const db = await getDb();
-  await db.insert(usageLogs).values({
-    id: newId(),
-    userId,
-    taskId,
-    role: input.role,
-    model,
-    inputTokens,
-    outputTokens,
-    totalTokens,
-    costUsd,
-    creditSource,
-    requestedModel,
-    generationId,
-    autoTier,
-    routing,
-    createdAt: new Date(),
-  });
+  if (generationId) {
+    const existing = await db
+      .select({
+        id: usageLogs.id,
+        costUsd: usageLogs.costUsd,
+        inputTokens: usageLogs.inputTokens,
+        outputTokens: usageLogs.outputTokens,
+        totalTokens: usageLogs.totalTokens,
+        taskId: usageLogs.taskId,
+      })
+      .from(usageLogs)
+      .where(eq(usageLogs.generationId, generationId))
+      .limit(1);
+    const prior = existing[0];
+    if (prior) {
+      const priorCost = asCost(prior.costUsd);
+      const priorTokens = asNonNegativeInt(prior.totalTokens);
+      if (priorCost > 0 || costUsd <= 0) {
+        if (priorTokens > 0 || totalTokens <= 0) return;
+      }
+      const nextCost = Math.max(priorCost, costUsd);
+      const nextInput = Math.max(asNonNegativeInt(prior.inputTokens), inputTokens);
+      const nextOutput = Math.max(asNonNegativeInt(prior.outputTokens), outputTokens);
+      const nextTotal = nextInput + nextOutput;
+      await db
+        .update(usageLogs)
+        .set({
+          costUsd: nextCost,
+          inputTokens: nextInput,
+          outputTokens: nextOutput,
+          totalTokens: nextTotal,
+          model,
+          requestedModel,
+          autoTier,
+          routing,
+        })
+        .where(eq(usageLogs.id, prior.id));
+      const billedTaskId = taskId ?? prior.taskId;
+      if (!billedTaskId) return;
+      const deltaTokens = Math.max(0, nextTotal - priorTokens);
+      const deltaCost = Math.max(0, nextCost - priorCost);
+      if (deltaTokens === 0 && deltaCost === 0) return;
+      await db
+        .update(tasks)
+        .set({
+          tokensUsed: sql`${tasks.tokensUsed} + ${deltaTokens}`,
+          costUsd: sql`${tasks.costUsd} + ${deltaCost}`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tasks.userId, userId), eq(tasks.id, billedTaskId)));
+      return;
+    }
+  }
+
+  try {
+    await db.insert(usageLogs).values({
+      id: newId(),
+      userId,
+      taskId,
+      role: input.role,
+      model,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      costUsd,
+      creditSource,
+      requestedModel,
+      generationId,
+      autoTier,
+      routing,
+      createdAt: new Date(),
+    });
+  } catch (error) {
+    if (generationId && isUniqueViolation(error)) return;
+    throw error;
+  }
 
   if (!taskId) return;
 
@@ -384,6 +450,189 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
     .where(and(eq(tasks.userId, userId), eq(tasks.id, taskId)));
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: unknown }).code;
+  const message = error instanceof Error ? error.message : String(error);
+  return code === "23505" || /unique|duplicate/i.test(message);
+}
+
+async function resolveUsageUserId(): Promise<string | null> {
+  const fromContext = getUsageContext()?.userId?.trim();
+  if (fromContext) return fromContext;
+  const { getCapturedUserGatewayUserId } = await import("./ai-gateway-key");
+  return getCapturedUserGatewayUserId()?.trim() || null;
+}
+
+export async function captureGatewayUsageAttribution(): Promise<{
+  userId: string;
+  taskId: string | null;
+  role: UsageRole;
+} | null> {
+  const context = getUsageContext();
+  const userId = (await resolveUsageUserId()) ?? "";
+  if (!userId) return null;
+  return {
+    userId,
+    taskId: context?.taskId ?? null,
+    role: context?.role ?? "main",
+  };
+}
+
+async function lookupGatewayGeneration(generationId: string): Promise<{
+  costUsd: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  model: string | null;
+} | null> {
+  try {
+    const { getGatewayProvider } = await import("./agent/gateway-provider");
+    const provider = getGatewayProvider() as {
+      getGenerationInfo?: (params: { id: string }) => Promise<{
+        totalCost?: number;
+        gatewayCost?: number;
+        usage?: number;
+        promptTokens?: number;
+        completionTokens?: number;
+        model?: string;
+      }>;
+    };
+    if (typeof provider.getGenerationInfo !== "function") return null;
+    const info = await provider.getGenerationInfo({ id: generationId });
+    const cost =
+      asFiniteNumber(info.gatewayCost) ??
+      asFiniteNumber(info.totalCost) ??
+      asFiniteNumber(info.usage);
+    return {
+      costUsd: cost != null && cost >= 0 ? cost : null,
+      inputTokens: asNonNegativeInt(info.promptTokens),
+      outputTokens: asNonNegativeInt(info.completionTokens),
+      model: asTrimmedString(info.model),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readGenerationIdFromUnknown(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const direct =
+    asTrimmedString(record.generationId) ||
+    asTrimmedString(record.generation_id);
+  if (direct) return direct;
+  const nested = record.cause;
+  if (nested && nested !== value) return readGenerationIdFromUnknown(nested);
+  const data = record.data;
+  if (data && typeof data === "object") {
+    const fromData = readGenerationIdFromUnknown(data);
+    if (fromData) return fromData;
+  }
+  return extractGatewayCallMeta(value, "unknown").generationId;
+}
+
+export async function recordGatewayModelCall(
+  result: unknown,
+  requestedModel: string,
+  options?: {
+    role?: UsageRole;
+    taskId?: string | null;
+    userId?: string | null;
+  },
+): Promise<void> {
+  try {
+    const userId = options?.userId?.trim() || (await resolveUsageUserId());
+    if (!userId) return;
+    const context = getUsageContext();
+    const tokens = readUsageTokens(result);
+    const meta = extractGatewayCallMeta(result, requestedModel);
+    let costUsd = meta.costUsd;
+    let inputTokens = tokens.inputTokens;
+    let outputTokens = tokens.outputTokens;
+    let servedModel = meta.servedModel;
+    if ((costUsd == null || (inputTokens === 0 && outputTokens === 0)) && meta.generationId) {
+      const info = await lookupGatewayGeneration(meta.generationId);
+      if (info) {
+        if (costUsd == null && info.costUsd != null) costUsd = info.costUsd;
+        if (inputTokens === 0) inputTokens = info.inputTokens;
+        if (outputTokens === 0) outputTokens = info.outputTokens;
+        if (info.model) servedModel = info.model;
+      }
+    }
+    if (costUsd == null) {
+      costUsd = await extractGatewayCostUsd(
+        result,
+        servedModel,
+        inputTokens,
+        outputTokens,
+      );
+    }
+    await recordUsage({
+      userId,
+      taskId: options?.taskId === undefined ? (context?.taskId ?? null) : options.taskId,
+      role: options?.role ?? context?.role ?? "main",
+      model: servedModel,
+      requestedModel: meta.requestedModel,
+      generationId: meta.generationId,
+      autoTier: meta.autoTier,
+      routing: meta.routing,
+      inputTokens,
+      outputTokens,
+      costUsd,
+    });
+  } catch (error) {
+    console.error("[busyboy] Failed to record gateway model call", error);
+  }
+}
+
+export async function recordGatewayGenerationId(
+  generationId: string,
+  requestedModel: string,
+  options?: {
+    role?: UsageRole;
+    taskId?: string | null;
+    userId?: string | null;
+  },
+): Promise<void> {
+  const id = generationId.trim();
+  if (!id) return;
+  await recordGatewayModelCall(
+    {
+      providerMetadata: {
+        gateway: { generationId: id },
+      },
+    },
+    requestedModel,
+    options,
+  );
+}
+
+export async function recordGatewayCallFailure(
+  error: unknown,
+  requestedModel: string,
+  options?: {
+    role?: UsageRole;
+    taskId?: string | null;
+    userId?: string | null;
+  },
+): Promise<void> {
+  try {
+    const generationId = readGenerationIdFromUnknown(error);
+    if (generationId) {
+      await recordGatewayGenerationId(generationId, requestedModel, options);
+      return;
+    }
+    if (error && typeof error === "object") {
+      const record = error as Record<string, unknown>;
+      if (record.usage || record.providerMetadata) {
+        await recordGatewayModelCall(error, requestedModel, options);
+      }
+    }
+  } catch (recordError) {
+    console.error("[busyboy] Failed to record billed gateway failure", recordError);
+  }
+}
+
 export async function recordGenerateTextUsage(
   result: unknown,
   options: {
@@ -394,8 +643,25 @@ export async function recordGenerateTextUsage(
 ): Promise<void> {
   try {
     const context = getUsageContext();
-    const userId = context?.userId?.trim();
+    const userId = (await resolveUsageUserId()) ?? context?.userId?.trim();
     if (!userId) return;
+
+    const steps =
+      result && typeof result === "object" && Array.isArray((result as { steps?: unknown }).steps)
+        ? ((result as { steps: unknown[] }).steps ?? [])
+        : [];
+    const stepHasGeneration = steps.some(
+      (step) => extractGatewayCallMeta(step, options.model).generationId,
+    );
+    if (steps.length > 0 && stepHasGeneration) {
+      for (const step of steps) {
+        await recordGatewayModelCall(step, options.model, {
+          role: options.role,
+          taskId: options.taskId,
+        });
+      }
+      return;
+    }
 
     const tokens = readUsageTokens(result);
     const meta = extractGatewayCallMeta(result, options.model);
