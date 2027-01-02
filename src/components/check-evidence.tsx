@@ -17,6 +17,7 @@ import {
   SubpageStatus,
 } from "@/components/subpage";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
+import { DETAIL_WATCH_POLL_MS } from "@/lib/sse-poll";
 import {
   checkStatusLabel,
   evidenceCheckRows,
@@ -48,6 +49,7 @@ type CheckPayload = {
     sessionId: string | null;
     stepId: string | null;
     editRequest: string | null;
+    updatedAt?: string | null;
     session?: {
       stepTitle: string | null;
     } | null;
@@ -146,12 +148,48 @@ export function CheckEvidence({
 
   useEffect(() => {
     if (data?.check.status !== "running") return;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || document.hidden) return;
+      const updatedAt = data.check.updatedAt;
+      if (!updatedAt) {
+        await load();
+        return;
+      }
+      try {
+        const response = await clientFetch(
+          `/api/tasks/${encodeURIComponent(taskRouteId)}/checks/${encodeURIComponent(checkId)}?updatedAt=${encodeURIComponent(updatedAt)}`,
+          { timeoutMs: CLIENT_GET_TIMEOUT_MS },
+        );
+        const body = (await response.json().catch(() => null)) as
+          | (CheckPayload & { unchanged?: boolean; error?: string })
+          | null;
+        if (cancelled || !response.ok) return;
+        if (body?.unchanged) return;
+        if (body?.check) {
+          setData(body);
+          setError(null);
+          return;
+        }
+        await load();
+      } catch {
+        // Keep the last good payload while a watch poll fails.
+      }
+    };
     const timer = window.setInterval(() => {
-      void load();
-    }, 2000);
-    return () => window.clearInterval(timer);
+      void tick();
+    }, DETAIL_WATCH_POLL_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void tick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.check.status, taskRouteId, checkId]);
+  }, [data?.check.status, data?.check.updatedAt, taskRouteId, checkId]);
 
   const screenshots = useMemo(
     () => data?.check.evidence.filter((item) => item.kind === "screenshot" && item.href) ?? [],

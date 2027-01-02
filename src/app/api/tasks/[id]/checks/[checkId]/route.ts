@@ -18,6 +18,14 @@ export async function GET(
     if (!check || check.taskId !== task.id) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
+    const updatedAt = check.updatedAt.toISOString();
+    const since = new URL(request.url).searchParams.get("updatedAt");
+    if (since && since === updatedAt) {
+      return Response.json(
+        { unchanged: true, status: check.status, updatedAt },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     return Response.json(
       {
         task: {
@@ -27,7 +35,10 @@ export async function GET(
           repoFullName: task.repoFullName,
           status: task.status,
         },
-        check: await publicTaskCheck(db, check),
+        check: {
+          ...(await publicTaskCheck(db, check)),
+          updatedAt,
+        },
       },
       { headers: { "Cache-Control": "private, no-store" } },
     );

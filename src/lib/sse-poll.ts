@@ -1,0 +1,23 @@
+export const SSE_ACTIVE_POLL_MS = 2_000;
+export const SSE_IDLE_POLL_MS = 10_000;
+export const SSE_IDLE_AFTER_MS = 30_000;
+export const SSE_STALE_CHECK_MS = 60_000;
+export const SSE_HEARTBEAT_MS = 15_000;
+export const CLIENT_FALLBACK_POLL_MS = 15_000;
+export const DETAIL_WATCH_POLL_MS = 2_000;
+
+export function ssePollDelayMs(idleForMs: number): number {
+  return idleForMs >= SSE_IDLE_AFTER_MS ? SSE_IDLE_POLL_MS : SSE_ACTIVE_POLL_MS;
+}
+
+export function sseStartSeq(input: {
+  latestSeq?: number | null;
+  messages?: Array<{ seq?: number }>;
+}): number {
+  const fromMessages = (input.messages ?? []).reduce(
+    (max, row) => Math.max(max, row.seq ?? 0),
+    0,
+  );
+  const latest = Number(input.latestSeq ?? 0);
+  return Math.max(fromMessages, Number.isFinite(latest) ? latest : 0);
+}
