@@ -1,6 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { isEmailAllowed, isTestAuthEnabled } from "./env";
 
 export type SessionUser = {
@@ -28,8 +29,11 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
   if (request) {
     const testUser = testUserFromRequest(request);
     if (testUser) return testUser;
-  } else if (isTestAuthEnabled()) {
-    const hdrs = await headers();
+  }
+
+  const hdrs = request ? request.headers : await headers();
+
+  if (!request && isTestAuthEnabled()) {
     const headerId = hdrs.get("x-test-user-id")?.trim();
     const headerEmail = hdrs.get("x-test-user-email")?.trim();
     const cookie = hdrs.get("cookie") ?? "";
@@ -44,9 +48,7 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
     const { getAuth } = await import("./auth");
     const auth = await getAuth();
     if (!auth) return null;
-    const session = await auth.api.getSession({
-      headers: request ? request.headers : await headers(),
-    });
+    const session = await auth.api.getSession({ headers: hdrs });
     const email = session?.user?.email;
     if (!session?.user?.id || !isEmailAllowed(email)) return null;
     if (session.user.emailVerified !== true) return null;
@@ -55,7 +57,8 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
       email: email ?? "",
       name: session.user.name ?? email ?? session.user.id,
     };
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     return null;
   }
 }
