@@ -32,6 +32,10 @@ describe("visual fixture seed", () => {
     const tasksBody = (await tasksResponse.json()) as {
       tasks: Array<{ shortTitle: string | null; status: string }>;
     };
+    expect(
+      tasksBody.tasks.find((task) => task.shortTitle === "Capture example.com screenshot")
+        ?.status,
+    ).toBe("failed");
     expect(tasksBody.tasks.map((task) => task.shortTitle).sort()).toEqual(
       [
         "Add MVP status to README",
