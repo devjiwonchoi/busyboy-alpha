@@ -242,6 +242,10 @@ export async function reconcileAllWatchableTasks(now = Date.now()) {
   for (const userId of userIds) {
     const before = await createScopedDb(userId).listTasks();
     await reconcileUserTasks(userId, now);
+    const { reconcileActionCards } = await import("./task-lifecycle");
+    await reconcileActionCards(userId);
+    const { resolveStalePendingReplies } = await import("./stale-replies");
+    await resolveStalePendingReplies(userId);
     const after = await createScopedDb(userId).listTasks();
     for (const task of after) {
       const previous = before.find((row) => row.id === task.id);

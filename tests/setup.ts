@@ -32,6 +32,8 @@ applyTestEnv();
 
 afterEach(async () => {
   await flushBackgroundWorkForTests();
+  const { resetChatReconcileForTests } = await import("@/lib/chat-reconcile");
+  resetChatReconcileForTests();
   applyTestEnv();
 });
 

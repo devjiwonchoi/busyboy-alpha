@@ -10,8 +10,12 @@ import { isTestAuthEnabled } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
 import { messagesThroughSeq } from "@/lib/sse-poll";
-import { resolveStalePendingReplies } from "@/lib/stale-replies";
-import { reconcileUserTasks } from "@/lib/task-watchdog";
+import {
+  CHAT_PAGE_SIZE,
+  mergeChatRows,
+  presentChatMessages,
+} from "@/lib/chat-history";
+import { scheduleUserChatReconcile } from "@/lib/chat-reconcile";
 import { quoteFromMessage } from "@/lib/reply-quote";
 import { postMessageSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
@@ -42,41 +46,89 @@ async function publicMessages(
   });
 }
 
-function parseAfterSeq(request: Request): number {
-  const raw = new URL(request.url).searchParams.get("afterSeq");
+function parsePositiveInt(request: Request, key: string): number {
+  const raw = new URL(request.url).searchParams.get(key);
   const value = raw ? Number.parseInt(raw, 10) : 0;
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function timingHeader(parts: Record<string, number>): string {
+  return Object.entries(parts)
+    .map(([name, duration]) => `${name};dur=${duration.toFixed(1)}`)
+    .join(", ");
+}
+
+function chatHeaders(parts: Record<string, number>): HeadersInit {
+  return {
+    "Cache-Control": "private, no-store",
+    "Server-Timing": timingHeader(parts),
+  };
+}
+
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
+    const started = Date.now();
     const db = createScopedDb(user.id);
-    const afterSeq = parseAfterSeq(request);
+    const afterSeq = parsePositiveInt(request, "afterSeq");
+    const beforeSeq = parsePositiveInt(request, "beforeSeq");
     if (afterSeq > 0) {
       // Snapshot the cursor first so a reply inserted during this read cannot
       // advance latestSeq past a message the client never received.
+      const cursorStarted = Date.now();
       const latestSeq = await db.maxUserStreamSeq();
+      const readStarted = Date.now();
       const rows = messagesThroughSeq(
         await db.listMainMessagesAfter(afterSeq),
         latestSeq,
       );
-      const messages = await publicMessages(user.id, rows);
+      const presented = await presentChatMessages(user.id, rows);
+      const messages = await publicMessages(user.id, presented);
       return Response.json(
-        { messages, latestSeq },
-        { headers: { "Cache-Control": "private, no-store" } },
+        { messages, latestSeq, hasMore: false },
+        {
+          headers: chatHeaders({
+            cursor: readStarted - cursorStarted,
+            read: Date.now() - readStarted,
+            total: Date.now() - started,
+          }),
+        },
       );
     }
 
-    await reconcileUserTasks(user.id);
-    const { reconcileActionCards } = await import("@/lib/task-lifecycle");
-    await reconcileActionCards(user.id);
-    await resolveStalePendingReplies(user.id);
+    scheduleUserChatReconcile(user.id);
+    const cursorStarted = Date.now();
     const latestSeq = await db.maxUserStreamSeq();
-    const rows = messagesThroughSeq(await db.listMainMessages(), latestSeq);
-    const messages = await publicMessages(user.id, rows);
+    const readStarted = Date.now();
+    const page = await db.listMainMessagesPage({
+      limit: CHAT_PAGE_SIZE,
+      beforeSeq: beforeSeq || undefined,
+    });
+    const pageRows = messagesThroughSeq(page.rows, latestSeq);
+    let rows = pageRows;
+    if (!beforeSeq) {
+      const oldestSeq = pageRows[0]?.seq ?? 0;
+      const confirmations = (await db.listMainConfirmationMessages()).filter(
+        (row) => (row.seq ?? 0) < oldestSeq && (row.seq ?? 0) <= latestSeq,
+      );
+      rows = mergeChatRows(pageRows, confirmations);
+    }
+    const presented = await presentChatMessages(user.id, rows);
+    const messages = await publicMessages(user.id, presented);
+    const oldestSeq = pageRows[0]?.seq ?? messages[0]?.seq ?? 0;
     return Response.json(
-      { messages, latestSeq },
-      { headers: { "Cache-Control": "private, no-store" } },
+      {
+        messages,
+        latestSeq,
+        hasMore: page.hasMore,
+        oldestSeq,
+      },
+      {
+        headers: chatHeaders({
+          cursor: readStarted - cursorStarted,
+          read: Date.now() - readStarted,
+          total: Date.now() - started,
+        }),
+      },
     );
   });
 }
