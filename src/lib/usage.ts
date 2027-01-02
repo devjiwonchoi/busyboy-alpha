@@ -33,6 +33,10 @@ export type UsageLogLike = {
   totalTokens: number;
   costUsd: number;
   createdAt: Date | string;
+  requestedModel?: string | null;
+  generationId?: string | null;
+  autoTier?: string | null;
+  routing?: unknown;
 };
 
 export type RecordUsageInput = {
@@ -44,6 +48,22 @@ export type RecordUsageInput = {
   outputTokens: number;
   costUsd: number;
   creditSource?: "user" | "shared";
+  requestedModel?: string | null;
+  generationId?: string | null;
+  autoTier?: string | null;
+  routing?: unknown;
+};
+
+export const AUTO_TIERS = ["light", "standard", "advanced", "frontier"] as const;
+export type AutoTier = (typeof AUTO_TIERS)[number];
+
+export type GatewayCallMeta = {
+  servedModel: string;
+  requestedModel: string;
+  generationId: string | null;
+  autoTier: AutoTier | null;
+  routing: unknown;
+  costUsd: number | null;
 };
 
 type PricingCache = {
@@ -77,23 +97,114 @@ function asCost(value: unknown): number {
   return parsed;
 }
 
-function readGatewayCost(result: unknown): number | null {
+function readGatewayRecord(result: unknown): Record<string, unknown> | null {
   if (!result || typeof result !== "object") return null;
   const metadata = (result as { providerMetadata?: unknown }).providerMetadata;
   if (!metadata || typeof metadata !== "object") return null;
   const gateway = (metadata as { gateway?: unknown }).gateway;
   if (!gateway || typeof gateway !== "object") return null;
-  const record = gateway as {
-    cost?: unknown;
-    generationCost?: unknown;
-    totalCost?: unknown;
-    gatewayCost?: unknown;
-  };
+  return gateway as Record<string, unknown>;
+}
+
+function lastStep(result: unknown): unknown {
+  if (!result || typeof result !== "object") return null;
+  const steps = (result as { steps?: unknown }).steps;
+  if (!Array.isArray(steps) || steps.length === 0) return null;
+  return steps[steps.length - 1] ?? null;
+}
+
+function readGatewayCost(result: unknown): number | null {
+  const record = readGatewayRecord(result);
+  if (!record) return null;
   for (const value of [record.cost, record.generationCost, record.totalCost, record.gatewayCost]) {
     const parsed = asFiniteNumber(value);
     if (parsed != null && parsed >= 0) return parsed;
   }
   return null;
+}
+
+function asTrimmedString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function normalizeAutoTier(value: unknown): AutoTier | null {
+  const raw = asTrimmedString(value)?.toLowerCase();
+  if (!raw) return null;
+  return (AUTO_TIERS as readonly string[]).includes(raw) ? (raw as AutoTier) : null;
+}
+
+function readTierFromProbabilities(value: unknown): AutoTier | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  let best: AutoTier | null = null;
+  let bestScore = -1;
+  for (const tier of AUTO_TIERS) {
+    const score =
+      asFiniteNumber(record[tier]) ??
+      asFiniteNumber(record[tier[0]!.toUpperCase() + tier.slice(1)]);
+    if (score == null) continue;
+    if (score > bestScore) {
+      best = tier;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export function readAutoTier(routing: unknown): AutoTier | null {
+  if (!routing || typeof routing !== "object") return null;
+  const record = routing as Record<string, unknown>;
+  const decision =
+    record.decision && typeof record.decision === "object"
+      ? (record.decision as Record<string, unknown>)
+      : null;
+  return (
+    normalizeAutoTier(record.tier) ||
+    normalizeAutoTier(record.difficulty) ||
+    normalizeAutoTier(decision?.tier) ||
+    normalizeAutoTier(decision?.difficulty) ||
+    readTierFromProbabilities(record.tierProbabilities) ||
+    readTierFromProbabilities(record.probabilities) ||
+    readTierFromProbabilities(decision?.tierProbabilities) ||
+    readTierFromProbabilities(decision?.probabilities) ||
+    readTierFromProbabilities(decision?.tiers)
+  );
+}
+
+export function extractGatewayCallMeta(
+  result: unknown,
+  requestedModel: string,
+): GatewayCallMeta {
+  const requested = requestedModel.trim() || "unknown";
+  const gateway = readGatewayRecord(result) ?? readGatewayRecord(lastStep(result));
+  const routingValue = gateway?.routing;
+  const routerValue = gateway?.router;
+  const routing =
+    routingValue && typeof routingValue === "object"
+      ? (routingValue as Record<string, unknown>)
+      : null;
+  const servedModel =
+    asTrimmedString(routing?.canonicalSlug) ||
+    asTrimmedString(gateway?.canonicalSlug) ||
+    requested;
+  const generationId =
+    asTrimmedString(gateway?.generationId) ||
+    asTrimmedString(routing?.generationId);
+  const autoTier = readAutoTier(routerValue) || readAutoTier(routing);
+  const storedRouting =
+    routerValue && typeof routerValue === "object"
+      ? routerValue
+      : routingValue && typeof routingValue === "object"
+        ? routingValue
+        : null;
+  return {
+    servedModel,
+    requestedModel: requested,
+    generationId,
+    autoTier,
+    routing: storedRouting,
+    costUsd: readGatewayCost(result) ?? readGatewayCost(lastStep(result)),
+  };
 }
 
 function readUsageTokens(result: unknown): {
@@ -234,6 +345,11 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
   const costUsd = asCost(input.costUsd);
   const taskId = input.taskId?.trim() ? input.taskId.trim() : null;
   const model = input.model.trim() || "unknown";
+  const requestedModel = input.requestedModel?.trim() || null;
+  const generationId = input.generationId?.trim() || null;
+  const autoTier = normalizeAutoTier(input.autoTier);
+  const routing =
+    input.routing && typeof input.routing === "object" ? input.routing : null;
   const { currentCreditSource } = await import("./shared-credit");
   const creditSource = input.creditSource ?? currentCreditSource();
 
@@ -249,6 +365,10 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
     totalTokens,
     costUsd,
     creditSource,
+    requestedModel,
+    generationId,
+    autoTier,
+    routing,
     createdAt: new Date(),
   });
 
@@ -278,9 +398,10 @@ export async function recordGenerateTextUsage(
     if (!userId) return;
 
     const tokens = readUsageTokens(result);
+    const meta = extractGatewayCallMeta(result, options.model);
     const costUsd = await extractResultCostUsd(
       result,
-      options.model,
+      meta.servedModel,
       tokens.inputTokens,
       tokens.outputTokens,
     );
@@ -288,7 +409,11 @@ export async function recordGenerateTextUsage(
       userId,
       taskId: options.taskId === undefined ? (context?.taskId ?? null) : options.taskId,
       role: options.role ?? context?.role ?? "main",
-      model: options.model,
+      model: meta.servedModel,
+      requestedModel: meta.requestedModel,
+      generationId: meta.generationId,
+      autoTier: meta.autoTier,
+      routing: meta.routing,
       inputTokens: tokens.inputTokens,
       outputTokens: tokens.outputTokens,
       costUsd,
@@ -356,6 +481,7 @@ export function aggregateUsageLogs(
   last30Days: UsageWindow;
   allTime: UsageWindow;
   byModel: Array<{ model: string; costUsd: number; totalTokens: number; calls: number }>;
+  autoTiers: Array<{ tier: AutoTier; calls: number }>;
 } {
   const todayStart = startOfUtcDay(now).getTime();
   const last7Start = now.getTime() - 7 * 24 * 60 * 60 * 1000;
@@ -365,6 +491,7 @@ export function aggregateUsageLogs(
   const last30Days = emptyWindow();
   const allTime = emptyWindow();
   const models = new Map<string, { model: string; costUsd: number; totalTokens: number; calls: number }>();
+  const tiers = new Map<AutoTier, number>();
 
   for (const row of rows) {
     const created = row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt);
@@ -373,6 +500,8 @@ export function aggregateUsageLogs(
     if (Number.isFinite(ts) && ts >= last30Start) addToWindow(last30Days, row);
     if (Number.isFinite(ts) && ts >= last7Start) addToWindow(last7Days, row);
     if (Number.isFinite(ts) && ts >= todayStart) addToWindow(today, row);
+
+    if (!Number.isFinite(ts) || ts < last30Start) continue;
 
     const current = models.get(row.model) ?? {
       model: row.model,
@@ -384,6 +513,9 @@ export function aggregateUsageLogs(
     current.totalTokens += asNonNegativeInt(row.totalTokens);
     current.calls += 1;
     models.set(row.model, current);
+
+    const tier = normalizeAutoTier(row.autoTier);
+    if (tier) tiers.set(tier, (tiers.get(tier) ?? 0) + 1);
   }
 
   return {
@@ -392,6 +524,10 @@ export function aggregateUsageLogs(
     last30Days,
     allTime,
     byModel: [...models.values()].sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens),
+    autoTiers: AUTO_TIERS.filter((tier) => (tiers.get(tier) ?? 0) > 0).map((tier) => ({
+      tier,
+      calls: tiers.get(tier) ?? 0,
+    })),
   };
 }
 
@@ -409,6 +545,10 @@ export async function summarizeUserUsage(userId: string) {
       totalTokens: row.totalTokens,
       costUsd: asCost(row.costUsd),
       createdAt: row.createdAt,
+      requestedModel: row.requestedModel,
+      generationId: row.generationId,
+      autoTier: row.autoTier,
+      routing: row.routing,
     })),
   );
 

@@ -70,7 +70,7 @@ test.describe("shared credit cap", () => {
         const body = (await resolved.json()) as { model?: string | null };
         return body.model ?? "";
       })
-      .toBe("openai/gpt-5");
+      .toBe("vercel/auto");
   });
 
   test("shows included-credit usage in Settings for a capped user", async ({

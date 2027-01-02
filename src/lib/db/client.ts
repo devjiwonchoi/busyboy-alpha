@@ -21,6 +21,7 @@ import {
   USER_SETTINGS_TIMEZONE_SQL,
   USER_SETTINGS_SHARED_CREDIT_CAP_SQL,
   USAGE_LOGS_CREDIT_SOURCE_SQL,
+  USAGE_AND_DIFFICULTY_MIGRATION_SQL,
   ATTACHMENTS_TABLE_SQL,
   ATTACHMENTS_INDEX_SQL,
   ATTACHMENTS_PURPOSE_SQL,
@@ -203,6 +204,9 @@ async function runMigrations(
   await query(USER_SETTINGS_TIMEZONE_SQL);
   await query(USER_SETTINGS_SHARED_CREDIT_CAP_SQL);
   await query(USAGE_LOGS_CREDIT_SOURCE_SQL);
+  for (const statement of USAGE_AND_DIFFICULTY_MIGRATION_SQL) {
+    await query(statement);
+  }
   await query(ATTACHMENTS_TABLE_SQL);
   for (const statement of ATTACHMENTS_INDEX_SQL) {
     await query(statement);

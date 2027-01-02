@@ -4,8 +4,10 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import {
   aggregateUsageLogs,
+  extractGatewayCallMeta,
   extractGatewayCostUsd,
   formatUsd,
+  recordGenerateTextUsage,
   recordUsage,
   resetGatewayPricingCacheForTests,
   summarizeUserUsage,
@@ -31,6 +33,51 @@ describe("formatTokenCount", () => {
     expect(formatTokenCount(3200)).toBe("3.2k");
     expect(formatTaskUsage(0, 0)).toBe("$0.00");
     expect(formatTaskUsage(0.0042, 3200)).toBe("$0.0042 · 3.2k tokens");
+  });
+});
+
+describe("extractGatewayCallMeta", () => {
+  it("reads the served model, generation id, cost, and auto tier", () => {
+    expect(
+      extractGatewayCallMeta(
+        {
+          providerMetadata: {
+            gateway: {
+              cost: 0.002,
+              generationId: "gen_123",
+              routing: {
+                originalModelId: "vercel/auto",
+                canonicalSlug: "openai/gpt-6.2-sol",
+                finalProvider: "openai",
+              },
+              router: {
+                slug: "auto",
+                decision: {
+                  outcome: "rated",
+                  probabilities: { light: 0.1, standard: 0.2, advanced: 0.6, frontier: 0.1 },
+                },
+              },
+            },
+          },
+        },
+        "vercel/auto",
+      ),
+    ).toMatchObject({
+      servedModel: "openai/gpt-6.2-sol",
+      requestedModel: "vercel/auto",
+      generationId: "gen_123",
+      autoTier: "advanced",
+      costUsd: 0.002,
+    });
+  });
+
+  it("falls back to the requested model when routing metadata is absent", () => {
+    expect(extractGatewayCallMeta({}, "openai/gpt-4.1-mini")).toMatchObject({
+      servedModel: "openai/gpt-4.1-mini",
+      requestedModel: "openai/gpt-4.1-mini",
+      generationId: null,
+      autoTier: null,
+    });
   });
 });
 
@@ -169,6 +216,76 @@ describe("aggregateUsageLogs", () => {
       "anthropic/claude-sonnet-4.5",
       "openai/gpt-4.1-mini",
     ]);
+    expect(summary.byModel.find((row) => row.model === "openai/gpt-4.1-mini")).toMatchObject({
+      calls: 1,
+      totalTokens: 15,
+      costUsd: 0.01,
+    });
+    expect(summary.autoTiers).toEqual([]);
+  });
+
+  it("counts requests, tokens, cost, and auto tiers for the last 30 days", () => {
+    const now = new Date("2026-12-27T18:00:00.000Z");
+    const summary = aggregateUsageLogs(
+      [
+        {
+          model: "anthropic/claude-sonnet-5",
+          inputTokens: 10,
+          outputTokens: 5,
+          totalTokens: 15,
+          costUsd: 0.02,
+          createdAt: "2026-12-27T10:00:00.000Z",
+          autoTier: "advanced",
+        },
+        {
+          model: "anthropic/claude-sonnet-5",
+          inputTokens: 8,
+          outputTokens: 2,
+          totalTokens: 10,
+          costUsd: 0.01,
+          createdAt: "2026-12-20T10:00:00.000Z",
+          autoTier: "advanced",
+        },
+        {
+          model: "openai/gpt-4.1-mini",
+          inputTokens: 4,
+          outputTokens: 1,
+          totalTokens: 5,
+          costUsd: 0.001,
+          createdAt: "2026-12-26T10:00:00.000Z",
+          autoTier: "light",
+        },
+        {
+          model: "openai/gpt-4.1-mini",
+          inputTokens: 40,
+          outputTokens: 10,
+          totalTokens: 50,
+          costUsd: 0.2,
+          createdAt: "2026-11-01T10:00:00.000Z",
+          autoTier: "frontier",
+        },
+      ],
+      now,
+    );
+
+    expect(summary.byModel).toEqual([
+      {
+        model: "anthropic/claude-sonnet-5",
+        calls: 2,
+        totalTokens: 25,
+        costUsd: 0.03,
+      },
+      {
+        model: "openai/gpt-4.1-mini",
+        calls: 1,
+        totalTokens: 5,
+        costUsd: 0.001,
+      },
+    ]);
+    expect(summary.autoTiers).toEqual([
+      { tier: "light", calls: 1 },
+      { tier: "advanced", calls: 2 },
+    ]);
   });
 });
 
@@ -204,6 +321,48 @@ describe("recordUsage", () => {
     expect(summary.allTime.calls).toBe(1);
     expect(summary.recentTasks[0]?.id).toBe(task.id);
     expect(summary.byModel[0]?.model).toBe("mock/busyboy");
+  });
+
+  it("records the served model, generation id, cost, and auto tier from gateway metadata", async () => {
+    await runWithUsageContext({ userId: "tester", role: "main" }, () =>
+      recordGenerateTextUsage(
+        {
+          usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 },
+          providerMetadata: {
+            gateway: {
+              cost: "0.0031",
+              generationId: "gen_auto_1",
+              routing: {
+                originalModelId: "vercel/auto",
+                canonicalSlug: "anthropic/claude-sonnet-5",
+                finalProvider: "anthropic",
+              },
+              router: {
+                slug: "auto",
+                decision: {
+                  outcome: "rated",
+                  model: "vercel/decision",
+                  tier: "advanced",
+                },
+              },
+            },
+          },
+        },
+        { role: "main", model: "vercel/auto" },
+      ),
+    );
+
+    const summary = await summarizeUserUsage("tester");
+    expect(summary.allTime.calls).toBe(1);
+    expect(summary.allTime.costUsd).toBeCloseTo(0.0031, 10);
+    expect(summary.byModel[0]?.model).toBe("anthropic/claude-sonnet-5");
+
+    const db = createScopedDb("tester");
+    const rows = await db.listUsageLogs();
+    expect(rows[0]?.model).toBe("anthropic/claude-sonnet-5");
+    expect(rows[0]?.requestedModel).toBe("vercel/auto");
+    expect(rows[0]?.generationId).toBe("gen_auto_1");
+    expect(rows[0]?.autoTier).toBe("advanced");
   });
 
   it("does not increment another user's task", async () => {

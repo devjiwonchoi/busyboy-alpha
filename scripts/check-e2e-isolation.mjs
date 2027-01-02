@@ -17,6 +17,7 @@ const isolatedSpecs = new Set([
   "detail-screens.spec.ts",
   "redesign.spec.ts",
   "shared-credit.spec.ts",
+  "settings-usage.spec.ts",
   "non-repo-github.spec.ts",
   "overlapping-plans.spec.ts",
   "stale-reply.spec.ts",
