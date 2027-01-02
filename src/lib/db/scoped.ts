@@ -1539,6 +1539,12 @@ export function createScopedDb(userId: string) {
 
     async getTaskCostFacts(taskId: string) {
       const db = await getDb();
+      const [owned] = await db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
+        .limit(1);
+      if (!owned) return { taskCost: null, sessions: [], runs: [] };
       const [taskCost] = rowsFromExecute(
         await db.execute(sql`
           SELECT outcome, cost_usd, input_tokens, output_tokens, total_tokens, calls, models, roles, retry_count
