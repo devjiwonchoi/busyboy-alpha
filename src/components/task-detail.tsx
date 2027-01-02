@@ -202,7 +202,7 @@ export function TaskDetail({
                 aria-label="Task actions"
                 className="page-header-action"
               >
-                <Icon name="dots-three" size={20} />
+                <Icon name="dots-three" size={24} />
               </MenuTrigger>
               <MenuContent className="z-50 rounded-ui-lg bg-background p-1 text-foreground shadow-lg">
                 {onCancel && status !== "canceled" && status !== "done" ? (
@@ -251,7 +251,7 @@ export function TaskDetail({
             </h1>
             {action?.reason ? (
               <div className="flex items-center gap-2 pb-2">
-                <Icon name="attention" size={20} className="shrink-0 text-needs" />
+                <Icon name="attention" size={24} className="shrink-0 text-needs" />
                 <p className="text-ui-body leading-ui-body text-foreground">{action.reason}</p>
               </div>
             ) : failed && failureText ? (

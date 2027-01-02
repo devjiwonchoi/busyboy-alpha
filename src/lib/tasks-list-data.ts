@@ -21,7 +21,10 @@ export type ListTaskInput = {
   result?: string | null;
   currentStep?: number;
   loopError?: string | null;
-  needsYouAction?: { kind?: string | null } | null;
+  needsYouAction?: {
+    kind?: string | null;
+    payload?: Record<string, unknown> | null;
+  } | null;
   prUrl?: string | null;
   prState?: string | null;
   projectId?: string | null;
@@ -119,7 +122,7 @@ export function deriveNeedsYouKind(
   if (status === "ready_for_review") return "review";
   if (status === "failed") return "retry";
   if (status !== "needs_you") return null;
-  if (task.needsYouAction?.kind || canRetryTask(task)) return "retry";
+  if (canRetryTask(task)) return "retry";
   if (task.editRequested) return "answer";
   return "approve";
 }

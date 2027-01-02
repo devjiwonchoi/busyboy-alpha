@@ -125,7 +125,9 @@
   justify-content: center;
   width: var(--ui-tap);
   height: var(--ui-tap);
+  border: 0;
   border-radius: var(--ui-radius-lg);
+  background: transparent;
   color: var(--ui-muted-foreground);
 }
 .page-header-action:active, .page-header-back:active, .nav-item:active { background: var(--ui-pressed); }

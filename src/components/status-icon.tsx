@@ -39,10 +39,10 @@ export function StatusIcon({
 export function RowChevron() {
   return (
     <span
-      className="ml-auto flex h-icon-sm w-icon-sm shrink-0 items-center justify-center text-muted-foreground opacity-70"
+      className="ml-auto flex h-icon-lg w-icon-lg shrink-0 items-center justify-center text-muted-foreground"
       aria-hidden
     >
-      <Icon name="chevron" size={16} />
+      <Icon name="chevron" size={24} />
     </span>
   );
 }

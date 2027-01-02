@@ -33,6 +33,10 @@ type SyncTask = {
   result?: string | null;
   currentStep?: number;
   loopError?: string | null;
+  needsYouAction?: {
+    kind?: string | null;
+    payload?: Record<string, unknown> | null;
+  } | null;
   prUrl?: string | null;
   prState?: string | null;
   projectId?: string | null;

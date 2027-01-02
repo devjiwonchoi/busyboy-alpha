@@ -10,9 +10,12 @@ import { NotificationsSettings } from "@/components/notifications-settings";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
-import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
+import {
+  formatIncludedCreditTrail,
+  includedCreditResetCopy,
+} from "@/lib/shared-credit-copy";
 import { Icon } from "@/components/icons";
-import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
+import { CaretRightIcon } from "@/ui/icons";
 import { Button, SectionHeader, Stack } from "@/ui/layout";
 import { Page, PageHeader } from "@/ui/shell";
 
@@ -543,21 +546,7 @@ export function SettingsView({
           <FormError data-testid="settings-error">{saveError}</FormError>
         ) : null}
 
-        <NotificationsSettings headers={headers} />
-
         <div className="mb-ui-2 flex flex-col">
-          <button
-            type="button"
-            data-testid="settings-model-row"
-            className="list-row cursor-pointer hover:opacity-80"
-            onClick={() => setModelRowOpen((current) => !current)}
-          >
-            <Icon name="cpu" size={24} className="text-muted-foreground" />
-            <span className="grow">Model</span>
-            <span className="trail">
-              {currentModelLabel} <CaretDownIcon size={16} className="inline" />
-            </span>
-          </button>
           <button
             type="button"
             data-testid="settings-gateway-row"
@@ -568,22 +557,34 @@ export function SettingsView({
             <span className="grow">AI Gateway key</span>
             <span className="trail">
               {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
+              <CaretRightIcon size={24} className="text-muted-foreground" />
             </span>
           </button>
-          {settings?.sharedCredit?.applies ? (
-            <p
-              data-testid="settings-shared-credit-usage"
-              className="py-ui-3 text-ui-meta text-muted-foreground"
-            >
-              {formatIncludedCreditUsage(
-                settings.sharedCredit.spentUsd,
-                settings.sharedCredit.capUsd,
-              )}
-            </p>
-          ) : null}
+          <button
+            type="button"
+            data-testid="settings-model-row"
+            className="list-row cursor-pointer hover:opacity-80"
+            onClick={() => setModelRowOpen((current) => !current)}
+          >
+            <Icon name="cpu" size={24} className="text-muted-foreground" />
+            <span className="grow">Model</span>
+            <span className="trail">
+              {currentModelLabel}
+              <CaretRightIcon size={24} className="text-muted-foreground" />
+            </span>
+          </button>
         </div>
 
-        <nav data-testid="settings-nav-links" className="mb-ui-8 flex flex-col">
+        <nav data-testid="settings-nav-links" className="mb-ui-2 flex flex-col">
+          <Link
+            href="/settings/password"
+            data-testid="settings-password-link"
+            className="list-row cursor-pointer text-foreground no-underline hover:opacity-80"
+          >
+            <Icon name="lock-key" size={24} className="text-muted-foreground" />
+            <span className="grow">Password</span>
+            <CaretRightIcon size={24} className="text-muted-foreground" />
+          </Link>
           <Link
             href="/memory"
             data-testid="settings-memory-link"
@@ -591,7 +592,7 @@ export function SettingsView({
           >
             <Icon name="bookmark-simple" size={24} className="text-muted-foreground" />
             <span className="grow">Memory</span>
-            <CaretRightIcon size={16} className="text-muted-foreground" />
+            <CaretRightIcon size={24} className="text-muted-foreground" />
           </Link>
           <Link
             href="/usage"
@@ -600,8 +601,32 @@ export function SettingsView({
           >
             <Icon name="chart-bar" size={24} className="text-muted-foreground" />
             <span className="grow">Usage</span>
-            <CaretRightIcon size={16} className="text-muted-foreground" />
+            <span className="trail">
+              {settings?.sharedCredit?.applies ? (
+                <span data-testid="settings-shared-credit-usage">
+                  {formatIncludedCreditTrail(
+                    settings.sharedCredit.spentUsd,
+                    settings.sharedCredit.capUsd,
+                  )}
+                </span>
+              ) : null}
+              <CaretRightIcon size={24} className="text-muted-foreground" />
+            </span>
           </Link>
+        </nav>
+
+        <NotificationsSettings headers={headers} />
+
+        {settings?.sharedCredit?.applies ? (
+          <p
+            data-testid="settings-shared-credit-reset"
+            className="mb-ui-8 text-ui-meta text-muted-foreground"
+          >
+            {includedCreditResetCopy(settings.sharedCredit.capUsd)}
+          </p>
+        ) : null}
+
+        <nav className="mb-ui-8 flex flex-col">
           <Link
             href="/settings/capabilities"
             data-testid="settings-capabilities-link"
@@ -609,16 +634,7 @@ export function SettingsView({
           >
             <Icon name="list-checks" size={24} className="text-muted-foreground" />
             <span className="grow">Capabilities</span>
-            <CaretRightIcon size={16} className="text-muted-foreground" />
-          </Link>
-          <Link
-            href="/settings/password"
-            data-testid="settings-password-link"
-            className="list-row cursor-pointer text-foreground no-underline hover:opacity-80"
-          >
-            <Icon name="lock-key" size={24} className="text-muted-foreground" />
-            <span className="grow">Password</span>
-            <CaretRightIcon size={16} className="text-muted-foreground" />
+            <CaretRightIcon size={24} className="text-muted-foreground" />
           </Link>
         </nav>
 

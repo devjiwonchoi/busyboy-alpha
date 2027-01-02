@@ -23,8 +23,8 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
     );
   }
   return (
-    <span aria-hidden="true" className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center text-needs">
-      <Icon name="attention" size={20} />
+    <span aria-hidden="true" className="inline-flex h-icon-lg w-icon-lg shrink-0 items-center justify-center text-needs">
+      <Icon name="attention" size={24} />
     </span>
   );
 }
@@ -81,7 +81,7 @@ export function PinnedNeedsYouStrip({
             <ToneIcon tone={single.tone} />
             <span className="min-w-0 flex-1 truncate">{single.label}</span>
             <span aria-hidden="true" className="text-muted-foreground">
-              <Icon name="caret-right" size={16} />
+              <Icon name="caret-right" size={24} />
             </span>
           </button>
           {onSkip ? <SkipButton onSkip={() => onSkip(single)} /> : null}
@@ -104,7 +104,7 @@ export function PinnedNeedsYouStrip({
             </span>
             <span className="min-w-0 flex-1 truncate">{items.length} need you</span>
             <span aria-hidden="true" className="text-muted-foreground">
-              <Icon name="caret-right" size={16} />
+              <Icon name="caret-right" size={24} />
             </span>
           </button>
           <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
@@ -146,7 +146,7 @@ export function PinnedNeedsYouStrip({
                       </span>
                     </span>
                     <span aria-hidden="true" className="text-muted-foreground">
-                      <Icon name="caret-right" size={16} />
+                      <Icon name="caret-right" size={24} />
                     </span>
                   </button>
                   {onSkip ? <SkipButton onSkip={() => onSkip(item)} /> : null}

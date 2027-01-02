@@ -44,7 +44,7 @@ test.describe("shared credit cap", () => {
     await settingsLink.click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-shared-credit-usage")).toContainText(
-      "$5.00 of $5.00 included credit used",
+      "$5.00 of $5.00",
     );
     await openGatewaySettings(page);
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
@@ -84,7 +84,7 @@ test.describe("shared credit cap", () => {
     await page.goto("/settings");
     await openSettings(page);
     await expect(page.getByTestId("settings-shared-credit-usage")).toContainText(
-      "$1.23 of $5.00 included credit used",
+      "$1.23 of $5.00",
     );
   });
 });

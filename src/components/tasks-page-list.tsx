@@ -73,11 +73,11 @@ function StatusDot({
   needsYouKind?: string | null;
 }) {
   return (
-    <span data-testid={`task-dot-${section}`} className="flex h-icon-md w-icon-md items-center justify-center">
+    <span data-testid={`task-dot-${section}`} className="flex h-icon-lg w-icon-lg items-center justify-center">
       {section === "needs_you" && needsYouKind !== "retry" ? (
-        <Icon name="attention" size={20} className="text-needs" />
+        <Icon name="attention" size={24} className="text-needs" />
       ) : (
-        <StatusIcon kind={sectionIcon(section, needsYouKind)} />
+        <StatusIcon kind={sectionIcon(section, needsYouKind)} size={24} />
       )}
     </span>
   );
@@ -107,10 +107,12 @@ function TaskRow({
         onCancel={() => onCancel(task.id)}
         onDelete={() => onDelete(task.id)}
       >
-        {section === "needs_you" || section === "stalled" || section === "running" ? (
-          <StatusDot section={section} needsYouKind={task.needsYouKind} />
+        {section === "queued" || section === "done" ? (
+          <span className="flex h-icon-lg w-icon-lg shrink-0 items-center justify-center">
+            <StatusIcon kind={section === "done" ? "done" : "pending"} size={24} />
+          </span>
         ) : (
-          <span className="h-icon-md w-icon-md shrink-0" aria-hidden />
+          <StatusDot section={section} needsYouKind={task.needsYouKind} />
         )}
         <span className="min-w-0 flex-1 truncate text-ui-body leading-ui-body">
           {task.shortTitle}

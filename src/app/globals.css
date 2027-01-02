@@ -246,6 +246,7 @@ body {
   border: 0;
   border-radius: var(--ui-radius-lg);
   padding: 0;
+  font-weight: var(--ui-weight-regular);
 }
 
 .composer-field[data-slot="textarea"] {

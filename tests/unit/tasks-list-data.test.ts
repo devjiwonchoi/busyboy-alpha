@@ -15,6 +15,20 @@ describe("tasks list data", () => {
     expect(
       deriveNeedsYouKind({ id: "3", status: "needs_you", editRequested: true }),
     ).toBe("answer");
+    expect(
+      deriveNeedsYouKind({
+        id: "4",
+        status: "needs_you",
+        needsYouAction: { kind: "reconnect_github" },
+      }),
+    ).toBe("approve");
+    expect(
+      deriveNeedsYouKind({
+        id: "5",
+        status: "needs_you",
+        needsYouAction: { kind: "custom", payload: { retry: true } },
+      }),
+    ).toBe("retry");
   });
 
   it("never treats a closed or merged PR as Needs you", () => {

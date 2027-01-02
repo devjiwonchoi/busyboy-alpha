@@ -2176,7 +2176,7 @@ export function ChatApp({
 
         {view === "chat" ? (
           <form
-            className="column mt-auto flex w-full shrink-0 flex-col gap-2 pt-2 pb-1"
+            className="column mt-auto flex w-full shrink-0 flex-col gap-2 pt-2 pb-2"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
