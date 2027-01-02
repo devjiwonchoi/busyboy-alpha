@@ -29,6 +29,7 @@ import {
   streamMeta,
   taskChecks,
   taskEvents,
+  taskRetroClaims,
   taskRetros,
   taskSteps,
   tasks,
@@ -1534,6 +1535,36 @@ export function createScopedDb(userId: string) {
         throw new Error("Could not store the task retro.");
       }
       return { row: existing[0], created: false };
+    },
+
+    async claimTaskRetroGeneration(taskId: string, ttlMs: number) {
+      const db = await getDb();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + Math.max(1_000, ttlMs));
+      const claimed = rowsFromExecute(
+        await db.execute(sql`
+          INSERT INTO task_retro_claims (task_id, user_id, claimed_at, expires_at)
+          SELECT ${taskId}, ${uid}, ${now}, ${expiresAt}
+          WHERE EXISTS (
+            SELECT 1 FROM tasks WHERE id = ${taskId} AND user_id = ${uid}
+          )
+          ON CONFLICT (task_id) DO UPDATE
+            SET user_id = excluded.user_id,
+                claimed_at = excluded.claimed_at,
+                expires_at = excluded.expires_at
+            WHERE task_retro_claims.expires_at < ${now}
+              AND task_retro_claims.user_id = ${uid}
+          RETURNING task_id
+        `),
+      );
+      return Boolean(claimed[0]?.task_id);
+    },
+
+    async releaseTaskRetroClaim(taskId: string) {
+      const db = await getDb();
+      await db
+        .delete(taskRetroClaims)
+        .where(and(eq(taskRetroClaims.userId, uid), eq(taskRetroClaims.taskId, taskId)));
     },
 
     async getRetroByTaskId(taskId: string) {

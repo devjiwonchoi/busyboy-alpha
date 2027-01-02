@@ -35,6 +35,8 @@ import {
   TASK_PRIORITY_TO_TEXT_SQL,
   TASK_REF_BACKFILL_SQL,
   TASK_REF_CONSTRAINT_SQL,
+  TASK_RETRO_CLAIMS_INDEX_SQL,
+  TASK_RETRO_CLAIMS_TABLE_SQL,
   TASK_RETROS_INDEX_SQL,
   TASK_RETROS_TABLE_SQL,
   TASK_PROGRESS_TABLE_SQL,
@@ -225,6 +227,10 @@ async function runMigrations(
   }
   await query(TASK_RETROS_TABLE_SQL);
   for (const statement of TASK_RETROS_INDEX_SQL) {
+    await query(statement);
+  }
+  await query(TASK_RETRO_CLAIMS_TABLE_SQL);
+  for (const statement of TASK_RETRO_CLAIMS_INDEX_SQL) {
     await query(statement);
   }
   await query(ATTACHMENTS_PURPOSE_SQL);

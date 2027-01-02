@@ -495,6 +495,8 @@ export async function ingestTaskRetro(
   const db = createScopedDb(userId);
   const task = await db.getTask(taskId);
   if (!task?.projectId) return null;
+  const { retroLessonsMayPromote } = await import("../retros");
+  if (!(await retroLessonsMayPromote(userId, task))) return null;
   const project = await db.getProject(task.projectId);
   if (!project || project.kind !== "project") return null;
   return wakeProjectAgent(userId, project.id, {

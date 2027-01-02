@@ -172,11 +172,54 @@ function mockRetroCopy(input: {
   };
 }
 
+let retroWriteCalls = 0;
+
+export function takeRetroWriteCallsForTests(): number {
+  const calls = retroWriteCalls;
+  retroWriteCalls = 0;
+  return calls;
+}
+
+export const TASK_RETRO_CLAIM_TTL_MS = 10 * 60 * 1000;
+
+export async function retroLessonsMayPromote(
+  userId: string,
+  task: {
+    id: string;
+    status: string;
+    approvedHash?: string | null;
+    prUrl?: string | null;
+    prState?: string | null;
+    deletedAt?: Date | string | null;
+  },
+): Promise<boolean> {
+  const outcome = retroOutcomeForTask(task);
+  const canceled =
+    task.status === "canceled" ||
+    Boolean(task.deletedAt) ||
+    outcome === "canceled" ||
+    outcome === "closed";
+  if (canceled && !task.approvedHash) return false;
+  const db = createScopedDb(userId);
+  const attachments = await db.listTaskAttachments(task.id);
+  if (attachments.length > 0) return false;
+  const messages = await db.listMessages();
+  if (messages.some((row) => row.taskId === task.id && row.tainted === true)) {
+    return false;
+  }
+  return true;
+}
+
 export async function writeTaskRetro(input: {
   userId: string;
   taskId: string;
   outcome: TaskRetroOutcome;
 }): Promise<{ wentWell: string; rememberNext: string }> {
+  retroWriteCalls += 1;
+  const delayMs = Number(process.env.BUSYBOY_RETRO_WRITE_DELAY_MS ?? "");
+  if (Number.isFinite(delayMs) && delayMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
   const db = createScopedDb(input.userId);
   const task = await db.getTask(input.taskId);
   if (!task) throw new Error("Task not found");
@@ -317,7 +360,14 @@ export async function ensureTaskRetro(input: {
       return null;
     }
   }
+  const claimed = await db.claimTaskRetroGeneration(task.id, TASK_RETRO_CLAIM_TTL_MS);
+  if (!claimed) {
+    const raced = await db.getRetroByTaskId(task.id);
+    return raced ? asTaskRetro(raced) : null;
+  }
   try {
+    const existingAfterClaim = await db.getRetroByTaskId(task.id);
+    if (existingAfterClaim) return asTaskRetro(existingAfterClaim);
     const copy = await writeTaskRetro({
       userId: input.userId,
       taskId: task.id,
@@ -336,28 +386,32 @@ export async function ensureTaskRetro(input: {
     });
     if (!recorded.created) return recorded.retro;
     const retro = recorded.retro;
-    await db.insertMemory({
-      scope: task.projectId ? "project" : "global",
-      projectId: task.projectId,
-      content: redactSecrets(
-        `Retro (${outcome}): ${copy.wentWell} Remember: ${copy.rememberNext}`,
-      ),
-    });
-    if (task.projectId) {
-      const { ingestTaskRetro } = await import("./agent/project-agent");
-      await ingestTaskRetro(input.userId, task.id, {
-        summary: copy.wentWell,
-        learnings: [copy.rememberNext],
-        outcome,
-        prUrl: task.prUrl,
-        merged: outcome === "merged",
+    if (await retroLessonsMayPromote(input.userId, task)) {
+      await db.insertMemory({
+        scope: task.projectId ? "project" : "global",
+        projectId: task.projectId,
+        content: redactSecrets(
+          `Retro (${outcome}): ${copy.wentWell} Remember: ${copy.rememberNext}`,
+        ),
       });
+      if (task.projectId) {
+        const { ingestTaskRetro } = await import("./agent/project-agent");
+        await ingestTaskRetro(input.userId, task.id, {
+          summary: copy.wentWell,
+          learnings: [copy.rememberNext],
+          outcome,
+          prUrl: task.prUrl,
+          merged: outcome === "merged",
+        });
+      }
     }
     await db.updateTask(task.id, { loopPhase: "retro" });
     return retro;
   } catch (error) {
     console.error("[busyboy] Task retro failed", errorText(error));
     return (await db.getRetroByTaskId(task.id).then((row) => (row ? asTaskRetro(row) : null)));
+  } finally {
+    await db.releaseTaskRetroClaim(task.id);
   }
 }
 

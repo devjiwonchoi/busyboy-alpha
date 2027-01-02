@@ -438,6 +438,19 @@ export const TASK_RETROS_INDEX_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS task_retros_task_id_uidx ON task_retros(task_id)`,
 ] as const;
 
+export const TASK_RETRO_CLAIMS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS task_retro_claims (
+  task_id text PRIMARY KEY,
+  user_id text NOT NULL,
+  claimed_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+)`;
+
+export const TASK_RETRO_CLAIMS_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS task_retro_claims_user_id_idx ON task_retro_claims(user_id)`,
+  `CREATE INDEX IF NOT EXISTS task_retro_claims_expires_at_idx ON task_retro_claims(expires_at)`,
+] as const;
+
 export const PROJECT_MODEL_SQL = [
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'workspace'`,
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
