@@ -139,13 +139,11 @@ export async function getSharedCreditStatus(userId: string): Promise<SharedCredi
   if (isOwnerEmail(email)) {
     return { applies: false, spentUsd: settledUsd, capUsd, blocked: false };
   }
-  const { activeOwnerGatewayReservedUsd } = await import("./owner-gateway-budget");
-  const spentUsd = settledUsd + (await activeOwnerGatewayReservedUsd(userId));
   return {
     applies: true,
-    spentUsd,
+    spentUsd: settledUsd,
     capUsd,
-    blocked: spentUsd >= capUsd,
+    blocked: settledUsd >= capUsd,
   };
 }
 

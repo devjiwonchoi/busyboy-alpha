@@ -204,14 +204,18 @@ export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
           const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
           const {
-            boundOwnerGatewayCallArgs,
+            applyOwnerGatewayCallPlan,
+            planOwnerGatewayCall,
             releaseOwnerGatewayReservation,
             reserveOwnerGatewayBudgetForCurrentCall,
           } = await import("../owner-gateway-budget");
           await prepareOwnerGatewayFunding();
           await assertSharedCreditForCurrentCall();
-          const reservationId = await reserveOwnerGatewayBudgetForCurrentCall();
-          const callArgs = reservationId ? boundOwnerGatewayCallArgs(args) : args;
+          const plan = await planOwnerGatewayCall(args);
+          const reservationId = plan
+            ? await reserveOwnerGatewayBudgetForCurrentCall(plan.reservationUsd)
+            : null;
+          const callArgs = applyOwnerGatewayCallPlan(args, plan);
           try {
             const result = await value.apply(target, callArgs);
             const { captureGatewayUsageAttribution, recordGatewayModelCall } =
@@ -241,14 +245,18 @@ export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
           const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
           const {
-            boundOwnerGatewayCallArgs,
+            applyOwnerGatewayCallPlan,
+            planOwnerGatewayCall,
             releaseOwnerGatewayReservation,
             reserveOwnerGatewayBudgetForCurrentCall,
           } = await import("../owner-gateway-budget");
           await prepareOwnerGatewayFunding();
           await assertSharedCreditForCurrentCall();
-          const reservationId = await reserveOwnerGatewayBudgetForCurrentCall();
-          const callArgs = reservationId ? boundOwnerGatewayCallArgs(args) : args;
+          const plan = await planOwnerGatewayCall(args);
+          const reservationId = plan
+            ? await reserveOwnerGatewayBudgetForCurrentCall(plan.reservationUsd)
+            : null;
+          const callArgs = applyOwnerGatewayCallPlan(args, plan);
           try {
             const result = await value.apply(target, callArgs);
             const { captureGatewayUsageAttribution } = await import("../usage");

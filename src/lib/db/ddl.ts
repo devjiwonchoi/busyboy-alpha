@@ -805,6 +805,7 @@ export const OWNER_GATEWAY_BUDGET_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS owner_gateway_budget (
   id text PRIMARY KEY,
   spent_usd double precision NOT NULL DEFAULT 0,
+  reserved_usd double precision NOT NULL DEFAULT 0,
   recorded_usd double precision NOT NULL DEFAULT 0,
   gateway_delta_usd double precision NOT NULL DEFAULT 0,
   baseline_total_used double precision,
@@ -835,3 +836,62 @@ CREATE TABLE IF NOT EXISTS owner_gateway_reservations (
 export const OWNER_GATEWAY_RESERVATIONS_INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS owner_gateway_reservations_expires_at_idx
 ON owner_gateway_reservations (expires_at)`;
+
+export const OWNER_GATEWAY_BUDGET_RESERVED_SQL = `
+ALTER TABLE owner_gateway_budget
+ADD COLUMN IF NOT EXISTS reserved_usd double precision NOT NULL DEFAULT 0`;
+
+export const OWNER_GATEWAY_USER_BUDGET_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS owner_gateway_user_budget (
+  user_id text PRIMARY KEY,
+  spent_usd double precision NOT NULL DEFAULT 0,
+  reserved_usd double precision NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const OWNER_GATEWAY_RESERVE_FUNCTION_SQL = `
+CREATE OR REPLACE FUNCTION reserve_owner_gateway_budget(
+  reservation_id text,
+  caller_id text,
+  amount double precision,
+  applies_user_cap boolean,
+  aggregate_cap double precision,
+  user_cap double precision,
+  expires_at timestamptz
+) RETURNS text
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF applies_user_cap THEN
+    UPDATE owner_gateway_user_budget
+    SET reserved_usd = reserved_usd + amount,
+        updated_at = now()
+    WHERE user_id = caller_id
+      AND spent_usd + reserved_usd + amount <= user_cap;
+    IF NOT FOUND THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+
+  UPDATE owner_gateway_budget
+  SET reserved_usd = reserved_usd + amount
+  WHERE id = 'owner'
+    AND spent_usd + reserved_usd + amount <= aggregate_cap;
+  IF NOT FOUND THEN
+    IF applies_user_cap THEN
+      UPDATE owner_gateway_user_budget
+      SET reserved_usd = greatest(0, reserved_usd - amount),
+          updated_at = now()
+      WHERE user_id = caller_id;
+    END IF;
+    RETURN NULL;
+  END IF;
+
+  INSERT INTO owner_gateway_reservations (
+    id, user_id, reserved_usd, applies_user_cap, expires_at
+  ) VALUES (
+    reservation_id, caller_id, amount, applies_user_cap, expires_at
+  );
+  RETURN reservation_id;
+END;
+$$`;

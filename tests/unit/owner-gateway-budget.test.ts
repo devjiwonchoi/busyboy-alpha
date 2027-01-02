@@ -64,10 +64,10 @@ describe("owner gateway budget", () => {
     delete process.env.BUSYBOY_OWNER_EMAIL;
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
-    delete process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_MIN_RESERVE_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_MAX_OUTPUT_TOKENS;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET;
-    process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD = "0.01";
     await insertUser("tester", "tester@example.com");
     await insertUser("guest", "guest@example.com");
   });
@@ -80,7 +80,8 @@ describe("owner gateway budget", () => {
     setGatewayCreditsFetchForTests(undefined);
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
-    delete process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_MIN_RESERVE_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_MAX_OUTPUT_TOKENS;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET;
   });
@@ -378,7 +379,6 @@ describe("owner gateway budget", () => {
 
   it("keeps concurrent reservations from exceeding the aggregate cap", async () => {
     process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "1";
-    process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD = "0.6";
     await saveUserAiGatewayApiKey("tester", OWNER_KEY);
     await recordUsage({
       userId: "guest",
@@ -393,7 +393,7 @@ describe("owner gateway budget", () => {
     const attempts = await Promise.allSettled(
       [0, 1, 2].map(() =>
         runWithUsageContext({ userId: "guest", role: "main" }, () =>
-          runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall()),
+          runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall(0.6)),
         ),
       ),
     );
@@ -415,7 +415,6 @@ describe("owner gateway budget", () => {
 
   it("drops a stale reservation so a crashed call does not hold the cap", async () => {
     process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "1";
-    process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD = "0.6";
     await saveUserAiGatewayApiKey("tester", OWNER_KEY);
     const db = await getDb();
     await db.execute(
@@ -427,25 +426,79 @@ describe("owner gateway budget", () => {
         )
       `,
     );
+    await db.execute(
+      (await import("drizzle-orm")).sql`
+        UPDATE owner_gateway_budget SET reserved_usd = 0.6 WHERE id = 'owner'
+      `,
+    );
+    await db.execute(
+      (await import("drizzle-orm")).sql`
+        INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd)
+        VALUES ('guest', 0, 0.6)
+      `,
+    );
 
     const reservationId = await runWithUsageContext({ userId: "guest", role: "main" }, () =>
-      runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall()),
+      runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall(0.6)),
     );
     expect(reservationId).toBeTruthy();
     expect(await activeOwnerGatewayReservedUsd()).toBeCloseTo(0.6, 8);
     await releaseOwnerGatewayReservation(reservationId);
   });
 
-  it("bounds owner-funded output tokens before the model call", async () => {
-    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "5";
+  it("bounds keyless output tokens and leaves the owner's own limit alone", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "300";
     await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    const seen: Array<number | undefined> = [];
+    const model = wrapModelWithSharedCreditCap(
+      {
+        specificationVersion: "v4",
+        provider: "gateway",
+        modelId: "vercel/auto",
+        async doGenerate(options: { prompt?: string; maxOutputTokens?: number }) {
+          seen.push(options.maxOutputTokens);
+          return { content: [], finishReason: "stop", usage: {}, warnings: [] };
+        },
+      },
+      "vercel/auto",
+    );
+
+    await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () => model.doGenerate({ prompt: "hello" })),
+    );
+    await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () =>
+        model.doGenerate({ prompt: "hello", maxOutputTokens: 64_000 }),
+      ),
+    );
+    await runWithUsageContext({ userId: "tester", role: "main" }, () =>
+      runWithUserGatewayKey("tester", () => model.doGenerate({ prompt: "write the patch" })),
+    );
+    expect(seen[0]).toBe(32_000);
+    expect(seen[1]).toBe(64_000);
+    expect(seen[2]).toBeUndefined();
+    expect(await activeOwnerGatewayReservedUsd()).toBe(0);
+  });
+
+  it("lets a keyless user near the $5 cap continue with a smaller hold", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "300";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 4.1,
+      creditSource: "owner",
+    });
     let seenMax: number | undefined;
     const model = wrapModelWithSharedCreditCap(
       {
         specificationVersion: "v4",
         provider: "gateway",
         modelId: "vercel/auto",
-        async doGenerate(options: { maxOutputTokens?: number }) {
+        async doGenerate(options: { prompt?: string; maxOutputTokens?: number }) {
           seenMax = options.maxOutputTokens;
           return { content: [], finishReason: "stop", usage: {}, warnings: [] };
         },
@@ -454,9 +507,67 @@ describe("owner gateway budget", () => {
     );
 
     await runWithUsageContext({ userId: "guest", role: "main" }, () =>
-      runWithUserGatewayKey("guest", () => model.doGenerate({})),
+      runWithUserGatewayKey("guest", () => model.doGenerate({ prompt: "short" })),
     );
-    expect(seenMax).toBe(4000);
-    expect(await activeOwnerGatewayReservedUsd()).toBe(0);
+    expect(seenMax).toBeGreaterThan(0);
+    expect(seenMax).toBeLessThanOrEqual(32_000);
+    expect((await getSharedCreditStatus("guest")).spentUsd).toBeCloseTo(4.1, 8);
+  });
+
+  it("keeps displayed shared-credit spend settled while a reservation is held", async () => {
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 1.25,
+      creditSource: "owner",
+    });
+    const reservationId = await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall(0.4)),
+    );
+    expect(reservationId).toBeTruthy();
+    expect(await activeOwnerGatewayReservedUsd("guest")).toBeCloseTo(0.4, 8);
+    expect((await getSharedCreditStatus("guest")).spentUsd).toBeCloseTo(1.25, 8);
+    await releaseOwnerGatewayReservation(reservationId);
+  });
+
+  it("clamps a keyless output ceiling to the remaining budget", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "300";
+    process.env.BUSYBOY_SHARED_CREDIT_CAP_USD = "5";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 4.9,
+      creditSource: "owner",
+    });
+    let seenMax = 0;
+    const model = wrapModelWithSharedCreditCap(
+      {
+        specificationVersion: "v4",
+        provider: "gateway",
+        modelId: "vercel/auto",
+        async doGenerate(options: { prompt?: string; maxOutputTokens?: number }) {
+          seenMax = options.maxOutputTokens ?? 0;
+          return { content: [], finishReason: "stop", usage: {}, warnings: [] };
+        },
+      },
+      "vercel/auto",
+    );
+
+    await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () =>
+        model.doGenerate({ prompt: "short", maxOutputTokens: 32_000 }),
+      ),
+    );
+    expect(seenMax).toBeGreaterThan(0);
+    expect(seenMax).toBeLessThan(32_000);
+    delete process.env.BUSYBOY_SHARED_CREDIT_CAP_USD;
   });
 });

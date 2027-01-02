@@ -41,7 +41,10 @@ type DifficultyDecision = {
   usage: { inputTokens?: number; outputTokens?: number };
 };
 
-type DifficultyDecisionInvoker = (prompt: string) => Promise<DifficultyDecision>;
+type DifficultyDecisionInvoker = (
+  prompt: string,
+  maxOutputTokens?: number | null,
+) => Promise<DifficultyDecision>;
 
 const raterState = globalThis as unknown as {
   busyboyDifficultyRater?: DifficultyRater;
@@ -52,13 +55,15 @@ export function setDifficultyRaterForTests(rater: DifficultyRater | undefined): 
   raterState.busyboyDifficultyRater = rater;
 }
 
-async function invokeDifficultyDecision(prompt: string): Promise<DifficultyDecision> {
+async function invokeDifficultyDecision(
+  prompt: string,
+  maxOutputTokens?: number | null,
+): Promise<DifficultyDecision> {
   const { getGatewayProvider } = await import("./agent/gateway-provider");
-  const { ownerGatewayMaxOutputTokens } = await import("./owner-gateway-budget");
   return experimental_decide({
     model: getGatewayProvider().decisionModel("vercel/decision"),
     state: prompt,
-    maxOutputTokens: ownerGatewayMaxOutputTokens(),
+    ...(maxOutputTokens ? { maxOutputTokens } : {}),
     questions: {
       tier: {
         type: "choice",
@@ -125,10 +130,10 @@ async function rateRequestTier(prompt: string): Promise<DifficultyTier> {
   const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
   const { withOwnerGatewayReservation } = await import("./owner-gateway-budget");
   await assertSharedCreditForCurrentCall();
-  return withOwnerGatewayReservation(async () => {
+  return withOwnerGatewayReservation(async (maxOutputTokens) => {
     const result = await (
       raterState.busyboyDifficultyDecision ?? invokeDifficultyDecision
-    )(prompt);
+    )(prompt, maxOutputTokens);
     const choice = result.answers.tier.choice;
     const context = getUsageContext();
     const userId = context?.userId?.trim();
@@ -161,7 +166,7 @@ async function rateRequestTier(prompt: string): Promise<DifficultyTier> {
       }
     }
     return choice;
-  });
+  }, [{ prompt }]);
 }
 
 export async function resolveDifficultyRoutedModel(input: {

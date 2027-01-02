@@ -15,8 +15,10 @@ import { getUsageContext } from "./usage-context";
 
 export const DEFAULT_OWNER_GATEWAY_CAP_USD = 300;
 export const DEFAULT_OWNER_GATEWAY_ALERT_USD = 100;
-export const DEFAULT_OWNER_GATEWAY_RESERVE_USD = 1;
-export const DEFAULT_OWNER_GATEWAY_MAX_OUTPUT_TOKENS = 4000;
+export const DEFAULT_OWNER_GATEWAY_MIN_RESERVE_USD = 0.01;
+export const DEFAULT_OWNER_GATEWAY_MAX_OUTPUT_TOKENS = 32_000;
+export const DEFAULT_OWNER_GATEWAY_INPUT_USD_PER_TOKEN = 0.00001;
+export const DEFAULT_OWNER_GATEWAY_OUTPUT_USD_PER_TOKEN = 0.00005;
 export const OWNER_GATEWAY_RESERVATION_TTL_MS = 15 * 60_000;
 export const OWNER_GATEWAY_BUDGET_ID = "owner";
 
@@ -68,8 +70,12 @@ export function ownerGatewayAlertUsd(): number {
   return readUsdEnv("BUSYBOY_OWNER_GATEWAY_ALERT_USD", DEFAULT_OWNER_GATEWAY_ALERT_USD);
 }
 
-export function ownerGatewayReserveUsd(): number {
-  return readUsdEnv("BUSYBOY_OWNER_GATEWAY_RESERVE_USD", DEFAULT_OWNER_GATEWAY_RESERVE_USD);
+export function ownerGatewayMinReserveUsd(): number {
+  const minimum = readUsdEnv(
+    "BUSYBOY_OWNER_GATEWAY_MIN_RESERVE_USD",
+    DEFAULT_OWNER_GATEWAY_MIN_RESERVE_USD,
+  );
+  return minimum > 0 ? minimum : DEFAULT_OWNER_GATEWAY_MIN_RESERVE_USD;
 }
 
 export function ownerGatewayMaxOutputTokens(): number {
@@ -78,6 +84,22 @@ export function ownerGatewayMaxOutputTokens(): number {
   const parsed = Number(raw);
   if (Number.isFinite(parsed) && parsed >= 1) return Math.floor(parsed);
   return DEFAULT_OWNER_GATEWAY_MAX_OUTPUT_TOKENS;
+}
+
+export function ownerGatewayInputUsdPerToken(): number {
+  const price = readUsdEnv(
+    "BUSYBOY_OWNER_GATEWAY_INPUT_USD_PER_TOKEN",
+    DEFAULT_OWNER_GATEWAY_INPUT_USD_PER_TOKEN,
+  );
+  return price > 0 ? price : DEFAULT_OWNER_GATEWAY_INPUT_USD_PER_TOKEN;
+}
+
+export function ownerGatewayOutputUsdPerToken(): number {
+  const price = readUsdEnv(
+    "BUSYBOY_OWNER_GATEWAY_OUTPUT_USD_PER_TOKEN",
+    DEFAULT_OWNER_GATEWAY_OUTPUT_USD_PER_TOKEN,
+  );
+  return price > 0 ? price : DEFAULT_OWNER_GATEWAY_OUTPUT_USD_PER_TOKEN;
 }
 
 type CreditsCache = {
@@ -416,8 +438,31 @@ function executeRows(result: unknown): Array<Record<string, unknown>> {
 export async function expireStaleOwnerGatewayReservations(now = new Date()): Promise<void> {
   const db = await getDb();
   await db.execute(sql`
-    DELETE FROM owner_gateway_reservations
-    WHERE expires_at <= ${now}
+    WITH expired AS (
+      DELETE FROM owner_gateway_reservations
+      WHERE expires_at <= ${now}
+      RETURNING user_id, reserved_usd, applies_user_cap
+    ),
+    aggregate_release AS (
+      UPDATE owner_gateway_budget
+      SET reserved_usd = greatest(
+        0,
+        reserved_usd - coalesce((SELECT sum(reserved_usd) FROM expired), 0)
+      )
+      WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
+      RETURNING id
+    )
+    UPDATE owner_gateway_user_budget AS held
+    SET reserved_usd = greatest(0, held.reserved_usd - expired_users.total),
+        updated_at = now()
+    FROM (
+      SELECT user_id, sum(reserved_usd) AS total
+      FROM expired
+      WHERE applies_user_cap = true
+      GROUP BY user_id
+    ) AS expired_users
+    WHERE held.user_id = expired_users.user_id
+      AND EXISTS (SELECT 1 FROM aggregate_release)
   `);
 }
 
@@ -426,16 +471,14 @@ export async function activeOwnerGatewayReservedUsd(userId?: string): Promise<nu
   const db = await getDb();
   const result = userId
     ? await db.execute(sql`
-        SELECT coalesce(sum(reserved_usd), 0) AS reserved
-        FROM owner_gateway_reservations
-        WHERE expires_at > now()
-          AND applies_user_cap = true
-          AND user_id = ${userId}
+        SELECT reserved_usd AS reserved
+        FROM owner_gateway_user_budget
+        WHERE user_id = ${userId}
       `)
     : await db.execute(sql`
-        SELECT coalesce(sum(reserved_usd), 0) AS reserved
-        FROM owner_gateway_reservations
-        WHERE expires_at > now()
+        SELECT reserved_usd AS reserved
+        FROM owner_gateway_budget
+        WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
       `);
   return asUsd(executeRows(result)[0]?.reserved);
 }
@@ -447,7 +490,148 @@ async function currentUserCapApplies(userId: string): Promise<boolean> {
   return status.applies;
 }
 
-export async function reserveOwnerGatewayBudgetForCurrentCall(): Promise<string | null> {
+async function syncOwnerGatewayUserSpend(userId: string, spentUsd: number): Promise<void> {
+  if (!userId) return;
+  const db = await getDb();
+  await db.execute(sql`
+    INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd, updated_at)
+    VALUES (${userId}, ${spentUsd}, 0, now())
+    ON CONFLICT (user_id) DO UPDATE
+    SET spent_usd = greatest(owner_gateway_user_budget.spent_usd, excluded.spent_usd),
+        updated_at = now()
+  `);
+}
+
+function estimateInputTokens(value: unknown): number {
+  if (value == null) return 1;
+  if (typeof value === "string") return Math.max(1, Math.ceil(value.length / 4));
+  try {
+    return Math.max(1, Math.ceil(JSON.stringify(value).length / 4));
+  } catch {
+    return 1;
+  }
+}
+
+function callInputTokens(args: unknown[]): number {
+  const options = args[0];
+  if (!options || typeof options !== "object") return 1;
+  const record = options as { prompt?: unknown; messages?: unknown; input?: unknown };
+  return estimateInputTokens(record.prompt ?? record.messages ?? record.input ?? options);
+}
+
+function explicitOutputTokens(args: unknown[]): number | null {
+  const options = args[0];
+  if (!options || typeof options !== "object") return null;
+  const current = (options as { maxOutputTokens?: unknown }).maxOutputTokens;
+  if (typeof current === "number" && Number.isFinite(current) && current > 0) {
+    return Math.floor(current);
+  }
+  return null;
+}
+
+function reservationUsd(inputTokens: number, outputTokens: number): number {
+  const estimate =
+    inputTokens * ownerGatewayInputUsdPerToken() +
+    outputTokens * ownerGatewayOutputUsdPerToken();
+  return Math.max(ownerGatewayMinReserveUsd(), estimate);
+}
+
+function affordableOutputTokens(remainingUsd: number, inputTokens: number): number {
+  const inputCost = inputTokens * ownerGatewayInputUsdPerToken();
+  const leftover = remainingUsd - inputCost;
+  if (leftover <= 0) return 0;
+  return Math.max(0, Math.floor(leftover / ownerGatewayOutputUsdPerToken()));
+}
+
+export type OwnerGatewayCallPlan = {
+  reservationUsd: number;
+  maxOutputTokens: number | null;
+  clampOutput: boolean;
+};
+
+export async function planOwnerGatewayCall(args: unknown[]): Promise<OwnerGatewayCallPlan | null> {
+  await prepareOwnerGatewayFunding();
+  if (!(await callUsesOwnerGatewayKey())) return null;
+
+  let snapshot: OwnerGatewaySpendSnapshot;
+  try {
+    snapshot = await refreshOwnerGatewaySpend();
+  } catch (error) {
+    console.error("[busyboy] Failed to read owner gateway spend", error);
+    throw new OwnerGatewayBudgetError(ownerGatewayCapUsd(), ownerGatewayCapUsd());
+  }
+  void deliverOwnerGatewaySpendAlerts(snapshot);
+  await expireStaleOwnerGatewayReservations();
+
+  const userId =
+    getUsageContext()?.userId?.trim() || getCapturedUserGatewayUserId()?.trim() || "";
+  const appliesUserCap = await currentUserCapApplies(userId);
+  const { sharedCreditSpendUsd, sharedCreditCapUsd, SharedCreditCapError } = await import(
+    "./shared-credit"
+  );
+  const userSpent = appliesUserCap ? await sharedCreditSpendUsd(userId) : 0;
+  if (appliesUserCap) await syncOwnerGatewayUserSpend(userId, userSpent);
+  const userCap = appliesUserCap
+    ? sharedCreditCapUsd(
+        (await (await import("./db/scoped")).createScopedDb(userId).getUserSettings())
+          ?.sharedCreditCapUsd ?? null,
+      )
+    : 0;
+  const aggregateRemaining =
+    snapshot.capUsd - snapshot.spentUsd - (await activeOwnerGatewayReservedUsd());
+  const userRemaining = appliesUserCap
+    ? userCap - userSpent - (await activeOwnerGatewayReservedUsd(userId))
+    : aggregateRemaining;
+  const remaining = Math.min(aggregateRemaining, userRemaining);
+  const minimum = ownerGatewayMinReserveUsd();
+  if (remaining < minimum) {
+    if (aggregateRemaining < minimum) {
+      throw new OwnerGatewayBudgetError(snapshot.capUsd, snapshot.spentUsd);
+    }
+    throw new SharedCreditCapError(userCap);
+  }
+
+  const inputTokens = callInputTokens(args);
+  const explicit = explicitOutputTokens(args);
+  const keylessCeiling = ownerGatewayMaxOutputTokens();
+  if (!appliesUserCap) {
+    const outputTokens = explicit ?? keylessCeiling;
+    return {
+      reservationUsd: Math.min(remaining, reservationUsd(inputTokens, outputTokens)),
+      maxOutputTokens: explicit,
+      clampOutput: false,
+    };
+  }
+
+  const affordable = affordableOutputTokens(remaining, inputTokens);
+  if (affordable < 1) {
+    if (aggregateRemaining < minimum) {
+      throw new OwnerGatewayBudgetError(snapshot.capUsd, snapshot.spentUsd);
+    }
+    throw new SharedCreditCapError(userCap);
+  }
+  const requested = explicit ?? keylessCeiling;
+  const ceiling = Math.min(requested, affordable);
+  return {
+    reservationUsd: Math.min(remaining, reservationUsd(inputTokens, ceiling)),
+    maxOutputTokens: ceiling,
+    clampOutput: true,
+  };
+}
+
+export function applyOwnerGatewayCallPlan(args: unknown[], plan: OwnerGatewayCallPlan | null): unknown[] {
+  if (!plan?.clampOutput || plan.maxOutputTokens == null) return args;
+  const options = args[0];
+  if (!options || typeof options !== "object") return args;
+  return [
+    { ...(options as Record<string, unknown>), maxOutputTokens: plan.maxOutputTokens },
+    ...args.slice(1),
+  ];
+}
+
+export async function reserveOwnerGatewayBudgetForCurrentCall(
+  amountUsd = ownerGatewayMinReserveUsd(),
+): Promise<string | null> {
   await prepareOwnerGatewayFunding();
   if (!(await callUsesOwnerGatewayKey())) return null;
 
@@ -467,52 +651,39 @@ export async function reserveOwnerGatewayBudgetForCurrentCall(): Promise<string 
     "./shared-credit"
   );
   const userSpent = appliesUserCap ? await sharedCreditSpendUsd(userId) : 0;
+  if (appliesUserCap) await syncOwnerGatewayUserSpend(userId, userSpent);
   const userCap = appliesUserCap
     ? sharedCreditCapUsd(
         (await (await import("./db/scoped")).createScopedDb(userId).getUserSettings())
           ?.sharedCreditCapUsd ?? null,
       )
     : 0;
-  const amount = ownerGatewayReserveUsd();
+  const amount = Math.max(ownerGatewayMinReserveUsd(), amountUsd);
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + OWNER_GATEWAY_RESERVATION_TTL_MS);
   await expireStaleOwnerGatewayReservations();
+  if (appliesUserCap) {
+    const db = await getDb();
+    await db.execute(sql`
+      INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd, updated_at)
+      VALUES (${userId}, ${userSpent}, 0, now())
+      ON CONFLICT (user_id) DO NOTHING
+    `);
+  }
   const db = await getDb();
   const inserted = await db.execute(sql`
-    WITH locked AS (
-      UPDATE owner_gateway_budget
-      SET updated_at = now()
-      WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
-      RETURNING spent_usd
-    )
-    INSERT INTO owner_gateway_reservations (
-      id, user_id, reserved_usd, applies_user_cap, expires_at
-    )
-    SELECT
+    SELECT reserve_owner_gateway_budget(
       ${id},
       ${userId},
       ${amount},
       ${appliesUserCap},
+      ${snapshot.capUsd},
+      ${userCap},
       ${expiresAt}
-    FROM locked
-    WHERE locked.spent_usd + coalesce((
-      SELECT sum(reserved_usd)
-      FROM owner_gateway_reservations
-      WHERE expires_at > now()
-    ), 0) + ${amount} <= ${snapshot.capUsd}
-    AND (
-      ${appliesUserCap} = false
-      OR ${userSpent} + coalesce((
-        SELECT sum(reserved_usd)
-        FROM owner_gateway_reservations
-        WHERE expires_at > now()
-          AND applies_user_cap = true
-          AND user_id = ${userId}
-      ), 0) + ${amount} <= ${userCap}
-    )
-    RETURNING id
+    ) AS id
   `);
-  if (executeRows(inserted).length === 0) {
+  const reservedId = executeRows(inserted)[0]?.id;
+  if (typeof reservedId !== "string" || !reservedId) {
     const reserved = await activeOwnerGatewayReservedUsd();
     if (snapshot.spentUsd + reserved + amount > snapshot.capUsd) {
       throw new OwnerGatewayBudgetError(snapshot.capUsd, snapshot.spentUsd + reserved);
@@ -528,32 +699,49 @@ export async function releaseOwnerGatewayReservation(id: string | null | undefin
   try {
     const db = await getDb();
     await db.execute(sql`
-      DELETE FROM owner_gateway_reservations
-      WHERE id = ${reservationId}
+      WITH released AS (
+        DELETE FROM owner_gateway_reservations
+        WHERE id = ${reservationId}
+        RETURNING user_id, reserved_usd, applies_user_cap
+      ),
+      aggregate_release AS (
+        UPDATE owner_gateway_budget
+        SET reserved_usd = greatest(
+          0,
+          reserved_usd - coalesce((SELECT reserved_usd FROM released), 0)
+        )
+        WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
+          AND EXISTS (SELECT 1 FROM released)
+        RETURNING id
+      )
+      UPDATE owner_gateway_user_budget
+      SET reserved_usd = greatest(
+            0,
+            reserved_usd - coalesce((SELECT reserved_usd FROM released), 0)
+          ),
+          updated_at = now()
+      WHERE user_id = (SELECT user_id FROM released)
+        AND (SELECT applies_user_cap FROM released) = true
+        AND EXISTS (SELECT 1 FROM aggregate_release)
     `);
   } catch (error) {
     console.error("[busyboy] Failed to release owner gateway reservation", error);
   }
 }
 
-export async function withOwnerGatewayReservation<T>(work: () => Promise<T>): Promise<T> {
-  const reservationId = await reserveOwnerGatewayBudgetForCurrentCall();
+export async function withOwnerGatewayReservation<T>(
+  work: (maxOutputTokens: number | null) => Promise<T>,
+  args: unknown[] = [],
+): Promise<T> {
+  const plan = await planOwnerGatewayCall(args);
+  const reservationId = plan
+    ? await reserveOwnerGatewayBudgetForCurrentCall(plan.reservationUsd)
+    : null;
   try {
-    return await work();
+    return await work(plan?.clampOutput ? plan.maxOutputTokens : null);
   } finally {
     await releaseOwnerGatewayReservation(reservationId);
   }
-}
-
-export function boundOwnerGatewayCallArgs(args: unknown[]): unknown[] {
-  const options = args[0];
-  if (!options || typeof options !== "object") return args;
-  const bound = ownerGatewayMaxOutputTokens();
-  const current = (options as { maxOutputTokens?: unknown }).maxOutputTokens;
-  if (typeof current === "number" && Number.isFinite(current) && current > 0 && current <= bound) {
-    return args;
-  }
-  return [{ ...(options as Record<string, unknown>), maxOutputTokens: bound }, ...args.slice(1)];
 }
 
 export async function assertOwnerGatewayBudgetForCurrentCall(): Promise<void> {
@@ -577,6 +765,12 @@ export async function noteOwnerGatewaySpendRecorded(): Promise<void> {
   try {
     if (!getCachedOwnerGatewayApiKey()) return;
     const snapshot = await refreshOwnerGatewaySpend();
+    const userId =
+      getUsageContext()?.userId?.trim() || getCapturedUserGatewayUserId()?.trim() || "";
+    if (userId && (await currentUserCapApplies(userId))) {
+      const { sharedCreditSpendUsd } = await import("./shared-credit");
+      await syncOwnerGatewayUserSpend(userId, await sharedCreditSpendUsd(userId));
+    }
     void deliverOwnerGatewaySpendAlerts(snapshot);
   } catch (error) {
     console.error("[busyboy] Failed to refresh owner gateway spend", error);

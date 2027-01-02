@@ -553,6 +553,7 @@ export const userSettings = pgTable("user_settings", {
 export const ownerGatewayBudget = pgTable("owner_gateway_budget", {
   id: text("id").primaryKey(),
   spentUsd: doublePrecision("spent_usd").notNull().default(0),
+  reservedUsd: doublePrecision("reserved_usd").notNull().default(0),
   recordedUsd: doublePrecision("recorded_usd").notNull().default(0),
   gatewayDeltaUsd: doublePrecision("gateway_delta_usd").notNull().default(0),
   baselineTotalUsed: doublePrecision("baseline_total_used"),
@@ -578,6 +579,13 @@ export const ownerGatewayReservations = pgTable(
   },
   (table) => [index("owner_gateway_reservations_expires_at_idx").on(table.expiresAt)],
 );
+
+export const ownerGatewayUserBudget = pgTable("owner_gateway_user_budget", {
+  userId: text("user_id").primaryKey(),
+  spentUsd: doublePrecision("spent_usd").notNull().default(0),
+  reservedUsd: doublePrecision("reserved_usd").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const pushSubscriptions = pgTable(
   "push_subscriptions",
