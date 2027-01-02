@@ -16,13 +16,24 @@ export type GatewayCreditRecovery = {
   creditSource: "shared" | "user";
 };
 
-export function gatewayCreditRecovery(hasOwnKey: boolean): GatewayCreditRecovery {
+export function gatewayCreditRecovery(
+  hasOwnKey: boolean,
+  isOwner = false,
+): GatewayCreditRecovery {
   if (hasOwnKey) {
     return {
       message: USER_GATEWAY_EMPTY_MESSAGE,
       href: USER_GATEWAY_TOPUP_HREF,
       label: USER_GATEWAY_TOPUP_LABEL,
       creditSource: "user",
+    };
+  }
+  if (isOwner) {
+    return {
+      message: SHARED_GATEWAY_UNAVAILABLE_MESSAGE,
+      href: USER_GATEWAY_TOPUP_HREF,
+      label: USER_GATEWAY_TOPUP_LABEL,
+      creditSource: "shared",
     };
   }
   return {

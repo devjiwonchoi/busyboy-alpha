@@ -92,6 +92,29 @@ describe("gateway 402 insufficient funds", () => {
     );
   });
 
+  it("gives the owner a top-up action when shared Gateway credit is empty", async () => {
+    await insertUser("tester", "tester@example.com");
+    const owner = createScopedDb("tester");
+    const message = await owner.insertMessage({
+      role: "user",
+      kind: "user",
+      content: `Hello ${FORCE_GATEWAY_402_MESSAGE}`,
+    });
+    await runMainRouter("tester", message.id);
+
+    const rows = await owner.listMainMessages();
+    const error = rows.find((row) => row.kind === "error");
+    expect(error?.content).toBe(SHARED_GATEWAY_UNAVAILABLE_MESSAGE);
+    expect(error?.payload).toMatchObject({
+      gatewayInsufficientFunds: true,
+      retryable: false,
+      creditSource: "shared",
+      recoveryHref: "https://vercel.com/dashboard",
+      recoveryLabel: "Top up AI Gateway",
+      statusCode: 402,
+    });
+  });
+
   it("tells a user with their own key to top up and does not notify the owner", async () => {
     await insertUser("tester", "tester@example.com");
     await insertUser("keyed", "keyed@example.com");

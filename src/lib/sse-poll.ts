@@ -21,3 +21,12 @@ export function sseStartSeq(input: {
   const latest = Number(input.latestSeq ?? 0);
   return Math.max(fromMessages, Number.isFinite(latest) ? latest : 0);
 }
+
+/** Keep only rows that belong to a previously snapshotted stream cursor. */
+export function messagesThroughSeq<T extends { seq?: number }>(
+  rows: T[],
+  latestSeq: number,
+): T[] {
+  if (!Number.isFinite(latestSeq) || latestSeq <= 0) return rows;
+  return rows.filter((row) => (row.seq ?? 0) <= latestSeq);
+}

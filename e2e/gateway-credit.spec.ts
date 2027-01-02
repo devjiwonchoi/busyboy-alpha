@@ -12,7 +12,7 @@ test.describe("gateway 402 recovery 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
 
     const notice = page.getByTestId("gateway-credit-notice");
-    await expect(notice).toBeVisible({ timeout: 45_000 });
+    await expect(notice).toBeVisible({ timeout: 8_000 });
     await expect(notice).toContainText(
       "BusyBoy's shared credit is unavailable right now",
     );
@@ -20,6 +20,12 @@ test.describe("gateway 402 recovery 390x844", () => {
     await expect(action).toBeVisible();
     await expect(action).toHaveText("Add your AI Gateway key");
     await expect(action).toHaveAttribute("href", "/settings#ai-gateway-key");
+    await expect(page.getByTestId("chat-history-error")).toHaveCount(0);
+    await expect(page.getByTestId("chat-history-retry")).toHaveCount(0);
+    await expect(page.getByText("Could not load chat")).toHaveCount(0);
+    await expect(
+      page.getByTestId("reply-status-row").filter({ hasText: "Working on it" }),
+    ).toHaveCount(0);
     await action.click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
