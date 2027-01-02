@@ -25,7 +25,7 @@ import { assertWithinBudget, WORKER_CAPS } from "./caps";
 import { getAgentProvider } from "./get-provider";
 import { runWithUserModels } from "./model-context";
 import { runTaskInSandbox, type SandboxRunInput } from "./sandbox-runner";
-import { CloudSandboxRunner, runLeasedTaskStep, withTaskLease } from "../runner";
+import { CloudSandboxRunner, isTaskStoppedError, runLeasedTaskStep, withTaskLease } from "../runner";
 import { retrievePublicWeb } from "./web-tools";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
@@ -829,7 +829,8 @@ async function runSandboxSubAgent(
           attachments,
           reuseExisting:
             !task.recoveryFreshSandbox &&
-            (publishTarget.reuseExisting || Boolean(task.headCommit)),
+            (publishTarget.reuseExisting ||
+              Boolean(task.headCommit && task.prUrl)),
           prNumber: publishTarget.prNumber,
         },
         checkpoint: {
@@ -1254,6 +1255,9 @@ export async function runSubAgent(
       }
       return result;
     } catch (error) {
+      if (isTaskStoppedError(error)) {
+        return "";
+      }
       await failRunningTask(userId, taskId, error);
       throw error;
     }

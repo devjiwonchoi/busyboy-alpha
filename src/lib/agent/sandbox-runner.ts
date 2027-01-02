@@ -612,8 +612,8 @@ export async function runTaskInSandbox(
     const detectedBase = usesRepo
       ? await detectBaseBranch(session, commandsRun)
       : "main";
-    const reuseExisting = Boolean(usesRepo && input.reuseExisting && input.targetBranch);
-    const branch = reuseExisting
+    let reuseExisting = Boolean(usesRepo && input.reuseExisting && input.targetBranch);
+    let branch = reuseExisting
       ? assertPublishableBranchName(input.targetBranch ?? "", {
           allowExisting: true,
           defaultBranch: detectedBase,
@@ -623,9 +623,14 @@ export async function runTaskInSandbox(
       await runGit(session, ["fetch", "origin", branch], commandsRun);
       const checkedOut = await runGit(session, ["checkout", branch], commandsRun);
       if (checkedOut.exitCode !== 0) {
-        throw new Error(
-          `Could not check out existing branch ${branch}: ${checkedOut.stderr || checkedOut.stdout}`,
-        );
+        if (input.prNumber) {
+          throw new Error(
+            `Could not check out existing branch ${branch}: ${checkedOut.stderr || checkedOut.stdout}`,
+          );
+        }
+        reuseExisting = false;
+        branch = assertSafeBranchName(sandboxBranchName(input.taskId));
+        await ensureWorkingBranch(session, branch, commandsRun);
       }
     } else if (usesRepo) {
       await ensureWorkingBranch(session, branch, commandsRun);

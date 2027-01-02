@@ -35,6 +35,10 @@ export async function startApprovedTask(userId: string, taskId: string) {
       await executeApprovedTask(userId, taskId);
     }
   } catch (error) {
+    const { isTaskStoppedError } = await import("../runner");
+    if (isTaskStoppedError(error)) {
+      return;
+    }
     await failIfStillRunning(userId, taskId, error);
     throw error;
   }

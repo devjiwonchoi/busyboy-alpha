@@ -74,6 +74,22 @@ async function persistCheckpoint(
   });
 }
 
+export class TaskStoppedError extends Error {
+  constructor(taskId: string, phase: "waiting" | "leasing") {
+    super(
+      phase === "waiting"
+        ? `Task ${taskId} stopped while waiting for a runner.`
+        : `Task ${taskId} stopped before a runner lease was acquired.`,
+    );
+    this.name = "TaskStoppedError";
+  }
+}
+
+export function isTaskStoppedError(error: unknown): boolean {
+  return error instanceof TaskStoppedError ||
+    (error instanceof Error && error.name === "TaskStoppedError");
+}
+
 async function waitForRunnableRoute(input: {
   userId: string;
   taskId: string;
@@ -83,7 +99,7 @@ async function waitForRunnableRoute(input: {
   for (;;) {
     const task = await db.getTask(input.taskId);
     if (!task || task.status !== "in_progress") {
-      throw new Error(`Task ${input.taskId} stopped while waiting for a runner.`);
+      throw new TaskStoppedError(input.taskId, "waiting");
     }
     await ensureCloudRunner(input.userId);
     const runners = (await db.listRunners()).map(asRunnerRecord);
@@ -128,7 +144,7 @@ async function acquireWhenFree(input: {
   for (;;) {
     const task = await db.getTask(input.taskId);
     if (!task || task.status !== "in_progress") {
-      throw new Error(`Task ${input.taskId} stopped before a runner lease was acquired.`);
+      throw new TaskStoppedError(input.taskId, "leasing");
     }
     await expireTaskLease({ userId: input.userId, taskId: input.taskId });
     const leased = await acquireTaskLease({

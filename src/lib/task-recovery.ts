@@ -303,6 +303,21 @@ export async function exhaustTaskRecovery(input: {
   if (task.status === "needs_you" && task.needsYouAction) return task;
   if (task.status !== "in_progress" && task.status !== "failed") return task;
 
+  const { isStaleSavedBranchFailure, resetStaleSavedBranch } = await import(
+    "./stale-branch"
+  );
+  if (isStaleSavedBranchFailure(input.error || task.loopError || task.result || "")) {
+    await resetStaleSavedBranch(input.userId, task.id);
+    await db.updateTask(task.id, {
+      status: "in_progress",
+      recoveryActive: false,
+      loopError: null,
+    });
+    const { startApprovedTask } = await import("./agent/start-task");
+    await startApprovedTask(input.userId, task.id);
+    return db.getTask(task.id);
+  }
+
   const attempts = collectAttempts(await db.listTaskEvents(task.id));
   const chosen = await chooseNeedsYouAction({
     userId: input.userId,
@@ -501,6 +516,12 @@ export async function runTaskRecovery(userId: string, taskId: string, reason: st
   if (isNonRetryableGithubConnectFailure(reason)) {
     await parkTaskForGithubConnect({ userId, taskId });
     return;
+  }
+  const { isStaleSavedBranchFailure, resetStaleSavedBranch } = await import(
+    "./stale-branch"
+  );
+  if (isStaleSavedBranchFailure(reason)) {
+    await resetStaleSavedBranch(userId, taskId);
   }
   const credit = await getSharedCreditStatus(userId);
   if (credit.blocked) {
