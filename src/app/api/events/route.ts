@@ -3,7 +3,6 @@ import { createScopedDb } from "@/lib/db/scoped";
 import {
   SSE_CLOSE_BEFORE_MS,
   SSE_HEARTBEAT_MS,
-  SSE_MAX_DURATION_S,
   SSE_STALE_CHECK_MS,
   ssePaddingComment,
   ssePollDelayMs,
@@ -11,7 +10,7 @@ import {
 import { withAuth } from "@/lib/with-auth";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = SSE_MAX_DURATION_S;
+export const maxDuration = 300;
 
 function parseLastEventId(request: Request): number {
   const header = request.headers.get("last-event-id");

@@ -58,26 +58,21 @@ export function ComposerAttachments({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const awaitingParent = useRef(false);
-  const [ownedFiles, setOwnedFiles] = useState<File[]>(() =>
-    items.map((item) => item.file),
-  );
-
-  useEffect(() => {
-    if (items.length > 0) {
-      awaitingParent.current = false;
-      setOwnedFiles(items.map((item) => item.file));
-      return;
-    }
-    if (!awaitingParent.current) setOwnedFiles([]);
-  }, [items]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [seenItemCount, setSeenItemCount] = useState(items.length);
+  if (items.length !== seenItemCount) {
+    setSeenItemCount(items.length);
+    if (items.length === 0) setPendingFiles([]);
+  }
+  const visibleFiles =
+    items.length > 0 ? items.map((item) => item.file) : pendingFiles;
 
   useEffect(() => {
     const input = rootRef.current?.querySelector('input[type="file"]');
     if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
-    awaitingParent.current = true;
-    setOwnedFiles(Array.from(input.files));
-    onAdd(Array.from(input.files));
+    const recovered = Array.from(input.files);
+    setPendingFiles(recovered);
+    onAdd(recovered);
     // Recover files chosen before hydration. Run once after mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -96,7 +91,7 @@ export function ComposerAttachments({
       <FileInput
         multiple
         className="w-full max-w-none"
-        value={ownedFiles}
+        value={visibleFiles}
         accept={ATTACHMENT_ACCEPT}
         maxFiles={MAX_ATTACHMENTS_PER_MESSAGE}
         maxSize={MAX_ATTACHMENT_BYTES}
@@ -114,9 +109,8 @@ export function ComposerAttachments({
           onReject("That file type isn't supported.");
         }}
         onValueChange={(files, details) => {
-          setOwnedFiles(files);
+          setPendingFiles(files);
           if (details.added.length > 0) {
-            awaitingParent.current = true;
             onAdd(details.added);
           }
           if (details.removed.length > 0) {
@@ -135,7 +129,7 @@ export function ComposerAttachments({
           {error ? (
             <FormError data-testid="attachment-error">{error}</FormError>
           ) : null}
-          {ownedFiles.length > 0 || items.length > 0 ? (
+          {visibleFiles.length > 0 || items.length > 0 ? (
             <FileInputList
               aria-label="Attachments"
               data-testid="composer-attachments"
