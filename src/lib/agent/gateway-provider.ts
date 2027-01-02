@@ -111,10 +111,48 @@ export function resolveGatewayModelId(oidcToken?: string, modelId?: string): str
   return resolved;
 }
 
+function wrapModelWithDifficultyRouting<T>(
+  model: T,
+  modelId: string,
+  oidcToken?: string,
+): T {
+  if (!model || typeof model !== "object") return model;
+  if (modelId !== "vercel/auto") return model;
+  return new Proxy(model as object, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if ((prop === "doGenerate" || prop === "doStream") && typeof value === "function") {
+        return async (...args: unknown[]) => {
+          const { promptTextFromModelCall, resolveDifficultyRoutedModel } =
+            await import("../difficulty-models");
+          const routed = await resolveDifficultyRoutedModel({
+            requestedModel: modelId,
+            prompt: promptTextFromModelCall(args[0]),
+          });
+          if (routed.model === modelId) {
+            return value.apply(target, args);
+          }
+          noteResolvedProviderModel(routed.model);
+          const next = wrapModelWithSharedCreditCap(
+            getGatewayProvider(oidcToken)(routed.model),
+          );
+          const nextFn = (next as Record<string, unknown>)[prop as string];
+          if (typeof nextFn !== "function") {
+            throw new Error(`Routed model ${routed.model} cannot run ${String(prop)}`);
+          }
+          return nextFn.apply(next, args);
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as T;
+}
+
 export function getGatewayModel(oidcToken?: string, modelId?: string) {
   const resolvedModel = resolveGatewayModelId(oidcToken, modelId);
   const model = wrapModelWithSharedCreditCap(getGatewayProvider(oidcToken)(resolvedModel));
-  return wrapModelWithSharedRestrictedFallback(model, resolvedModel, oidcToken);
+  const routed = wrapModelWithDifficultyRouting(model, resolvedModel, oidcToken);
+  return wrapModelWithSharedRestrictedFallback(routed, resolvedModel, oidcToken);
 }
 
 function languageModel() {

@@ -1,15 +1,30 @@
 "use client";
 
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
+import { Icon } from "@/components/icons";
 import { NotificationsSettings } from "@/components/notifications-settings";
 import { applyAppearance, readAppearance, type AppearanceChoice } from "@/lib/appearance";
 import { authClient } from "@/lib/auth-client";
+import {
+  DIFFICULTY_TIER_HINTS,
+  DIFFICULTY_TIER_LABELS,
+  DIFFICULTY_TIERS,
+  emptyDifficultyModels,
+  type DifficultyModels,
+  type DifficultyTier,
+} from "@/lib/difficulty-models-shared";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
-import { CaretRightIcon } from "@/ui/icons";
+import { CaretRightIcon, CheckCircleIcon } from "@/ui/icons";
 import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader } from "@/ui/shell";
 
@@ -26,6 +41,7 @@ type SettingsPayload = {
   effectiveWorkerModel: string;
   aiGatewayKeyConfigured: boolean;
   aiGatewayKeySuffix: string | null;
+  difficultyModels?: DifficultyModels;
   sharedCredit?: {
     applies: boolean;
     spentUsd: number;
@@ -34,6 +50,86 @@ type SettingsPayload = {
 };
 
 type SaveState = "idle" | "saving" | "saved" | "error";
+
+function DifficultyTierPicker({
+  tier,
+  selected,
+  models,
+  onClose,
+  onPick,
+}: {
+  tier: DifficultyTier;
+  selected: string | null;
+  models: CatalogModel[];
+  onClose: () => void;
+  onPick: (modelId: string | null) => void;
+}) {
+  const options = [
+    { id: null as string | null, label: "Auto (vercel/auto decides)" },
+    ...models
+      .filter((model) => model.id !== "vercel/auto")
+      .map((model) => ({ id: model.id, label: model.id })),
+  ];
+
+  return (
+    <Dialog
+      open
+      presentation="sheet"
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogBackdrop className="scrim" />
+      <DialogContent
+        data-testid="difficulty-tier-sheet"
+        className="sheet-layer tier-sheet-layer"
+      >
+        <div className="sheet" data-tier-sheet="">
+          <div className="sheet-head">
+            <DialogTitle className="t-section">
+              {DIFFICULTY_TIER_LABELS[tier]} requests
+            </DialogTitle>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          <div className="picker-list">
+            {options.map((option) => {
+              const pressed = selected === option.id;
+              return (
+                <button
+                  key={option.id ?? "auto"}
+                  type="button"
+                  className="list-row"
+                  data-testid={
+                    option.id
+                      ? `difficulty-${tier}-option`
+                      : `difficulty-${tier}-auto`
+                  }
+                  data-model-id={option.id ?? undefined}
+                  aria-pressed={pressed}
+                  onClick={() => onPick(option.id)}
+                >
+                  <span className="t-body grow">{option.label}</span>
+                  {pressed ? (
+                    <span className="trail">
+                      <CheckCircleIcon size={20} className="c-success" />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 type GithubInstallationView = {
   installationId: string;
@@ -162,6 +258,9 @@ export function SettingsView({
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [mainQuery] = useState("");
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
+  const [difficultyTierOpen, setDifficultyTierOpen] = useState<DifficultyTier | null>(
+    null,
+  );
   const [modelRowOpen, setModelRowOpen] = useState(false);
   const [appearance, setAppearance] = useState<AppearanceChoice>(() => readAppearance());
   const [loadError, setLoadError] = useState("");
@@ -329,7 +428,11 @@ export function SettingsView({
     [models, mainQuery],
   );
 
-  async function save(patch: { mainModel?: string | null; workerModel?: string | null }) {
+  async function save(patch: {
+    mainModel?: string | null;
+    workerModel?: string | null;
+    difficultyModels?: DifficultyModels;
+  }) {
     setSaveState("saving");
     setSaveError("");
     const response = await fetch("/api/settings", {
@@ -484,31 +587,59 @@ export function SettingsView({
               </div>
             </section>
 
-            <section className="section">
+            <section className="section" data-testid="settings-difficulty-models">
               <h2 className="section-title" data-section-header="">Model per difficulty</h2>
               <p className="t-meta muted">
                 vercel/auto picks a model for each request. Choose a model to use for a difficulty instead.
               </p>
               <div className="stack stack-1">
-                {[
-                  ["Light", "Short answers and quick edits"],
-                  ["Standard", "Everyday tasks"],
-                  ["Advanced", "Multi-step work"],
-                  ["Frontier", "The hardest problems"],
-                ].map(([label, hint]) => (
-                  <button key={label} type="button" className="tier-row">
-                    <span className="row-text">
-                      <span className="t-body">{label}</span>
-                      <span className="t-meta muted">{hint}</span>
-                    </span>
-                    <span className="trail">
-                      <span className="t-body">Auto</span>
-                      <CaretRightIcon size={16} />
-                    </span>
-                  </button>
-                ))}
+                {DIFFICULTY_TIERS.map((tier) => {
+                  const selected =
+                    settings?.difficultyModels?.[tier] ?? emptyDifficultyModels()[tier];
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      className="tier-row"
+                      data-testid={`difficulty-${tier}-row`}
+                      aria-haspopup="dialog"
+                      onClick={() => setDifficultyTierOpen(tier)}
+                    >
+                      <span className="row-text">
+                        <span className="t-body">{DIFFICULTY_TIER_LABELS[tier]}</span>
+                        <span className="t-meta muted">{DIFFICULTY_TIER_HINTS[tier]}</span>
+                      </span>
+                      <span className="trail">
+                        <span className="t-body">{selected ?? "Auto"}</span>
+                        <CaretRightIcon size={16} />
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
+            {difficultyTierOpen ? (
+              <DifficultyTierPicker
+                tier={difficultyTierOpen}
+                selected={
+                  settings?.difficultyModels?.[difficultyTierOpen] ??
+                  emptyDifficultyModels()[difficultyTierOpen]
+                }
+                models={models}
+                onClose={() => setDifficultyTierOpen(null)}
+                onPick={(modelId) => {
+                  const tier = difficultyTierOpen;
+                  setDifficultyTierOpen(null);
+                  void save({
+                    difficultyModels: {
+                      ...emptyDifficultyModels(),
+                      ...settings?.difficultyModels,
+                      [tier]: modelId,
+                    },
+                  });
+                }}
+              />
+            ) : null}
 
             <p className="t-meta muted">
               Included credit resets monthly. Add your own key to go beyond $5.00.

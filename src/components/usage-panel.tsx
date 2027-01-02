@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatUsd } from "@/lib/usage-format";
+import { DIFFICULTY_TIER_LABELS, DIFFICULTY_TIERS } from "@/lib/difficulty-models-shared";
+import { formatUsageTableTokens, formatUsd } from "@/lib/usage-format";
 import { PageHeader } from "@/ui/shell";
 import { ScrollArea } from "@/ui/scroll-area";
 
@@ -36,21 +37,6 @@ export type UsageSummaryView = {
     costUsd: number;
   }>;
 };
-
-const TIERS = [
-  { id: "light", label: "Light" },
-  { id: "standard", label: "Standard" },
-  { id: "advanced", label: "Advanced" },
-  { id: "frontier", label: "Frontier" },
-] as const;
-
-function formatUsageTokens(tokens: number): string {
-  const value = Number.isFinite(tokens) ? Math.max(0, Math.round(tokens)) : 0;
-  if (value < 1000) return `${value}`;
-  const thousands = value / 1000;
-  const digits = thousands >= 10 ? 0 : 1;
-  return `${thousands.toFixed(digits).replace(/\.0$/, "")}K`;
-}
 
 export function UsagePanel({
   summary,
@@ -143,7 +129,7 @@ export function UsagePanel({
                       <tr key={row.model}>
                         <td>{row.model}</td>
                         <td>{row.calls}</td>
-                        <td>{formatUsageTokens(row.totalTokens)}</td>
+                        <td>{formatUsageTableTokens(row.totalTokens)}</td>
                         <td>{formatUsd(row.costUsd)}</td>
                       </tr>
                     ))}
@@ -152,7 +138,7 @@ export function UsagePanel({
                     <tr>
                       <td>Total</td>
                       <td>{totalCalls}</td>
-                      <td>{formatUsageTokens(totalTokens)}</td>
+                      <td>{formatUsageTableTokens(totalTokens)}</td>
                       <td>{formatUsd(totalCost)}</td>
                     </tr>
                   </tfoot>
@@ -161,10 +147,10 @@ export function UsagePanel({
               <section className="section">
                 <h2 className="section-title" data-section-header="">Auto by difficulty</h2>
                 <div className="tier-counts" data-testid="usage-auto-tiers">
-                  {TIERS.map((tier) => (
-                    <div className="stat" key={tier.id}>
-                      <span className="t-meta muted">{tier.label}</span>
-                      <span className="t-body strong num">{tierCalls.get(tier.id) ?? 0}</span>
+                  {DIFFICULTY_TIERS.map((tier) => (
+                    <div className="stat" key={tier}>
+                      <span className="t-meta muted">{DIFFICULTY_TIER_LABELS[tier]}</span>
+                      <span className="t-body strong num">{tierCalls.get(tier) ?? 0}</span>
                     </div>
                   ))}
                 </div>
