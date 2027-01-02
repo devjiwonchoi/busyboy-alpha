@@ -14,9 +14,9 @@ const allowlist = JSON.parse(
 ) as DesignAllowlist;
 
 const viewports = [
-  { name: "390x844", width: 390, height: 844 },
-  { name: "768x1024", width: 768, height: 1024 },
-  { name: "1280x800", width: 1280, height: 800 },
+  { name: "390x844", width: 390, height: 844, gutter: 16, column: 720, wide: 1120 },
+  { name: "768x1024", width: 768, height: 1024, gutter: 24, column: 720, wide: 1120 },
+  { name: "1280x800", width: 1280, height: 800, gutter: 32, column: 720, wide: 1120 },
 ] as const;
 
 const schemes = ["light", "dark"] as const;
@@ -46,7 +46,7 @@ async function openScreen(page: Page, screen: "chat" | "tasks" | "task-detail" |
 }
 
 test.describe("design rules harness", () => {
-  test("reports spacing, type, radius, border, tap, primary, and color violations", async ({
+  test("reports header, column, tap, and primary-button layout violations", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -66,26 +66,52 @@ test.describe("design rules harness", () => {
           const label = `${screen} · ${viewport.name} · ${scheme}`;
           const violations = await page.evaluate(collectDesignViolations, label);
           found.push(...violations);
-          const header = await page.evaluate(() => {
-            const bars = [...document.querySelectorAll("[data-testid='page-header-bar']")];
-            const bar = bars.find((node) => {
-              const rect = node.getBoundingClientRect();
-              return rect.width > 0 && rect.height > 0;
-            });
-            if (!bar) return null;
-            const style = getComputedStyle(bar);
-            return {
-              height: Math.round(bar.getBoundingClientRect().height),
-              padding: [
-                style.paddingTop,
-                style.paddingRight,
-                style.paddingBottom,
-                style.paddingLeft,
-              ].join(" "),
-            };
-          });
+          const layout = await page.evaluate(
+            ({ column, wide, gutter, viewportWidth }) => {
+              const visible = (node: Element) => {
+                const rect = node.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+              };
+              const bars = [...document.querySelectorAll("[data-testid='page-header-bar']")];
+              const bar = bars.find(visible);
+              const header = bar
+                ? {
+                    height: Math.round(bar.getBoundingClientRect().height),
+                    padding: [
+                      getComputedStyle(bar).paddingTop,
+                      getComputedStyle(bar).paddingRight,
+                      getComputedStyle(bar).paddingBottom,
+                      getComputedStyle(bar).paddingLeft,
+                    ].join(" "),
+                  }
+                : null;
+              const columns = [...document.querySelectorAll(".column, .column-wide, .max-w-ui-page")]
+                .filter(visible)
+                .map((node) => {
+                  const wideColumn = node.classList.contains("column-wide");
+                  const max = wideColumn ? wide : column;
+                  const allowed = Math.min(viewportWidth, max + (node.classList.contains("column") || wideColumn ? gutter * 2 : 0));
+                  return {
+                    selector: node.classList.contains("column-wide")
+                      ? ".column-wide"
+                      : node.classList.contains("column")
+                        ? ".column"
+                        : ".max-w-ui-page",
+                    width: Math.round(node.getBoundingClientRect().width),
+                    allowed,
+                  };
+                });
+              return { header, columns };
+            },
+            {
+              column: viewport.column,
+              wide: viewport.wide,
+              gutter: viewport.gutter,
+              viewportWidth: viewport.width,
+            },
+          );
           const group = `${viewport.name} · ${scheme}`;
-          if (!header) {
+          if (!layout.header) {
             found.push({
               screen: label,
               selector: "[data-testid=\"page-header-bar\"]",
@@ -94,12 +120,23 @@ test.describe("design rules harness", () => {
               allowed: "identical header height and padding",
             });
           } else {
-            const signature = `${header.height}px | ${header.padding}`;
+            const signature = `${layout.header.height}px | ${layout.header.padding}`;
             if (!headerSigs.has(group)) headerSigs.set(group, new Map());
             const bucket = headerSigs.get(group)!;
             const screens = bucket.get(signature) ?? [];
             screens.push(screen);
             bucket.set(signature, screens);
+          }
+          for (const column of layout.columns) {
+            if (column.width > column.allowed + 1) {
+              found.push({
+                screen: label,
+                selector: column.selector,
+                property: "column-max-width",
+                value: `${column.width}px`,
+                allowed: `<= ${column.allowed}px`,
+              });
+            }
           }
         }
       }

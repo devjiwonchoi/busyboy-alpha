@@ -1,5 +1,5 @@
 {
-  "comment": "Warn-only while screens migrate. Set mode to error after the harness reports zero violations. Every exception needs a comment that says why the value is allowed.",
+  "comment": "Warn-only layout harness. Spacing, type, radius, and color are enforced by the Tailwind theme. Every exception needs a comment that says why the value is allowed.",
   "mode": "warn",
   "exceptions": []
 }
