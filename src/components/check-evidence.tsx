@@ -25,7 +25,7 @@ import {
   type PublicCheckEvidence,
 } from "@/lib/task-check-view";
 import { formatCheckedTime } from "@/lib/step-session-view";
-import { Page, Text } from "@/ui/layout";
+import { Text } from "@/ui/layout";
 import { ExportIcon, XIcon } from "@/ui/icons";
 
 type CheckPayload = {
@@ -203,17 +203,27 @@ export function CheckEvidence({
 
   if (loading && !data) {
     return (
-      <Page>
+      <SubpageShell
+        testId="check-evidence"
+        title="Check"
+        backHref={taskHref}
+        backTestId="check-back"
+      >
         <Text variant="meta">Loading check…</Text>
-      </Page>
+      </SubpageShell>
     );
   }
 
   if (error || !data) {
     return (
-      <Page testId="check-missing">
+      <SubpageShell
+        testId="check-missing"
+        title="Check"
+        backHref={taskHref}
+        backTestId="check-back"
+      >
         <FormError data-testid="check-load-error">{error || "Check not found."}</FormError>
-      </Page>
+      </SubpageShell>
     );
   }
 
@@ -252,7 +262,7 @@ export function CheckEvidence({
         title={check.text}
         status={<SubpageStatus tone={tone} word={word} meta={meta} />}
         backHref={taskHref}
-        backTestId="check-task-back-desktop"
+        backTestId="check-back"
         action={
           showRetry ? (
             <StickyAction

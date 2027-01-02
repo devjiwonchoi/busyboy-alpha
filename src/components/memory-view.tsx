@@ -2,9 +2,9 @@
 
 import { Input } from "@ui-sdk/react/input";
 import { FormError } from "@/components/form-error";
-import { PageBackLink } from "@/components/page-back-link";
 import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
 import { Page } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 import { useMemo, useState } from "react";
 
 export type MemoryRow = {
@@ -61,13 +61,17 @@ export function MemoryView({
   }, [memories, query]);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Memory"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="memory-back"
+      />
     <Page
       testId="memory-screen"
       header={
         <>
-          <div className="hidden px-ui-4 pt-ui-6 md:block">
-            <PageBackLink href="/settings" label="Settings" testId="memory-settings-back" />
-          </div>
           <div className="mx-auto flex w-full max-w-ui-page shrink-0 flex-col gap-ui-3 px-ui-4 py-ui-2">
             <Input
               data-testid="memory-search"
@@ -186,5 +190,6 @@ export function MemoryView({
         </ul>
       )}
     </Page>
+    </div>
   );
 }

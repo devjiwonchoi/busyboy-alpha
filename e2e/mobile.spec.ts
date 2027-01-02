@@ -1395,21 +1395,21 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("settings-memory-link").click();
     await expect(page).toHaveURL(/\/memory$/);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
-    await expect(page.getByTestId("memory-back")).toHaveText("‹Settings");
+    await expect(page.getByTestId("memory-back")).toHaveText("Settings");
     await page.getByTestId("memory-back").click();
     await expect(page).toHaveURL(/\/settings$/);
 
     await page.getByTestId("settings-usage-link").click();
     await expect(page).toHaveURL(/\/usage$/);
     await expect(page.getByTestId("usage-panel")).toBeVisible();
-    await expect(page.getByTestId("usage-back")).toHaveText("‹Settings");
+    await expect(page.getByTestId("usage-back")).toHaveText("Settings");
     await page.getByTestId("usage-back").click();
     await expect(page).toHaveURL(/\/settings$/);
 
     await page.getByTestId("settings-capabilities-link").click();
     await expect(page).toHaveURL(/\/settings\/capabilities$/);
     await expect(page.getByTestId("capabilities-screen")).toBeVisible();
-    await expect(page.getByTestId("capabilities-back")).toHaveText("‹Settings");
+    await expect(page.getByTestId("capabilities-back")).toHaveText("Settings");
   });
 
   test("project and task pages show a Tasks back link", async ({ page }) => {
@@ -1792,7 +1792,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(page).toHaveURL(/\/projects\//);
     await expect(page.getByTestId("project-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: project })).toBeVisible();
-    await expect(page.getByTestId("project-back")).toBeVisible();
+    await expect(page.getByTestId("project-tasks-back")).toBeVisible();
     await expect(page.getByTestId("project-goal")).toBeVisible({ timeout: 45_000 });
     await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("project-task-row").first().click();
@@ -1893,7 +1893,7 @@ test.describe("mobile chat 390x844", () => {
     await page.getByTestId("settings-memory-link").click();
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-back")).toBeVisible();
-    await page.getByTestId("settings-link").click();
+    await page.getByTestId("memory-back").click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-back")).toBeVisible();
   });

@@ -42,8 +42,8 @@ import { LOOP_PHASE_LABELS, LOOP_PHASES } from "@/lib/loop-model";
 import { isTaskResearchBrief } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { PageHeader } from "@/ui/shell";
 import { MessageAttachments } from "@/components/message-attachments";
-import { PageBackLink } from "@/components/page-back-link";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import {
   deriveNeedsYouAction,
@@ -181,14 +181,17 @@ export function TaskDetail({
       data-task-id={task.id}
       className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
     >
-      <div className="px-5 pt-4">
-        <PageBackLink href="/tasks" label="Tasks" testId="task-tasks-back" />
-      </div>
+      <PageHeader
+        title={title}
+        backHref="/tasks"
+        backLabel="Tasks"
+        backTestId="task-tasks-back"
+      />
       <div className="sr-only">
         <StatusPill status={status} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2 md:px-0">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4 pt-2">
+        <div className="column flex w-full flex-col gap-6">
           {parent ? (
             <button
               type="button"
@@ -203,10 +206,7 @@ export function TaskDetail({
 
           <header className="flex flex-col gap-4">
             <div className="flex items-start gap-2">
-              <h1
-                data-testid="task-detail-title"
-                className="min-w-0 flex-1 text-[28px] leading-8 font-[750] tracking-[-0.035em] break-words md:text-[36px] md:leading-10"
-              >
+              <h1 data-testid="task-detail-title" className="sr-only">
                 {title}
               </h1>
               {onCancel || onDelete ? (
@@ -562,8 +562,8 @@ export function TaskDetail({
       </div>
 
       {recovering ? null : showAlign ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
-          <div className="mx-auto grid w-full max-w-[760px] grid-cols-2 gap-2.5">
+        <div className="sticky bottom-0 bg-[var(--ui-background)] py-2">
+          <div className="column grid w-full grid-cols-2 gap-2">
             <button
               type="button"
               data-testid="task-edit"
@@ -583,8 +583,8 @@ export function TaskDetail({
           </div>
         </div>
       ) : action ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] px-6 py-2 md:px-0">
-          <div className="mx-auto w-full max-w-[760px]">
+        <div className="sticky bottom-0 bg-[var(--ui-background)] py-2">
+          <div className="column w-full">
             {action.type === "retry" ? (
               <button
                 type="button"

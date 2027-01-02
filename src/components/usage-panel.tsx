@@ -1,8 +1,8 @@
 "use client";
 
-import { PageBackLink } from "@/components/page-back-link";
 import { formatTokenCount, formatUsd } from "@/lib/usage-format";
 import { Page, Section, Text } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 
 export type UsageWindowView = {
   costUsd: number;
@@ -60,17 +60,17 @@ export function UsagePanel({
   loading: boolean;
 }) {
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Usage"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="usage-back"
+      />
     <Page
       testId="usage-panel"
-      header={
-        <div className="hidden px-ui-4 pt-ui-6 md:block">
-          <PageBackLink href="/settings" label="Settings" testId="usage-settings-back" />
-        </div>
-      }
     >
-      <Text variant="title" className="mb-ui-4">
-        Usage
-      </Text>
+
       {loading && !summary ? (
         <p className="py-ui-4 text-ui-meta text-muted-foreground">Loading usage…</p>
       ) : null}
@@ -126,5 +126,6 @@ export function UsagePanel({
         </div>
       ) : null}
     </Page>
+    </div>
   );
 }

@@ -3,10 +3,10 @@
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { useState } from "react";
 import { FormError } from "@/components/form-error";
-import { PageBackLink } from "@/components/page-back-link";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { Button, Page, Text } from "@/ui/layout";
+import { PageHeader } from "@/ui/shell";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -60,21 +60,16 @@ export function ChangePasswordView() {
   const [saving, setSaving] = useState(false);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Password"
+        backHref="/settings"
+        backLabel="Settings"
+        backTestId="password-back"
+      />
     <Page
       testId="password-screen"
-      header={
-        <div className="hidden px-ui-4 pt-ui-6 md:block">
-          <PageBackLink
-            href="/settings"
-            label="Settings"
-            testId="password-settings-back"
-          />
-        </div>
-      }
     >
-        <Text variant="title" className="mb-ui-6">
-          Password
-        </Text>
         <form
           className="flex flex-col gap-ui-3"
           onSubmit={async (event) => {
@@ -168,5 +163,6 @@ export function ChangePasswordView() {
           </Button>
         </form>
     </Page>
+    </div>
   );
 }
