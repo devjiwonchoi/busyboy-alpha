@@ -3,16 +3,32 @@ export const SSE_IDLE_POLL_MS = 10_000;
 export const SSE_IDLE_AFTER_MS = 30_000;
 export const SSE_STALE_CHECK_MS = 60_000;
 export const SSE_HEARTBEAT_MS = 15_000;
+export const SSE_MAX_DURATION_S = 300;
+export const SSE_CLOSE_BEFORE_MS = 270_000;
+export const SSE_PADDING_BYTES = 2_048;
 export const CLIENT_FALLBACK_POLL_MS = 15_000;
 export const CLIENT_OPEN_TURN_POLL_MS = 1_000;
 export const DETAIL_WATCH_POLL_MS = 2_000;
 export const EVENT_SOURCE_OPEN = 1;
+
+/** SSE comment padding so proxies and Safari flush the first bytes. */
+export function ssePaddingComment(bytes = SSE_PADDING_BYTES): string {
+  return `: ${" ".repeat(Math.max(0, bytes))}\n\n`;
+}
 
 /** True when the browser stream is missing or not OPEN. */
 export function clientSseNeedsFallback(
   readyState: number | null | undefined,
 ): boolean {
   return readyState !== EVENT_SOURCE_OPEN;
+}
+
+/** Catch up over HTTP only while SSE is down; healthy streams deliver events. */
+export function clientOpenTurnNeedsCatchUp(
+  readyState: number | null | undefined,
+  hasOpenTurn: boolean,
+): boolean {
+  return hasOpenTurn && clientSseNeedsFallback(readyState);
 }
 
 export function ssePollDelayMs(idleForMs: number): number {

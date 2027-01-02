@@ -21,7 +21,7 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@/lib/attachments/limits";
 import type { ComposerAttachment } from "@/lib/attachments/client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function ComposerSendButton({
   disabled,
@@ -58,21 +58,45 @@ export function ComposerAttachments({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const awaitingParent = useRef(false);
+  const [ownedFiles, setOwnedFiles] = useState<File[]>(() =>
+    items.map((item) => item.file),
+  );
+
+  useEffect(() => {
+    if (items.length > 0) {
+      awaitingParent.current = false;
+      setOwnedFiles(items.map((item) => item.file));
+      return;
+    }
+    if (!awaitingParent.current) setOwnedFiles([]);
+  }, [items]);
 
   useEffect(() => {
     const input = rootRef.current?.querySelector('input[type="file"]');
     if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
+    awaitingParent.current = true;
+    setOwnedFiles(Array.from(input.files));
     onAdd(Array.from(input.files));
     // Recover files chosen before hydration. Run once after mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const matchItem = (file: File) =>
+    items.find((row) => row.file === file) ??
+    items.find(
+      (row) =>
+        row.file.name === file.name &&
+        row.file.size === file.size &&
+        row.file.lastModified === file.lastModified,
+    );
 
   return (
     <div ref={rootRef} className="w-full">
       <FileInput
         multiple
         className="w-full max-w-none"
-        value={items.map((item) => item.file)}
+        value={ownedFiles}
         accept={ATTACHMENT_ACCEPT}
         maxFiles={MAX_ATTACHMENTS_PER_MESSAGE}
         maxSize={MAX_ATTACHMENT_BYTES}
@@ -90,10 +114,14 @@ export function ComposerAttachments({
           onReject("That file type isn't supported.");
         }}
         onValueChange={(files, details) => {
-          if (details.added.length > 0) onAdd(details.added);
+          setOwnedFiles(files);
+          if (details.added.length > 0) {
+            awaitingParent.current = true;
+            onAdd(details.added);
+          }
           if (details.removed.length > 0) {
             for (const file of details.removed) {
-              const match = items.find((item) => item.file === file);
+              const match = matchItem(file);
               if (match) onRemove(match.localId);
             }
           }
@@ -107,7 +135,7 @@ export function ComposerAttachments({
           {error ? (
             <FormError data-testid="attachment-error">{error}</FormError>
           ) : null}
-          {items.length > 0 ? (
+          {ownedFiles.length > 0 || items.length > 0 ? (
             <FileInputList
               aria-label="Attachments"
               data-testid="composer-attachments"
@@ -115,7 +143,7 @@ export function ComposerAttachments({
             >
               <FileInputItem className="flex min-h-tap items-center gap-2 rounded-ui-lg border border-border px-2 py-1">
                 {({ file }) => {
-                  const item = items.find((row) => row.file === file);
+                  const item = matchItem(file);
                   return (
                     <span
                       data-testid="composer-attachment"

@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   SSE_ACTIVE_POLL_MS,
+  SSE_CLOSE_BEFORE_MS,
   SSE_IDLE_AFTER_MS,
   SSE_IDLE_POLL_MS,
+  SSE_MAX_DURATION_S,
+  SSE_PADDING_BYTES,
+  clientOpenTurnNeedsCatchUp,
   clientSseNeedsFallback,
   messagesThroughSeq,
+  ssePaddingComment,
   ssePollDelayMs,
   sseStartSeq,
 } from "@/lib/sse-poll";
@@ -27,6 +32,19 @@ describe("sse poll helpers", () => {
     expect(clientSseNeedsFallback(0)).toBe(true);
     expect(clientSseNeedsFallback(2)).toBe(true);
     expect(clientSseNeedsFallback(null)).toBe(true);
+  });
+
+  it("does not catch up an open turn while SSE is healthy", () => {
+    expect(clientOpenTurnNeedsCatchUp(1, true)).toBe(false);
+    expect(clientOpenTurnNeedsCatchUp(0, true)).toBe(true);
+    expect(clientOpenTurnNeedsCatchUp(1, false)).toBe(false);
+  });
+
+  it("closes SSE before the 300s function timeout and pads the first flush", () => {
+    expect(SSE_CLOSE_BEFORE_MS).toBeLessThan(SSE_MAX_DURATION_S * 1000);
+    expect(ssePaddingComment().length).toBeGreaterThan(1024);
+    expect(ssePaddingComment()).toContain(": ");
+    expect(SSE_PADDING_BYTES).toBeGreaterThanOrEqual(2048);
   });
 
   it("drops messages newer than the snapshotted stream cursor", () => {

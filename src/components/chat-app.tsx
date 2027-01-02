@@ -90,6 +90,7 @@ import { mergeLoadedMessages } from "@/lib/chat-messages";
 import {
   CLIENT_FALLBACK_POLL_MS,
   CLIENT_OPEN_TURN_POLL_MS,
+  clientOpenTurnNeedsCatchUp,
   clientSseNeedsFallback,
   sseStartSeq,
 } from "@/lib/sse-poll";
@@ -815,8 +816,15 @@ export function ChatApp({
     }, CLIENT_FALLBACK_POLL_MS);
     const openTurnPoll = window.setInterval(() => {
       if (stopped || document.hidden) return;
-      if (openReplyTurns(messagesRef.current).length === 0) return;
-      if (clientSseNeedsFallback(source?.readyState)) reconnectIfNeeded();
+      if (
+        !clientOpenTurnNeedsCatchUp(
+          source?.readyState,
+          openReplyTurns(messagesRef.current).length > 0,
+        )
+      ) {
+        return;
+      }
+      reconnectIfNeeded();
       catchUpMessages();
     }, CLIENT_OPEN_TURN_POLL_MS);
     return () => {

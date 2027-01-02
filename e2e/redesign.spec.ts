@@ -8,17 +8,26 @@ const PLAN_PNG = Buffer.from(
 async function sendPlanRequest(page: Page, goal: string) {
   await expect(page.getByLabel("Message")).toBeEnabled();
   await expect(page.getByTestId("attach-button")).toBeVisible();
+  const fileInput = page.locator('input[type="file"]');
+  await expect(fileInput).toBeAttached();
   const file = {
     name: `plan-${Date.now()}.png`,
     mimeType: "image/png",
     buffer: PLAN_PNG,
   };
+  await fileInput.setInputFiles(file);
+  const chip = page.getByTestId("composer-attachment");
+  await expect(chip).toBeVisible();
   await expect
     .poll(async () => {
-      if ((await page.getByTestId("composer-attachment").count()) === 0) {
-        await page.locator('input[type="file"]').setInputFiles(file);
+      const status = await chip.getAttribute("data-status");
+      if (status === "error") {
+        const message =
+          (await page.getByTestId("attachment-error").textContent()) ??
+          "Upload failed";
+        throw new Error(message);
       }
-      return page.getByTestId("composer-attachment").getAttribute("data-status");
+      return status;
     })
     .toBe("ready");
   await page.getByLabel("Message").fill(goal);

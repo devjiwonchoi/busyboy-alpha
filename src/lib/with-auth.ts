@@ -9,7 +9,13 @@ export async function withAuth(
 ): Promise<Response> {
   const user = await getSessionUser(request);
   if (!user) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json(
+      { error: "Unauthorized" },
+      {
+        status: 401,
+        headers: { "Cache-Control": "private, no-store" },
+      },
+    );
   }
   try {
     return await handler(user);

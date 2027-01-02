@@ -1,13 +1,17 @@
 import { isClientDisconnectError } from "@/lib/client-disconnect";
 import { createScopedDb } from "@/lib/db/scoped";
 import {
+  SSE_CLOSE_BEFORE_MS,
   SSE_HEARTBEAT_MS,
+  SSE_MAX_DURATION_S,
   SSE_STALE_CHECK_MS,
+  ssePaddingComment,
   ssePollDelayMs,
 } from "@/lib/sse-poll";
 import { withAuth } from "@/lib/with-auth";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = SSE_MAX_DURATION_S;
 
 function parseLastEventId(request: Request): number {
   const header = request.headers.get("last-event-id");
@@ -25,6 +29,7 @@ export async function GET(request: Request) {
     let closed = false;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let poll: ReturnType<typeof setTimeout> | undefined;
+    let lifetime: ReturnType<typeof setTimeout> | undefined;
     let lastStaleCheck = Date.now();
     let lastEventAt = Date.now();
     let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -34,8 +39,10 @@ export async function GET(request: Request) {
       closed = true;
       if (heartbeat) clearInterval(heartbeat);
       if (poll) clearTimeout(poll);
+      if (lifetime) clearTimeout(lifetime);
       heartbeat = undefined;
       poll = undefined;
+      lifetime = undefined;
       try {
         controllerRef?.close();
       } catch {
@@ -88,6 +95,9 @@ export async function GET(request: Request) {
               lastSeq = item.seq;
               lastEventAt = Date.now();
             }
+            if (events.length > 0) {
+              safeEnqueue(ssePaddingComment());
+            }
           } catch (error) {
             if (isClientDisconnectError(error) || request.signal.aborted) {
               stop();
@@ -124,6 +134,13 @@ export async function GET(request: Request) {
           return;
         }
 
+        // First bytes must leave before DB work so EventSource opens immediately.
+        safeEnqueue(`retry: 800\n: connected\n\n${ssePaddingComment()}`);
+        lifetime = setTimeout(() => {
+          safeEnqueue(`: reconnect\n\n`);
+          stop();
+        }, SSE_CLOSE_BEFORE_MS);
+
         await flush();
         if (closed) return;
         heartbeat = setInterval(() => {
@@ -138,9 +155,10 @@ export async function GET(request: Request) {
 
     return new Response(stream, {
       headers: {
-        "Content-Type": "text/event-stream",
+        "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
       },
     });
   });
