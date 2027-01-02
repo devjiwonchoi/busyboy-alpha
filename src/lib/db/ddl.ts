@@ -821,3 +821,17 @@ CREATE TABLE IF NOT EXISTS owner_gateway_budget (
 export const OWNER_GATEWAY_BUDGET_SEED_SQL = `
 INSERT INTO owner_gateway_budget (id) VALUES ('owner')
 ON CONFLICT (id) DO NOTHING`;
+
+export const OWNER_GATEWAY_RESERVATIONS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS owner_gateway_reservations (
+  id text PRIMARY KEY,
+  user_id text NOT NULL DEFAULT '',
+  reserved_usd double precision NOT NULL,
+  applies_user_cap boolean NOT NULL DEFAULT false,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const OWNER_GATEWAY_RESERVATIONS_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS owner_gateway_reservations_expires_at_idx
+ON owner_gateway_reservations (expires_at)`;

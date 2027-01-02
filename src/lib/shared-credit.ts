@@ -131,14 +131,16 @@ export type SharedCreditStatus = {
 export async function getSharedCreditStatus(userId: string): Promise<SharedCreditStatus> {
   const settings = await createScopedDb(userId).getUserSettings();
   const capUsd = sharedCreditCapUsd(settings?.sharedCreditCapUsd ?? null);
-  const spentUsd = await sharedCreditSpendUsd(userId);
+  const settledUsd = await sharedCreditSpendUsd(userId);
   if (await userHasOwnGatewayKey(userId)) {
-    return { applies: false, spentUsd, capUsd, blocked: false };
+    return { applies: false, spentUsd: settledUsd, capUsd, blocked: false };
   }
   const email = await loadUserEmail(userId);
   if (isOwnerEmail(email)) {
-    return { applies: false, spentUsd, capUsd, blocked: false };
+    return { applies: false, spentUsd: settledUsd, capUsd, blocked: false };
   }
+  const { activeOwnerGatewayReservedUsd } = await import("./owner-gateway-budget");
+  const spentUsd = settledUsd + (await activeOwnerGatewayReservedUsd(userId));
   return {
     applies: true,
     spentUsd,

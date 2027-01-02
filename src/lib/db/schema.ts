@@ -566,6 +566,19 @@ export const ownerGatewayBudget = pgTable("owner_gateway_budget", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const ownerGatewayReservations = pgTable(
+  "owner_gateway_reservations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().default(""),
+    reservedUsd: doublePrecision("reserved_usd").notNull(),
+    appliesUserCap: boolean("applies_user_cap").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("owner_gateway_reservations_expires_at_idx").on(table.expiresAt)],
+);
+
 export const pushSubscriptions = pgTable(
   "push_subscriptions",
   {

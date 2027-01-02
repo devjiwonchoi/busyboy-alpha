@@ -15,6 +15,9 @@ import { getUsageContext } from "./usage-context";
 
 export const DEFAULT_OWNER_GATEWAY_CAP_USD = 300;
 export const DEFAULT_OWNER_GATEWAY_ALERT_USD = 100;
+export const DEFAULT_OWNER_GATEWAY_RESERVE_USD = 1;
+export const DEFAULT_OWNER_GATEWAY_MAX_OUTPUT_TOKENS = 4000;
+export const OWNER_GATEWAY_RESERVATION_TTL_MS = 15 * 60_000;
 export const OWNER_GATEWAY_BUDGET_ID = "owner";
 
 const CREDITS_URL = "https://ai-gateway.vercel.sh/v1/credits";
@@ -63,6 +66,18 @@ export function ownerGatewayCapUsd(): number {
 
 export function ownerGatewayAlertUsd(): number {
   return readUsdEnv("BUSYBOY_OWNER_GATEWAY_ALERT_USD", DEFAULT_OWNER_GATEWAY_ALERT_USD);
+}
+
+export function ownerGatewayReserveUsd(): number {
+  return readUsdEnv("BUSYBOY_OWNER_GATEWAY_RESERVE_USD", DEFAULT_OWNER_GATEWAY_RESERVE_USD);
+}
+
+export function ownerGatewayMaxOutputTokens(): number {
+  const raw = process.env.BUSYBOY_OWNER_GATEWAY_MAX_OUTPUT_TOKENS?.trim();
+  if (!raw) return DEFAULT_OWNER_GATEWAY_MAX_OUTPUT_TOKENS;
+  const parsed = Number(raw);
+  if (Number.isFinite(parsed) && parsed >= 1) return Math.floor(parsed);
+  return DEFAULT_OWNER_GATEWAY_MAX_OUTPUT_TOKENS;
 }
 
 type CreditsCache = {
@@ -390,6 +405,157 @@ export async function sendOwnerGatewaySpendTestAlert(): Promise<{
   return { sent, spentUsd: snapshot.spentUsd };
 }
 
+function executeRows(result: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
+  if (result && typeof result === "object" && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: Array<Record<string, unknown>> }).rows;
+  }
+  return [];
+}
+
+export async function expireStaleOwnerGatewayReservations(now = new Date()): Promise<void> {
+  const db = await getDb();
+  await db.execute(sql`
+    DELETE FROM owner_gateway_reservations
+    WHERE expires_at <= ${now}
+  `);
+}
+
+export async function activeOwnerGatewayReservedUsd(userId?: string): Promise<number> {
+  await expireStaleOwnerGatewayReservations();
+  const db = await getDb();
+  const result = userId
+    ? await db.execute(sql`
+        SELECT coalesce(sum(reserved_usd), 0) AS reserved
+        FROM owner_gateway_reservations
+        WHERE expires_at > now()
+          AND applies_user_cap = true
+          AND user_id = ${userId}
+      `)
+    : await db.execute(sql`
+        SELECT coalesce(sum(reserved_usd), 0) AS reserved
+        FROM owner_gateway_reservations
+        WHERE expires_at > now()
+      `);
+  return asUsd(executeRows(result)[0]?.reserved);
+}
+
+async function currentUserCapApplies(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  const { getSharedCreditStatus } = await import("./shared-credit");
+  const status = await getSharedCreditStatus(userId);
+  return status.applies;
+}
+
+export async function reserveOwnerGatewayBudgetForCurrentCall(): Promise<string | null> {
+  await prepareOwnerGatewayFunding();
+  if (!(await callUsesOwnerGatewayKey())) return null;
+
+  let snapshot: OwnerGatewaySpendSnapshot;
+  try {
+    snapshot = await refreshOwnerGatewaySpend();
+  } catch (error) {
+    console.error("[busyboy] Failed to read owner gateway spend", error);
+    throw new OwnerGatewayBudgetError(ownerGatewayCapUsd(), ownerGatewayCapUsd());
+  }
+  void deliverOwnerGatewaySpendAlerts(snapshot);
+
+  const userId =
+    getUsageContext()?.userId?.trim() || getCapturedUserGatewayUserId()?.trim() || "";
+  const appliesUserCap = await currentUserCapApplies(userId);
+  const { sharedCreditSpendUsd, sharedCreditCapUsd, SharedCreditCapError } = await import(
+    "./shared-credit"
+  );
+  const userSpent = appliesUserCap ? await sharedCreditSpendUsd(userId) : 0;
+  const userCap = appliesUserCap
+    ? sharedCreditCapUsd(
+        (await (await import("./db/scoped")).createScopedDb(userId).getUserSettings())
+          ?.sharedCreditCapUsd ?? null,
+      )
+    : 0;
+  const amount = ownerGatewayReserveUsd();
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + OWNER_GATEWAY_RESERVATION_TTL_MS);
+  await expireStaleOwnerGatewayReservations();
+  const db = await getDb();
+  const inserted = await db.execute(sql`
+    WITH locked AS (
+      UPDATE owner_gateway_budget
+      SET updated_at = now()
+      WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
+      RETURNING spent_usd
+    )
+    INSERT INTO owner_gateway_reservations (
+      id, user_id, reserved_usd, applies_user_cap, expires_at
+    )
+    SELECT
+      ${id},
+      ${userId},
+      ${amount},
+      ${appliesUserCap},
+      ${expiresAt}
+    FROM locked
+    WHERE locked.spent_usd + coalesce((
+      SELECT sum(reserved_usd)
+      FROM owner_gateway_reservations
+      WHERE expires_at > now()
+    ), 0) + ${amount} <= ${snapshot.capUsd}
+    AND (
+      ${appliesUserCap} = false
+      OR ${userSpent} + coalesce((
+        SELECT sum(reserved_usd)
+        FROM owner_gateway_reservations
+        WHERE expires_at > now()
+          AND applies_user_cap = true
+          AND user_id = ${userId}
+      ), 0) + ${amount} <= ${userCap}
+    )
+    RETURNING id
+  `);
+  if (executeRows(inserted).length === 0) {
+    const reserved = await activeOwnerGatewayReservedUsd();
+    if (snapshot.spentUsd + reserved + amount > snapshot.capUsd) {
+      throw new OwnerGatewayBudgetError(snapshot.capUsd, snapshot.spentUsd + reserved);
+    }
+    throw new SharedCreditCapError(userCap);
+  }
+  return id;
+}
+
+export async function releaseOwnerGatewayReservation(id: string | null | undefined): Promise<void> {
+  const reservationId = id?.trim();
+  if (!reservationId) return;
+  try {
+    const db = await getDb();
+    await db.execute(sql`
+      DELETE FROM owner_gateway_reservations
+      WHERE id = ${reservationId}
+    `);
+  } catch (error) {
+    console.error("[busyboy] Failed to release owner gateway reservation", error);
+  }
+}
+
+export async function withOwnerGatewayReservation<T>(work: () => Promise<T>): Promise<T> {
+  const reservationId = await reserveOwnerGatewayBudgetForCurrentCall();
+  try {
+    return await work();
+  } finally {
+    await releaseOwnerGatewayReservation(reservationId);
+  }
+}
+
+export function boundOwnerGatewayCallArgs(args: unknown[]): unknown[] {
+  const options = args[0];
+  if (!options || typeof options !== "object") return args;
+  const bound = ownerGatewayMaxOutputTokens();
+  const current = (options as { maxOutputTokens?: unknown }).maxOutputTokens;
+  if (typeof current === "number" && Number.isFinite(current) && current > 0 && current <= bound) {
+    return args;
+  }
+  return [{ ...(options as Record<string, unknown>), maxOutputTokens: bound }, ...args.slice(1)];
+}
+
 export async function assertOwnerGatewayBudgetForCurrentCall(): Promise<void> {
   await prepareOwnerGatewayFunding();
   if (!(await callUsesOwnerGatewayKey())) return;
@@ -401,8 +567,9 @@ export async function assertOwnerGatewayBudgetForCurrentCall(): Promise<void> {
     throw new OwnerGatewayBudgetError(ownerGatewayCapUsd(), ownerGatewayCapUsd());
   }
   void deliverOwnerGatewaySpendAlerts(snapshot);
-  if (snapshot.spentUsd >= snapshot.capUsd) {
-    throw new OwnerGatewayBudgetError(snapshot.capUsd, snapshot.spentUsd);
+  const reservedUsd = await activeOwnerGatewayReservedUsd();
+  if (snapshot.spentUsd + reservedUsd >= snapshot.capUsd) {
+    throw new OwnerGatewayBudgetError(snapshot.capUsd, snapshot.spentUsd + reservedUsd);
   }
 }
 

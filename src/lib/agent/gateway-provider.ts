@@ -112,6 +112,7 @@ export function wrapGatewayStreamResult(
     taskId: string | null;
     role: "main" | "worker" | "sandbox";
   } | null,
+  reservationId?: string | null,
 ): unknown {
   if (!result || typeof result !== "object") return result;
   const stream = (result as { stream?: unknown }).stream;
@@ -130,29 +131,34 @@ export function wrapGatewayStreamResult(
   const finishRecording = async (chunk?: unknown) => {
     if (recorded) return;
     recorded = true;
-    const { recordGatewayCallFailure, recordGatewayGenerationId, recordGatewayModelCall } =
-      await import("../usage");
-    if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "finish") {
-      await recordGatewayModelCall(
-        {
-          usage: (chunk as { usage?: unknown }).usage,
-          providerMetadata: (chunk as { providerMetadata?: unknown }).providerMetadata,
-        },
-        modelId,
-        attribution ?? undefined,
-      );
-      return;
-    }
-    if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "error") {
-      await recordGatewayCallFailure(
-        (chunk as { error?: unknown }).error,
-        modelId,
-        attribution ?? undefined,
-      );
-      return;
-    }
-    if (generationId) {
-      await recordGatewayGenerationId(generationId, modelId, attribution ?? undefined);
+    try {
+      const { recordGatewayCallFailure, recordGatewayGenerationId, recordGatewayModelCall } =
+        await import("../usage");
+      if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "finish") {
+        await recordGatewayModelCall(
+          {
+            usage: (chunk as { usage?: unknown }).usage,
+            providerMetadata: (chunk as { providerMetadata?: unknown }).providerMetadata,
+          },
+          modelId,
+          attribution ?? undefined,
+        );
+        return;
+      }
+      if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "error") {
+        await recordGatewayCallFailure(
+          (chunk as { error?: unknown }).error,
+          modelId,
+          attribution ?? undefined,
+        );
+        return;
+      }
+      if (generationId) {
+        await recordGatewayGenerationId(generationId, modelId, attribution ?? undefined);
+      }
+    } finally {
+      const { releaseOwnerGatewayReservation } = await import("../owner-gateway-budget");
+      await releaseOwnerGatewayReservation(reservationId);
     }
   };
 
@@ -197,10 +203,17 @@ export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
         return async (...args: unknown[]) => {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
           const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
+          const {
+            boundOwnerGatewayCallArgs,
+            releaseOwnerGatewayReservation,
+            reserveOwnerGatewayBudgetForCurrentCall,
+          } = await import("../owner-gateway-budget");
           await prepareOwnerGatewayFunding();
           await assertSharedCreditForCurrentCall();
+          const reservationId = await reserveOwnerGatewayBudgetForCurrentCall();
+          const callArgs = reservationId ? boundOwnerGatewayCallArgs(args) : args;
           try {
-            const result = await value.apply(target, args);
+            const result = await value.apply(target, callArgs);
             const { captureGatewayUsageAttribution, recordGatewayModelCall } =
               await import("../usage");
             await recordGatewayModelCall(
@@ -218,6 +231,8 @@ export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
               (await captureGatewayUsageAttribution()) ?? undefined,
             );
             throw error;
+          } finally {
+            await releaseOwnerGatewayReservation(reservationId);
           }
         };
       }
@@ -225,16 +240,28 @@ export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
         return async (...args: unknown[]) => {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
           const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
+          const {
+            boundOwnerGatewayCallArgs,
+            releaseOwnerGatewayReservation,
+            reserveOwnerGatewayBudgetForCurrentCall,
+          } = await import("../owner-gateway-budget");
           await prepareOwnerGatewayFunding();
           await assertSharedCreditForCurrentCall();
+          const reservationId = await reserveOwnerGatewayBudgetForCurrentCall();
+          const callArgs = reservationId ? boundOwnerGatewayCallArgs(args) : args;
           try {
-            const result = await value.apply(target, args);
+            const result = await value.apply(target, callArgs);
             const { captureGatewayUsageAttribution } = await import("../usage");
-            return wrapGatewayStreamResult(
+            const wrapped = wrapGatewayStreamResult(
               result,
               modelId,
               await captureGatewayUsageAttribution(),
+              reservationId,
             );
+            if (wrapped === result) {
+              await releaseOwnerGatewayReservation(reservationId);
+            }
+            return wrapped;
           } catch (error) {
             const { captureGatewayUsageAttribution, recordGatewayCallFailure } =
               await import("../usage");
@@ -243,6 +270,7 @@ export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
               modelId,
               (await captureGatewayUsageAttribution()) ?? undefined,
             );
+            await releaseOwnerGatewayReservation(reservationId);
             throw error;
           }
         };

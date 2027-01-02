@@ -18,10 +18,13 @@ import { defaultModelForCurrentAuth } from "@/lib/agent/default-model";
 import { getDb, resetDbForTests } from "@/lib/db/client";
 import { ownerGatewayBudget, user } from "@/lib/db/schema";
 import {
+  activeOwnerGatewayReservedUsd,
   assertOwnerGatewayBudgetForCurrentCall,
   deliverOwnerGatewaySpendAlerts,
   OwnerGatewayBudgetError,
   refreshOwnerGatewaySpend,
+  releaseOwnerGatewayReservation,
+  reserveOwnerGatewayBudgetForCurrentCall,
   setGatewayCreditsFetchForTests,
   signSpendAlert,
 } from "@/lib/owner-gateway-budget";
@@ -61,8 +64,10 @@ describe("owner gateway budget", () => {
     delete process.env.BUSYBOY_OWNER_EMAIL;
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET;
+    process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD = "0.01";
     await insertUser("tester", "tester@example.com");
     await insertUser("guest", "guest@example.com");
   });
@@ -75,6 +80,7 @@ describe("owner gateway budget", () => {
     setGatewayCreditsFetchForTests(undefined);
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL;
     delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET;
   });
@@ -368,5 +374,89 @@ describe("owner gateway budget", () => {
       .from(ownerGatewayBudget)
       .where(eq(ownerGatewayBudget.id, "owner"));
     expect(budget[0]?.alertUsdSentAt).toBeNull();
+  });
+
+  it("keeps concurrent reservations from exceeding the aggregate cap", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "1";
+    process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD = "0.6";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 0.2,
+      creditSource: "owner",
+    });
+
+    const attempts = await Promise.allSettled(
+      [0, 1, 2].map(() =>
+        runWithUsageContext({ userId: "guest", role: "main" }, () =>
+          runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall()),
+        ),
+      ),
+    );
+    const reserved = attempts.flatMap((attempt) =>
+      attempt.status === "fulfilled" && attempt.value ? [attempt.value] : [],
+    );
+    const rejected = attempts.filter((attempt) => attempt.status === "rejected");
+    expect(reserved).toHaveLength(1);
+    expect(rejected).toHaveLength(2);
+    expect(rejected.every((attempt) => attempt.reason instanceof OwnerGatewayBudgetError)).toBe(
+      true,
+    );
+    expect(await activeOwnerGatewayReservedUsd()).toBeCloseTo(0.6, 8);
+    expect(0.2 + (await activeOwnerGatewayReservedUsd())).toBeLessThanOrEqual(1);
+
+    await releaseOwnerGatewayReservation(reserved[0]);
+    expect(await activeOwnerGatewayReservedUsd()).toBe(0);
+  });
+
+  it("drops a stale reservation so a crashed call does not hold the cap", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "1";
+    process.env.BUSYBOY_OWNER_GATEWAY_RESERVE_USD = "0.6";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    const db = await getDb();
+    await db.execute(
+      (await import("drizzle-orm")).sql`
+        INSERT INTO owner_gateway_reservations (
+          id, user_id, reserved_usd, applies_user_cap, expires_at
+        ) VALUES (
+          'stale-hold', 'guest', 0.6, true, now() - interval '1 minute'
+        )
+      `,
+    );
+
+    const reservationId = await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall()),
+    );
+    expect(reservationId).toBeTruthy();
+    expect(await activeOwnerGatewayReservedUsd()).toBeCloseTo(0.6, 8);
+    await releaseOwnerGatewayReservation(reservationId);
+  });
+
+  it("bounds owner-funded output tokens before the model call", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "5";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    let seenMax: number | undefined;
+    const model = wrapModelWithSharedCreditCap(
+      {
+        specificationVersion: "v4",
+        provider: "gateway",
+        modelId: "vercel/auto",
+        async doGenerate(options: { maxOutputTokens?: number }) {
+          seenMax = options.maxOutputTokens;
+          return { content: [], finishReason: "stop", usage: {}, warnings: [] };
+        },
+      },
+      "vercel/auto",
+    );
+
+    await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () => model.doGenerate({})),
+    );
+    expect(seenMax).toBe(4000);
+    expect(await activeOwnerGatewayReservedUsd()).toBe(0);
   });
 });
