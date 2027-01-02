@@ -6,7 +6,7 @@ export function ReplyQuoteBlock({ quote }: { quote: ReplyQuote }) {
   return (
     <div
       data-testid="message-quote"
-      className="mb-2 rounded-ui-lg border-l-2 border-primary bg-background px-2 py-2 text-ui-body text-muted-foreground"
+      className="quote"
     >
       <p className="font-ui-strong text-primary">
         {quote.author} · {quote.snippet}
@@ -26,7 +26,7 @@ export function ReplyChip({
   return (
     <div
       data-testid="reply-chip"
-      className="flex min-h-tap items-start gap-2 rounded-ui-lg bg-muted px-3 py-2 text-ui-body text-foreground"
+      className="reply-context"
     >
       <div className="min-w-0 flex-1">
         <p className="truncate font-ui-strong text-primary">

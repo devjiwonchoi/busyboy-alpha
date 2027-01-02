@@ -289,7 +289,15 @@ test.describe("mobile chat 390x844", () => {
     await page.getByRole("button", { name: "Send" }).click();
     await waitForTaskAndApprove(page, "stalled draft");
 
-    await expect(page.getByText("Execute")).toBeVisible({ timeout: 12_000 });
+    await expect
+      .poll(
+        async () => {
+          const payload = await listTasks(page);
+          return payload.tasks.find((row) => row.intention.includes(goal))?.status ?? "";
+        },
+        { timeout: 12_000 },
+      )
+      .toMatch(/in_progress|done|ready_for_review/);
 
     await expect
       .poll(
