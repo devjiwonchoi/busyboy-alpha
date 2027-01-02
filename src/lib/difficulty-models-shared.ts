@@ -16,6 +16,13 @@ export const DIFFICULTY_TIER_LABELS: Record<DifficultyTier, string> = {
   frontier: "Frontier",
 };
 
+export const DIFFICULTY_TIER_HINTS: Record<DifficultyTier, string> = {
+  light: "Short answers and quick edits",
+  standard: "Everyday tasks",
+  advanced: "Multi-step work",
+  frontier: "The hardest problems",
+};
+
 export function emptyDifficultyModels(): DifficultyModels {
   return {
     light: null,
