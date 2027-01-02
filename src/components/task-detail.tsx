@@ -135,7 +135,7 @@ function stageMarker(input: {
   githubWait: boolean;
 }) {
   if (input.status === "done" || input.index < input.stage) {
-    return { cls: "is-done", name: "check-circle" as const, iconClass: "c-success" };
+    return { cls: "is-done", name: "check-circle" as const, iconClass: "status-done c-success" };
   }
   if (input.index === input.stage) {
     if (input.failed || input.status === "failed") {
@@ -149,12 +149,12 @@ function stageMarker(input: {
       return { cls: "is-current", name: "circle" as const, iconClass: "muted" };
     }
     if (input.status === "needs_you" && input.githubWait) {
-      return { cls: "is-current", name: "circle-notch" as const, iconClass: "c-running spin" };
+      return { cls: "is-current", name: "circle-notch" as const, iconClass: "status-spin c-running spin" };
     }
     if (input.status === "needs_you") {
       return { cls: "is-current", name: "human" as const, iconClass: "c-needs" };
     }
-    return { cls: "is-current", name: "circle-notch" as const, iconClass: "c-running spin" };
+    return { cls: "is-current", name: "circle-notch" as const, iconClass: "status-spin c-running spin" };
   }
   return { cls: "", name: "stage-upcoming" as const, iconClass: "stage-upcoming" };
 }
