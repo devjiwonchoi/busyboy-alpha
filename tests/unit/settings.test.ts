@@ -131,6 +131,12 @@ describe("user model settings", () => {
       workerModel: null,
       effectiveMainModel: gatewayModel(),
       effectiveWorkerModel: gatewayModel(),
+      difficultyModels: {
+        light: null,
+        standard: null,
+        advanced: null,
+        frontier: null,
+      },
     });
     expect(
       resolveEffectiveModels({ mainModel: "openai/gpt-5.4" }),
@@ -170,6 +176,35 @@ describe("user model settings", () => {
     );
     expect(mainModel).toBe("openai/gpt-5.4");
     expect(workerModel).toBe("anthropic/claude-opus-5.6");
+  });
+
+  it("stores per-difficulty models for the signed-in user", async () => {
+    const saved = await patchSettings(
+      authedRequest("http://localhost/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          difficultyModels: {
+            light: "auto",
+            advanced: "anthropic/claude-sonnet-5.6",
+          },
+        }),
+      }),
+    );
+    expect(saved.status).toBe(200);
+    const body = (await saved.json()) as {
+      difficultyModels: {
+        light: string | null;
+        advanced: string | null;
+      };
+    };
+    expect(body.difficultyModels.light).toBeNull();
+    expect(body.difficultyModels.advanced).toBe("anthropic/claude-sonnet-5.6");
+
+    const loaded = await getSettings(authedRequest("http://localhost/api/settings"));
+    expect(
+      ((await loaded.json()) as { difficultyModels: { advanced: string | null } })
+        .difficultyModels.advanced,
+    ).toBe("anthropic/claude-sonnet-5.6");
   });
 
   it("isolates settings between users", async () => {

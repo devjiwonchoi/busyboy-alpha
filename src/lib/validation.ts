@@ -37,17 +37,32 @@ export const aiGatewayApiKeySchema = z.union([
   z.null(),
 ]);
 
+const difficultyTierModelSchema = z.union([
+  modelIdSchema,
+  z.literal("auto"),
+  z.null(),
+]);
+
+export const difficultyModelsSchema = z.object({
+  light: difficultyTierModelSchema.optional(),
+  standard: difficultyTierModelSchema.optional(),
+  advanced: difficultyTierModelSchema.optional(),
+  frontier: difficultyTierModelSchema.optional(),
+});
+
 export const patchSettingsSchema = z
   .object({
     mainModel: z.union([modelIdSchema, z.null()]).optional(),
     workerModel: z.union([modelIdSchema, z.null()]).optional(),
     aiGatewayApiKey: aiGatewayApiKeySchema.optional(),
+    difficultyModels: difficultyModelsSchema.optional(),
   })
   .refine(
     (value) =>
       value.mainModel !== undefined ||
       value.workerModel !== undefined ||
-      value.aiGatewayApiKey !== undefined,
+      value.aiGatewayApiKey !== undefined ||
+      value.difficultyModels !== undefined,
     { message: "No updates provided" },
   );
 

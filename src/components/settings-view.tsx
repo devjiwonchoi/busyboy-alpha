@@ -11,6 +11,13 @@ import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
+import {
+  DIFFICULTY_TIER_LABELS,
+  DIFFICULTY_TIERS,
+  emptyDifficultyModels,
+  type DifficultyModels,
+  type DifficultyTier,
+} from "@/lib/difficulty-models-shared";
 import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
 import { Button, SectionHeader, Stack } from "@/ui/layout";
 import { Page, PageHeader } from "@/ui/shell";
@@ -26,6 +33,7 @@ type SettingsPayload = {
   workerModel: string | null;
   effectiveMainModel: string;
   effectiveWorkerModel: string;
+  difficultyModels?: DifficultyModels;
   aiGatewayKeyConfigured: boolean;
   aiGatewayKeySuffix: string | null;
   sharedCredit?: {
@@ -178,6 +186,9 @@ export function SettingsView({
   const [workerQuery, setWorkerQuery] = useState("");
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
   const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
+  const [difficultyTierOpen, setDifficultyTierOpen] = useState<DifficultyTier | null>(
+    null,
+  );
   const [modelRowOpen, setModelRowOpen] = useState(false);
   const [gatewayRowOpen, setGatewayRowOpen] = useState(
     () => typeof window !== "undefined" && window.location.hash === "#ai-gateway-key",
@@ -393,7 +404,11 @@ export function SettingsView({
     currentModelId ??
     "Default";
 
-  async function save(patch: { mainModel?: string | null; workerModel?: string | null }) {
+  async function save(patch: {
+    mainModel?: string | null;
+    workerModel?: string | null;
+    difficultyModels?: DifficultyModels;
+  }) {
     setSaveState("saving");
     setSaveError("");
     const response = await fetch("/api/settings", {
@@ -733,6 +748,84 @@ export function SettingsView({
             ))
               : null}
           </div>
+        </section>
+
+        <section
+          data-testid="settings-difficulty-models"
+          className="flex flex-col gap-ui-2 pt-ui-6"
+        >
+          <SectionHeader>Model per difficulty</SectionHeader>
+          {DIFFICULTY_TIERS.map((tier) => {
+            const selected =
+              settings?.difficultyModels?.[tier] ?? emptyDifficultyModels()[tier];
+            const selectedLabel =
+              models.find((model) => model.id === selected)?.name ?? selected ?? "Auto";
+            const open = difficultyTierOpen === tier;
+            return (
+              <div key={tier} className="flex flex-col">
+                <button
+                  type="button"
+                  data-testid={`difficulty-${tier}-row`}
+                  className="flex min-h-tap items-center justify-between text-left text-ui-body"
+                  onClick={() =>
+                    setDifficultyTierOpen((current) => (current === tier ? null : tier))
+                  }
+                >
+                  <span>{DIFFICULTY_TIER_LABELS[tier]}</span>
+                  <span className="text-ui-meta text-muted-foreground">
+                    {selectedLabel}
+                  </span>
+                </button>
+                {open ? (
+                  <div className="flex flex-col">
+                    <button
+                      type="button"
+                      data-testid={`difficulty-${tier}-auto`}
+                      className="min-h-tap px-ui-2 text-left text-ui-body"
+                      onClick={() =>
+                        void save({
+                          difficultyModels: {
+                            ...emptyDifficultyModels(),
+                            ...settings?.difficultyModels,
+                            [tier]: null,
+                          },
+                        })
+                      }
+                    >
+                      Auto
+                      {selected == null ? " ✓" : ""}
+                    </button>
+                    {models.map((model) => (
+                      <button
+                        key={model.id}
+                        type="button"
+                        data-testid={`difficulty-${tier}-option`}
+                        data-model-id={model.id}
+                        className="min-h-tap px-ui-2 text-left"
+                        onClick={() =>
+                          void save({
+                            difficultyModels: {
+                              ...emptyDifficultyModels(),
+                              ...settings?.difficultyModels,
+                              [tier]: model.id,
+                            },
+                          })
+                        }
+                      >
+                        <span className="block truncate text-ui-body">
+                          {model.name}
+                          {selected === model.id ? " ✓" : ""}
+                        </span>
+                        <span className="block truncate text-ui-meta text-muted-foreground">
+                          {model.id}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </section>
 
         <section
