@@ -59,8 +59,8 @@ export function retroOutcomeForTask(task: {
   const classified = classifyTaskCostOutcome(task);
   if (classified === "merged") return "merged";
   if (classified === "completed") return "completed";
-  if (classified === "cancelled") {
-    const prState = task.prState?.trim().toLowerCase() || "";
+  const prState = task.prState?.trim().toLowerCase() || "";
+  if (task.status === "canceled" || classified === "cancelled") {
     return prState === "closed" ? "closed" : "canceled";
   }
   if (classified === "failed") return "failed";
@@ -279,10 +279,26 @@ export async function recordTaskRetro(input: {
   wentWell: string;
   rememberNext: string;
 }): Promise<TaskRetro> {
+  const recorded = await recordTaskRetroCreated(input);
+  return recorded.retro;
+}
+
+async function recordTaskRetroCreated(input: {
+  userId: string;
+  taskId: string;
+  projectId: string | null;
+  prUrl: string | null;
+  prNumber: number | null;
+  repoFullName: string | null;
+  outcome: TaskRetroOutcome;
+  wentWell: string;
+  rememberNext: string;
+}): Promise<{ retro: TaskRetro; created: boolean }> {
   const db = createScopedDb(input.userId);
   const existing = await db.getRetroByTaskId(input.taskId);
-  if (existing) return asTaskRetro(existing);
-  return asTaskRetro(await db.insertRetro(input));
+  if (existing) return { retro: asTaskRetro(existing), created: false };
+  const inserted = await db.insertRetro(input);
+  return { retro: asTaskRetro(inserted.row), created: inserted.created };
 }
 
 export async function ensureTaskRetro(input: {
@@ -309,7 +325,7 @@ export async function ensureTaskRetro(input: {
       taskId: task.id,
       outcome,
     });
-    const retro = await recordTaskRetro({
+    const recorded = await recordTaskRetroCreated({
       userId: input.userId,
       taskId: task.id,
       projectId: task.projectId,
@@ -320,6 +336,8 @@ export async function ensureTaskRetro(input: {
       wentWell: copy.wentWell,
       rememberNext: copy.rememberNext,
     });
+    if (!recorded.created) return recorded.retro;
+    const retro = recorded.retro;
     await db.insertMemory({
       scope: task.projectId ? "project" : "global",
       projectId: task.projectId,

@@ -5,6 +5,7 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { handleGithubWebhookEvent } from "@/lib/github-webhook";
 import { markGithubMockPullMerged, seedGithubMockPull } from "@/lib/github-mock";
 import { cancelTask, deleteTask } from "@/lib/task-lifecycle";
+import { updateTaskFields } from "@/lib/task-updates";
 import { exhaustTaskRecovery } from "@/lib/task-recovery";
 import { completeTaskAndFanOut } from "@/lib/task-updates";
 import { syncTasksForList } from "@/lib/tasks-list-sync";
@@ -321,5 +322,95 @@ describe("task retro", () => {
       error: "The same unmet end state repeated.",
     });
     expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one retro when the task API marks a non-PR task Done", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Close the packing list",
+      endState: "The list is written",
+      steps: ["draft"],
+      status: "in_progress",
+    });
+    await updateTaskFields("tester", task.id, { status: "done" });
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
+    await updateTaskFields("tester", task.id, { status: "done" });
+    expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one retro when the task API cancels a task", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Stop from the task API",
+      endState: "The work is stopped",
+      steps: ["start"],
+      status: "in_progress",
+    });
+    await updateTaskFields("tester", task.id, { status: "canceled" });
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("canceled");
+    expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one closed retro when a canceled pull request is already terminal", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Close without a first retro",
+      endState: "The pull request merged",
+      steps: ["Open a pull request"],
+      status: "canceled",
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await db.updateTask(task.id, {
+      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/23",
+      prNumber: 23,
+      prState: "closed",
+    });
+    await handleGithubWebhookEvent({
+      event: "pull_request",
+      payload: {
+        action: "closed",
+        repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+        pull_request: {
+          html_url: "https://github.com/devjiwonchoi/busyboy-alpha/pull/23",
+          number: 23,
+          merged: false,
+          state: "closed",
+        },
+      },
+    });
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("closed");
+    expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one retro when a completed task is deleted", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Keep the finished packing list",
+      endState: "The list is written",
+      steps: ["draft"],
+      status: "in_progress",
+    });
+    await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
+    await deleteTask("tester", task.id);
+    expect((await db.getTask(task.id))?.deletedAt).toBeTruthy();
+    expect(await db.listRetros()).toHaveLength(1);
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
+  });
+
+  it("writes one retro when two terminal hooks race", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Finish once",
+      endState: "The work is finished",
+      steps: ["draft"],
+      status: "in_progress",
+    });
+    await Promise.all([
+      ensureTaskRetro({ userId: "tester", taskId: task.id, outcome: "completed" }),
+      ensureTaskRetro({ userId: "tester", taskId: task.id, outcome: "completed" }),
+    ]);
+    expect(await db.listRetros()).toHaveLength(1);
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
   });
 });

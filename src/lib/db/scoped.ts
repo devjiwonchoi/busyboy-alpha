@@ -1501,8 +1501,21 @@ export function createScopedDb(userId: string) {
         rememberNext: input.rememberNext,
         createdAt: new Date(),
       };
-      await db.insert(taskRetros).values(row);
-      return row;
+      const inserted = await db
+        .insert(taskRetros)
+        .values(row)
+        .onConflictDoNothing({ target: taskRetros.taskId })
+        .returning();
+      if (inserted[0]) return { row: inserted[0], created: true };
+      const existing = await db
+        .select()
+        .from(taskRetros)
+        .where(and(eq(taskRetros.userId, uid), eq(taskRetros.taskId, input.taskId)))
+        .limit(1);
+      if (!existing[0]) {
+        throw new Error("Could not store the task retro.");
+      }
+      return { row: existing[0], created: false };
     },
 
     async getRetroByTaskId(taskId: string) {
