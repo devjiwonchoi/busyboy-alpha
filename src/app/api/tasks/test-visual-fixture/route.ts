@@ -614,6 +614,13 @@ export async function POST(request: Request) {
       { model: "google/gemini-3-pro", calls: 12, tokens: 64_000, costUsd: 0.13 },
       { model: "xai/grok-4.7", calls: 5, tokens: 21_000, costUsd: 0.05 },
     ];
+    const autoTierPlan = [
+      ...Array.from({ length: 61 }, () => "light"),
+      ...Array.from({ length: 48 }, () => "standard"),
+      ...Array.from({ length: 23 }, () => "advanced"),
+      ...Array.from({ length: 6 }, () => "frontier"),
+    ];
+    let autoTierIndex = 0;
     for (const row of usageRows) {
       const perCallTokens = Math.round(row.tokens / row.calls);
       const perCallCost = row.costUsd / row.calls;
@@ -635,8 +642,10 @@ export async function POST(request: Request) {
           totalTokens: perCallTokens,
           costUsd: perCallCost,
           creditSource: "shared",
+          autoTier: autoTierPlan[autoTierIndex] ?? null,
           createdAt: new Date(now - ageMs),
         });
+        autoTierIndex += 1;
       }
     }
 

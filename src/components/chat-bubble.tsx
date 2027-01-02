@@ -68,19 +68,11 @@ export function ChatBubble({
   };
 
   return (
-    <div
-      className={`group relative flex w-full ${
-        align === "end" ? "justify-end" : "justify-start"
-      }`}
-    >
+    <div className={`msg ${align === "end" ? "msg-user" : "msg-assistant"}`}>
       <div
         data-testid={testId}
-        className={`relative ${
-          align === "end"
-            ? `max-w-ui-bubble-user rounded-ui-lg rounded-br-ui bg-primary px-4 py-2 text-ui-body leading-ui-body text-primary-foreground ${
-                pending ? "opacity-80" : ""
-              }`
-            : "max-w-ui-bubble rounded-ui-lg rounded-bl-ui bg-muted px-4 py-2 text-ui-body leading-ui-body text-foreground"
+        className={`bubble ${align === "end" ? "bubble-user" : "bubble-assistant"} ${
+          pending ? "opacity-80" : ""
         }`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -89,26 +81,22 @@ export function ChatBubble({
       >
         {quote ? <ReplyQuoteBlock quote={quote} /> : null}
         {children}
-        <button
-          type="button"
-          data-testid="message-reply"
-          aria-label="Reply"
-          title="Reply"
-          className={`absolute -top-3 ${
-            align === "end" ? "left-0" : "right-0"
-          } flex h-8 min-h-8 items-center rounded-ui-lg border border-border bg-background px-2 text-ui-meta font-ui-strong text-foreground shadow-sm ${
-            actionsOpen
-              ? "opacity-100"
-              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-          }`}
-          onClick={(event) => {
-            event.stopPropagation();
-            setActionsOpen(false);
-            onReply();
-          }}
-        >
-          Reply
-        </button>
+        {actionsOpen ? (
+          <button
+            type="button"
+            data-testid="message-reply"
+            aria-label="Reply"
+            title="Reply"
+            className="reply"
+            onClick={(event) => {
+              event.stopPropagation();
+              setActionsOpen(false);
+              onReply();
+            }}
+          >
+            Reply
+          </button>
+        ) : null}
       </div>
     </div>
   );

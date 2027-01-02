@@ -790,7 +790,7 @@ export function aggregateUsageLogs(
     last30Days,
     allTime,
     byModel: [...models.values()].sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens),
-    autoTiers: AUTO_TIERS.filter((tier) => (tiers.get(tier) ?? 0) > 0).map((tier) => ({
+    autoTiers: AUTO_TIERS.map((tier) => ({
       tier,
       calls: tiers.get(tier) ?? 0,
     })),

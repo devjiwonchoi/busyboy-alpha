@@ -12,7 +12,11 @@ import {
   resetGatewayPricingCacheForTests,
   summarizeUserUsage,
 } from "@/lib/usage";
-import { formatTaskUsage, formatTokenCount } from "@/lib/usage-format";
+import {
+  formatTaskUsage,
+  formatTokenCount,
+  formatUsageTableTokens,
+} from "@/lib/usage-format";
 import { runWithUsageContext } from "@/lib/usage-context";
 import { recordMockUsage } from "@/lib/usage";
 
@@ -31,6 +35,8 @@ describe("formatUsd", () => {
 describe("formatTokenCount", () => {
   it("compacts thousands", () => {
     expect(formatTokenCount(3200)).toBe("3.2k");
+    expect(formatUsageTableTokens(30)).toBe("30");
+    expect(formatUsageTableTokens(412000)).toBe("412K");
     expect(formatTaskUsage(0, 0)).toBe("$0.00");
     expect(formatTaskUsage(0.0042, 3200)).toBe("$0.0042 · 3.2k tokens");
   });
@@ -221,7 +227,12 @@ describe("aggregateUsageLogs", () => {
       totalTokens: 15,
       costUsd: 0.01,
     });
-    expect(summary.autoTiers).toEqual([]);
+    expect(summary.autoTiers).toEqual([
+      { tier: "light", calls: 0 },
+      { tier: "standard", calls: 0 },
+      { tier: "advanced", calls: 0 },
+      { tier: "frontier", calls: 0 },
+    ]);
   });
 
   it("counts requests, tokens, cost, and auto tiers for the last 30 days", () => {
@@ -284,7 +295,9 @@ describe("aggregateUsageLogs", () => {
     ]);
     expect(summary.autoTiers).toEqual([
       { tier: "light", calls: 1 },
+      { tier: "standard", calls: 0 },
       { tier: "advanced", calls: 2 },
+      { tier: "frontier", calls: 0 },
     ]);
   });
 });
