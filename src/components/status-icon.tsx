@@ -10,18 +10,30 @@ export function StatusIcon({
   size?: IconSize;
 }) {
   if (kind === "done") {
-    return <Icon name="check-circle" size={size} className="text-success" />;
+    return <Icon name="check-circle" size={size} className="status-icon status-done text-success" />;
   }
   if (kind === "failed") {
-    return <Icon name="x-circle" size={size} className="text-destructive" />;
+    return <Icon name="x-circle" size={size} className="status-icon status-failed text-destructive" />;
   }
   if (kind === "stalled") {
-    return <Icon name="warning-circle" size={size} className="text-warning" />;
+    return <Icon name="warning-circle" size={size} className="status-icon status-stalled text-warning" />;
   }
   if (kind === "running") {
-    return <Icon name="circle-notch" size={size} className="status-spin text-running" />;
+    return (
+      <Icon
+        name="circle-notch"
+        size={size}
+        className="status-icon status-running status-spin text-running"
+      />
+    );
   }
-  return <Icon name="pending-fallback" size={size} className="text-muted-foreground" />;
+  return (
+    <Icon
+      name="pending-fallback"
+      size={size}
+      className="status-icon status-pending text-muted-foreground"
+    />
+  );
 }
 
 export function RowChevron() {
