@@ -487,6 +487,16 @@ test.describe("Tasks list v8", () => {
     await expect(coding.locator('[data-icon="x-circle"]')).toBeVisible();
     await expect(coding).toContainText("Canceled");
 
+    const todoTask = payload.tasks.find((task) => task.shortTitle === "Document GitHub App setup");
+    await page.goto(`/tasks/${todoTask!.refNumber}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    const todoCircle = page
+      .getByTestId("task-loop-stepper")
+      .locator('[aria-current="step"] [data-icon="circle"] circle');
+    await expect(todoCircle).toBeVisible();
+    await expect(todoCircle).toHaveCSS("fill", "none");
+    await expect(todoCircle).not.toHaveCSS("stroke", "none");
+
     const listedSessions = await page.request.get("/api/tasks");
     const sessionTasks = (await listedSessions.json()) as {
       tasks: Array<{ shortTitle?: string | null; refNumber: number }>;
