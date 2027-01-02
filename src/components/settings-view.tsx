@@ -6,18 +6,14 @@ import {
   DialogContent,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
 import { Icon } from "@/components/icons";
 import { NotificationsSettings } from "@/components/notifications-settings";
-import { PasswordInput } from "@/components/password-input";
+import { applyAppearance, readAppearance, type AppearanceChoice } from "@/lib/appearance";
 import { authClient } from "@/lib/auth-client";
-import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
-import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
 import {
   DIFFICULTY_TIER_HINTS,
   DIFFICULTY_TIER_LABELS,
@@ -26,9 +22,11 @@ import {
   type DifficultyModels,
   type DifficultyTier,
 } from "@/lib/difficulty-models-shared";
-import { CaretDownIcon, CaretRightIcon, CheckCircleIcon } from "@/ui/icons";
-import { Button, SectionHeader, Stack } from "@/ui/layout";
-import { Page, PageHeader } from "@/ui/shell";
+import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
+import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
+import { CaretRightIcon, CheckCircleIcon } from "@/ui/icons";
+import { ScrollArea } from "@/ui/scroll-area";
+import { PageHeader } from "@/ui/shell";
 
 type CatalogModel = {
   id: string;
@@ -41,9 +39,9 @@ type SettingsPayload = {
   workerModel: string | null;
   effectiveMainModel: string;
   effectiveWorkerModel: string;
-  difficultyModels?: DifficultyModels;
   aiGatewayKeyConfigured: boolean;
   aiGatewayKeySuffix: string | null;
+  difficultyModels?: DifficultyModels;
   sharedCredit?: {
     applies: boolean;
     spentUsd: number;
@@ -51,19 +49,87 @@ type SettingsPayload = {
   };
 };
 
-const AI_GATEWAY_KEY_CREATE_URL =
-  "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal";
-
-function gatewayKeyStatusText(settings: SettingsPayload | null) {
-  if (!settings) return "Loading…";
-  if (settings.aiGatewayKeyConfigured) {
-    const suffix = settings.aiGatewayKeySuffix?.trim();
-    return suffix ? `Using your key ••••${suffix}` : "Using your key";
-  }
-  return "Using default";
-}
-
 type SaveState = "idle" | "saving" | "saved" | "error";
+
+function DifficultyTierPicker({
+  tier,
+  selected,
+  models,
+  onClose,
+  onPick,
+}: {
+  tier: DifficultyTier;
+  selected: string | null;
+  models: CatalogModel[];
+  onClose: () => void;
+  onPick: (modelId: string | null) => void;
+}) {
+  const options = [
+    { id: null as string | null, label: "Auto (vercel/auto decides)" },
+    ...models
+      .filter((model) => model.id !== "vercel/auto")
+      .map((model) => ({ id: model.id, label: model.id })),
+  ];
+
+  return (
+    <Dialog
+      open
+      presentation="sheet"
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogBackdrop className="scrim" />
+      <DialogContent
+        data-testid="difficulty-tier-sheet"
+        className="sheet-layer tier-sheet-layer"
+      >
+        <div className="sheet" data-tier-sheet="">
+          <div className="sheet-head">
+            <DialogTitle className="t-section">
+              {DIFFICULTY_TIER_LABELS[tier]} requests
+            </DialogTitle>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          <div className="picker-list">
+            {options.map((option) => {
+              const pressed = selected === option.id;
+              return (
+                <button
+                  key={option.id ?? "auto"}
+                  type="button"
+                  className="list-row"
+                  data-testid={
+                    option.id
+                      ? `difficulty-${tier}-option`
+                      : `difficulty-${tier}-auto`
+                  }
+                  data-model-id={option.id ?? undefined}
+                  aria-pressed={pressed}
+                  onClick={() => onPick(option.id)}
+                >
+                  <span className="t-body grow">{option.label}</span>
+                  {pressed ? (
+                    <span className="trail">
+                      <CheckCircleIcon size={20} className="c-success" />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 type GithubInstallationView = {
   installationId: string;
@@ -182,86 +248,6 @@ function repoCountLabel(installation: GithubInstallationView) {
   return `${readable} readable · ${writable} writable`;
 }
 
-function DifficultyTierPicker({
-  tier,
-  selected,
-  models,
-  onClose,
-  onPick,
-}: {
-  tier: DifficultyTier;
-  selected: string | null;
-  models: CatalogModel[];
-  onClose: () => void;
-  onPick: (modelId: string | null) => void;
-}) {
-  const options = [
-    { id: null as string | null, label: "Auto (vercel/auto decides)" },
-    ...models
-      .filter((model) => model.id !== "vercel/auto")
-      .map((model) => ({ id: model.id, label: model.id })),
-  ];
-
-  return (
-    <Dialog
-      open
-      presentation="sheet"
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogBackdrop className="scrim" />
-      <DialogContent
-        data-testid="difficulty-tier-sheet"
-        className="sheet-layer tier-sheet-layer"
-      >
-        <div className="sheet" data-tier-sheet="">
-          <div className="sheet-head">
-            <DialogTitle className="t-section">
-              {DIFFICULTY_TIER_LABELS[tier]} requests
-            </DialogTitle>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Close"
-              onClick={onClose}
-            >
-              <Icon name="x" size={20} />
-            </button>
-          </div>
-          <div className="picker-list">
-            {options.map((option) => {
-              const pressed = selected === option.id;
-              return (
-                <button
-                  key={option.id ?? "auto"}
-                  type="button"
-                  className="list-row"
-                  data-testid={
-                    option.id
-                      ? `difficulty-${tier}-option`
-                      : `difficulty-${tier}-auto`
-                  }
-                  data-model-id={option.id ?? undefined}
-                  aria-pressed={pressed}
-                  onClick={() => onPick(option.id)}
-                >
-                  <span className="t-body grow">{option.label}</span>
-                  {pressed ? (
-                    <span className="trail">
-                      <CheckCircleIcon size={20} className="c-success" />
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export function SettingsView({
   headers,
 }: {
@@ -270,17 +256,14 @@ export function SettingsView({
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
-  const [mainQuery, setMainQuery] = useState("");
-  const [workerQuery, setWorkerQuery] = useState("");
+  const [mainQuery] = useState("");
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
   const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
   const [difficultyTierOpen, setDifficultyTierOpen] = useState<DifficultyTier | null>(
     null,
   );
   const [modelRowOpen, setModelRowOpen] = useState(false);
-  const [gatewayRowOpen, setGatewayRowOpen] = useState(
-    () => typeof window !== "undefined" && window.location.hash === "#ai-gateway-key",
-  );
+  const [appearance, setAppearance] = useState<AppearanceChoice>(() => readAppearance());
   const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -289,41 +272,10 @@ export function SettingsView({
   const [github, setGithub] = useState<GithubStatusPayload | null>(null);
   const [githubError, setGithubError] = useState("");
   const [githubBusyId, setGithubBusyId] = useState("");
-  const [gatewayKey, setGatewayKey] = useState("");
-  const [gatewayKeyBusy, setGatewayKeyBusy] = useState(false);
-  const [gatewayKeyError, setGatewayKeyError] = useState("");
   const [connectors, setConnectors] = useState<ConnectorStatusView[] | null>(null);
   const [connectorError, setConnectorError] = useState("");
   const [connectorBusyId, setConnectorBusyId] = useState("");
   const settingsEpoch = useRef(0);
-  const gatewaySectionRef = useRef<HTMLElement | null>(null);
-
-  async function loadConnectors() {
-    const response = await fetch("/api/connectors", { headers }).catch(() => null);
-    if (!response) {
-      setConnectors(null);
-      setConnectorError("Could not load connection status.");
-      return;
-    }
-    const body = (await response.json().catch(() => null)) as
-      | { error?: string }
-      | null;
-    if (!response.ok) {
-      setConnectors(null);
-      setConnectorError(
-        body?.error || `Could not load connection status. (${response.status})`,
-      );
-      return;
-    }
-    const parsed = parseConnectorStatus(body);
-    if (!parsed) {
-      setConnectors(null);
-      setConnectorError("Could not load connection status.");
-      return;
-    }
-    setConnectors(parsed);
-    setConnectorError("");
-  }
 
   async function loadGithubStatus() {
     const response = await fetch("/api/github/status", { headers }).catch(() => null);
@@ -355,18 +307,21 @@ export function SettingsView({
   }
 
   useEffect(() => {
+    applyAppearance(appearance);
+  }, [appearance]);
+
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    document
+      .querySelector("[data-testid='settings-saved']")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [saveState]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.location.hash !== "#ai-gateway-key") return;
-    const timer = window.setTimeout(() => {
-      setGatewayRowOpen(true);
-      gatewaySectionRef.current?.scrollIntoView({ block: "center" });
-      const input = document.querySelector<HTMLInputElement>(
-        '[data-testid="settings-gateway-key-input"]',
-      );
-      input?.focus();
-    }, 50);
-    return () => window.clearTimeout(timer);
-  }, [loading]);
+    router.replace("/settings/key");
+  }, [router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -481,16 +436,7 @@ export function SettingsView({
     () => models.filter((model) => matchesQuery(model, mainQuery.trim().toLowerCase())),
     [models, mainQuery],
   );
-  const filteredWorker = useMemo(
-    () =>
-      models.filter((model) => matchesQuery(model, workerQuery.trim().toLowerCase())),
-    [models, workerQuery],
-  );
-  const currentModelId = settings?.effectiveMainModel ?? defaultModel;
-  const currentModelLabel =
-    models.find((model) => model.id === currentModelId)?.name ??
-    currentModelId ??
-    "Default";
+  const filteredWorker = models;
 
   async function save(patch: {
     mainModel?: string | null;
@@ -522,38 +468,29 @@ export function SettingsView({
     setSaveState("saved");
   }
 
-  async function saveGatewayKey(nextKey: string | null) {
-    setGatewayKeyBusy(true);
-    setGatewayKeyError("");
-    setSaveState("saving");
-    setSaveError("");
-    const response = await fetch("/api/settings", {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ aiGatewayApiKey: nextKey }),
-    }).catch(() => null);
+  async function loadConnectors() {
+    const response = await fetch("/api/connectors", { headers }).catch(() => null);
     if (!response) {
-      setGatewayKeyBusy(false);
-      setSaveState("error");
-      setGatewayKeyError("Could not save the AI Gateway API key.");
+      setConnectors(null);
+      setConnectorError("Could not load connection status.");
       return;
     }
-    const body = (await response.json().catch(() => null)) as
-      | (SettingsPayload & { error?: string })
-      | null;
-    if (!response.ok || !body || body.error) {
-      setGatewayKeyBusy(false);
-      setSaveState("error");
-      setGatewayKeyError(
-        body?.error || `Could not save the AI Gateway API key. (${response.status})`,
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      setConnectors(null);
+      setConnectorError(
+        body?.error || `Could not load connection status. (${response.status})`,
       );
       return;
     }
-    settingsEpoch.current += 1;
-    setSettings(body);
-    setGatewayKey("");
-    setGatewayKeyBusy(false);
-    setSaveState("saved");
+    const parsed = parseConnectorStatus(body);
+    if (!parsed) {
+      setConnectors(null);
+      setConnectorError("Could not load connection status.");
+      return;
+    }
+    setConnectors(parsed);
+    setConnectorError("");
   }
 
   async function disconnectConnector(connectorId: string) {
@@ -602,535 +539,402 @@ export function SettingsView({
     setGithubBusyId("");
   }
 
+  const usageTrail = settings?.sharedCredit?.applies
+    ? `$${(settings.sharedCredit.spentUsd ?? 0).toFixed(2)} of $${(settings.sharedCredit.capUsd ?? 5).toFixed(2)}`
+    : null;
+  const keyTrail = "••••••";
+  const modelTrail = settings?.effectiveMainModel ?? defaultModel ?? "vercel/auto";
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="subpage flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="Settings"
         backHref="/"
         backLabel="Chat"
         backTestId="settings-back"
       />
-    <Page testId="settings-screen">
-        {loading ? (
-          <p
-            data-testid="settings-loading"
-            className="mb-ui-3 text-ui-meta text-muted-foreground"
-          >
-            Loading…
-          </p>
-        ) : null}
+      <div data-testid="settings-screen" className="flex min-h-0 flex-1 flex-col">
+        <ScrollArea>
+          <div className="column page-pad sections">
+            {loading ? (
+              <p data-testid="settings-loading" className="t-meta muted">
+                Loading…
+              </p>
+            ) : null}
+            {loadError ? (
+              <FormError data-testid="settings-error">{loadError}</FormError>
+            ) : null}
+            {saveState === "saved" ? (
+              <p data-testid="settings-saved" className="t-meta muted">Saved</p>
+            ) : null}
+            {saveError ? (
+              <FormError data-testid="settings-error">{saveError}</FormError>
+            ) : null}
 
-        {loadError ? (
-          <FormError data-testid="settings-error">{loadError}</FormError>
-        ) : null}
-
-        {saveState === "saved" ? (
-          <p
-            data-testid="settings-saved"
-            className="mb-ui-3 text-ui-meta text-muted-foreground"
-          >
-            Saved
-          </p>
-        ) : null}
-        {saveState === "saving" ? (
-          <p className="mb-ui-3 text-ui-meta text-muted-foreground">Saving…</p>
-        ) : null}
-        {saveError ? (
-          <FormError data-testid="settings-error">{saveError}</FormError>
-        ) : null}
-
-        <NotificationsSettings headers={headers} />
-
-        <div className="mb-ui-2 flex flex-col">
-          <button
-            type="button"
-            data-testid="settings-model-row"
-            className="flex min-h-header w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
-            onClick={() => setModelRowOpen((current) => !current)}
-          >
-            <span>Model</span>
-            <span className="text-muted-foreground">
-              {currentModelLabel} <CaretDownIcon size={16} className="inline" />
-            </span>
-          </button>
-          <button
-            type="button"
-            data-testid="settings-gateway-row"
-            className="flex min-h-header w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
-            onClick={() => setGatewayRowOpen((current) => !current)}
-          >
-            <span>AI Gateway key</span>
-            <span className="text-muted-foreground">
-              {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
-            </span>
-          </button>
-          {settings?.sharedCredit?.applies ? (
-            <p
-              data-testid="settings-shared-credit-usage"
-              className="py-ui-3 text-ui-meta text-muted-foreground"
-            >
-              {formatIncludedCreditUsage(
-                settings.sharedCredit.spentUsd,
-                settings.sharedCredit.capUsd,
-              )}
-            </p>
-          ) : null}
-        </div>
-
-        <nav data-testid="settings-nav-links" className="mb-ui-8 flex flex-col">
-          <Link
-            href="/memory"
-            data-testid="settings-memory-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
-          >
-            Memory
-            <CaretRightIcon size={16} className="text-muted-foreground" />
-          </Link>
-          <Link
-            href="/usage"
-            data-testid="settings-usage-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
-          >
-            Usage
-            <CaretRightIcon size={16} className="text-muted-foreground" />
-          </Link>
-          <Link
-            href="/settings/capabilities"
-            data-testid="settings-capabilities-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
-          >
-            Capabilities
-            <CaretRightIcon size={16} className="text-muted-foreground" />
-          </Link>
-          <Link
-            href="/settings/password"
-            data-testid="settings-password-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
-          >
-            Password
-            <CaretRightIcon size={16} className="text-muted-foreground" />
-          </Link>
-        </nav>
-
-        <section
-          className={`flex flex-col gap-ui-2 pt-ui-6 ${
-            modelRowOpen ? "" : "hidden"
-          }`}
-        >
-          <Field name="main-model">
-            <FieldLabel>Main router model</FieldLabel>
-            <p className="mb-ui-2 text-ui-meta text-muted-foreground">
-              Current {settings?.effectiveMainModel ?? defaultModel ?? "default"}
-            </p>
-            <Input
-              data-testid="main-model-search"
-              type="search"
-              aria-label="Search main router models"
-              placeholder="Search models"
-              value={mainQuery}
-              onValueChange={setMainQuery}
-              className="min-h-tap"
-            />
-          </Field>
-          <div className="mt-ui-2 flex flex-col">
-            <button
-              type="button"
-              data-testid="main-model-default"
-              className="min-h-tap px-ui-2 text-left text-ui-body"
-              onClick={() => void save({ mainModel: null })}
-            >
-              Use default
-              {settings?.mainModel == null ? " ✓" : ""}
-            </button>
-            <button
-              type="button"
-              data-testid="main-model-toggle"
-              className="min-h-tap px-ui-2 text-left text-ui-body"
-              onClick={() => setMainModelsOpen((current) => !current)}
-            >
-              {mainModelsOpen || mainQuery.trim()
-                ? "Hide models"
-                : `Show models (${filteredMain.length})`}
-            </button>
-            {mainModelsOpen || mainQuery.trim()
-              ? filteredMain.map((model) => (
-              <button
-                key={model.id}
-                type="button"
-                data-testid="main-model-option"
-                data-model-id={model.id}
-                className="min-h-tap px-ui-2 text-left"
-                onClick={() => void save({ mainModel: model.id })}
+            <div className="stack stack-1">
+              <Link
+                href="/settings/key"
+                data-testid="settings-gateway-row"
+                className="list-row"
               >
-                <span className="block truncate text-ui-body">
-                  {model.name}
-                  {settings?.mainModel === model.id ? " ✓" : ""}
+                <span className="t-body grow">AI Gateway key</span>
+                <span className="trail">
+                  {keyTrail ? <span className="t-body muted">{keyTrail}</span> : null}
+                  <CaretRightIcon size={16} />
                 </span>
-                <span className="block truncate text-ui-meta text-muted-foreground">
-                  {model.id}
+              </Link>
+              <button
+                type="button"
+                data-testid="settings-model-row"
+                className="list-row is-static"
+                onClick={() => setModelRowOpen((current) => !current)}
+              >
+                <span className="t-body grow">Model</span>
+                <span className="trail">
+                  <span className="t-body muted">{modelTrail}</span>
                 </span>
               </button>
-            ))
-              : null}
-          </div>
-        </section>
-
-        <section
-          className={`flex flex-col gap-ui-2 pt-ui-6 ${
-            modelRowOpen ? "" : "hidden"
-          }`}
-        >
-          <Field name="worker-model">
-            <FieldLabel>Worker model</FieldLabel>
-            <p className="mb-ui-2 text-ui-meta text-muted-foreground">
-              Current {settings?.effectiveWorkerModel ?? defaultModel ?? "default"}
-            </p>
-            <Input
-              data-testid="worker-model-search"
-              type="search"
-              aria-label="Search worker models"
-              placeholder="Search models"
-              value={workerQuery}
-              onValueChange={setWorkerQuery}
-              className="min-h-tap"
-            />
-          </Field>
-          <div className="mt-ui-2 flex flex-col">
-            <button
-              type="button"
-              data-testid="worker-model-same"
-              className="min-h-tap px-ui-2 text-left text-ui-body"
-              onClick={() => void save({ workerModel: null })}
-            >
-              Same as main model
-              {settings?.workerModel == null ? " ✓" : ""}
-            </button>
-            <button
-              type="button"
-              data-testid="worker-model-toggle"
-              className="min-h-tap px-ui-2 text-left text-ui-body"
-              onClick={() => setWorkerModelsOpen((current) => !current)}
-            >
-              {workerModelsOpen || workerQuery.trim()
-                ? "Hide models"
-                : `Show models (${filteredWorker.length})`}
-            </button>
-            {workerModelsOpen || workerQuery.trim()
-              ? filteredWorker.map((model) => (
-              <button
-                key={model.id}
-                type="button"
-                data-testid="worker-model-option"
-                data-model-id={model.id}
-                className="min-h-tap px-ui-2 text-left"
-                onClick={() => void save({ workerModel: model.id })}
-              >
-                <span className="block truncate text-ui-body">
-                  {model.name}
-                  {settings?.workerModel === model.id ? " ✓" : ""}
+              <Link href="/memory" data-testid="settings-memory-link" className="list-row">
+                <span className="t-body grow">Memory</span>
+                <span className="trail"><CaretRightIcon size={16} /></span>
+              </Link>
+              <Link href="/usage" data-testid="settings-usage-link" className="list-row">
+                <span className="t-body grow">Usage</span>
+                <span className="trail">
+                  {usageTrail ? <span className="t-body muted">{usageTrail}</span> : null}
+                  <CaretRightIcon size={16} />
                 </span>
-                <span className="block truncate text-ui-meta text-muted-foreground">
-                  {model.id}
-                </span>
-              </button>
-            ))
-              : null}
-          </div>
-        </section>
-
-        <section
-          data-testid="settings-difficulty-models"
-          className="section pt-ui-6"
-        >
-          <SectionHeader>Model per difficulty</SectionHeader>
-          <p className="t-meta muted">
-            vercel/auto picks a model for each request. Choose a model to use for a
-            difficulty instead.
-          </p>
-          <div className="stack stack-1">
-            {DIFFICULTY_TIERS.map((tier) => {
-              const selected =
-                settings?.difficultyModels?.[tier] ?? emptyDifficultyModels()[tier];
-              return (
-                <button
-                  key={tier}
-                  type="button"
-                  className="tier-row"
-                  data-testid={`difficulty-${tier}-row`}
-                  aria-haspopup="dialog"
-                  onClick={() => setDifficultyTierOpen(tier)}
-                >
-                  <span className="row-text">
-                    <span className="t-body">{DIFFICULTY_TIER_LABELS[tier]}</span>
-                    <span className="t-meta muted">{DIFFICULTY_TIER_HINTS[tier]}</span>
-                  </span>
-                  <span className="trail">
-                    <span className="t-body">{selected ?? "Auto"}</span>
-                    <CaretRightIcon size={16} />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-        {difficultyTierOpen ? (
-          <DifficultyTierPicker
-            tier={difficultyTierOpen}
-            selected={
-              settings?.difficultyModels?.[difficultyTierOpen] ??
-              emptyDifficultyModels()[difficultyTierOpen]
-            }
-            models={models}
-            onClose={() => setDifficultyTierOpen(null)}
-            onPick={(modelId) => {
-              const tier = difficultyTierOpen;
-              setDifficultyTierOpen(null);
-              void save({
-                difficultyModels: {
-                  ...emptyDifficultyModels(),
-                  ...settings?.difficultyModels,
-                  [tier]: modelId,
-                },
-              });
-            }}
-          />
-        ) : null}
-
-        <section
-          ref={gatewaySectionRef}
-          id="ai-gateway-key"
-          data-testid="settings-gateway-key"
-          className={`flex flex-col gap-ui-2 pt-ui-6 ${
-            gatewayRowOpen ? "" : "hidden"
-          }`}
-        >
-          <Field name="ai-gateway-api-key">
-            <FieldLabel>AI Gateway API key</FieldLabel>
-            <p
-              data-testid="settings-gateway-key-status"
-              className="mb-ui-2 text-ui-meta text-muted-foreground"
-            >
-              {gatewayKeyStatusText(settings)}
-            </p>
-            <p className="mb-ui-2 text-ui-meta text-muted-foreground">
-              Create a key in Vercel, then paste it here.{" "}
-              <a
-                href={AI_GATEWAY_KEY_CREATE_URL}
-                data-testid="settings-gateway-key-create"
-                className="inline-flex min-h-tap items-center underline"
-                target="_blank"
-                rel="noreferrer"
+              </Link>
+              <Link
+                href="/settings/password"
+                data-testid="settings-password-link"
+                className="list-row"
               >
-                Create AI Gateway key
-              </a>
+                <span className="t-body grow">Password</span>
+                <span className="trail"><CaretRightIcon size={16} /></span>
+              </Link>
+              <NotificationsSettings headers={headers} />
+            </div>
+
+            <p data-testid="settings-shared-credit-usage" className="sr-only">
+              {settings?.sharedCredit
+                ? formatIncludedCreditUsage(
+                    settings.sharedCredit.spentUsd,
+                    settings.sharedCredit.capUsd,
+                  )
+                : ""}
             </p>
-            <PasswordInput
-              data-testid="settings-gateway-key-input"
-              autoComplete="off"
-              aria-label="AI Gateway API key"
-              placeholder="Paste AI Gateway API key"
-              value={gatewayKey}
-              onValueChange={setGatewayKey}
-              showLabel="Show AI Gateway API key"
-              hideLabel="Hide AI Gateway API key"
-            />
-          </Field>
-          {gatewayKeyError ? (
-            <FormError data-testid="settings-gateway-key-error">
-              {gatewayKeyError}
-            </FormError>
-          ) : null}
-          <Stack gap={2} className="mt-ui-2">
-            <Button
-              data-testid="settings-gateway-key-save"
-              disabled={gatewayKeyBusy || !gatewayKey.trim()}
-              onClick={() => void saveGatewayKey(gatewayKey)}
-            >
-              {gatewayKeyBusy ? "Saving…" : "Save"}
-            </Button>
-            <Button
-              variant="secondary"
-              data-testid="settings-gateway-key-clear"
-              disabled={gatewayKeyBusy || !settings?.aiGatewayKeyConfigured}
-              onClick={() => void saveGatewayKey(null)}
-            >
-              Clear
-            </Button>
-          </Stack>
-        </section>
 
-        <section className="mb-ui-8 mt-ui-8">
-          <h2 className="sr-only">Account</h2>
-          <button
-            type="button"
-            data-testid="settings-sign-out"
-            className="min-h-tap cursor-pointer px-ui-0 text-left text-ui-section text-foreground hover:opacity-80"
-            onClick={() => {
-              void (async () => {
-                await releaseBrowserPushSubscription(headers);
-                document.cookie = "busyboy_test_user=; path=/; max-age=0";
-                await authClient.signOut().catch(() => undefined);
-                router.push("/sign-in");
-                router.refresh();
-              })();
-            }}
-          >
-            Sign out
-          </button>
-        </section>
-
-        <section
-          data-testid="settings-connections"
-          className="flex flex-col gap-ui-2 pt-ui-8"
-        >
-          <SectionHeader>Connections</SectionHeader>
-          {loading && !connectors && !connectorError ? (
-            <p className="mt-ui-2 text-ui-meta text-muted-foreground">Loading…</p>
-          ) : null}
-          {connectorError ? (
-            <FormError data-testid="settings-connections-error">{connectorError}</FormError>
-          ) : null}
-          <div className="mt-ui-2 flex flex-col">
-            {(connectors ?? []).map((connector) => (
-              <div
-                key={connector.id}
-                data-testid={`settings-connector-${connector.id}`}
-                className="flex min-h-tap items-center justify-between gap-ui-2 py-ui-1"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-ui-body">{connector.name}</p>
-                  <p
-                    data-testid={`settings-connector-${connector.id}-status`}
-                    className="truncate text-ui-meta text-muted-foreground"
-                  >
-                    {connector.status === "not_configured"
-                      ? "Not configured"
-                      : connector.status === "needs_reconnect"
-                        ? `Reconnect ${connector.accountName ?? connector.name}`
-                        : connector.status === "connected"
-                          ? connector.accountName
-                          : "Not connected"}
-                  </p>
-                </div>
-                {connector.status === "not_configured" ? (
-                  <span
-                    data-testid={`settings-connector-${connector.id}-unconfigured`}
-                    className="shrink-0 text-ui-meta text-muted-foreground"
-                  >
-                    Not configured
-                  </span>
-                ) : connector.status === "connected" ? (
+            <section className="section">
+              <h2 className="section-title" data-section-header="">Appearance</h2>
+              <div className="segmented" role="group" aria-label="Appearance">
+                {(["system", "light", "dark"] as const).map((choice) => (
                   <button
+                    key={choice}
                     type="button"
-                    data-testid={`settings-connector-${connector.id}-disconnect`}
-                    className="min-h-tap shrink-0 px-ui-2 text-ui-body"
-                    disabled={connectorBusyId === connector.id}
-                    onClick={() => void disconnectConnector(connector.id)}
+                    aria-pressed={appearance === choice}
+                    onClick={() => {
+                      setAppearance(choice);
+                      applyAppearance(choice);
+                    }}
                   >
-                    {connectorBusyId === connector.id ? "Disconnecting…" : "Disconnect"}
+                    {choice.charAt(0).toUpperCase() + choice.slice(1)}
                   </button>
-                ) : (
-                  <a
-                    href={`/api/connectors/${connector.id}/connect`}
-                    data-testid={`settings-connector-${connector.id}-connect`}
-                    className="inline-flex min-h-tap shrink-0 items-center px-ui-2 text-ui-body"
-                  >
-                    {connector.status === "needs_reconnect" ? "Reconnect" : "Connect"}
-                  </a>
-                )}
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+            </section>
 
-        <section
-          data-testid="settings-github"
-          className="flex flex-col gap-ui-2 pt-ui-8"
-        >
-          <SectionHeader>GitHub</SectionHeader>
-          {loading && !github && !githubError ? (
-            <p className="mt-ui-2 text-ui-meta text-muted-foreground">Loading…</p>
-          ) : null}
-          {githubError ? (
-            <FormError data-testid="settings-github-error">{githubError}</FormError>
-          ) : null}
-          {!githubError && github && !github.configured ? (
-            <div data-testid="settings-github-unconfigured" className="mt-ui-2">
-              <p className="text-ui-meta text-muted-foreground">
-                GitHub App environment variables are not configured.
+            <section className="section" data-testid="settings-difficulty-models">
+              <h2 className="section-title" data-section-header="">Model per difficulty</h2>
+              <p className="t-meta muted">
+                vercel/auto picks a model for each request. Choose a model to use for a difficulty instead.
               </p>
-              {github.fallbackPatConfigured ? (
-                <p
-                  data-testid="settings-github-fallback"
-                  className="mt-ui-1 text-ui-meta text-muted-foreground"
-                >
-                  A fallback GitHub token is configured for the default repository.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {!githubError && github?.configured && github.installations.length === 0 ? (
-            <div className="mt-ui-2">
-              <p className="mb-ui-2 text-ui-meta text-muted-foreground">
-                Connect a GitHub account to authorize repositories.
-              </p>
-              <a
-                href="/api/github/install"
-                data-testid="settings-github-connect"
-                className="inline-flex min-h-tap items-center text-ui-body"
+              <div className="stack stack-1">
+                {DIFFICULTY_TIERS.map((tier) => {
+                  const selected =
+                    settings?.difficultyModels?.[tier] ?? emptyDifficultyModels()[tier];
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      className="tier-row"
+                      data-testid={`difficulty-${tier}-row`}
+                      aria-haspopup="dialog"
+                      onClick={() => setDifficultyTierOpen(tier)}
+                    >
+                      <span className="row-text">
+                        <span className="t-body">{DIFFICULTY_TIER_LABELS[tier]}</span>
+                        <span className="t-meta muted">{DIFFICULTY_TIER_HINTS[tier]}</span>
+                      </span>
+                      <span className="trail">
+                        <span className="t-body">{selected ?? "Auto"}</span>
+                        <CaretRightIcon size={16} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+            {difficultyTierOpen ? (
+              <DifficultyTierPicker
+                tier={difficultyTierOpen}
+                selected={
+                  settings?.difficultyModels?.[difficultyTierOpen] ??
+                  emptyDifficultyModels()[difficultyTierOpen]
+                }
+                models={models}
+                onClose={() => setDifficultyTierOpen(null)}
+                onPick={(modelId) => {
+                  const tier = difficultyTierOpen;
+                  setDifficultyTierOpen(null);
+                  void save({
+                    difficultyModels: {
+                      ...emptyDifficultyModels(),
+                      ...settings?.difficultyModels,
+                      [tier]: modelId,
+                    },
+                  });
+                }}
+              />
+            ) : null}
+
+            <p className="t-meta muted">
+              Included credit resets monthly. Add your own key to go beyond $5.00.
+            </p>
+
+            <div className={modelRowOpen ? "stack stack-2" : "hidden"}>
+              <p className="t-body strong">Main router model</p>
+              <button
+                type="button"
+                data-testid="main-model-toggle"
+                className="list-row"
+                onClick={() => setMainModelsOpen((current) => !current)}
               >
-                Connect GitHub
-              </a>
+                <span className="t-body grow">
+                  {mainModelsOpen || mainQuery.trim()
+                    ? "Hide models"
+                    : `Show models (${filteredMain.length})`}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="main-model-default"
+                className="list-row"
+                onClick={() => void save({ mainModel: null })}
+              >
+                <span className="t-body grow">Use default</span>
+              </button>
+              {mainModelsOpen || mainQuery.trim()
+                ? filteredMain.map((model) => (
+                    <button
+                      key={model.id}
+                      type="button"
+                      data-testid="main-model-option"
+                      data-model-id={model.id}
+                      className="list-row"
+                      onClick={() => void save({ mainModel: model.id })}
+                    >
+                      <span className="t-body grow">
+                        {model.name}
+                        {settings?.mainModel === model.id ? " ✓" : ""}
+                      </span>
+                      <span className="t-meta muted">{model.id}</span>
+                    </button>
+                  ))
+                : null}
+              <p className="t-body strong">Worker model</p>
+              <button
+                type="button"
+                data-testid="worker-model-same"
+                className="list-row"
+                onClick={() => void save({ workerModel: null })}
+              >
+                <span className="t-body grow">
+                  Same as main model
+                  {settings?.workerModel == null ? " ✓" : ""}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="worker-model-toggle"
+                className="list-row"
+                onClick={() => setWorkerModelsOpen((current) => !current)}
+              >
+                <span className="t-body grow">
+                  {workerModelsOpen
+                    ? "Hide models"
+                    : `Show models (${filteredWorker.length})`}
+                </span>
+              </button>
+              {workerModelsOpen
+                ? filteredWorker.map((model) => (
+                    <button
+                      key={model.id}
+                      type="button"
+                      data-testid="worker-model-option"
+                      data-model-id={model.id}
+                      className="list-row"
+                      onClick={() => void save({ workerModel: model.id })}
+                    >
+                      <span className="t-body grow">
+                        {model.name}
+                        {settings?.workerModel === model.id ? " ✓" : ""}
+                      </span>
+                      <span className="t-meta muted">{model.id}</span>
+                    </button>
+                  ))
+                : null}
             </div>
-          ) : null}
-          {!githubError && github?.configured && github.installations.length > 0 ? (
-            <div className="mt-ui-2 flex flex-col">
-              {github.installations.map((installation) => (
+
+            <nav data-testid="settings-nav-links" className="stack stack-1">
+              <Link
+                href="/settings/capabilities"
+                data-testid="settings-capabilities-link"
+                className="list-row"
+              >
+                <span className="t-body grow">Capabilities</span>
+                <span className="trail"><CaretRightIcon size={16} /></span>
+              </Link>
+            </nav>
+
+            <section data-testid="settings-connections" className="section">
+              <h2 className="section-title" data-section-header="">Connections</h2>
+              {connectorError ? (
+                <FormError data-testid="settings-connections-error">{connectorError}</FormError>
+              ) : null}
+              {(connectors ?? []).map((connector) => (
                 <div
-                  key={installation.installationId}
-                  data-testid="settings-github-installation"
-                  data-installation-id={installation.installationId}
-                  className="flex min-h-tap items-center justify-between gap-ui-2 py-ui-1"
+                  key={connector.id}
+                  data-testid={`settings-connector-${connector.id}`}
+                  className="list-row is-static"
                 >
-                  <div className="min-w-0">
-                    <p
-                      data-testid="settings-github-account"
-                      className="truncate text-ui-body"
-                    >
-                      {installation.accountLogin}
-                    </p>
-                    <p
-                      data-testid="settings-github-repos"
-                      className="truncate text-ui-meta text-muted-foreground"
-                    >
-                      {repoCountLabel(installation)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="settings-github-disconnect"
-                    className="min-h-tap shrink-0 px-ui-2 text-ui-body"
-                    disabled={githubBusyId === installation.installationId}
-                    onClick={() => void disconnectGithub(installation.installationId)}
+                  <span className="t-body grow">{connector.name}</span>
+                  <span
+                    data-testid={`settings-connector-${connector.id}-status`}
+                    className="t-meta muted"
                   >
-                    {githubBusyId === installation.installationId
-                      ? "Disconnecting…"
-                      : "Disconnect"}
-                  </button>
+                    {connector.status === "connected"
+                      ? connector.accountName
+                      : connector.status === "needs_reconnect"
+                        ? "Reconnect"
+                        : connector.status === "not_configured"
+                          ? "Not configured"
+                          : "Not connected"}
+                  </span>
+                  {connector.status === "not_configured" ? (
+                    <span
+                      data-testid={`settings-connector-${connector.id}-unconfigured`}
+                      className="sr-only"
+                    >
+                      Not configured
+                    </span>
+                  ) : connector.status === "connected" ? (
+                    <button
+                      type="button"
+                      data-testid={`settings-connector-${connector.id}-disconnect`}
+                      className="min-h-tap t-body"
+                      disabled={connectorBusyId === connector.id}
+                      onClick={() => void disconnectConnector(connector.id)}
+                    >
+                      {connectorBusyId === connector.id ? "Disconnecting…" : "Disconnect"}
+                    </button>
+                  ) : (
+                    <a
+                      href={`/api/connectors/${connector.id}/connect`}
+                      data-testid={`settings-connector-${connector.id}-connect`}
+                      className="inline-flex min-h-tap items-center t-body"
+                    >
+                      Connect
+                    </a>
+                  )}
                 </div>
               ))}
-              <a
-                href="/api/github/install"
-                data-testid="settings-github-manage"
-                className="inline-flex min-h-tap items-center text-ui-body"
-              >
-                Connect another account / Manage
-              </a>
-            </div>
-          ) : null}
-        </section>
+            </section>
 
-    </Page>
+            <section data-testid="settings-github" className="section">
+              <h2 className="section-title" data-section-header="">GitHub</h2>
+              {githubError ? (
+                <FormError data-testid="settings-github-error">{githubError}</FormError>
+              ) : null}
+              {!githubError && github && !github.configured ? (
+                <div data-testid="settings-github-unconfigured">
+                  <p className="t-meta muted">
+                    GitHub App environment variables are not configured.
+                  </p>
+                  {github.fallbackPatConfigured ? (
+                    <p data-testid="settings-github-fallback" className="t-meta muted">
+                      A fallback GitHub token is configured for the default repository.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {!githubError && github?.configured && github.installations.length === 0 ? (
+                <a
+                  href="/api/github/install"
+                  data-testid="settings-github-connect"
+                  className="list-row"
+                >
+                  <span className="t-body grow">Connect GitHub</span>
+                </a>
+              ) : null}
+              {!githubError && github?.configured && github.installations.length > 0
+                ? github.installations.map((installation) => (
+                    <div
+                      key={installation.installationId}
+                      data-testid="settings-github-installation"
+                      data-installation-id={installation.installationId}
+                      className="list-row is-static"
+                    >
+                      <span className="row-text grow">
+                        <span data-testid="settings-github-account" className="t-body">
+                          {installation.accountLogin}
+                        </span>
+                        <span data-testid="settings-github-repos" className="t-meta muted">
+                          {repoCountLabel(installation)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="settings-github-disconnect"
+                        className="min-h-tap t-body"
+                        disabled={githubBusyId === installation.installationId}
+                        onClick={() => void disconnectGithub(installation.installationId)}
+                      >
+                        Disconnect
+                      </button>
+                    </div>
+                  ))
+                : null}
+              {!githubError && github?.configured && github.installations.length > 0 ? (
+                <a
+                  href="/api/github/install"
+                  data-testid="settings-github-manage"
+                  className="list-row"
+                >
+                  <span className="t-body grow">Connect another account / Manage</span>
+                </a>
+              ) : null}
+            </section>
+
+            <button
+              type="button"
+              data-testid="settings-sign-out"
+              className="list-row"
+              onClick={() => {
+                void (async () => {
+                  await releaseBrowserPushSubscription(headers);
+                  document.cookie = "busyboy_test_user=; path=/; max-age=0";
+                  await authClient.signOut().catch(() => undefined);
+                  router.push("/sign-in");
+                  router.refresh();
+                })();
+              }}
+            >
+              <span className="t-body grow">Sign out</span>
+            </button>
+          </div>
+        </ScrollArea>
+      </div>
     </div>
   );
 }

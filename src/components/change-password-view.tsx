@@ -1,12 +1,10 @@
 "use client";
 
-import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { useState } from "react";
 import { FormError } from "@/components/form-error";
-import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
-import { Button, Text } from "@/ui/layout";
-import { Page, PageHeader } from "@/ui/shell";
+import { PageHeader } from "@/ui/shell";
+import { ScrollArea } from "@/ui/scroll-area";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -60,109 +58,107 @@ export function ChangePasswordView() {
   const [saving, setSaving] = useState(false);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="subpage flex min-h-0 flex-1 flex-col" data-testid="password-screen">
       <PageHeader
         title="Password"
         backHref="/settings"
         backLabel="Settings"
         backTestId="password-back"
       />
-    <Page
-      testId="password-screen"
-    >
-        <form
-          className="flex flex-col gap-ui-3"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setError("");
-            setSuccess("");
-            if (newPassword !== confirmPassword) {
-              setError("New passwords do not match.");
-              return;
-            }
-            if (newPassword.length < MIN_PASSWORD_LENGTH) {
-              setError("Password must be at least 8 characters.");
-              return;
-            }
-            setSaving(true);
-            const changed = await authClient
-              .changePassword({
-                currentPassword,
-                newPassword,
-                revokeOtherSessions: true,
-              })
-              .catch(() => null);
-            setSaving(false);
-            if (!changed) {
-              setError("Could not change password.");
-              return;
-            }
-            if (changed.error) {
-              setError(messageForFailedPasswordChange(changed.error));
-              return;
-            }
-            setCurrentPassword("");
-            setNewPassword("");
-            setConfirmPassword("");
-            setSuccess("Password changed.");
-          }}
-        >
-          <Field name="current-password">
-            <FieldLabel>Current password</FieldLabel>
-            <PasswordInput
-              value={currentPassword}
-              onValueChange={setCurrentPassword}
-              autoComplete="current-password"
-              required
-              showLabel="Show current password"
-              hideLabel="Hide current password"
-              data-testid="change-password-current"
-            />
-          </Field>
-          <Field name="new-password">
-            <FieldLabel>New password</FieldLabel>
-            <PasswordInput
-              value={newPassword}
-              onValueChange={setNewPassword}
-              autoComplete="new-password"
-              required
-              showLabel="Show new password"
-              hideLabel="Hide new password"
-              data-testid="change-password-new"
-            />
-          </Field>
-          <Field name="confirm-password">
-            <FieldLabel>Confirm new password</FieldLabel>
-            <PasswordInput
-              value={confirmPassword}
-              onValueChange={setConfirmPassword}
-              autoComplete="new-password"
-              required
-              showLabel="Show confirm new password"
-              hideLabel="Hide confirm new password"
-              data-testid="change-password-confirm"
-            />
-          </Field>
-          {error ? (
-            <FormError data-testid="change-password-error">{error}</FormError>
-          ) : null}
-          {success ? (
-            <Text
-              variant="meta"
-              testId="change-password-success"
-            >
-              {success}
-            </Text>
-          ) : null}
-          <Button
-            type="submit"
-            disabled={saving}
-            data-testid="change-password-save"
+      <ScrollArea>
+        <div className="column page-pad sections">
+          <form
+            className="stack stack-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setError("");
+              setSuccess("");
+              if (newPassword !== confirmPassword) {
+                setError("New passwords do not match.");
+                return;
+              }
+              if (newPassword.length < MIN_PASSWORD_LENGTH) {
+                setError("Password must be at least 8 characters.");
+                return;
+              }
+              setSaving(true);
+              const changed = await authClient
+                .changePassword({
+                  currentPassword,
+                  newPassword,
+                  revokeOtherSessions: true,
+                })
+                .catch(() => null);
+              setSaving(false);
+              if (!changed) {
+                setError("Could not change password.");
+                return;
+              }
+              if (changed.error) {
+                setError(messageForFailedPasswordChange(changed.error));
+                return;
+              }
+              setCurrentPassword("");
+              setNewPassword("");
+              setConfirmPassword("");
+              setSuccess("Password changed.");
+            }}
           >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </form>
-    </Page>
+            <label className="field">
+              <span className="t-body strong">Current password</span>
+              <input
+                className="input"
+                data-testid="change-password-current"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="t-body strong">New password</span>
+              <input
+                className="input"
+                data-testid="change-password-new"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="t-body strong">Confirm new password</span>
+              <input
+                className="input"
+                data-testid="change-password-confirm"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+              />
+            </label>
+            {error ? (
+              <FormError data-testid="change-password-error">{error}</FormError>
+            ) : null}
+            {success ? (
+              <p data-testid="change-password-success" className="t-meta muted">
+                {success}
+              </p>
+            ) : null}
+            <button
+              className="btn btn-primary btn-block"
+              type="submit"
+              disabled={saving}
+              data-testid="change-password-save"
+            >
+              {saving ? "Saving…" : "Save password"}
+            </button>
+          </form>
+        </div>
+      </ScrollArea>
     </div>
   );
 }

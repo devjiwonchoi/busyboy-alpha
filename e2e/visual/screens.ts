@@ -68,7 +68,7 @@ export const VISUAL_SCREENS: VisualScreen[] = [
   { name: "usage", golden: "usage", path: () => "/usage", ready: "usage" },
   { name: "memory", golden: "memory", path: () => "/memory", ready: "memory" },
   { name: "password", golden: "password", path: () => "/settings/password", ready: "password" },
-  { name: "key", golden: "gateway-key", path: () => "/settings/capabilities", ready: "key" },
+  { name: "key", golden: "gateway-key", path: () => "/settings/key", ready: "key" },
 ];
 
 export const PROTOTYPE_ROUTES: Record<string, string> = {

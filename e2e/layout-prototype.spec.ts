@@ -88,9 +88,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
     await expect(page.getByTestId("password-screen")).toBeVisible();
     return;
   }
-  await expect(page.getByTestId("capabilities-screen")).toBeVisible();
-  await expect(page.getByTestId("capabilities-loading")).toHaveCount(0);
-  await expect(page.getByTestId("capabilities-tools")).toBeVisible();
+  await expect(page.getByTestId("key-screen")).toBeVisible();
+  await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
 }
 
 async function audit(page: Page): Promise<LayoutAudit> {

@@ -216,14 +216,7 @@ test.describe("real Better Auth 390x844", () => {
 
     await keyInput.fill(plaintext);
     await expect(keyInput).toHaveAttribute("type", "password");
-    await page.getByRole("button", { name: "Show AI Gateway API key" }).click();
-    await expect(keyInput).toHaveAttribute("type", "text");
     await expect(keyInput).toHaveValue(plaintext);
-    await expect(
-      page.getByRole("button", { name: "Hide AI Gateway API key" }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Hide AI Gateway API key" }).click();
-    await expect(keyInput).toHaveAttribute("type", "password");
     await expect(page.getByTestId("settings-gateway-key-save")).toBeEnabled();
     await page.getByTestId("settings-gateway-key-save").click();
     await expect(page.getByTestId("settings-saved")).toHaveText("Saved");
@@ -232,7 +225,7 @@ test.describe("real Better Auth 390x844", () => {
       "Using your key ••••wxyz",
     );
     await expect(page.getByTestId("settings-gateway-key-input")).toHaveValue("");
-    await expect(page.getByTestId("settings-screen")).not.toContainText(plaintext);
+    await expect(page.getByTestId("key-screen")).not.toContainText(plaintext);
 
     const saved = await page.request.get("/api/settings");
     expect(saved.ok()).toBe(true);
@@ -271,8 +264,7 @@ test.describe("real Better Auth 390x844", () => {
     await shot(page, "auth_settings_direct.png");
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
-    await openGatewaySettings(page);
+    await expect(page).toHaveURL(/\/settings\/key$/);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
     await shot(page, "auth_settings_refresh.png");

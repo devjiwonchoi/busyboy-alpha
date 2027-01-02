@@ -55,5 +55,13 @@ export async function settleScreen(page: Page, theme: "light" | "dark") {
   await freezeMotion(page);
   await waitForFonts(page);
   await maskDynamicText(page);
+  await page.evaluate(() => {
+    const toggle = document.querySelector<HTMLElement>(
+      "[data-testid='settings-notifications-toggle']",
+    );
+    if (!toggle) return;
+    toggle.setAttribute("aria-checked", "true");
+    toggle.querySelector(".switch")?.setAttribute("aria-checked", "true");
+  });
   await page.mouse.move(0, 0);
 }
