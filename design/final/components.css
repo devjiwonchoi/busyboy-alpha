@@ -174,3 +174,14 @@
 .step:first-child .step-tooltip, .step:last-child .step-tooltip { left: auto; right: auto; }
 .step.is-current { color: var(--ui-foreground); font-weight: var(--ui-weight-strong); }
 .steps-current { display: none; }
+
+/* Stage bar: 5 status-icon markers, thick connector, all labels */
+.stage-bar { display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; padding-bottom: var(--ui-space-4); }
+.bar-step { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ui-space-2); color: var(--ui-muted-foreground); font-size: var(--ui-meta-size); line-height: var(--ui-meta-line); }
+.bar-step::before, .bar-step::after { content: ""; position: absolute; top: 10px; height: var(--ui-space-1); background: var(--ui-muted); }
+.bar-step::before { left: 0; right: 50%; margin-right: var(--ui-space-4); }
+.bar-step::after { left: 50%; right: 0; margin-left: var(--ui-space-4); }
+.bar-step:first-child::before, .bar-step:last-child::after { display: none; }
+.bar-step.is-done::before, .bar-step.is-done::after, .bar-step.is-current::before { background: var(--ui-success); }
+.bar-step.is-current { color: var(--ui-foreground); font-weight: var(--ui-weight-strong); }
+.bar-step .icon { position: relative; z-index: 1; width: 24px; height: 24px; }

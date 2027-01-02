@@ -21,15 +21,12 @@
       <div class="page-title-row column"><h1 class="page-title">Write local setup guide</h1></div>
     </header>
     <main class="page-body"><div class="column"><div class="status-reason"><svg class="icon i-attention" data-icon="icons/attention.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-needs)"/><path d="M12 6.5v6.5" fill="none" stroke="var(--ui-background)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.4" fill="var(--ui-background)"/></svg><p class="t-body grow">GitHub isn’t connected yet.</p></div>
-<div class="step-progress">
-  <ol class="steps" aria-label="Progress">
-    <li class="step is-done" title="Align" tabindex="0"><span class="step-marker"><span class="step-dot" aria-hidden="true"></span></span><span class="step-tooltip" role="tooltip">Align</span></li>
-    <li class="step is-done" title="Execute" tabindex="0"><span class="step-marker"><span class="step-dot" aria-hidden="true"></span></span><span class="step-tooltip" role="tooltip">Execute</span></li>
-    <li class="step is-current" aria-current="step" title="Review" tabindex="0"><span class="step-marker"><span class="step-dot" aria-hidden="true"></span></span><span class="step-tooltip" role="tooltip">Review</span></li>
-    <li class="step" title="Ship" tabindex="0"><span class="step-marker"><span class="step-dot" aria-hidden="true"></span></span><span class="step-tooltip" role="tooltip">Ship</span></li>
-    <li class="step" title="Retro" tabindex="0"><span class="step-marker"><span class="step-dot" aria-hidden="true"></span></span><span class="step-tooltip" role="tooltip">Retro</span></li>
-  </ol>
-  <p class="steps-current t-body strong">Review</p>
+<div class="stage-bar" aria-label="Progress">
+  <div class="bar-step is-done"><svg class="icon i-check-circle c-success" data-icon="icons/check-circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-success)"/> <path d="M6.8 12.1l3.5 3.5 7.1-7.3" fill="none" stroke="var(--ui-background)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Align</span></div>
+  <div class="bar-step is-done"><svg class="icon i-check-circle c-success" data-icon="icons/check-circle.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-success)"/> <path d="M6.8 12.1l3.5 3.5 7.1-7.3" fill="none" stroke="var(--ui-background)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Execute</span></div>
+  <div class="bar-step is-current"><svg class="icon i-circle-notch c-running spin" data-icon="icons/circle-notch.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="var(--ui-border)" stroke-width="3"/> <path d="M12 2a10 10 0 0 1 9.7 12.4" stroke="var(--ui-running)" stroke-width="3.5" stroke-linecap="round"/></svg><span>Review</span></div>
+  <div class="bar-step "><svg class="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-muted-foreground)"/></svg><span>Ship</span></div>
+  <div class="bar-step "><svg class="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--ui-muted-foreground)"/></svg><span>Retro</span></div>
 </div>
 <div class="sections">
   <section class="section"><h2 class="section-title">Intention</h2><p class="t-body">Help new contributors run the project locally.</p></section>
