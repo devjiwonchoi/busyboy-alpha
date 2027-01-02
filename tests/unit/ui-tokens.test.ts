@@ -106,23 +106,12 @@ describe("layout primitives", () => {
   });
 });
 
-describe("Phosphor icons", () => {
-  it("embeds only local Bold and Fill SVGs", () => {
-    expect(icons).not.toMatch(/@phosphor-icons|phosphor-react/);
-    expect(icons).toContain('data-weight="fill"');
-    expect(icons).toContain('data-weight="bold"');
-    expect(icons).toContain('viewBox="0 0 256 256"');
-    expect(icons).toContain('fill="currentColor"');
-    expect(icons).toContain("export type IconSize = 16 | 20 | 24");
-    expect(icons).toContain("export function Icon");
-  });
-
-  it("uses Fill for status and nav icons and Bold for arrows and chevrons", () => {
-    expect(icons).toMatch(/export function ChatIcon[\s\S]*data-weight="fill"/);
-    expect(icons).toMatch(/export function GearIcon[\s\S]*data-weight="fill"/);
-    expect(icons).toMatch(/export function CheckCircleIcon[\s\S]*data-weight="fill"/);
-    expect(icons).toMatch(/export function CaretRightIcon[\s\S]*data-weight="bold"/);
-    expect(icons).toMatch(/export function CaretLeftIcon[\s\S]*data-weight="bold"/);
-    expect(icons).toMatch(/export function ArrowLeftIcon[\s\S]*data-weight="bold"/);
+describe("app icons", () => {
+  it("renders the original in-app icon components", () => {
+    expect(icons).toContain("export function ChatIcon");
+    expect(icons).toContain('name="chat-filled"');
+    expect(icons).toContain('name="gear-six"');
+    expect(icons).toContain('name="caret-left"');
+    expect(icons).toContain("export type { IconSize }");
   });
 });

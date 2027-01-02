@@ -18,7 +18,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@ui-sdk/react/select";
-import { Icon } from "@/components/icons/icon";
+import { Icon } from "@/components/icons";
 import { StatusPill } from "@/components/status-pill";
 import { RowChevron } from "@/components/status-icon";
 import { TaskContract } from "@/components/task-contract";
@@ -202,11 +202,7 @@ export function TaskDetail({
                 aria-label="Task actions"
                 className="page-header-action"
               >
-                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                  <circle cx="4" cy="10" r="1.8" fill="currentColor" />
-                  <circle cx="10" cy="10" r="1.8" fill="currentColor" />
-                  <circle cx="16" cy="10" r="1.8" fill="currentColor" />
-                </svg>
+                <Icon name="dots-three" size={20} />
               </MenuTrigger>
               <MenuContent className="z-50 rounded-ui-lg bg-background p-1 text-foreground shadow-lg">
                 {onCancel && status !== "canceled" && status !== "done" ? (
@@ -491,7 +487,14 @@ export function TaskDetail({
                 className="min-h-tap text-left"
                 onClick={onReference}
               >
-                {copied ? `#${task.refNumber} Referenced ✓` : `#${task.refNumber} Reference`}
+                {copied ? (
+                  <span className="inline-flex items-center gap-ui-1">
+                    #{task.refNumber} Referenced
+                    <Icon name="check" size={16} />
+                  </span>
+                ) : (
+                  `#${task.refNumber} Reference`
+                )}
               </button>
               <div
                 data-testid="status-priority-line"

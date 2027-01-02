@@ -11,6 +11,7 @@ import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
+import { Icon } from "@/components/icons";
 import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
 import { Button, SectionHeader, Stack } from "@/ui/layout";
 import { Page, PageHeader } from "@/ui/shell";
@@ -637,7 +638,9 @@ export function SettingsView({
               onClick={() => void save({ mainModel: null })}
             >
               Use default
-              {settings?.mainModel == null ? " ✓" : ""}
+              {settings?.mainModel == null ? (
+                <Icon name="check" size={16} className="ml-ui-1 inline" />
+              ) : null}
             </button>
             <button
               type="button"
@@ -661,7 +664,9 @@ export function SettingsView({
               >
                 <span className="block truncate text-ui-body">
                   {model.name}
-                  {settings?.mainModel === model.id ? " ✓" : ""}
+                  {settings?.mainModel === model.id ? (
+                    <Icon name="check" size={16} className="ml-ui-1 inline" />
+                  ) : null}
                 </span>
                 <span className="block truncate text-ui-meta text-muted-foreground">
                   {model.id}
@@ -700,7 +705,9 @@ export function SettingsView({
               onClick={() => void save({ workerModel: null })}
             >
               Same as main model
-              {settings?.workerModel == null ? " ✓" : ""}
+              {settings?.workerModel == null ? (
+                <Icon name="check" size={16} className="ml-ui-1 inline" />
+              ) : null}
             </button>
             <button
               type="button"
@@ -724,7 +731,9 @@ export function SettingsView({
               >
                 <span className="block truncate text-ui-body">
                   {model.name}
-                  {settings?.workerModel === model.id ? " ✓" : ""}
+                  {settings?.workerModel === model.id ? (
+                    <Icon name="check" size={16} className="ml-ui-1 inline" />
+                  ) : null}
                 </span>
                 <span className="block truncate text-ui-meta text-muted-foreground">
                   {model.id}

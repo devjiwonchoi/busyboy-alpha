@@ -1085,7 +1085,10 @@ test.describe("mobile chat 390x844", () => {
           await page.getByTestId("queued-toggle").click();
         }
         if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-          await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+ ›/);
+          await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+/);
+          await expect(
+            page.getByTestId("closed-toggle").locator('[data-icon="caret-right"]'),
+          ).toBeVisible();
           await page.getByTestId("closed-toggle").click();
         }
       }
@@ -1330,7 +1333,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_settings.png", { fullPage: false, scale: "css" });
     await sonnet.click();
     await expect(page.getByTestId("settings-saved")).toHaveText("Saved");
-    await expect(sonnet).toContainText("✓");
+    await expect(sonnet.locator('[data-icon="check"]')).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/\/settings$/);
@@ -1340,8 +1343,9 @@ test.describe("mobile chat 390x844", () => {
     await expect(
       page
         .getByTestId("main-model-option")
-        .filter({ hasText: "anthropic/claude-sonnet-5.6" }),
-    ).toContainText("✓");
+        .filter({ hasText: "anthropic/claude-sonnet-5.6" })
+        .locator('[data-icon="check"]'),
+    ).toBeVisible();
 
     const persisted = await page.request.get("/api/settings");
     expect(persisted.ok()).toBe(true);

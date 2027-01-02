@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
+import { Icon } from "@/components/icons";
 import { SkipIcon } from "@/components/skip-icon";
 import type { PendingDecisionItem } from "@/lib/pending-decision-items";
 
@@ -17,7 +18,7 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
         aria-hidden="true"
         className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-destructive text-ui-meta font-ui-strong text-background"
       >
-        ×
+        <Icon name="x" size={16} />
       </span>
     );
   }
@@ -26,7 +27,7 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
       aria-hidden="true"
       className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-warning text-ui-meta font-ui-strong text-background"
     >
-      !
+      <Icon name="exclaim" size={16} />
     </span>
   );
 }
@@ -83,7 +84,7 @@ export function PinnedNeedsYouStrip({
             <ToneIcon tone={single.tone} />
             <span className="min-w-0 flex-1 truncate">{single.label}</span>
             <span aria-hidden="true" className="text-muted-foreground">
-              ›
+              <Icon name="caret-right" size={16} />
             </span>
           </button>
           {onSkip ? <SkipButton onSkip={() => onSkip(single)} /> : null}
@@ -106,7 +107,7 @@ export function PinnedNeedsYouStrip({
             </span>
             <span className="min-w-0 flex-1 truncate">{items.length} need you</span>
             <span aria-hidden="true" className="text-muted-foreground">
-              ›
+              <Icon name="caret-right" size={16} />
             </span>
           </button>
           <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
@@ -122,7 +123,7 @@ export function PinnedNeedsYouStrip({
                 className="flex h-tap w-tap items-center justify-center rounded-ui-lg text-muted-foreground"
                 style={{ minHeight: 44, minWidth: 44 }}
               >
-                ×
+                <Icon name="x" size={16} />
               </DialogClose>
             </div>
             <div className="flex flex-col">
@@ -148,7 +149,7 @@ export function PinnedNeedsYouStrip({
                       </span>
                     </span>
                     <span aria-hidden="true" className="text-muted-foreground">
-                      ›
+                      <Icon name="caret-right" size={16} />
                     </span>
                   </button>
                   {onSkip ? <SkipButton onSkip={() => onSkip(item)} /> : null}

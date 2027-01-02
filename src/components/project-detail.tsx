@@ -1,6 +1,7 @@
 "use client";
 
 import { FormError } from "@/components/form-error";
+import { Icon } from "@/components/icons";
 import { GatewayCreditNotice } from "@/components/gateway-credit-notice";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { isGatewayInsufficientFundsText } from "@/lib/format-error";
@@ -208,11 +209,11 @@ export function ProjectDetail({
                         </span>
                         {done ? (
                           <span aria-hidden className="text-muted-foreground">
-                            ✓
+                            <Icon name="check" size={16} />
                           </span>
                         ) : null}
                         <span aria-hidden className="text-muted-foreground">
-                          {expanded ? "⌄" : "›"}
+                          <Icon name={expanded ? "caret-down" : "caret-right"} size={16} />
                         </span>
                       </button>
                       {expanded
@@ -282,7 +283,9 @@ export function ProjectDetail({
                 onClick={() => setShowMore((current) => !current)}
               >
                 More
-                <span aria-hidden>{showMore ? "⌄" : "›"}</span>
+                <span aria-hidden>
+                  <Icon name={showMore ? "caret-down" : "caret-right"} size={16} />
+                </span>
               </button>
               {showMore ? (
                 <div className="flex flex-col gap-3 pb-2">

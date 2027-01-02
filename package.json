@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . && node scripts/check-e2e-isolation.mjs && node scripts/check-theme-hex.mjs && node scripts/check-overflow-y.mjs",
+    "lint": "eslint . && node scripts/check-e2e-isolation.mjs && node scripts/check-theme-hex.mjs && node scripts/check-overflow-y.mjs && node scripts/check-icons.mjs",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
