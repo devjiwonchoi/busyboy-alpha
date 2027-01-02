@@ -231,6 +231,11 @@ async function chooseNeedsYouAction(input: {
       model: getActiveGatewayModelId(),
       taskId: input.taskId ?? null,
     });
+    const { logGenerateTextResult } = await import("./work-log");
+    await logGenerateTextResult(result, {
+      model: getActiveGatewayModelId(),
+      phase: "recovery_diagnose",
+    });
     const parsed = parseNeedsYouAction(JSON.parse(result.text));
     if (!parsed || isGenericNeedsYouReason(parsed.reason)) return fallback;
     if (parsed.kind === "reconnect_github" && fallback.kind !== "reconnect_github") {

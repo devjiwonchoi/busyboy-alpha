@@ -30,6 +30,7 @@ import { retrievePublicWeb } from "./web-tools";
 import type { CreateSandboxSession } from "./sandbox";
 import { runAllowedTool } from "./tools";
 import { runWithUsageContext } from "../usage-context";
+import { withAgentRun } from "../work-log";
 import { payloadHasExternalContent } from "./taint";
 import {
   composeChatTaskResult,
@@ -1213,54 +1214,70 @@ export async function runSubAgent(
     }
 
     const useSandbox = Boolean(options.sandboxFactory) || isSandboxEnabled();
-
-    try {
-      const { getSharedCreditStatus, parkTaskForSharedCredit } = await import("../shared-credit");
-      const credit = await getSharedCreditStatus(userId);
-      if (credit.blocked) {
-        await parkTaskForSharedCredit({ userId, taskId, capUsd: credit.capUsd });
-        return "";
-      }
-      const { assertApprovedTaskScope } = await import("./approved-task-scope");
-      await assertApprovedTaskScope(userId, taskId);
-      const { ensureTaskGithubAccess } = await import("../task-github");
-      const githubAccess = await ensureTaskGithubAccess(userId, task);
-      if (githubAccess.blocked) {
-        return "";
-      }
-      const startedAttempt = task.recoveryAttempt ?? 0;
-      if (useSandbox) {
-        const sandboxResult = await runWithUsageContext(
-          { userId, taskId, role: "sandbox" },
-          () => runSandboxSubAgent(userId, taskId, options),
-        );
-        const latest = await db.getTask(taskId);
-        if (latest && latest.recoveryAttempt === startedAttempt) {
-          await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+    return withAgentRun(
+      {
+        userId,
+        taskId,
+        role: useSandbox ? "sandbox" : "worker",
+        attempt: task.attempt ?? 0,
+        context: {
+          intention: task.intention,
+          endState: task.endState,
+          steps: task.steps,
+          recoveryAttempt: task.recoveryAttempt ?? 0,
+          loopPhase: task.loopPhase,
+        },
+      },
+      async () => {
+        try {
+          const { getSharedCreditStatus, parkTaskForSharedCredit } = await import("../shared-credit");
+          const credit = await getSharedCreditStatus(userId);
+          if (credit.blocked) {
+            await parkTaskForSharedCredit({ userId, taskId, capUsd: credit.capUsd });
+            return "";
+          }
+          const { assertApprovedTaskScope } = await import("./approved-task-scope");
+          await assertApprovedTaskScope(userId, taskId);
+          const { ensureTaskGithubAccess } = await import("../task-github");
+          const githubAccess = await ensureTaskGithubAccess(userId, task);
+          if (githubAccess.blocked) {
+            return "";
+          }
+          const startedAttempt = task.recoveryAttempt ?? 0;
+          if (useSandbox) {
+            const sandboxResult = await runWithUsageContext(
+              { userId, taskId, role: "sandbox" },
+              () => runSandboxSubAgent(userId, taskId, options),
+            );
+            const latest = await db.getTask(taskId);
+            if (latest && latest.recoveryAttempt === startedAttempt) {
+              await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+            }
+            return sandboxResult;
+          }
+          const result = await runWithUsageContext(
+            { userId, taskId, role: "worker" },
+            () =>
+              withTaskLease({
+                userId,
+                taskId,
+                run: () => runMockSubAgent(userId, taskId),
+              }),
+          );
+          const latest = await db.getTask(taskId);
+          if (latest && latest.recoveryAttempt === startedAttempt) {
+            await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
+          }
+          return result;
+        } catch (error) {
+          if (isTaskStoppedError(error)) {
+            return "";
+          }
+          await failRunningTask(userId, taskId, error);
+          throw error;
         }
-        return sandboxResult;
-      }
-      const result = await runWithUsageContext(
-        { userId, taskId, role: "worker" },
-        () =>
-          withTaskLease({
-            userId,
-            taskId,
-            run: () => runMockSubAgent(userId, taskId),
-          }),
-      );
-      const latest = await db.getTask(taskId);
-      if (latest && latest.recoveryAttempt === startedAttempt) {
-        await db.updateTask(taskId, { recoveryActive: false, recoveryFreshSandbox: false });
-      }
-      return result;
-    } catch (error) {
-      if (isTaskStoppedError(error)) {
-        return "";
-      }
-      await failRunningTask(userId, taskId, error);
-      throw error;
-    }
+      },
+    );
   };
   const { runWithSharedModelFallback } = await import("./shared-model-fallback");
   if (taskForModel?.recoveryWorkerModel) {

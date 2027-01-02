@@ -509,6 +509,47 @@ export const streamMeta = pgTable("stream_meta", {
   nextSeq: bigint("next_seq", { mode: "number" }).notNull(),
 });
 
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    taskId: text("task_id"),
+    role: text("role").notNull(),
+    attempt: integer("attempt").notNull().default(0),
+    model: text("model"),
+    status: text("status").notNull(),
+    stopReason: text("stop_reason"),
+    error: text("error"),
+    context: jsonb("context").$type<Record<string, unknown> | null>(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("agent_runs_user_id_idx").on(table.userId),
+    index("agent_runs_task_id_idx").on(table.taskId),
+    index("agent_runs_user_started_idx").on(table.userId, table.startedAt),
+  ],
+);
+
+export const agentRunEvents = pgTable(
+  "agent_run_events",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id").notNull(),
+    userId: text("user_id").notNull(),
+    seq: integer("seq").notNull(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("agent_run_events_run_id_idx").on(table.runId),
+    index("agent_run_events_user_id_idx").on(table.userId),
+    uniqueIndex("agent_run_events_run_seq_idx").on(table.runId, table.seq),
+  ],
+);
+
 export const usageLogs = pgTable(
   "usage_logs",
   {

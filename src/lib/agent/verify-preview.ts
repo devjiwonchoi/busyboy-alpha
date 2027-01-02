@@ -5,6 +5,7 @@ import { getGatewayModel } from "./gateway-provider";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getActiveGatewayModelId } from "./model-context";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 import { createVercelSandboxSession, type CreateSandboxSession, type SandboxSession } from "./sandbox";
 import { createSandboxBrowserSession } from "./browser-session";
 import { createBrowserTools } from "./browser-tools";
@@ -135,6 +136,10 @@ export async function verifyPullRequestPreview(input: {
       role: "sandbox",
       model: getActiveGatewayModelId(),
       taskId: input.taskId,
+    });
+    await logGenerateTextResult(result, {
+      model: getActiveGatewayModelId(),
+      phase: "preview_verify",
     });
     const text = (result.text ?? "").trim();
     const failed = /\bFAILED\b/i.test(text) && !/\bVERIFIED\b/i.test(text);

@@ -114,6 +114,11 @@ export async function writeTaskRetro(input: {
     model: getActiveGatewayModelId(),
     taskId: task.id,
   });
+  const { logGenerateTextResult } = await import("./work-log");
+  await logGenerateTextResult(result, {
+    model: getActiveGatewayModelId(),
+    phase: "retro",
+  });
   const parsed = result.output;
   if (!parsed?.wentWell?.trim() || !parsed.rememberNext?.trim()) {
     throw new Error("The retro model returned an empty retro.");

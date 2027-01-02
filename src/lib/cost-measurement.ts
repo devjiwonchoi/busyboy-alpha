@@ -47,4 +47,6 @@ export const COST_INSPECTION_QUERIES = {
   costByRole: `SELECT * FROM busyboy_cost_by_role WHERE user_id = $1 ORDER BY cost_usd DESC`,
   costSummary: `SELECT * FROM busyboy_cost_summary WHERE user_id = $1`,
   usageCalls: `SELECT * FROM busyboy_usage_calls WHERE user_id = $1 ORDER BY created_at`,
+  agentRuns: `SELECT * FROM busyboy_agent_runs WHERE user_id = $1 ORDER BY started_at`,
+  agentRunEvents: `SELECT e.* FROM busyboy_agent_run_events e JOIN busyboy_agent_runs r ON r.id = e.run_id WHERE r.user_id = $1 ORDER BY e.run_id, e.seq`,
 } as const;

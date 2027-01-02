@@ -4,6 +4,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { taskRequestsPullRequest } from "../github-target";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getGatewayModel } from "./gateway-provider";
 import { getActiveGatewayModelId } from "./model-context";
@@ -112,6 +113,10 @@ export async function judgeTaskEndState(
       role: "sandbox",
       model: getActiveGatewayModelId(),
       taskId: input.taskId,
+    });
+    await logGenerateTextResult(result, {
+      model: getActiveGatewayModelId(),
+      phase: "end_state",
     });
     const parsed = endStateJudgmentSchema.parse(result.output);
     return {

@@ -9,6 +9,7 @@ import {
   type UserContent,
 } from "ai";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 import {
   resolveGatewayAuth,
   type GatewayAuthResolution,
@@ -483,6 +484,7 @@ export const gatewayProvider: AgentProvider = {
       ...(typeof input === "string" ? { prompt: input } : { messages: input }),
     });
     await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
+    await logGenerateTextResult(result, { model: getActiveGatewayModelId(), phase: "decompose" });
     return normalizeDecomposition(decompositionSchema.parse(result.output));
   },
 
@@ -501,6 +503,7 @@ export const gatewayProvider: AgentProvider = {
       ...(typeof input === "string" ? { prompt: input } : { messages: input }),
     });
     await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
+    await logGenerateTextResult(result, { model: getActiveGatewayModelId(), phase: "chat" });
     return result.text;
   },
 
@@ -519,6 +522,7 @@ export const gatewayProvider: AgentProvider = {
       ].join("\n"),
     });
     await recordGenerateTextUsage(result, { role: "worker", model: getActiveGatewayModelId() });
+    await logGenerateTextResult(result, { model: getActiveGatewayModelId(), phase: "run_step" });
     const parsed = normalizeStepResult(stepResultSchema.parse(result.output));
     const usageTokens =
       (result.usage?.totalTokens ?? 0) ||
@@ -536,6 +540,7 @@ export const gatewayProvider: AgentProvider = {
       prompt: transcript,
     });
     await recordGenerateTextUsage(result, { role: "main", model: getActiveGatewayModelId() });
+    await logGenerateTextResult(result, { model: getActiveGatewayModelId(), phase: "compact" });
     return result.text;
   },
 };

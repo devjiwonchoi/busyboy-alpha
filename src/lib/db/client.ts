@@ -61,6 +61,7 @@ import {
   OWNER_GATEWAY_SETTLE_FUNCTION_SQL,
   OWNER_GATEWAY_SPEND_CORRECTION_SQL,
   COST_MEASUREMENT_VIEW_SQL,
+  AGENT_WORK_LOG_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
   MESSAGE_TAINTED_ADD_SQL,
@@ -287,6 +288,9 @@ async function runMigrations(
   await query(OWNER_GATEWAY_RESERVE_FUNCTION_SQL);
   await query(OWNER_GATEWAY_SETTLE_FUNCTION_SQL);
   await query(OWNER_GATEWAY_SPEND_CORRECTION_SQL);
+  for (const statement of AGENT_WORK_LOG_SQL) {
+    await query(statement);
+  }
   for (const statement of COST_MEASUREMENT_VIEW_SQL) {
     await query(statement);
   }
