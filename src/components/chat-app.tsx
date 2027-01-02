@@ -320,7 +320,11 @@ export function ChatApp({
   };
 
   const jumpToLatest = () => {
-    releasedReplyId.current = null;
+    const last = [...messagesRef.current]
+      .reverse()
+      .find((message) => !isReplyProgressMessage(message));
+    // Keep the released long reply from snapping back to its top after Jump.
+    releasedReplyId.current = last && !isUserMessage(last) ? last.id : null;
     pinnedToBottom.current = true;
     scrollStreamToBottom("smooth");
     setAwayFromEnd(false);
@@ -862,7 +866,12 @@ export function ChatApp({
     const last = [...messages]
       .reverse()
       .find((message) => !isReplyProgressMessage(message));
-    if (last && !isUserMessage(last) && pinnedToBottom.current) {
+    if (
+      last &&
+      !isUserMessage(last) &&
+      pinnedToBottom.current &&
+      releasedReplyId.current !== last.id
+    ) {
       const node = stream.querySelector<HTMLElement>(
         `[data-message-id="${CSS.escape(last.id)}"]`,
       );
