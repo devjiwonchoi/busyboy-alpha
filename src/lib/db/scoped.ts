@@ -114,6 +114,15 @@ function isUniqueOpenTaskCardError(error: unknown): boolean {
   return /messages_one_open_task_card_idx|duplicate key value/.test(message);
 }
 
+function rowsFromExecute(result: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
+  if (result && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return rows as Array<Record<string, unknown>>;
+  }
+  return [];
+}
+
 async function supersedeOpenTaskCards(
   db: Awaited<ReturnType<typeof getDb>>,
   userId: string,
@@ -1526,6 +1535,34 @@ export function createScopedDb(userId: string) {
         .where(and(eq(taskRetros.userId, uid), eq(taskRetros.taskId, taskId)))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async getTaskCostFacts(taskId: string) {
+      const db = await getDb();
+      const [taskCost] = rowsFromExecute(
+        await db.execute(sql`
+          SELECT outcome, cost_usd, input_tokens, output_tokens, total_tokens, calls, models, roles, retry_count
+          FROM busyboy_task_cost
+          WHERE user_id = ${uid} AND task_id = ${taskId}
+        `),
+      );
+      const sessions = rowsFromExecute(
+        await db.execute(sql`
+          SELECT session_kind, session_key, role, cost_usd, duration_seconds, calls, models
+          FROM busyboy_session_cost
+          WHERE user_id = ${uid} AND task_id = ${taskId}
+          ORDER BY session_kind, session_key
+        `),
+      );
+      const runs = rowsFromExecute(
+        await db.execute(sql`
+          SELECT role, status, stop_reason, error, duration_seconds, model
+          FROM busyboy_agent_runs
+          WHERE user_id = ${uid} AND task_id = ${taskId}
+          ORDER BY started_at
+        `),
+      );
+      return { taskCost: taskCost ?? null, sessions, runs };
     },
 
     async getMemory(memoryId: string) {

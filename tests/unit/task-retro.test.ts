@@ -123,6 +123,42 @@ describe("task retro", () => {
     expect(await db.listRetros()).toHaveLength(1);
   });
 
+  it("keeps another user's spend out of the stored retro", async () => {
+    const db = createScopedDb("tester");
+    const other = createScopedDb("other");
+    const foreign = await other.insertTask({
+      intention: "Spend on a different account",
+      endState: "The other account finishes",
+      steps: ["run"],
+      status: "in_progress",
+    });
+    await recordUsage({
+      userId: "other",
+      taskId: foreign.id,
+      role: "sandbox",
+      model: "openai/gpt-5",
+      inputTokens: 900,
+      outputTokens: 90,
+      costUsd: 9.99,
+    });
+    const task = await db.insertTask({
+      intention: "Write a packing list",
+      endState: "The list is written",
+      steps: ["draft"],
+      status: "in_progress",
+    });
+    await seedCost(task.id);
+    await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    const retro = await db.getRetroByTaskId(task.id);
+    expect(retro?.rememberNext).toMatch(/0\.42/);
+    expect(`${retro?.wentWell} ${retro?.rememberNext}`).not.toMatch(/9\.99/);
+    expect(await other.getTaskCostFacts(task.id)).toEqual({
+      taskCost: null,
+      sessions: [],
+      runs: [],
+    });
+  });
+
   it("redacts secrets from the stored retro copy", async () => {
     const db = createScopedDb("tester");
     const task = await db.insertTask({
