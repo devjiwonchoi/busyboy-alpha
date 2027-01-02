@@ -19,7 +19,11 @@ import { ChangePasswordView } from "@/components/change-password-view";
 import { GatewayKeyView } from "@/components/gateway-key-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import type { TaskContractSource } from "@/lib/task-contract-view";
+import {
+  taskContractChecks,
+  taskContractSteps,
+  type TaskContractSource,
+} from "@/lib/task-contract-view";
 import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
 import { BottomNav } from "@/components/bottom-nav";
@@ -3165,11 +3169,8 @@ function PlanCardBody({
   contract: TaskContractSource;
   href?: string;
 }) {
-  const endState = (contract.endState ?? "")
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const steps = (contract.steps ?? []).filter((step) => step.trim());
+  const checks = taskContractChecks(contract);
+  const steps = taskContractSteps(contract);
   const heading = (
     <div className="card-head">
       <h2 className="t-section grow">{title}</h2>
@@ -3194,10 +3195,15 @@ function PlanCardBody({
         <div className="card-block">
           <h3 className="card-label">End state</h3>
           <ul data-testid="task-contract-end-state" className="check-list">
-            {endState.map((item) => (
-              <li key={item} className="check-item">
+            {checks.map((check) => (
+              <li
+                key={check.id}
+                className="check-item"
+                data-end-state={check.status === "pass" ? "complete" : "pending"}
+                data-check-status={check.status}
+              >
                 <Icon name="circle" size={20} className="muted" />
-                <span className="t-body">{item}</span>
+                <span className="t-body">{check.criterion}</span>
               </li>
             ))}
           </ul>
@@ -3205,10 +3211,20 @@ function PlanCardBody({
         <div className="card-block">
           <h3 className="card-label">Steps</h3>
           <ul data-testid="task-steps" className="check-list">
-            {steps.map((item) => (
-              <li key={item} className="check-item">
+            {steps.map((step) => (
+              <li
+                key={step.id}
+                className="check-item"
+                data-step-state={
+                  step.status === "done"
+                    ? "complete"
+                    : step.status === "running"
+                      ? "running"
+                      : "pending"
+                }
+              >
                 <Icon name="circle" size={20} className="muted" />
-                <span className="t-body">{item}</span>
+                <span className="t-body">{step.title}</span>
               </li>
             ))}
           </ul>
