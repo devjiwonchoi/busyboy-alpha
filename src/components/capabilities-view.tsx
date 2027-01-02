@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
 import { PageBackLink } from "@/components/page-back-link";
+import { Page, Section, Text } from "@/ui/layout";
 
 type CapabilityTool = {
   name: string;
@@ -59,18 +60,20 @@ function ToolRow({ tool }: { tool: CapabilityTool }) {
   return (
     <div
       data-testid={`capability-tool-${tool.name}`}
-      className="border-t border-[var(--ui-border)] py-2 first:border-t-0 first:pt-0"
+      className="py-ui-2 first:pt-ui-0"
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-ui-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium">{tool.displayName}</p>
-          <p className="text-sm text-[var(--ui-muted-foreground)]">{tool.name}</p>
+          <Text variant="body">
+            {tool.displayName}
+          </Text>
+          <Text variant="meta">{tool.name}</Text>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-ui-1">
           {tool.asksFirst ? (
             <span
               data-testid={`capability-tool-${tool.name}-asks-first`}
-              className="text-sm text-[var(--ui-muted-foreground)]"
+              className="text-ui-meta text-muted-foreground"
             >
               Asks you first
             </span>
@@ -78,16 +81,16 @@ function ToolRow({ tool }: { tool: CapabilityTool }) {
           {!tool.available && tool.availabilityLabel ? (
             <span
               data-testid={`capability-tool-${tool.name}-unavailable`}
-              className="text-sm text-[var(--ui-muted-foreground)]"
+              className="text-ui-meta text-muted-foreground"
             >
               {tool.availabilityLabel}
             </span>
           ) : null}
         </div>
       </div>
-      <p className="mt-1 text-sm text-[var(--ui-muted-foreground)]">
+      <Text variant="meta" className="mt-ui-1">
         {tool.description}
-      </p>
+      </Text>
     </div>
   );
 }
@@ -146,131 +149,108 @@ export function CapabilitiesView({
   }, [headers]);
 
   return (
-    <div
-      data-testid="capabilities-screen"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+    <Page
+      testId="capabilities-screen"
+      header={
+        <div className="hidden px-ui-4 pt-ui-6 md:block">
+          <PageBackLink
+            href="/settings"
+            label="Settings"
+            testId="capabilities-settings-back"
+          />
+        </div>
+      }
     >
-      <div className="hidden px-5 pt-6 md:block">
-        <PageBackLink
-          href="/settings"
-          label="Settings"
-          testId="capabilities-settings-back"
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <p className="mb-3 text-sm text-[var(--ui-muted-foreground)]">
-          Everything the connected model can use. This list is read-only.
+      <Text variant="title" className="mb-ui-3">
+        Capabilities
+      </Text>
+      <Text variant="meta" className="mb-ui-3">
+        Everything the connected model can use. This list is read-only.
+      </Text>
+
+      {loading ? (
+        <p
+          data-testid="capabilities-loading"
+          className="mb-ui-3 text-ui-meta text-muted-foreground"
+        >
+          Loading…
         </p>
+      ) : null}
+      {error ? (
+        <FormError data-testid="capabilities-error">{error}</FormError>
+      ) : null}
 
-        {loading ? (
-          <p
-            data-testid="capabilities-loading"
-            className="mb-3 text-sm text-[var(--ui-muted-foreground)]"
-          >
-            Loading…
-          </p>
-        ) : null}
-        {error ? (
-          <FormError data-testid="capabilities-error">{error}</FormError>
-        ) : null}
+      {payload ? (
+        <>
+          <Section title="Tools" testId="capabilities-tools">
+            {payload.tools.map((tool) => (
+              <ToolRow key={tool.name} tool={tool} />
+            ))}
+          </Section>
 
-        {payload ? (
-          <>
-            <section
-              data-testid="capabilities-tools"
-              className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
+          <Section title="Execution" testId="capabilities-execution">
+            <p
+              data-testid="capabilities-sandbox-status"
+              className="text-ui-meta text-muted-foreground"
             >
-              <h2 className="mb-2 text-sm font-medium">Tools</h2>
-              {payload.tools.map((tool) => (
-                <ToolRow key={tool.name} tool={tool} />
-              ))}
-            </section>
+              {payload.execution.sandboxLabel}
+            </p>
+            {payload.execution.tools.map((tool) => (
+              <ToolRow key={tool.name} tool={tool} />
+            ))}
+          </Section>
 
-            <section
-              data-testid="capabilities-execution"
-              className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
-            >
-              <h2 className="text-sm font-medium">Execution</h2>
-              <p
-                data-testid="capabilities-sandbox-status"
-                className="mt-1 mb-2 text-sm text-[var(--ui-muted-foreground)]"
+          <Section title="Connections" testId="capabilities-connections">
+            {payload.connections.map((connection) => (
+              <div
+                key={connection.id}
+                data-testid={`capability-connection-${connection.id}`}
+                className="py-ui-2 first:pt-ui-0"
               >
-                {payload.execution.sandboxLabel}
-              </p>
-              {payload.execution.tools.map((tool) => (
-                <ToolRow key={tool.name} tool={tool} />
-              ))}
-            </section>
-
-            <section
-              data-testid="capabilities-connections"
-              className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
-            >
-              <h2 className="mb-2 text-sm font-medium">Connections</h2>
-              {payload.connections.map((connection) => (
-                <div
-                  key={connection.id}
-                  data-testid={`capability-connection-${connection.id}`}
-                  className="border-t border-[var(--ui-border)] py-2 first:border-t-0 first:pt-0"
-                >
-                  <div className="flex min-h-11 items-center justify-between gap-2">
-                    <p className="text-sm">{connection.name}</p>
-                    <p
-                      data-testid={`capability-connection-${connection.id}-status`}
-                      className="text-sm text-[var(--ui-muted-foreground)]"
-                    >
-                      {connection.statusLabel}
-                    </p>
-                  </div>
-                  {connection.tools.map((tool) => (
-                    <ToolRow key={tool.name} tool={tool} />
-                  ))}
-                </div>
-              ))}
-            </section>
-
-            <section
-              data-testid="capabilities-memory"
-              className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
-            >
-              <h2 className="mb-2 text-sm font-medium">Memory</h2>
-              {payload.memory.map((layer) => (
-                <div
-                  key={layer.id}
-                  data-testid={`capability-memory-${layer.id}`}
-                  className="py-1"
-                >
-                  <p className="text-sm">{layer.label}</p>
-                  <p className="text-sm text-[var(--ui-muted-foreground)]">
-                    {layer.description}
+                <div className="flex min-h-11 items-center justify-between gap-ui-2">
+                  <Text variant="body">{connection.name}</Text>
+                  <p
+                    data-testid={`capability-connection-${connection.id}-status`}
+                    className="text-ui-meta text-muted-foreground"
+                  >
+                    {connection.statusLabel}
                   </p>
                 </div>
-              ))}
-            </section>
+                {connection.tools.map((tool) => (
+                  <ToolRow key={tool.name} tool={tool} />
+                ))}
+              </div>
+            ))}
+          </Section>
 
-            <section
-              data-testid="capabilities-model"
-              className="mb-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3.5 py-3"
-            >
-              <h2 className="text-sm font-medium">Model</h2>
-              <p
-                data-testid="capabilities-main-model"
-                className="mt-1 text-sm"
+          <Section title="Memory" testId="capabilities-memory">
+            {payload.memory.map((layer) => (
+              <div
+                key={layer.id}
+                data-testid={`capability-memory-${layer.id}`}
+                className="py-ui-1"
               >
-                {payload.model.mainModelId}
+                <Text variant="body">{layer.label}</Text>
+                <Text variant="meta">{layer.description}</Text>
+              </div>
+            ))}
+          </Section>
+
+          <Section title="Model" testId="capabilities-model">
+            <p data-testid="capabilities-main-model" className="text-ui-body">
+              {payload.model.mainModelId}
+            </p>
+            {payload.model.workerModelId !== payload.model.mainModelId ? (
+              <p
+                data-testid="capabilities-worker-model"
+                className="text-ui-meta text-muted-foreground"
+              >
+                Worker {payload.model.workerModelId}
               </p>
-              {payload.model.workerModelId !== payload.model.mainModelId ? (
-                <p
-                  data-testid="capabilities-worker-model"
-                  className="mt-1 text-sm text-[var(--ui-muted-foreground)]"
-                >
-                  Worker {payload.model.workerModelId}
-                </p>
-              ) : null}
-            </section>
-          </>
-        ) : null}
-      </div>
-    </div>
+            ) : null}
+          </Section>
+        </>
+      ) : null}
+    </Page>
   );
 }

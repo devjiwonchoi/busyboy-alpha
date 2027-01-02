@@ -12,6 +12,13 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
 import {
+  BellIcon,
+  DeviceMobileIcon,
+  ExportIcon,
+  PlusIcon,
+} from "@/ui/icons";
+import { Button, Text } from "@/ui/layout";
+import {
   needsIosHomeScreenInstall,
   notificationDeniedHint,
   pushDeviceLabel,
@@ -38,54 +45,6 @@ async function thisDeviceSubscribed(): Promise<boolean> {
   const registration = await navigator.serviceWorker.ready.catch(() => null);
   const subscription = await registration?.pushManager.getSubscription().catch(() => null);
   return Boolean(subscription);
-}
-
-function BellIcon() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      className="h-7 w-7 text-[var(--ui-primary)]"
-      fill="currentColor"
-    >
-      <path d="M12 3a6 6 0 0 0-6 6v2.2c0 .7-.2 1.4-.6 2L4 15.5c-.5.7 0 1.5.8 1.5h14.4c.8 0 1.3-.8.8-1.5l-1.4-2.3c-.4-.6-.6-1.3-.6-2V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 21Z" />
-    </svg>
-  );
-}
-
-function PhoneIcon() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      className="h-4 w-4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <rect x="7" y="3" width="10" height="18" rx="2" />
-      <path d="M11 18h2" />
-    </svg>
-  );
-}
-
-function ShareGlyph() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6 text-[var(--ui-primary)]" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M12 4v10" />
-      <path d="m8 8 4-4 4 4" />
-      <path d="M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6" />
-    </svg>
-  );
-}
-
-function PlusGlyph() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6 text-[var(--ui-primary)]" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <rect x="4" y="4" width="16" height="16" rx="4" />
-      <path d="M12 8v8M8 12h8" />
-    </svg>
-  );
 }
 
 export function NotificationsSettings({
@@ -248,16 +207,16 @@ export function NotificationsSettings({
   const note = denied ? notificationDeniedHint() : HELPER;
 
   return (
-    <section data-testid="settings-notifications" className="mb-8">
-      <div className="flex min-h-14 items-center gap-3" style={{ minHeight: 56 }}>
-        <BellIcon />
-        <span className="flex-1 text-[17px] font-semibold">Notifications</span>
+    <section data-testid="settings-notifications" className="mb-ui-8">
+      <div className="flex min-h-11 items-center gap-ui-3">
+        <BellIcon size={24} className="text-primary" />
+        <span className="flex-1 text-ui-section">Notifications</span>
         <Switch
           data-testid="settings-notifications-toggle"
           checked={on}
           disabled={busy}
           aria-label="Notifications"
-          className="relative inline-flex h-[29px] w-12 shrink-0 cursor-pointer items-center rounded-full bg-[var(--ui-muted)] p-[3px] data-[checked]:bg-[var(--ui-primary)] data-[disabled]:opacity-50"
+          className="relative inline-flex min-h-11 w-16 shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
           onCheckedChange={(next, details) => {
             if (next && needsIosHomeScreenInstall()) {
               details.cancel();
@@ -272,17 +231,17 @@ export function NotificationsSettings({
             void disableFromTap();
           }}
         >
-          <SwitchThumb className="block h-[23px] w-[23px] rounded-full bg-[var(--ui-primary-foreground)] shadow-sm transition-transform data-[checked]:translate-x-[19px]" />
+          <SwitchThumb className="block h-6 w-6 bg-primary-foreground transition-transform data-[checked]:translate-x-8" />
         </Switch>
       </div>
       <p
         data-testid={
           denied ? "settings-notifications-denied" : "settings-notifications-helper"
         }
-        className={`mt-0.5 text-sm leading-5 ${
+        className={`mt-ui-1 text-ui-meta ${
           denied
-            ? "text-[var(--ui-foreground)]"
-            : "text-[var(--ui-muted-foreground)]"
+            ? "text-foreground"
+            : "text-muted-foreground"
         }`}
       >
         {note}
@@ -294,16 +253,16 @@ export function NotificationsSettings({
         <>
           <p
             data-testid="settings-notifications-device"
-            className="mt-4 flex items-center gap-2 text-sm text-[var(--ui-muted-foreground)]"
+            className="mt-ui-4 flex items-center gap-ui-2 text-ui-meta text-muted-foreground"
           >
-            <PhoneIcon />
+            <DeviceMobileIcon size={16} />
             <span>This device</span>
             <span className="ml-auto">{deviceLabel}</span>
           </p>
           <button
             type="button"
             data-testid="settings-notifications-test"
-            className="mt-2 cursor-pointer bg-transparent p-0 text-sm font-medium text-[var(--ui-muted-foreground)] underline decoration-[var(--ui-border)] underline-offset-4 hover:text-[var(--ui-foreground)]"
+            className="mt-ui-2 min-h-11 cursor-pointer bg-transparent text-ui-meta text-muted-foreground underline hover:text-foreground"
             disabled={busy}
             onClick={() => void sendTest()}
           >
@@ -313,73 +272,73 @@ export function NotificationsSettings({
       ) : null}
 
       <Dialog open={installOpen} onOpenChange={setInstallOpen}>
-        <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_srgb,var(--ui-foreground)_28%,transparent)]" />
+        <DialogBackdrop className="fixed inset-0 bg-foreground/30" />
         <DialogContent
           data-testid="settings-notifications-install"
-          className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-[var(--ui-background)] px-6 pb-6 pt-2.5 text-[var(--ui-foreground)]"
+          className="fixed inset-x-0 bottom-0 z-40 bg-background px-ui-6 pb-ui-6 pt-ui-3 text-foreground"
         >
           <div
             aria-hidden
-            className="mx-auto mb-5 h-1 w-9 rounded-full bg-[var(--ui-border)]"
+            className="mx-auto mb-ui-4 h-1 w-8 bg-muted"
           />
-          <DialogTitle className="text-[22px] font-bold leading-7 tracking-[-0.025em]">
-            Install BusyBoy on iPhone
+          <DialogTitle>
+            <Text variant="section" as="span">
+              Install BusyBoy on iPhone
+            </Text>
           </DialogTitle>
-          <DialogDescription className="mt-2 text-sm leading-5 text-[var(--ui-muted-foreground)]">
+          <DialogDescription className="mt-ui-2 text-ui-meta text-muted-foreground">
             On iPhone, notifications work in the installed app.
           </DialogDescription>
-          <ol className="mt-5 flex list-none flex-col gap-3 p-0">
-            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
-              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--ui-muted)]">
-                <ShareGlyph />
+          <ol className="mt-ui-4 flex list-none flex-col gap-ui-3">
+            <li className="flex items-center gap-ui-4 text-ui-body">
+              <span className="flex h-16 w-24 shrink-0 items-center justify-center bg-muted">
+                <ExportIcon size={24} className="text-primary" />
               </span>
               <span>
-                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">1.</span>
+                <span className="mr-ui-1 text-muted-foreground">1.</span>
                 Tap <strong>Share</strong> in Safari
               </span>
             </li>
-            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
-              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--ui-muted)]">
-                <PlusGlyph />
+            <li className="flex items-center gap-ui-4 text-ui-body">
+              <span className="flex h-16 w-24 shrink-0 items-center justify-center bg-muted">
+                <PlusIcon size={24} className="text-primary" />
               </span>
               <span>
-                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">2.</span>
+                <span className="mr-ui-1 text-muted-foreground">2.</span>
                 Choose <strong>Add to Home Screen</strong>
               </span>
             </li>
-            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
-              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[var(--ui-muted)]">
-                {/* Public PWA icon; next/image is unnecessary for a 34px static asset. */}
+            <li className="flex items-center gap-ui-4 text-ui-body">
+              <span className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden bg-muted">
+                {/* Public PWA icon; next/image is unnecessary for a 32px static asset. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/apple-touch-icon.png"
                   alt=""
-                  className="h-[34px] w-[34px] rounded-[9px]"
+                  className="h-8 w-8"
                 />
               </span>
               <span>
-                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">3.</span>
+                <span className="mr-ui-1 text-muted-foreground">3.</span>
                 Open BusyBoy from your Home Screen
               </span>
             </li>
-            <li className="flex items-center gap-4 text-[15px] font-medium leading-5">
-              <span className="flex h-[68px] w-[100px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--ui-muted)]">
-                <span className="flex h-[31px] w-[54px] items-center justify-end rounded-full bg-[var(--ui-primary)] p-[3px]">
-                  <span className="block h-[25px] w-[25px] rounded-full bg-[var(--ui-primary-foreground)]" />
+            <li className="flex items-center gap-ui-4 text-ui-body">
+              <span className="flex h-16 w-24 shrink-0 items-center justify-center bg-muted">
+                <span className="flex h-8 w-14 items-center justify-end bg-primary p-ui-1">
+                  <span className="block h-6 w-6 bg-primary-foreground" />
                 </span>
               </span>
               <span>
-                <span className="mr-1 font-medium text-[var(--ui-muted-foreground)]">4.</span>
+                <span className="mr-ui-1 text-muted-foreground">4.</span>
                 Turn on <strong>Notifications</strong>
               </span>
             </li>
           </ol>
           <DialogClose
             data-testid="settings-notifications-install-got-it"
-            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center rounded-2xl bg-[var(--ui-primary)] text-base font-semibold text-[var(--ui-primary-foreground)]"
-          >
-            Got it
-          </DialogClose>
+            render={<Button className="mt-ui-6">Got it</Button>}
+          />
         </DialogContent>
       </Dialog>
       <span className="sr-only" data-testid="settings-notifications-status">

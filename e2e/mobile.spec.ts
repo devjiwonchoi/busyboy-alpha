@@ -1416,7 +1416,7 @@ test.describe("mobile chat 390x844", () => {
     await page.goto("/projects/demo");
     await expect(page.getByTestId("project-screen")).toBeVisible();
     const projectBack = page.getByTestId("project-tasks-back");
-    await expect(projectBack).toHaveText("‹Tasks");
+    await expect(projectBack).toHaveText("Tasks");
     await expect(projectBack).toHaveAttribute("href", "/tasks");
 
     await page.goto("/tasks/1");
@@ -1424,7 +1424,7 @@ test.describe("mobile chat 390x844", () => {
       page.getByTestId("task-detail").or(page.getByTestId("task-missing")),
     ).toBeVisible();
     const taskBack = page.getByTestId("task-tasks-back");
-    await expect(taskBack).toHaveText("‹Tasks");
+    await expect(taskBack).toHaveText("Tasks");
     await expect(taskBack).toHaveAttribute("href", "/tasks");
   });
 
