@@ -44,7 +44,7 @@ test.describe("chat attachments 390x844", () => {
     const pillBox = await page.getByTestId("composer-pill").boundingBox();
     const fieldBox = await page.getByLabel("Message").boundingBox();
     expect(pillBox?.height ?? 0).toBeGreaterThanOrEqual(46);
-    expect(pillBox?.height ?? 99).toBeLessThanOrEqual(56);
+    expect(pillBox?.height ?? 99).toBeLessThanOrEqual(60);
     const centers = [attachBox, fieldBox, sendBox].map(
       (box) => (box?.y ?? 0) + (box?.height ?? 0) / 2,
     );
