@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { isAllowedGithubPullUrl, parseGithubRepoFullName } from "./agent/sandbox-security";
 import { findTasksByPullRequest } from "./db/lookup";
 import { createScopedDb } from "./db/scoped";
-import { recordTaskRetro, writeTaskRetro } from "./retros";
+import { ensureTaskRetro } from "./retros";
 import { composeChatTaskResult, parseGithubPullUrl } from "./task-result";
 import { payloadHasExternalContent } from "./agent/taint";
 import { completeTaskAndFanOut } from "./task-updates";
@@ -121,31 +121,10 @@ export async function handleGithubWebhookEvent(input: {
       continue;
     }
     if (task.status === "done" || task.status === "canceled") {
+      await ensureTaskRetro({ userId: match.userId, taskId: task.id });
       taskIds.push(task.id);
       continue;
     }
-
-    const copy = await writeTaskRetro({
-      userId: match.userId,
-      taskId: task.id,
-      outcome: merged ? "merged" : "closed",
-    });
-    await recordTaskRetro({
-      userId: match.userId,
-      taskId: task.id,
-      projectId: task.projectId,
-      prUrl: task.prUrl ?? prUrl,
-      prNumber: task.prNumber ?? prNumber,
-      repoFullName: task.repoFullName ?? repoFullName,
-      outcome: merged ? "merged" : "closed",
-      wentWell: copy.wentWell,
-      rememberNext: copy.rememberNext,
-    });
-    await db.insertMemory({
-      scope: task.projectId ? "project" : "global",
-      projectId: task.projectId,
-      content: `Retro (${merged ? "merged" : "closed"}): ${copy.wentWell} Remember: ${copy.rememberNext}`,
-    });
 
     const structured = {
       outcome: merged
@@ -161,22 +140,27 @@ export async function handleGithubWebhookEvent(input: {
 
     if (merged) {
       await db.updateTask(task.id, {
-        loopPhase: "retro",
         ciState: "passing",
+        prState: "merged",
       });
       await completeTaskAndFanOut(match.userId, task.id, chat, { allowUnmergedPr: true });
     } else {
       await db.updateTask(task.id, {
         status: "canceled",
-        loopPhase: "retro",
+        prState: "closed",
         result: chat,
       });
     }
+    const retro = await ensureTaskRetro({
+      userId: match.userId,
+      taskId: task.id,
+      outcome: merged ? "merged" : "closed",
+    });
 
     await db.insertTaskEvent({
       taskId: task.id,
       type: merged ? "completed" : "canceled",
-      payload: { prUrl: task.prUrl ?? prUrl, merged, retro: copy },
+      payload: { prUrl: task.prUrl ?? prUrl, merged, retro },
     });
     await db.insertMessage({
       role: "assistant",
@@ -184,7 +168,7 @@ export async function handleGithubWebhookEvent(input: {
       content: chat,
       taskId: task.id,
       tainted: payloadHasExternalContent({ prUrl: task.prUrl ?? prUrl }),
-      payload: { structured, retro: copy, prUrl: task.prUrl ?? prUrl },
+      payload: { structured, retro, prUrl: task.prUrl ?? prUrl },
     });
     taskIds.push(task.id);
   }

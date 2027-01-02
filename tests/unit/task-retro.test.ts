@@ -2,11 +2,36 @@ import { beforeEach, describe, expect, it } from "vitest";
 import "../helpers";
 import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
-import { recordTaskRetro, writeTaskRetro } from "@/lib/retros";
+import { handleGithubWebhookEvent } from "@/lib/github-webhook";
+import { markGithubMockPullMerged, seedGithubMockPull } from "@/lib/github-mock";
+import { cancelTask, deleteTask } from "@/lib/task-lifecycle";
+import { exhaustTaskRecovery } from "@/lib/task-recovery";
+import { completeTaskAndFanOut } from "@/lib/task-updates";
+import { syncTasksForList } from "@/lib/tasks-list-sync";
+import { recordUsage } from "@/lib/usage";
+import { ensureTaskRetro, recordTaskRetro, writeTaskRetro } from "@/lib/retros";
 import { runTaskResearchAndPlan } from "@/lib/agent/task-research";
+import { withAgentRun } from "@/lib/work-log";
+
+async function seedCost(taskId: string) {
+  await recordUsage({
+    userId: "tester",
+    taskId,
+    role: "sandbox",
+    model: "openai/gpt-5",
+    inputTokens: 100,
+    outputTokens: 20,
+    costUsd: 0.42,
+  });
+  await withAgentRun(
+    { userId: "tester", taskId, role: "sandbox", attempt: 1 },
+    async () => "ok",
+  );
+}
 
 describe("task retro", () => {
   beforeEach(async () => {
+    process.env.BUSYBOY_GITHUB_MOCK = "1";
     await resetDbForTests();
   });
 
@@ -34,7 +59,7 @@ describe("task retro", () => {
       outcome: "merged",
     });
     expect(copy.wentWell).toContain("README now explains local setup.");
-    expect(copy.rememberNext).toBe("Keep setup steps in the README.");
+    expect(copy.rememberNext).toContain("Keep setup steps in the README.");
     expect(copy.wentWell).not.toContain("self-review and green CI");
   });
 
@@ -77,5 +102,224 @@ describe("task retro", () => {
         finding.includes("Keep setup steps in the README."),
       ),
     ).toBe(true);
+  });
+
+  it("writes one cost-aware retro when a non-PR task completes", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Write a packing list",
+      endState: "The list is written",
+      steps: ["draft"],
+      status: "in_progress",
+    });
+    await seedCost(task.id);
+    await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    const retro = await db.getRetroByTaskId(task.id);
+    expect(retro?.outcome).toBe("completed");
+    expect(retro?.rememberNext).toMatch(/cheaper/i);
+    expect(retro?.rememberNext).toMatch(/0\.42/);
+    await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one retro when a merge webhook marks the task Done", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Document a PR that covers setup",
+      endState: "A pull request is open",
+      steps: ["Edit README.md"],
+      status: "ready_for_review",
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await db.updateTask(task.id, {
+      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/21",
+      prNumber: 21,
+      prState: "open",
+      ciState: "passing",
+    });
+    await handleGithubWebhookEvent({
+      event: "pull_request",
+      payload: {
+        action: "closed",
+        repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+        pull_request: {
+          html_url: "https://github.com/devjiwonchoi/busyboy-alpha/pull/21",
+          number: 21,
+          merged: true,
+          state: "closed",
+        },
+      },
+    });
+    expect((await db.getTask(task.id))?.status).toBe("done");
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("merged");
+    await handleGithubWebhookEvent({
+      event: "pull_request",
+      payload: {
+        action: "closed",
+        repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+        pull_request: {
+          html_url: "https://github.com/devjiwonchoi/busyboy-alpha/pull/21",
+          number: 21,
+          merged: true,
+          state: "closed",
+        },
+      },
+    });
+    expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one retro when a close webhook cancels the task", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Close without merging",
+      endState: "The pull request merged",
+      steps: ["Open a pull request"],
+      status: "ready_for_review",
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await db.updateTask(task.id, {
+      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+      prNumber: 22,
+      prState: "open",
+    });
+    await handleGithubWebhookEvent({
+      event: "pull_request",
+      payload: {
+        action: "closed",
+        repository: { full_name: "devjiwonchoi/busyboy-alpha" },
+        pull_request: {
+          html_url: "https://github.com/devjiwonchoi/busyboy-alpha/pull/22",
+          number: 22,
+          merged: false,
+          state: "closed",
+        },
+      },
+    });
+    expect((await db.getTask(task.id))?.status).toBe("canceled");
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("closed");
+  });
+
+  it("writes one retro when the user cancels a task", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Stop this work",
+      endState: "The work is stopped",
+      steps: ["start"],
+      status: "in_progress",
+    });
+    await cancelTask("tester", task.id);
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("canceled");
+    await cancelTask("tester", task.id);
+    expect(await db.listRetros()).toHaveLength(1);
+  });
+
+  it("writes one retro when list sync sees a closed pull request", async () => {
+    const db = createScopedDb("tester");
+    seedGithubMockPull({
+      number: 59,
+      branch: "busyboy/task-closed",
+      title: "Closed inventory PR",
+    });
+    markGithubMockPullMerged({ number: 59, merged: false });
+    const task = await db.insertTask({
+      intention: "Map remaining files",
+      endState: "It should inventory the remaining files",
+      steps: ["map"],
+      status: "ready_for_review",
+    });
+    await db.updateTask(task.id, {
+      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/59",
+      prNumber: 59,
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+    });
+    await syncTasksForList("tester");
+    expect((await db.getTask(task.id))?.status).toBe("canceled");
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("closed");
+  });
+
+  it("writes one retro when list sync sees a merged pull request", async () => {
+    const db = createScopedDb("tester");
+    seedGithubMockPull({
+      number: 60,
+      branch: "busyboy/task-merged",
+      title: "Merged inventory PR",
+    });
+    markGithubMockPullMerged({ number: 60, merged: true });
+    const task = await db.insertTask({
+      intention: "Ship the inventory",
+      endState: "The inventory is merged",
+      steps: ["map"],
+      status: "ready_for_review",
+    });
+    await db.updateTask(task.id, {
+      prUrl: "https://github.com/devjiwonchoi/busyboy-alpha/pull/60",
+      prNumber: 60,
+      repoFullName: "devjiwonchoi/busyboy-alpha",
+      ciState: "passing",
+    });
+    await syncTasksForList("tester");
+    expect((await db.getTask(task.id))?.status).toBe("done");
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("merged");
+  });
+
+  it("writes one retro when an open task is deleted", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Drop this draft",
+      endState: "The draft is gone",
+      steps: ["draft"],
+      status: "needs_you",
+    });
+    await deleteTask("tester", task.id);
+    expect((await db.getTask(task.id))?.deletedAt).toBeTruthy();
+    expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("canceled");
+  });
+
+  it("does not retro a failed task while recovery can still resume", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Retry this worker",
+      endState: "The worker finishes",
+      steps: ["run"],
+      status: "failed",
+    });
+    await db.updateTask(task.id, {
+      loopError: "sandbox timed out",
+      recoveryAttempt: 1,
+      recoveryActive: false,
+    });
+    expect(await ensureTaskRetro({ userId: "tester", taskId: task.id })).toBeNull();
+    expect(await db.getRetroByTaskId(task.id)).toBeNull();
+  });
+
+  it("writes one failed retro when recovery is exhausted", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Finish the blocked change",
+      endState: "The change is finished",
+      steps: ["run"],
+      status: "failed",
+    });
+    await db.updateTask(task.id, {
+      loopError: "The same unmet end state repeated.",
+      result: "The end state is still unmet.",
+      recoveryAttempt: 4,
+      recoveryActive: false,
+    });
+    await seedCost(task.id);
+    await exhaustTaskRecovery({
+      userId: "tester",
+      taskId: task.id,
+      error: "The same unmet end state repeated.",
+    });
+    const retro = await db.getRetroByTaskId(task.id);
+    expect(retro?.outcome).toBe("failed");
+    expect(retro?.rememberNext).toMatch(/unmet|cheaper/i);
+    await exhaustTaskRecovery({
+      userId: "tester",
+      taskId: task.id,
+      error: "The same unmet end state repeated.",
+    });
+    expect(await db.listRetros()).toHaveLength(1);
   });
 });

@@ -1,6 +1,18 @@
 import "server-only";
 
+import { classifyTaskCostOutcome } from "./cost-measurement";
+import { getDb } from "./db/client";
 import { createScopedDb } from "./db/scoped";
+
+export const TASK_RETRO_OUTCOMES = [
+  "merged",
+  "completed",
+  "closed",
+  "canceled",
+  "failed",
+] as const;
+
+export type TaskRetroOutcome = (typeof TASK_RETRO_OUTCOMES)[number];
 
 export type TaskRetro = {
   id: string;
@@ -10,7 +22,7 @@ export type TaskRetro = {
   prUrl: string | null;
   prNumber: number | null;
   repoFullName: string | null;
-  outcome: "merged" | "closed";
+  outcome: TaskRetroOutcome;
   wentWell: string;
   rememberNext: string;
   createdAt: Date;
@@ -20,11 +32,40 @@ export type RetroExport = {
   taskId: string;
   projectId: string | null;
   prUrl: string | null;
-  outcome: "merged" | "closed";
+  outcome: TaskRetroOutcome;
   wentWell: string;
   rememberNext: string;
   createdAt: string;
 };
+
+type QueryClient = {
+  query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
+};
+
+export function isTaskRetroOutcome(value: string): value is TaskRetroOutcome {
+  return (TASK_RETRO_OUTCOMES as readonly string[]).includes(value);
+}
+
+export function asTaskRetroOutcome(value: string): TaskRetroOutcome {
+  return isTaskRetroOutcome(value) ? value : "merged";
+}
+
+export function retroOutcomeForTask(task: {
+  status: string;
+  prUrl?: string | null;
+  prState?: string | null;
+  deletedAt?: Date | string | null;
+}): TaskRetroOutcome | null {
+  const classified = classifyTaskCostOutcome(task);
+  if (classified === "merged") return "merged";
+  if (classified === "completed") return "completed";
+  if (classified === "cancelled") {
+    const prState = task.prState?.trim().toLowerCase() || "";
+    return prState === "closed" ? "closed" : "canceled";
+  }
+  if (classified === "failed") return "failed";
+  return null;
+}
 
 export function exportRetro(row: TaskRetro): RetroExport {
   return {
@@ -38,15 +79,113 @@ export function exportRetro(row: TaskRetro): RetroExport {
   };
 }
 
+async function queryRows(sqlText: string, params: unknown[] = []) {
+  const db = await getDb();
+  const client = (db as unknown as { $client: QueryClient }).$client;
+  const result = await client.query(sqlText, params);
+  return result.rows;
+}
+
+async function loadRetroCostFacts(userId: string, taskId: string): Promise<string> {
+  try {
+    const [taskCost] = await queryRows(
+      `SELECT outcome, cost_usd, input_tokens, output_tokens, total_tokens, calls, models, roles, retry_count
+       FROM busyboy_task_cost
+       WHERE user_id = $1 AND task_id = $2`,
+      [userId, taskId],
+    );
+    const sessions = await queryRows(
+      `SELECT session_kind, session_key, role, cost_usd, duration_seconds, calls, models
+       FROM busyboy_session_cost
+       WHERE user_id = $1 AND task_id = $2
+       ORDER BY session_kind, session_key`,
+      [userId, taskId],
+    );
+    const runs = await queryRows(
+      `SELECT role, status, stop_reason, error, duration_seconds, model
+       FROM busyboy_agent_runs
+       WHERE user_id = $1 AND task_id = $2
+       ORDER BY started_at`,
+      [userId, taskId],
+    );
+    const spend = taskCost
+      ? [
+          `Cost: $${Number(taskCost.cost_usd ?? 0).toFixed(4)}`,
+          `Tokens: in ${taskCost.input_tokens ?? 0} / out ${taskCost.output_tokens ?? 0} / total ${taskCost.total_tokens ?? 0}`,
+          `Calls: ${taskCost.calls ?? 0}`,
+          `Models: ${taskCost.models || "(none)"}`,
+          `Roles: ${taskCost.roles || "(none)"}`,
+          `Retries: ${taskCost.retry_count ?? 0}`,
+        ].join("\n")
+      : "Cost: (unavailable)";
+    const sessionLines =
+      sessions.length > 0
+        ? sessions
+            .map(
+              (row) =>
+                `${row.session_kind}:${row.session_key} role=${row.role ?? "-"} cost=$${Number(row.cost_usd ?? 0).toFixed(4)} calls=${row.calls ?? 0} models=${row.models || "-"}`,
+            )
+            .join("\n")
+        : "(none)";
+    const runLines =
+      runs.length > 0
+        ? runs
+            .map(
+              (row) =>
+                `${row.role} ${row.status} stop=${row.stop_reason ?? "-"} error=${row.error ?? "-"} model=${row.model ?? "-"}`,
+            )
+            .join("\n")
+        : "(none)";
+    return [spend, `Sessions:\n${sessionLines}`, `Work logs:\n${runLines}`].join("\n");
+  } catch (error) {
+    console.error("[busyboy] Retro cost lookup failed", error);
+    return "Cost: (unavailable)";
+  }
+}
+
+function mockRetroCopy(input: {
+  intention: string;
+  result?: string | null;
+  loopError?: string | null;
+  researchPractice?: string | null;
+  outcome: TaskRetroOutcome;
+  costFacts: string;
+}): { wentWell: string; rememberNext: string } {
+  const succeeded = input.outcome === "merged" || input.outcome === "completed";
+  const failure =
+    input.loopError?.trim() ||
+    input.result?.trim() ||
+    (succeeded ? "" : `${input.intention} did not finish.`);
+  return {
+    wentWell:
+      input.result?.trim() ||
+      (input.outcome === "merged"
+        ? `${input.intention} merged.`
+        : input.outcome === "completed"
+          ? `${input.intention} finished.`
+          : `${input.intention} ended as ${input.outcome}.`),
+    rememberNext: [
+      succeeded
+        ? input.researchPractice || "Reuse the research brief and CI notes on the next similar task."
+        : failure || "Start a new task if this work is still needed.",
+      "Do similar work cheaper by cutting retries and unused model calls.",
+      input.costFacts.split("\n")[0] ?? "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
 export async function writeTaskRetro(input: {
   userId: string;
   taskId: string;
-  outcome: "merged" | "closed";
+  outcome: TaskRetroOutcome;
 }): Promise<{ wentWell: string; rememberNext: string }> {
   const db = createScopedDb(input.userId);
   const task = await db.getTask(input.taskId);
   if (!task) throw new Error("Task not found");
   const events = await db.listTaskEvents(task.id);
+  const costFacts = await loadRetroCostFacts(input.userId, task.id);
   const history = [
     `Intention: ${task.intention}`,
     `End state: ${task.endState}`,
@@ -54,29 +193,28 @@ export async function writeTaskRetro(input: {
     `Result: ${task.result ?? "(none)"}`,
     `CI fixes: ${task.loopAttempt ?? 0}`,
     `Loop error: ${task.loopError ?? "(none)"}`,
+    `Attempts: worker ${task.attempt ?? 0}, recovery ${task.recoveryAttempt ?? 0}`,
     task.researchBrief
       ? `Research: ${task.researchBrief.summary}\nPractices: ${task.researchBrief.practices.join("; ")}`
       : "Research: (none)",
     `Events: ${events.map((event) => event.type).join(", ") || "(none)"}`,
     `Outcome: ${input.outcome}`,
+    input.outcome === "failed" || input.outcome === "closed" || input.outcome === "canceled"
+      ? `Failure: ${task.loopError || task.result || "(none)"}`
+      : "Failure: (none)",
+    costFacts,
   ].join("\n");
 
   const { agentProviderName } = await import("./env");
   if (agentProviderName() === "mock" || process.env.VITEST === "true") {
-    const practice = task.researchBrief?.practices[0];
-    return {
-      wentWell:
-        task.result?.trim() ||
-        (input.outcome === "merged"
-          ? `${task.intention} merged.`
-          : `${task.intention} closed without merging.`),
-      rememberNext:
-        practice ||
-        task.loopError?.trim() ||
-        (input.outcome === "merged"
-          ? "Reuse the research brief and CI notes on the next similar task."
-          : "Start a new task if this work is still needed."),
-    };
+    return mockRetroCopy({
+      intention: task.intention,
+      result: task.result,
+      loopError: task.loopError,
+      researchPractice: task.researchBrief?.practices[0],
+      outcome: input.outcome,
+      costFacts,
+    });
   }
 
   const { generateText, Output } = await import("ai");
@@ -101,8 +239,9 @@ export async function writeTaskRetro(input: {
           }),
           prompt: [
             "Write a short task retro from this history.",
-            "wentWell: what went well.",
-            "rememberNext: what to remember next time.",
+            "Cover the outcome, what the task cost and where the spend went, why it failed if it did, and how to do similar work cheaper next time.",
+            "wentWell: what went well, including useful spend.",
+            "rememberNext: what to remember next time, including the cheaper path.",
             "Use only facts from the history. Do not invent causes.",
             history,
           ].join("\n"),
@@ -136,7 +275,7 @@ export async function recordTaskRetro(input: {
   prUrl: string | null;
   prNumber: number | null;
   repoFullName: string | null;
-  outcome: "merged" | "closed";
+  outcome: TaskRetroOutcome;
   wentWell: string;
   rememberNext: string;
 }): Promise<TaskRetro> {
@@ -144,6 +283,64 @@ export async function recordTaskRetro(input: {
   const existing = await db.getRetroByTaskId(input.taskId);
   if (existing) return asTaskRetro(existing);
   return asTaskRetro(await db.insertRetro(input));
+}
+
+export async function ensureTaskRetro(input: {
+  userId: string;
+  taskId: string;
+  outcome?: TaskRetroOutcome;
+}): Promise<TaskRetro | null> {
+  const db = createScopedDb(input.userId);
+  const existing = await db.getRetroByTaskId(input.taskId);
+  if (existing) return asTaskRetro(existing);
+  const task = await db.getTask(input.taskId);
+  if (!task) return null;
+  const outcome = input.outcome ?? retroOutcomeForTask(task);
+  if (!outcome) return null;
+  if (!input.outcome && outcome === "failed") {
+    const { taskRecoveryMaxAttempts } = await import("./task-recovery");
+    if (task.recoveryActive || (task.recoveryAttempt ?? 0) < taskRecoveryMaxAttempts()) {
+      return null;
+    }
+  }
+  try {
+    const copy = await writeTaskRetro({
+      userId: input.userId,
+      taskId: task.id,
+      outcome,
+    });
+    const retro = await recordTaskRetro({
+      userId: input.userId,
+      taskId: task.id,
+      projectId: task.projectId,
+      prUrl: task.prUrl,
+      prNumber: task.prNumber,
+      repoFullName: task.repoFullName,
+      outcome,
+      wentWell: copy.wentWell,
+      rememberNext: copy.rememberNext,
+    });
+    await db.insertMemory({
+      scope: task.projectId ? "project" : "global",
+      projectId: task.projectId,
+      content: `Retro (${outcome}): ${copy.wentWell} Remember: ${copy.rememberNext}`,
+    });
+    if (task.projectId) {
+      const { ingestTaskRetro } = await import("./agent/project-agent");
+      await ingestTaskRetro(input.userId, task.id, {
+        summary: copy.wentWell,
+        learnings: [copy.rememberNext],
+        outcome,
+        prUrl: task.prUrl,
+        merged: outcome === "merged",
+      });
+    }
+    await db.updateTask(task.id, { loopPhase: "retro" });
+    return retro;
+  } catch (error) {
+    console.error("[busyboy] Task retro failed", error);
+    return (await db.getRetroByTaskId(task.id).then((row) => (row ? asTaskRetro(row) : null)));
+  }
 }
 
 function asTaskRetro(row: {
@@ -161,7 +358,7 @@ function asTaskRetro(row: {
 }): TaskRetro {
   return {
     ...row,
-    outcome: row.outcome === "closed" ? "closed" : "merged",
+    outcome: asTaskRetroOutcome(row.outcome),
   };
 }
 

@@ -1483,7 +1483,7 @@ export function createScopedDb(userId: string) {
       prUrl?: string | null;
       prNumber?: number | null;
       repoFullName?: string | null;
-      outcome: "merged" | "closed";
+      outcome: string;
       wentWell: string;
       rememberNext: string;
     }) {
