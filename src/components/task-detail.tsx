@@ -148,11 +148,10 @@ function stageMarker(input: {
     if (input.failed || input.status === "failed") {
       return { cls: "is-failed", name: "x-circle" as const, iconClass: "c-destructive" };
     }
-    if (
-      input.status === "canceled" ||
-      input.status === "todo" ||
-      (input.status === "needs_you" && input.stage === 0)
-    ) {
+    if (input.status === "canceled") {
+      return { cls: "is-current", name: "x-circle" as const, iconClass: "muted" };
+    }
+    if (input.status === "todo" || (input.status === "needs_you" && input.stage === 0)) {
       return { cls: "is-current", name: "circle" as const, iconClass: "muted" };
     }
     if (input.status === "needs_you" && input.githubWait) {
