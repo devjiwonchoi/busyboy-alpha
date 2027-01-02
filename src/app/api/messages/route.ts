@@ -1,20 +1,13 @@
 export const maxDuration = 300;
 
 import { captureGatewayOidcToken, runWithCapturedGatewayAuth } from "@/lib/agent/gateway-auth";
-import { runMainRouter } from "@/lib/agent/main";
 import { insertReplyProgress } from "@/lib/agent/reply-progress";
-import { hydrateMessageAttachments } from "@/lib/attachments/hydrate";
 import { toPublicAttachment } from "@/lib/attachments/public";
 import { createScopedDb } from "@/lib/db/scoped";
 import { isTestAuthEnabled } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
 import { messagesThroughSeq } from "@/lib/sse-poll";
-import {
-  CHAT_PAGE_SIZE,
-  mergeChatRows,
-  presentChatMessages,
-} from "@/lib/chat-history";
 import { scheduleUserChatReconcile } from "@/lib/chat-reconcile";
 import { quoteFromMessage } from "@/lib/reply-quote";
 import { postMessageSchema } from "@/lib/validation";
@@ -24,6 +17,7 @@ async function publicMessages(
   userId: string,
   rows: Awaited<ReturnType<ReturnType<typeof createScopedDb>["listMainMessages"]>>,
 ) {
+  const { hydrateMessageAttachments } = await import("@/lib/attachments/hydrate");
   const hydrated = await hydrateMessageAttachments(userId, rows);
   const { withCardOptions } = await import("@/lib/card-options");
   const { plainCardText, PLAIN_NEEDS_YOU_REASON, sanitizeConfirmationPayload } =
@@ -81,6 +75,7 @@ export async function GET(request: Request) {
         await db.listMainMessagesAfter(afterSeq),
         latestSeq,
       );
+      const { presentChatMessages } = await import("@/lib/chat-history");
       const presented = await presentChatMessages(user.id, rows);
       const messages = await publicMessages(user.id, presented);
       return Response.json(
@@ -99,6 +94,9 @@ export async function GET(request: Request) {
     const cursorStarted = Date.now();
     const latestSeq = await db.maxUserStreamSeq();
     const readStarted = Date.now();
+    const { CHAT_PAGE_SIZE, mergeChatRows, presentChatMessages } = await import(
+      "@/lib/chat-history"
+    );
     const page = await db.listMainMessagesPage({
       limit: CHAT_PAGE_SIZE,
       beforeSeq: beforeSeq || undefined,
@@ -194,9 +192,12 @@ export async function POST(request: Request) {
     // Capture OIDC before after(); request context / x-vercel-oidc-token may be
     // unavailable once the 202 response has been sent.
     const oidcToken = await captureGatewayOidcToken(request);
-    scheduleBackground(() =>
-      runWithCapturedGatewayAuth(oidcToken, () => runMainRouter(user.id, message.id)),
-    );
+    scheduleBackground(async () => {
+      const { runMainRouter } = await import("@/lib/agent/main");
+      await runWithCapturedGatewayAuth(oidcToken, () =>
+        runMainRouter(user.id, message.id),
+      );
+    });
 
     return Response.json({ id: message.id, accepted: true }, { status: 202 });
   });

@@ -85,6 +85,8 @@ import {
 import { mergeLoadedMessages } from "@/lib/chat-messages";
 import {
   CLIENT_FALLBACK_POLL_MS,
+  CLIENT_OPEN_TURN_POLL_MS,
+  clientSseNeedsFallback,
   sseStartSeq,
 } from "@/lib/sse-poll";
 import {
@@ -204,6 +206,7 @@ export function ChatApp({
   } | null>(null);
   const [tasksReady, setTasksReady] = useState(false);
   const [tasksError, setTasksError] = useState<string | null>(null);
+  const [streamReady, setStreamReady] = useState(false);
   const [projectDetail, setProjectDetail] = useState<ProjectDetailModel | null>(null);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
@@ -254,9 +257,21 @@ export function ChatApp({
   const skipUndoTimer = useRef<number | undefined>(undefined);
   const lastSeq = useRef(0);
   const messagesRef = useRef(messages);
+  const tasksRef = useRef(tasks);
   const refreshMessagesRef = useRef<
     (opts?: { afterSeq?: number; beforeSeq?: number; background?: boolean }) => Promise<void>
   >(async () => undefined);
+  const refreshLiveTaskRef = useRef<(taskId: string) => Promise<void>>(
+    async () => undefined,
+  );
+  const liveTaskRefreshInFlight = useRef(new Map<string, Promise<void>>());
+  const liveTaskRefreshQueued = useRef(new Set<string>());
+  const messagesRefreshInFlight = useRef<Promise<void> | null>(null);
+  const messagesRefreshQueued = useRef<{
+    afterSeq?: number;
+    beforeSeq?: number;
+    background?: boolean;
+  } | null>(null);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
   const tasksRefreshQueued = useRef(false);
@@ -440,64 +455,124 @@ export function ChatApp({
   }, [refreshTasks]);
 
   const refreshMessages = useCallback(async (opts?: { afterSeq?: number; beforeSeq?: number; background?: boolean }) => {
-    const background = opts?.background === true;
-    try {
-      const afterSeq = opts?.afterSeq ?? 0;
-      const beforeSeq = opts?.beforeSeq ?? 0;
-      const path =
-        afterSeq > 0
-          ? `/api/messages?afterSeq=${afterSeq}`
-          : beforeSeq > 0
-            ? `/api/messages?beforeSeq=${beforeSeq}`
-            : "/api/messages";
-      const messageRes = await clientFetch(path, {
-        headers,
-        timeoutMs: CLIENT_GET_TIMEOUT_MS,
-      });
-      if (!messageRes.ok) {
+    if (messagesRefreshInFlight.current) {
+      messagesRefreshQueued.current = opts ?? {};
+      return messagesRefreshInFlight.current;
+    }
+    const run = (async () => {
+      const background = opts?.background === true;
+      try {
+        const afterSeq = opts?.afterSeq ?? 0;
+        const beforeSeq = opts?.beforeSeq ?? 0;
+        const path =
+          afterSeq > 0
+            ? `/api/messages?afterSeq=${afterSeq}`
+            : beforeSeq > 0
+              ? `/api/messages?beforeSeq=${beforeSeq}`
+              : "/api/messages";
+        const messageRes = await clientFetch(path, {
+          headers,
+          timeoutMs: CLIENT_GET_TIMEOUT_MS,
+        });
+        if (!messageRes.ok) {
+          if (!background) {
+            setMessagesError("Could not load chat. Try again.");
+            setMessagesReady(true);
+          }
+          return;
+        }
+        const data = (await messageRes.json()) as {
+          messages: ChatMessage[];
+          latestSeq?: number;
+          hasMore?: boolean;
+        };
+        setMessages((current) => mergeLoadedMessages(data.messages, current));
+        setDecidedMessages((current) => {
+          const next = { ...current, ...decidedFromMessages(data.messages) };
+          for (const row of data.messages) {
+            if (row.kind !== "confirmation") continue;
+            if (!isConfirmationDecision(row.payload?.decision)) {
+              delete next[row.id];
+            }
+          }
+          return next;
+        });
+        // Incremental polls must not jump lastSeq to maxUserStreamSeq: that
+        // cursor includes task events the client may not have applied yet.
+        if (afterSeq <= 0) {
+          lastSeq.current = Math.max(
+            lastSeq.current,
+            sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),
+          );
+        }
+        if (beforeSeq <= 0 && afterSeq <= 0) {
+          setHasOlderMessages(data.hasMore === true);
+        } else if (beforeSeq > 0) {
+          setHasOlderMessages(data.hasMore === true);
+        }
+        setMessagesError(null);
+        setMessagesReady(true);
+      } catch (error) {
         if (!background) {
-          setMessagesError("Could not load chat. Try again.");
+          setMessagesError(friendlyClientError(error, "Could not load chat."));
           setMessagesReady(true);
         }
-        return;
       }
-      const data = (await messageRes.json()) as {
-        messages: ChatMessage[];
-        latestSeq?: number;
-        hasMore?: boolean;
-      };
-      setMessages((current) => mergeLoadedMessages(data.messages, current));
-      setDecidedMessages((current) => {
-        const next = { ...current, ...decidedFromMessages(data.messages) };
-        for (const row of data.messages) {
-          if (row.kind !== "confirmation") continue;
-          if (!isConfirmationDecision(row.payload?.decision)) {
-            delete next[row.id];
-          }
-        }
-        return next;
-      });
-      lastSeq.current = Math.max(
-        lastSeq.current,
-        sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),
-      );
-      if (beforeSeq <= 0 && afterSeq <= 0) {
-        setHasOlderMessages(data.hasMore === true);
-      } else if (beforeSeq > 0) {
-        setHasOlderMessages(data.hasMore === true);
-      }
-      setMessagesError(null);
-      setMessagesReady(true);
-    } catch (error) {
-      if (!background) {
-        setMessagesError(friendlyClientError(error, "Could not load chat."));
-        setMessagesReady(true);
-      }
+    })();
+    messagesRefreshInFlight.current = run;
+    try {
+      await run;
+    } finally {
+      messagesRefreshInFlight.current = null;
+      const queued = messagesRefreshQueued.current;
+      messagesRefreshQueued.current = null;
+      if (queued) void refreshMessagesRef.current(queued);
     }
   }, [headers, setDecidedMessages, setMessages]);
 
   messagesRef.current = messages;
+  tasksRef.current = tasks;
   refreshMessagesRef.current = refreshMessages;
+
+  const refreshLiveTask = useCallback(
+    async (taskId: string) => {
+      const id = taskId.trim();
+      if (!id) return;
+      const inFlight = liveTaskRefreshInFlight.current.get(id);
+      if (inFlight) {
+        liveTaskRefreshQueued.current.add(id);
+        return inFlight;
+      }
+      const run = (async () => {
+        try {
+          const response = await clientFetch(
+            `/api/tasks/${encodeURIComponent(id)}?live=1`,
+            {
+              headers,
+              timeoutMs: CLIENT_GET_TIMEOUT_MS,
+            },
+          );
+          if (!response.ok) return;
+          const data = (await response.json()) as { task?: TaskRow };
+          if (!data.task?.id) return;
+          setTasks((current) => mergeTask(current, data.task as TaskRow));
+        } catch {
+          // The next SSE event or disconnected fallback can retry.
+        }
+      })();
+      const tracked = run.finally(() => {
+        liveTaskRefreshInFlight.current.delete(id);
+        if (liveTaskRefreshQueued.current.has(id)) {
+          liveTaskRefreshQueued.current.delete(id);
+          void refreshLiveTaskRef.current(id);
+        }
+      });
+      liveTaskRefreshInFlight.current.set(id, tracked);
+      return tracked;
+    },
+    [headers, setTasks],
+  );
+  refreshLiveTaskRef.current = refreshLiveTask;
 
   useEffect(() => {
     if (testAuth) {
@@ -560,11 +635,26 @@ export function ChatApp({
       }
     }
     void loadMessages();
-    void refreshTasks();
     return () => {
       cancelled = true;
     };
-  }, [headers, refreshTasks]);
+  }, [headers]);
+
+  useEffect(() => {
+    if (view !== "chat") {
+      void refreshTasks();
+      return;
+    }
+    if (!messagesReady || tasksReady) return;
+    if (streamReady) {
+      void refreshTasks();
+      return;
+    }
+    const fallback = window.setTimeout(() => {
+      void refreshTasks();
+    }, CLIENT_FALLBACK_POLL_MS);
+    return () => window.clearTimeout(fallback);
+  }, [headers, messagesReady, refreshTasks, streamReady, tasksReady, view]);
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -599,8 +689,30 @@ export function ChatApp({
       setMessagesReady(true);
     };
 
+    const refreshNamedLiveTasks = () => {
+      const ids = new Set<string>();
+      for (const task of tasksRef.current) {
+        if (task.status === "in_progress" || task.status === "needs_you") {
+          ids.add(task.id);
+        }
+      }
+      for (const message of messagesRef.current) {
+        if (message.taskId) ids.add(message.taskId);
+      }
+      for (const id of ids) void refreshLiveTaskRef.current(id);
+    };
+
+    const catchUpMessages = () => {
+      const afterSeq = lastSeq.current;
+      void refreshMessagesRef.current({
+        afterSeq: afterSeq > 0 ? afterSeq : undefined,
+        background: true,
+      });
+    };
+
     const connect = () => {
       if (stopped || document.hidden) return;
+      if (source && source.readyState !== EventSource.CLOSED) return;
       const startSeq = lastSeq.current;
       const url = `/api/events?lastEventId=${startSeq}`;
       source = new EventSource(url);
@@ -617,9 +729,7 @@ export function ChatApp({
               : mergeTask(current, liveTask as TaskRow),
           );
         }
-        if (data.kind === "confirmation" || data.taskId || data.payload?.projectPlanId) {
-          void refreshTasksRef.current();
-        }
+        if (data.taskId) void refreshLiveTaskRef.current(data.taskId);
       });
       source.addEventListener("task_event", (event) => {
         lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || 0));
@@ -646,25 +756,30 @@ export function ChatApp({
               ...current,
               [payload.taskId!]: { type: payload.type ?? null, loopPhase },
             }));
+            void refreshLiveTaskRef.current(payload.taskId);
           }
         } catch {
-          // Keep the subsequent refresh as the source of truth.
+          // The named-task refresh below still runs when the event named a task.
         }
-        void refreshTasksRef.current();
       });
       source.onopen = () => {
-        const afterSeq = lastSeq.current;
-        void refreshMessagesRef.current({
-          afterSeq: afterSeq > 0 ? afterSeq : undefined,
-          background: true,
-        });
+        setStreamReady(true);
+        catchUpMessages();
       };
       source.onerror = () => {
         source?.close();
+        source = null;
+        setStreamReady(false);
         if (!stopped && !document.hidden) {
           retry = window.setTimeout(connect, 800);
         }
       };
+    };
+
+    const reconnectIfNeeded = () => {
+      if (stopped || document.hidden) return;
+      if (!clientSseNeedsFallback(source?.readyState)) return;
+      connect();
     };
 
     const onVisibility = () => {
@@ -675,36 +790,24 @@ export function ChatApp({
         return;
       }
       connect();
-      const afterSeq = lastSeq.current;
-      void refreshMessagesRef.current({
-        afterSeq: afterSeq > 0 ? afterSeq : undefined,
-        background: true,
-      });
-      void refreshTasksRef.current();
+      catchUpMessages();
     };
 
     connect();
     document.addEventListener("visibilitychange", onVisibility);
     const fallback = window.setInterval(() => {
       if (stopped || document.hidden) return;
-      if (source && source.readyState !== EventSource.CLOSED) return;
-      const afterSeq = lastSeq.current;
-      void refreshMessagesRef.current({
-        afterSeq: afterSeq > 0 ? afterSeq : undefined,
-        background: true,
-      });
-      void refreshTasksRef.current();
+      if (!clientSseNeedsFallback(source?.readyState)) return;
+      reconnectIfNeeded();
+      catchUpMessages();
+      refreshNamedLiveTasks();
     }, CLIENT_FALLBACK_POLL_MS);
     const openTurnPoll = window.setInterval(() => {
       if (stopped || document.hidden) return;
       if (openReplyTurns(messagesRef.current).length === 0) return;
-      const afterSeq = lastSeq.current;
-      void refreshMessagesRef.current({
-        afterSeq: afterSeq > 0 ? afterSeq : undefined,
-        background: true,
-      });
-      void refreshTasksRef.current();
-    }, 1_000);
+      if (clientSseNeedsFallback(source?.readyState)) reconnectIfNeeded();
+      catchUpMessages();
+    }, CLIENT_OPEN_TURN_POLL_MS);
     return () => {
       stopped = true;
       source?.close();
@@ -1802,7 +1905,9 @@ export function ChatApp({
       nav={
         <BottomNav
           view={view}
-          needsYou={listNeedsYou > 0 || pendingCount > 0}
+          needsYou={
+            listNeedsYou > 0 || pendingCount > 0 || pendingCards.length > 0
+          }
           hidden={keyboardOpen && view === "chat"}
         />
       }

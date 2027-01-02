@@ -103,6 +103,49 @@ describe("SSE egress regressions", () => {
     expect(text).not.toContain("event: message");
   });
 
+  it("delivers a stored reply on the open SSE stream within one second", async () => {
+    const db = createScopedDb("tester");
+    const latestSeq = await db.maxUserStreamSeq();
+    const abort = new AbortController();
+    const response = await getEvents(
+      authedRequest(`http://localhost/api/events?lastEventId=${latestSeq}`, {
+        signal: abort.signal,
+      }),
+    );
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const readUntil = async (needle: string, timeoutMs: number) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline && !text.includes(needle)) {
+        const remaining = Math.max(1, deadline - Date.now());
+        const chunk = await Promise.race([
+          reader.read(),
+          new Promise<{ done: true; value: undefined }>((resolve) =>
+            setTimeout(() => resolve({ done: true, value: undefined }), remaining),
+          ),
+        ]);
+        if (chunk.done || !chunk.value) break;
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      return text.includes(needle);
+    };
+
+    await db.insertMessage({
+      role: "assistant",
+      kind: "error",
+      content: "BusyBoy's shared credit is unavailable right now",
+      payload: { gatewayInsufficientFunds: true, statusCode: 402 },
+    });
+    const delivered = await readUntil("gatewayInsufficientFunds", 1_000);
+    abort.abort();
+    await reader.cancel().catch(() => undefined);
+
+    expect(delivered).toBe(true);
+    expect(text).toContain("BusyBoy's shared credit is unavailable right now");
+  });
+
   it("returns a stored gateway error on the incremental chat load path", async () => {
     const db = createScopedDb("tester");
     const userMessage = await db.insertMessage({

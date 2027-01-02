@@ -50,7 +50,13 @@ export function SessionPushGuard() {
       }
     }
 
-    void sync();
+    const start = () => {
+      if (!cancelled) void sync();
+    };
+    const idle =
+      typeof window.requestIdleCallback === "function"
+        ? window.requestIdleCallback(start)
+        : window.setTimeout(start, 1);
     const onVisible = () => {
       if (document.visibilityState === "visible") void sync();
     };
@@ -58,6 +64,11 @@ export function SessionPushGuard() {
     window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
+      if (typeof window.cancelIdleCallback === "function" && typeof idle === "number") {
+        window.cancelIdleCallback(idle);
+      } else {
+        window.clearTimeout(idle as number);
+      }
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };

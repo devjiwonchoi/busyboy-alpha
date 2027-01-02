@@ -3,13 +3,14 @@ import {
   SSE_ACTIVE_POLL_MS,
   SSE_IDLE_AFTER_MS,
   SSE_IDLE_POLL_MS,
+  clientSseNeedsFallback,
   messagesThroughSeq,
   ssePollDelayMs,
   sseStartSeq,
 } from "@/lib/sse-poll";
 
 describe("sse poll helpers", () => {
-  it("polls every 2s while active and every 10s after 30s idle", () => {
+  it("polls every 500ms while active and every 10s after 30s idle", () => {
     expect(ssePollDelayMs(0)).toBe(SSE_ACTIVE_POLL_MS);
     expect(ssePollDelayMs(SSE_IDLE_AFTER_MS - 1)).toBe(SSE_ACTIVE_POLL_MS);
     expect(ssePollDelayMs(SSE_IDLE_AFTER_MS)).toBe(SSE_IDLE_POLL_MS);
@@ -19,6 +20,13 @@ describe("sse poll helpers", () => {
     expect(sseStartSeq({ latestSeq: 42, messages: [{ seq: 40 }] })).toBe(42);
     expect(sseStartSeq({ messages: [{ seq: 7 }, { seq: 3 }] })).toBe(7);
     expect(sseStartSeq({ latestSeq: 0, messages: [] })).toBe(0);
+  });
+
+  it("falls back only when the client stream is not open", () => {
+    expect(clientSseNeedsFallback(1)).toBe(false);
+    expect(clientSseNeedsFallback(0)).toBe(true);
+    expect(clientSseNeedsFallback(2)).toBe(true);
+    expect(clientSseNeedsFallback(null)).toBe(true);
   });
 
   it("drops messages newer than the snapshotted stream cursor", () => {

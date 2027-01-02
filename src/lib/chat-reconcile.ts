@@ -1,15 +1,15 @@
 import "server-only";
 
 import { scheduleBackground } from "@/lib/schedule";
-import { resolveStalePendingReplies } from "@/lib/stale-replies";
-import { reconcileActionCards } from "@/lib/task-lifecycle";
-import { reconcileUserTasks } from "@/lib/task-watchdog";
 
 const RECONCILE_THROTTLE_MS = 30_000;
 const lastReconcileAt = new Map<string, number>();
 const inFlight = new Map<string, Promise<void>>();
 
 export async function reconcileUserChatState(userId: string) {
+  const { reconcileUserTasks } = await import("@/lib/task-watchdog");
+  const { reconcileActionCards } = await import("@/lib/task-lifecycle");
+  const { resolveStalePendingReplies } = await import("@/lib/stale-replies");
   await reconcileUserTasks(userId);
   await reconcileActionCards(userId);
   await resolveStalePendingReplies(userId);

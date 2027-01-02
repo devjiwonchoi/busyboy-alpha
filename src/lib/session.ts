@@ -1,7 +1,6 @@
 import "server-only";
 
 import { headers } from "next/headers";
-import { getAuth } from "./auth";
 import { isEmailAllowed, isTestAuthEnabled } from "./env";
 
 export type SessionUser = {
@@ -42,6 +41,7 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
   }
 
   try {
+    const { getAuth } = await import("./auth");
     const auth = await getAuth();
     if (!auth) return null;
     const session = await auth.api.getSession({

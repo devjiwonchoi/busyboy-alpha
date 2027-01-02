@@ -669,6 +669,89 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_sse_reconnect.png");
   });
 
+  test("reconnects SSE after an empty chat fills in only through polling", async ({
+    page,
+  }) => {
+    let allowEvents = false;
+    let eventCalls = 0;
+    await page.route("**/api/events**", async (route) => {
+      eventCalls += 1;
+      if (!allowEvents) {
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/");
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await expect(page.getByTestId("chat-bubble-user")).toHaveCount(0);
+
+    const first = `empty poll first ${Date.now()}`;
+    const posted = await page.request.post("/api/messages", {
+      headers: { "Cache-Control": "no-cache", "content-type": "application/json" },
+      data: { content: first },
+    });
+    expect(posted.status()).toBe(202);
+    await expect(page.getByText(first, { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+
+    allowEvents = true;
+    const eventsBeforeReconnect = eventCalls;
+    await expect
+      .poll(() => eventCalls, { timeout: 20_000 })
+      .toBeGreaterThan(eventsBeforeReconnect);
+
+    const second = `empty poll second ${Date.now()}`;
+    const postedAgain = await page.request.post("/api/messages", {
+      headers: { "Cache-Control": "no-cache", "content-type": "application/json" },
+      data: { content: second },
+    });
+    expect(postedAgain.status()).toBe(202);
+    await expect(page.getByText(second, { exact: true })).toBeVisible({
+      timeout: 8_000,
+    });
+  });
+
+  test("does not poll the heavy task and project lists while a reply is open", async ({
+    page,
+  }) => {
+    let taskListGets = 0;
+    let projectListGets = 0;
+    page.on("request", (request) => {
+      if (request.method() !== "GET") return;
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/tasks") taskListGets += 1;
+      if (path === "/api/projects") projectListGets += 1;
+    });
+
+    await page.goto("/");
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await expect.poll(() => taskListGets, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect.poll(() => projectListGets, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect
+      .poll(async () => {
+        const tasks = taskListGets;
+        const projects = projectListGets;
+        await page.waitForTimeout(400);
+        return taskListGets === tasks && projectListGets === projects;
+      })
+      .toBe(true);
+    const tasksAfterLoad = taskListGets;
+    const projectsAfterLoad = projectListGets;
+
+    const goal = `open reply poll ${Date.now()} __BUSYBOY_SLOW_TASK__`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText(goal, { exact: true })).toBeVisible();
+    await expect(page.getByTestId("reply-status-row")).toBeVisible();
+    await page.waitForTimeout(3_000);
+
+    expect(taskListGets).toBe(tasksAfterLoad);
+    expect(projectListGets).toBe(projectsAfterLoad);
+  });
+
   test("keeps a just-sent message when chat history returns late", async ({
     page,
   }) => {

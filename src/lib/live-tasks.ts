@@ -116,6 +116,17 @@ export function applyTaskEvent<T extends LiveTask>(
       ...(typeof payload.priority === "string"
         ? { priority: payload.priority }
         : {}),
+      ...(typeof payload.currentStep === "number" &&
+      Number.isFinite(payload.currentStep)
+        ? { currentStep: payload.currentStep }
+        : {}),
+      ...(Array.isArray(payload.steps)
+        ? {
+            steps: payload.steps.filter(
+              (step): step is string => typeof step === "string",
+            ),
+          }
+        : {}),
       ...(payload.parentTaskId !== undefined
         ? {
             parentTaskId:
