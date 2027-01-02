@@ -84,6 +84,7 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "src/app/.well-known/**",
+    "design/prototype/**",
   ]),
 ]);
 

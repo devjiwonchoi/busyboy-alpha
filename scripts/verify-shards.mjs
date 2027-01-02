@@ -44,9 +44,11 @@ assertCoverage(
 const attachments = listE2eTests("attachments");
 const auth = listE2eTests("auth");
 const upgrade = listE2eTests("upgrade");
-if (attachments.length === 0 || auth.length === 0 || upgrade.length === 0) {
-  throw new Error("Auth, attachments, or upgrade suite listed zero tests");
+const visual = listE2eTests("visual");
+if (attachments.length === 0 || auth.length === 0 || upgrade.length === 0 || visual.length === 0) {
+  throw new Error("Auth, attachments, upgrade, or visual suite listed zero tests");
 }
 console.log(`e2e-attachments: ${attachments.length} tests`);
 console.log(`e2e-auth: ${auth.length} tests`);
 console.log(`e2e-upgrade: ${upgrade.length} tests`);
+console.log(`e2e-visual: ${visual.length} tests`);

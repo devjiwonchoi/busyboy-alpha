@@ -30,6 +30,8 @@ const isolatedSpecs = new Set([
   "z-connectors.spec.ts",
   "z-core-flow.spec.ts",
   "z-legacy-plan.spec.ts",
+  "visual.spec.ts",
+  "layout-prototype.spec.ts",
 ]);
 const realAuthSpecs = new Set([
   "auth.spec.ts",
