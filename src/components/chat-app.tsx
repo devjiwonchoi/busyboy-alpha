@@ -434,7 +434,8 @@ export function ChatApp({
     refreshTasksRef.current = refreshTasks;
   }, [refreshTasks]);
 
-  const refreshMessages = useCallback(async (opts?: { afterSeq?: number }) => {
+  const refreshMessages = useCallback(async (opts?: { afterSeq?: number; background?: boolean }) => {
+    const background = opts?.background === true;
     try {
       const afterSeq = opts?.afterSeq ?? 0;
       const path =
@@ -444,8 +445,10 @@ export function ChatApp({
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
       if (!messageRes.ok) {
-        setMessagesError("Could not load chat. Try again.");
-        setMessagesReady(true);
+        if (!background) {
+          setMessagesError("Could not load chat. Try again.");
+          setMessagesReady(true);
+        }
         return;
       }
       const data = (await messageRes.json()) as {
@@ -470,8 +473,10 @@ export function ChatApp({
       setMessagesError(null);
       setMessagesReady(true);
     } catch (error) {
-      setMessagesError(friendlyClientError(error, "Could not load chat."));
-      setMessagesReady(true);
+      if (!background) {
+        setMessagesError(friendlyClientError(error, "Could not load chat."));
+        setMessagesReady(true);
+      }
     }
   }, [headers, setDecidedMessages, setMessages]);
 
@@ -627,7 +632,7 @@ export function ChatApp({
         void refreshTasks();
       });
       source.onopen = () => {
-        void refreshMessages({ afterSeq: lastSeq.current });
+        void refreshMessages({ afterSeq: lastSeq.current, background: true });
       };
       source.onerror = () => {
         source?.close();
@@ -645,7 +650,7 @@ export function ChatApp({
         return;
       }
       connect();
-      void refreshMessages({ afterSeq: lastSeq.current });
+      void refreshMessages({ afterSeq: lastSeq.current, background: true });
       void refreshTasks();
     };
 
@@ -654,17 +659,23 @@ export function ChatApp({
     const fallback = window.setInterval(() => {
       if (stopped || document.hidden) return;
       if (source && source.readyState !== EventSource.CLOSED) return;
-      void refreshMessages({ afterSeq: lastSeq.current });
+      void refreshMessages({ afterSeq: lastSeq.current, background: true });
       void refreshTasks();
     }, CLIENT_FALLBACK_POLL_MS);
+    const openTurnPoll = window.setInterval(() => {
+      if (stopped || document.hidden) return;
+      if (openReplyTurns(messages).length === 0) return;
+      void refreshMessages({ afterSeq: lastSeq.current, background: true });
+    }, 1_000);
     return () => {
       stopped = true;
       source?.close();
       if (retry) window.clearTimeout(retry);
       window.clearInterval(fallback);
+      window.clearInterval(openTurnPoll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers, messages.length, messagesError, messagesReady, refreshMessages, refreshTasks]);
+  }, [headers, messages, messagesError, messagesReady, refreshMessages, refreshTasks]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;

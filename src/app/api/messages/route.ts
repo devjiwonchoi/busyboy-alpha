@@ -9,6 +9,7 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { isTestAuthEnabled } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
+import { messagesThroughSeq } from "@/lib/sse-poll";
 import { resolveStalePendingReplies } from "@/lib/stale-replies";
 import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { quoteFromMessage } from "@/lib/reply-quote";
@@ -52,9 +53,14 @@ export async function GET(request: Request) {
     const db = createScopedDb(user.id);
     const afterSeq = parseAfterSeq(request);
     if (afterSeq > 0) {
-      const rows = await db.listMainMessagesAfter(afterSeq);
-      const messages = await publicMessages(user.id, rows);
+      // Snapshot the cursor first so a reply inserted during this read cannot
+      // advance latestSeq past a message the client never received.
       const latestSeq = await db.maxUserStreamSeq();
+      const rows = messagesThroughSeq(
+        await db.listMainMessagesAfter(afterSeq),
+        latestSeq,
+      );
+      const messages = await publicMessages(user.id, rows);
       return Response.json(
         { messages, latestSeq },
         { headers: { "Cache-Control": "private, no-store" } },
@@ -64,9 +70,10 @@ export async function GET(request: Request) {
     await reconcileUserTasks(user.id);
     const { reconcileActionCards } = await import("@/lib/task-lifecycle");
     await reconcileActionCards(user.id);
-    const rows = await resolveStalePendingReplies(user.id);
-    const messages = await publicMessages(user.id, rows);
+    await resolveStalePendingReplies(user.id);
     const latestSeq = await db.maxUserStreamSeq();
+    const rows = messagesThroughSeq(await db.listMainMessages(), latestSeq);
+    const messages = await publicMessages(user.id, rows);
     return Response.json(
       { messages, latestSeq },
       { headers: { "Cache-Control": "private, no-store" } },

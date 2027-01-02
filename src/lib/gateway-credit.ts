@@ -12,7 +12,8 @@ import {
 } from "./gateway-credit-copy";
 import { emitUserEvent } from "./notifications/emit";
 import { withInReplyTo } from "./reply-progress";
-import { ownerEmail } from "./shared-credit";
+import { isOwnerEmail, ownerEmail } from "./shared-credit";
+import { SHARED_CREDIT_SETTINGS_HREF } from "./shared-credit-copy";
 import type { NeedsYouAction } from "./db/schema";
 
 export {
@@ -37,10 +38,11 @@ export async function userHasOwnGatewayKey(userId: string): Promise<boolean> {
 export async function gatewayCreditNeedsYouAction(
   userId: string,
 ): Promise<NeedsYouAction> {
-  const recovery = gatewayCreditRecovery(await userHasOwnGatewayKey(userId));
+  const { recovery } = await recoveryForUser(userId);
   return {
     label: recovery.label,
-    kind: recovery.creditSource === "shared" ? "add_gateway_key" : "custom",
+    kind:
+      recovery.href === SHARED_CREDIT_SETTINGS_HREF ? "add_gateway_key" : "custom",
     payload: { href: recovery.href },
     reason: recovery.message,
     attempts: [],
@@ -55,6 +57,24 @@ async function findUserIdByEmail(email: string): Promise<string | null> {
     .where(eq(user.email, email))
     .limit(1);
   return rows[0]?.id ?? null;
+}
+
+async function userIsOwner(userId: string): Promise<boolean> {
+  const db = await getDb();
+  const rows = await db
+    .select({ email: user.email })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  return isOwnerEmail(rows[0]?.email);
+}
+
+async function recoveryForUser(userId: string) {
+  const hasOwnKey = await userHasOwnGatewayKey(userId);
+  return {
+    hasOwnKey,
+    recovery: gatewayCreditRecovery(hasOwnKey, await userIsOwner(userId)),
+  };
 }
 
 export async function notifyOwnerSharedGatewayEmpty(): Promise<void> {
@@ -79,8 +99,7 @@ export async function insertGatewayCreditChatMessage(input: {
   projectId?: string | null;
   thread?: "main" | "project";
 }): Promise<void> {
-  const hasOwnKey = await userHasOwnGatewayKey(input.userId);
-  const recovery = gatewayCreditRecovery(hasOwnKey);
+  const { hasOwnKey, recovery } = await recoveryForUser(input.userId);
   const formatted = input.error ? formatErrorForUser(input.error) : null;
   await createScopedDb(input.userId).insertMessage({
     role: "assistant",
