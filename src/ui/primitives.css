@@ -128,6 +128,10 @@
   border-radius: var(--ui-radius-lg);
   color: var(--ui-muted-foreground);
 }
+.page-header-action[aria-pressed="true"] {
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
 .page-header-action:active, .page-header-back:active, .nav-item:active { background: var(--ui-pressed); }
 .page-title-row {
   display: flex;

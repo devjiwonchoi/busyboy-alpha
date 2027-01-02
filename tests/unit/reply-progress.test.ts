@@ -123,10 +123,10 @@ describe("reply progress", () => {
   it("maps worker loop phases onto live status labels", () => {
     expect(statusFromTaskActivity({ loopPhase: "execute" })).toBe("Execute");
     expect(statusFromTaskActivity({ loopPhase: "implement" })).toBe("Execute");
-    expect(statusFromTaskActivity({ loopPhase: "push" })).toBe("Push");
-    expect(statusFromTaskActivity({ loopPhase: "publish" })).toBe("Push");
-    expect(statusFromTaskActivity({ loopPhase: "research" })).toBe("Research");
-    expect(statusFromTaskActivity({ loopPhase: "moniterate" })).toBe("Moniterate");
+    expect(statusFromTaskActivity({ loopPhase: "push" })).toBe("Ship");
+    expect(statusFromTaskActivity({ loopPhase: "publish" })).toBe("Ship");
+    expect(statusFromTaskActivity({ loopPhase: "research" })).toBe("Align");
+    expect(statusFromTaskActivity({ loopPhase: "moniterate" })).toBe("Ship");
     expect(statusFromTaskActivity({ eventType: "started" })).toBe("Working on it");
   });
 });

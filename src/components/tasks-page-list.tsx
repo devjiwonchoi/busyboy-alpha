@@ -17,12 +17,34 @@ import {
   type EnrichedListTask,
   type NeedsYouRow,
 } from "@/lib/tasks-list-data";
-import { parseTasksView, type TasksView } from "@/lib/tasks-view";
+import { normalizeStatus } from "@/lib/task-model";
+import type { TasksView } from "@/lib/tasks-view";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { SectionHeader } from "@/ui/layout";
 import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader, SettingsAction } from "@/ui/shell";
+
+const STATUS_FILTERS = [
+  { id: "needs_you", label: "Needs you" },
+  { id: "in_progress", label: "In progress" },
+  { id: "queued", label: "Queued" },
+  { id: "done", label: "Done" },
+  { id: "failed", label: "Failed" },
+  { id: "canceled", label: "Canceled" },
+] as const;
+
+type StatusFilter = (typeof STATUS_FILTERS)[number]["id"];
+
+function groupForTask(task: EnrichedListTask): StatusFilter {
+  const status = normalizeStatus(task.status);
+  if (status === "failed") return "failed";
+  if (status === "canceled") return "canceled";
+  if (status === "done" || task.listSection === "done") return "done";
+  if (task.listSection === "needs_you") return "needs_you";
+  if (task.listSection === "queued") return "queued";
+  return "in_progress";
+}
 
 type TasksPageItem = TaskListItem & {
   refNumber?: number | null;
@@ -79,14 +101,44 @@ function StatusDot({
   );
 }
 
+function GroupHeading({
+  label,
+  icon,
+  testId,
+}: {
+  label: string;
+  icon: StatusIconKind;
+  testId: string;
+}) {
+  return (
+    <SectionHeader testId={testId} icon={<StatusIcon kind={icon} size={16} />}>
+      {label}
+    </SectionHeader>
+  );
+}
+
+function ProjectMeta({ name }: { name?: string | null }) {
+  if (!name) return null;
+  return (
+    <span
+      data-testid="task-project-name"
+      className="block truncate text-ui-meta leading-ui-meta text-muted-foreground"
+    >
+      {name}
+    </span>
+  );
+}
+
 function TaskRow({
   task,
   section,
+  projectName,
   onCancel,
   onDelete,
 }: {
   task: EnrichedListTask;
   section: "needs_you" | "stalled" | "running" | "queued" | "done";
+  projectName?: string | null;
   onCancel: (taskId: string) => void;
   onDelete: (taskId: string) => void;
 }) {
@@ -108,8 +160,9 @@ function TaskRow({
         ) : (
           <span className="h-icon-md w-icon-md shrink-0" aria-hidden />
         )}
-        <span className="min-w-0 flex-1 truncate text-ui-body leading-ui-body">
-          {task.shortTitle}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-ui-body leading-ui-body">{task.shortTitle}</span>
+          <ProjectMeta name={projectName} />
         </span>
         <RowChevron />
       </TaskRowActions>
@@ -119,20 +172,26 @@ function TaskRow({
 
 function CollapseGroup({
   label,
+  icon,
   count,
   testId,
   listTestId,
+  headingTestId,
   tasks,
   section,
+  projectName,
   onCancel,
   onDelete,
 }: {
   label: string;
+  icon: StatusIconKind;
   count: number;
   testId: string;
   listTestId: string;
+  headingTestId: string;
   tasks: EnrichedListTask[];
   section: "queued" | "done";
+  projectName: (task: EnrichedListTask) => string | null;
   onCancel: (taskId: string) => void;
   onDelete: (taskId: string) => void;
 }) {
@@ -147,7 +206,10 @@ function CollapseGroup({
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
-        {label} {count} ›
+        <StatusIcon kind={icon} />
+        <span data-testid={headingTestId}>
+          {label} {count} ›
+        </span>
       </button>
       {open ? (
         <ul data-testid={listTestId} className="flex flex-col">
@@ -156,6 +218,7 @@ function CollapseGroup({
               key={task.id}
               task={task}
               section={section}
+              projectName={projectName(task)}
               onCancel={onCancel}
               onDelete={onDelete}
             />
@@ -166,29 +229,11 @@ function CollapseGroup({
   );
 }
 
-function ProgressBar({ done, total }: { done: number; total: number }) {
-  const width = total > 0 ? Math.round((done / total) * 100) : 0;
-  return (
-    <span
-      data-testid="project-progress"
-      data-done={done}
-      data-total={total}
-      className="ml-auto h-1 w-8 shrink-0 overflow-hidden rounded-ui-lg bg-border"
-      aria-label={`${done} of ${total} milestones`}
-    >
-      <span
-        className="block h-1 rounded-ui-lg bg-foreground"
-        style={{ width: `${width}%` }}
-      />
-    </span>
-  );
-}
-
 export function TasksPageList({
   tasks,
   projects = [],
   needsYou = [],
-  view = "projects",
+  view: _view = "projects",
   loading = false,
   error = null,
   onRetry,
@@ -203,9 +248,11 @@ export function TasksPageList({
   onRetry?: () => void;
   onChanged?: () => void;
 }) {
-  const tasksView = parseTasksView(typeof view === "string" ? view : null);
+  void _view;
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter | null>(null);
+  const [projectFilter, setProjectFilter] = useState<string | null>(null);
 
   async function cancelTask(taskId: string) {
     await fetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
@@ -217,11 +264,18 @@ export function TasksPageList({
     setPendingDeleteId(null);
     onChanged?.();
   }
+
   const classified = useMemo(() => tasks.map(asEnriched), [tasks]);
-  const listedProjectIds = useMemo(
-    () => new Set(projects.map((project) => project.id)),
+  const projectNameById = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
   );
+  const projectName = (projectId?: string | null) =>
+    projectId ? (projectNameById.get(projectId) ?? null) : null;
+
+  const matchesProject = (projectId?: string | null) =>
+    !projectFilter || projectId === projectFilter;
+  const matchesStatus = (group: StatusFilter) => !statusFilter || statusFilter === group;
 
   const needsYouRows = useMemo(() => {
     if (needsYou.length > 0) return needsYou;
@@ -244,51 +298,66 @@ export function TasksPageList({
     [needsYouRows],
   );
 
+  const visibleNeedsYou = needsYouRows.filter((row) => {
+    if (!matchesProject(row.projectId)) return false;
+    const task = row.taskId ? classified.find((item) => item.id === row.taskId) : null;
+    if (task && (groupForTask(task) === "failed" || groupForTask(task) === "canceled")) {
+      return false;
+    }
+    if (!statusFilter) return true;
+    if (statusFilter === "needs_you") return true;
+    return task ? groupForTask(task) === statusFilter : false;
+  });
+
   const stalled = classified.filter(
-    (task) => task.listSection === "stalled" && !needsYouTaskIds.has(task.id),
+    (task) =>
+      task.listSection === "stalled" &&
+      !needsYouTaskIds.has(task.id) &&
+      groupForTask(task) === "in_progress" &&
+      matchesProject(task.projectId) &&
+      matchesStatus("in_progress"),
   );
   const running = classified.filter(
-    (task) => task.listSection === "running" && !needsYouTaskIds.has(task.id),
+    (task) =>
+      task.listSection === "running" &&
+      !needsYouTaskIds.has(task.id) &&
+      groupForTask(task) === "in_progress" &&
+      matchesProject(task.projectId) &&
+      matchesStatus("in_progress"),
   );
-  const queued = classified.filter((task) => task.listSection === "queued");
-  const done = classified.filter((task) => task.listSection === "done");
+  const queued = classified.filter(
+    (task) =>
+      groupForTask(task) === "queued" &&
+      matchesProject(task.projectId) &&
+      matchesStatus("queued"),
+  );
+  const done = classified.filter(
+    (task) =>
+      groupForTask(task) === "done" &&
+      matchesProject(task.projectId) &&
+      matchesStatus("done"),
+  );
+  const failed = classified.filter(
+    (task) =>
+      groupForTask(task) === "failed" &&
+      matchesProject(task.projectId) &&
+      matchesStatus("failed"),
+  );
+  const canceled = classified.filter(
+    (task) =>
+      groupForTask(task) === "canceled" &&
+      matchesProject(task.projectId) &&
+      matchesStatus("canceled"),
+  );
 
-  const projectGroups = useMemo(() => {
-    const groups = projects.map((project) => {
-      const projectTasks = classified.filter((task) => task.projectId === project.id);
-      const active = projectTasks.filter(
-        (task) =>
-          (task.listSection === "stalled" || task.listSection === "running") &&
-          !needsYouTaskIds.has(task.id),
-      );
-      const stalledFirst = [...active].sort((a, b) => {
-        if (a.listSection === b.listSection) return 0;
-        return a.listSection === "stalled" ? -1 : 1;
-      });
-      return {
-        project,
-        tasks: stalledFirst,
-        stalled: stalledFirst.some((task) => task.listSection === "stalled"),
-        done: project.milestoneCompleted ?? 0,
-        total: project.milestoneTotal ?? 0,
-      };
-    });
-    groups.sort((a, b) => Number(b.stalled) - Number(a.stalled));
-    const other = classified.filter(
-      (task) =>
-        (!task.projectId || !listedProjectIds.has(task.projectId)) &&
-        (task.listSection === "stalled" || task.listSection === "running") &&
-        !needsYouTaskIds.has(task.id),
-    );
-    return {
-      groups: groups.filter(
-        (group) =>
-          group.tasks.length > 0 ||
-          classified.some((task) => task.projectId === group.project.id),
-      ),
-      other,
-    };
-  }, [classified, listedProjectIds, needsYouTaskIds, projects]);
+  const showNeedsYou = matchesStatus("needs_you") || visibleNeedsYou.length > 0;
+  const filterActive = Boolean(statusFilter || projectFilter);
+  const filterSummary = [
+    statusFilter ? STATUS_FILTERS.find((item) => item.id === statusFilter)?.label : null,
+    projectFilter ? projectNameById.get(projectFilter) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div
@@ -302,46 +371,17 @@ export function TasksPageList({
           <button
             type="button"
             data-testid="tasks-filter"
-            aria-label="Filter tasks"
+            aria-label={filterActive ? `Filter tasks · ${filterSummary}` : "Filter tasks"}
+            title={filterActive ? `Filter · ${filterSummary}` : "Filter tasks"}
             aria-expanded={filterOpen}
+            aria-pressed={filterActive}
             className="page-header-action"
-            onClick={() => setFilterOpen((current) => !current)}
+            onClick={() => setFilterOpen(true)}
           >
             <Icon name="list-filter" size={20} />
           </button>
         }
       />
-      {filterOpen ? (
-        <nav
-          aria-label="Task views"
-          className="column flex items-center gap-2 pb-2 text-ui-body"
-        >
-          <NavLink
-            href="/tasks?view=projects"
-            data-testid="tasks-view-projects"
-            aria-current={tasksView === "projects" ? "page" : undefined}
-            className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
-              tasksView === "projects"
-                ? "bg-muted font-ui-strong text-foreground"
-                : "text-muted-foreground"
-            }`}
-          >
-            Projects
-          </NavLink>
-          <NavLink
-            href="/tasks?view=all"
-            data-testid="tasks-view-all"
-            aria-current={tasksView === "all" ? "page" : undefined}
-            className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
-              tasksView === "all"
-                ? "bg-muted font-ui-strong text-foreground"
-                : "text-muted-foreground"
-            }`}
-          >
-            All
-          </NavLink>
-        </nav>
-      ) : null}
       <ScrollArea>
         <div className="column flex flex-col pt-4 pb-8">
         {loading ? (
@@ -364,64 +404,73 @@ export function TasksPageList({
             ) : null}
           </div>
         ) : (
-          <div data-testid={tasksView === "all" ? "tasks-list" : "projects-list"}>
-            <section data-testid="needs-you-section" className="mb-4">
-              <SectionHeader
-                icon={<StatusIcon kind="pending" size={16} />}
-              >
-                Needs you
-              </SectionHeader>
-              {needsYouRows.length === 0 ? (
-                <p
-                  data-testid="needs-you-clear"
-                  className="py-2 text-ui-body text-muted-foreground"
-                >
-                  All clear
-                </p>
-              ) : (
-                <ul className="flex flex-col">
-                  {needsYouRows.map((row) => (
-                    <li key={`${row.kind}-${row.id}`}>
-                      {row.taskId ? (
-                        <TaskRowActions
-                          href={row.actionHref}
-                          testId="task-row"
-                          taskId={row.taskId}
-                          section="needs_you"
-                          needsYouKind={row.needsYouKind}
-                          onCancel={() => void cancelTask(row.taskId!)}
-                          onDelete={() => setPendingDeleteId(row.taskId!)}
-                        >
-                          <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
-                          <span className="min-w-0 flex-1 truncate text-ui-body leading-ui-body">
-                            {row.shortTitle}
-                          </span>
-                          <RowChevron />
-                        </TaskRowActions>
-                      ) : (
-                        <NavLink
-                          href={row.actionHref}
-                          data-testid="task-row"
-                          data-task-id={row.id}
-                          data-section="needs_you"
-                          data-needs-you-kind={row.needsYouKind}
-                          className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 py-2 hover:bg-pressed active:bg-pressed"
-                        >
-                          <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
-                          <span className="min-w-0 flex-1 truncate text-ui-body leading-ui-body">
-                            {row.shortTitle}
-                          </span>
-                          <RowChevron />
-                        </NavLink>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+          <div data-testid="tasks-list">
+            {showNeedsYou ? (
+              <section data-testid="needs-you-section" className="mb-4">
+                <GroupHeading label="Needs you" icon="stalled" testId="needs-you-heading" />
+                {visibleNeedsYou.length === 0 ? (
+                  <p
+                    data-testid="needs-you-clear"
+                    className="py-2 text-ui-body text-muted-foreground"
+                  >
+                    All clear
+                  </p>
+                ) : (
+                  <ul className="flex flex-col">
+                    {visibleNeedsYou.map((row) => (
+                      <li key={`${row.kind}-${row.id}`}>
+                        {row.taskId ? (
+                          <TaskRowActions
+                            href={row.actionHref}
+                            testId="task-row"
+                            taskId={row.taskId}
+                            section="needs_you"
+                            needsYouKind={row.needsYouKind}
+                            onCancel={() => void cancelTask(row.taskId!)}
+                            onDelete={() => setPendingDeleteId(row.taskId!)}
+                          >
+                            <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-ui-body leading-ui-body">
+                                {row.shortTitle}
+                              </span>
+                              <ProjectMeta name={projectName(row.projectId)} />
+                            </span>
+                            <RowChevron />
+                          </TaskRowActions>
+                        ) : (
+                          <NavLink
+                            href={row.actionHref}
+                            data-testid="task-row"
+                            data-task-id={row.id}
+                            data-section="needs_you"
+                            data-needs-you-kind={row.needsYouKind}
+                            className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 py-2 hover:bg-pressed active:bg-pressed"
+                          >
+                            <StatusDot section="needs_you" needsYouKind={row.needsYouKind} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-ui-body leading-ui-body">
+                                {row.shortTitle}
+                              </span>
+                              <ProjectMeta name={projectName(row.projectId)} />
+                            </span>
+                            <RowChevron />
+                          </NavLink>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : null}
 
-            {tasksView === "all" ? (
-              <>
+            {stalled.length > 0 || running.length > 0 ? (
+              <section data-testid="in-progress-section" className="mb-4">
+                <GroupHeading
+                  label="In progress"
+                  icon="running"
+                  testId="in-progress-heading"
+                />
                 {stalled.length > 0 ? (
                   <ul data-testid="stalled-list" className="mb-3 flex flex-col">
                     {stalled.map((task) => (
@@ -429,6 +478,7 @@ export function TasksPageList({
                         key={task.id}
                         task={task}
                         section="stalled"
+                        projectName={projectName(task.projectId)}
                         onCancel={(taskId) => void cancelTask(taskId)}
                         onDelete={setPendingDeleteId}
                       />
@@ -442,81 +492,70 @@ export function TasksPageList({
                         key={task.id}
                         task={task}
                         section="running"
+                        projectName={projectName(task.projectId)}
                         onCancel={(taskId) => void cancelTask(taskId)}
                         onDelete={setPendingDeleteId}
                       />
                     ))}
                   </ul>
                 ) : null}
-              </>
-            ) : (
-              <div className="flex flex-col gap-4">
-                {projectGroups.groups.map((group) => (
-                  <section
-                    key={group.project.id}
-                    data-testid="project-group"
-                    data-project-id={group.project.id}
-                  >
-                    <div className="mb-1 flex items-center gap-3">
-                      <NavLink
-                        href={`/projects/${group.project.id}`}
-                        data-testid="project-row"
-                        data-project-id={group.project.id}
-                        className="min-w-0 truncate text-ui-body text-muted-foreground"
-                      >
-                        {group.project.name}
-                      </NavLink>
-                      <ProgressBar done={group.done} total={group.total} />
-                    </div>
-                    <ul className="flex flex-col">
-                      {group.tasks.map((task) => (
-                        <TaskRow
-                          key={task.id}
-                          task={task}
-                          section={task.listSection === "stalled" ? "stalled" : "running"}
-                          onCancel={(taskId) => void cancelTask(taskId)}
-                          onDelete={setPendingDeleteId}
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-                {projectGroups.other.length > 0 ? (
-                  <section data-testid="standalone-tasks">
-                    <SectionHeader>Other</SectionHeader>
-                    <ul data-testid="tasks-list" className="flex flex-col">
-                      {projectGroups.other.map((task) => (
-                        <TaskRow
-                          key={task.id}
-                          task={task}
-                          section={task.listSection === "stalled" ? "stalled" : "running"}
-                          onCancel={(taskId) => void cancelTask(taskId)}
-                          onDelete={setPendingDeleteId}
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-              </div>
-            )}
+              </section>
+            ) : null}
+
+            {failed.length > 0 ? (
+              <section data-testid="failed-section" className="mb-4">
+                <GroupHeading label="Failed" icon="failed" testId="failed-heading" />
+                <ul data-testid="failed-tasks-list" className="flex flex-col">
+                  {failed.map((task) => (
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      section="needs_you"
+                      projectName={projectName(task.projectId)}
+                      onCancel={(taskId) => void cancelTask(taskId)}
+                      onDelete={setPendingDeleteId}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
             <CollapseGroup
               label="Queued"
+              icon="pending"
               count={queued.length}
               testId="queued-toggle"
               listTestId="queued-tasks-list"
+              headingTestId="queued-heading"
               tasks={queued}
               section="queued"
+              projectName={(task) => projectName(task.projectId)}
               onCancel={(taskId) => void cancelTask(taskId)}
               onDelete={setPendingDeleteId}
             />
             <CollapseGroup
               label="Done"
+              icon="done"
               count={done.length}
               testId="closed-toggle"
               listTestId="done-tasks-list"
+              headingTestId="done-heading"
               tasks={done}
               section="done"
+              projectName={(task) => projectName(task.projectId)}
+              onCancel={(taskId) => void cancelTask(taskId)}
+              onDelete={setPendingDeleteId}
+            />
+            <CollapseGroup
+              label="Canceled"
+              icon="pending"
+              count={canceled.length}
+              testId="canceled-toggle"
+              listTestId="canceled-tasks-list"
+              headingTestId="canceled-heading"
+              tasks={canceled}
+              section="done"
+              projectName={(task) => projectName(task.projectId)}
               onCancel={(taskId) => void cancelTask(taskId)}
               onDelete={setPendingDeleteId}
             />
@@ -524,6 +563,103 @@ export function TasksPageList({
         )}
         </div>
       </ScrollArea>
+      <Dialog open={filterOpen} onOpenChange={setFilterOpen}>
+        <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
+        <DialogContent
+          data-testid="tasks-filter-dialog"
+          className="fixed inset-x-4 top-1/4 z-50 mx-auto flex w-full max-w-ui-page flex-col gap-4 rounded-ui-lg bg-background p-4 text-foreground shadow-lg"
+        >
+          <DialogTitle className="text-ui-section font-ui-strong">Filter tasks</DialogTitle>
+          <div className="flex flex-col gap-2">
+            <p className="text-ui-body font-ui-strong text-foreground">Status</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                data-testid="tasks-filter-status-all"
+                className={`min-h-tap rounded-ui-lg px-3 text-ui-body ${
+                  statusFilter ? "bg-muted text-foreground" : "bg-foreground text-background"
+                }`}
+                style={{ minHeight: 44 }}
+                onClick={() => setStatusFilter(null)}
+              >
+                All
+              </button>
+              {STATUS_FILTERS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`tasks-filter-status-${item.id}`}
+                  className={`min-h-tap rounded-ui-lg px-3 text-ui-body ${
+                    statusFilter === item.id
+                      ? "bg-foreground text-background"
+                      : "bg-muted text-foreground"
+                  }`}
+                  style={{ minHeight: 44 }}
+                  onClick={() => setStatusFilter(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-ui-body font-ui-strong text-foreground">Project</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                data-testid="tasks-filter-project-all"
+                className={`min-h-tap rounded-ui-lg px-3 text-ui-body ${
+                  projectFilter ? "bg-muted text-foreground" : "bg-foreground text-background"
+                }`}
+                style={{ minHeight: 44 }}
+                onClick={() => setProjectFilter(null)}
+              >
+                All
+              </button>
+              {projects.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  data-testid="tasks-filter-project"
+                  data-project-id={project.id}
+                  className={`min-h-tap rounded-ui-lg px-3 text-ui-body ${
+                    projectFilter === project.id
+                      ? "bg-foreground text-background"
+                      : "bg-muted text-foreground"
+                  }`}
+                  style={{ minHeight: 44 }}
+                  onClick={() => setProjectFilter(project.id)}
+                >
+                  {project.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="tasks-filter-clear"
+              className="min-h-tap flex-1 cursor-pointer rounded-ui-lg bg-muted text-ui-body font-ui-strong"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setStatusFilter(null);
+                setProjectFilter(null);
+              }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              data-testid="tasks-filter-done"
+              className="min-h-tap flex-1 cursor-pointer rounded-ui-lg bg-foreground text-ui-body font-ui-strong text-background"
+              style={{ minHeight: 44 }}
+              onClick={() => setFilterOpen(false)}
+            >
+              Done
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={Boolean(pendingDeleteId)}
         onOpenChange={(open) => {

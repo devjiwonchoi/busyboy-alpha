@@ -18,12 +18,28 @@ export async function GET(
     if (stepIndex == null) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
+    const url = new URL(request.url);
+    const afterSeqRaw = url.searchParams.get("afterSeq");
+    const afterSeq = afterSeqRaw ? Number.parseInt(afterSeqRaw, 10) : 0;
+    const latestSeq = await db.maxTaskEventSeq(task.id);
+    if (Number.isFinite(afterSeq) && afterSeq > 0 && latestSeq <= afterSeq) {
+      return Response.json(
+        {
+          unchanged: true,
+          latestSeq,
+          status: task.status,
+          currentStep: task.currentStep,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const [events, attachments] = await Promise.all([
       db.listTaskEvents(task.id),
       db.listAttachmentsForTaskIds([task.id]),
     ]);
     return Response.json(
       {
+        latestSeq,
         task: {
           id: task.id,
           refNumber: task.refNumber,

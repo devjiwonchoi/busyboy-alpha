@@ -71,18 +71,27 @@ test.describe("task research 390x844", () => {
     const ref = await page.request.get(`/api/tasks/${listedTask!.id}?ts=${Date.now()}`, { headers });
     const detailBody = (await ref.json()) as { task: { refNumber: number } };
     await page.goto(`/tasks/${detailBody.task.refNumber}`);
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Intention");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Research");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Plan");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Execute");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Review");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Iterate");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Push");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Moniterate");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Ready for review");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Retro");
+    const stepper = page.getByTestId("task-loop-stepper");
+    await expect(stepper.locator("li")).toHaveCount(5);
+    await expect(stepper.locator("li")).toHaveText([
+      "Align",
+      "Execute",
+      "Review",
+      "Ship",
+      "Retro",
+    ]);
+    await expect(page.getByTestId("task-loop-phase")).toHaveCount(0);
+    await expect(
+      page.getByTestId("task-research-brief").getByRole("heading", { name: "Research" }),
+    ).toBeVisible();
     await expect(page.getByTestId("task-research-brief")).toBeVisible();
     await expect(page.getByTestId("task-research-brief").getByRole("link").first()).toBeVisible();
+    await expect(page.getByTestId("task-research-brief")).toContainText("Web article");
+    const stepsBox = await page.getByRole("heading", { name: "Steps" }).boundingBox();
+    const researchBox = await page
+      .getByTestId("task-research-brief")
+      .getByRole("heading", { name: "Research" })
+      .boundingBox();
+    expect(researchBox?.y ?? 0).toBeGreaterThan(stepsBox?.y ?? 0);
   });
 });

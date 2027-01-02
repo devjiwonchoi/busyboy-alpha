@@ -1,4 +1,4 @@
-import { loopPhaseLabel } from "@/lib/loop-model";
+import { normalizeLoopPhase, userLoopStageLabel } from "@/lib/loop-model";
 
 export const REPLY_PROGRESS_FALLBACK = "Working on it";
 
@@ -214,8 +214,7 @@ export function statusFromTaskActivity(input: {
   loopPhase?: string | null;
 }): string {
   const phase = input.loopPhase ?? "";
-  const stepLabel = loopPhaseLabel(phase);
-  if (stepLabel) return stepLabel;
+  if (normalizeLoopPhase(phase)) return userLoopStageLabel(phase);
   if (input.eventType === "pr_ready") return REPLY_PROGRESS_LABELS.opening_pr;
   if (
     input.eventType === "step_boundary" ||
