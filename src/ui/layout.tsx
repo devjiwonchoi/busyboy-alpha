@@ -1,4 +1,4 @@
-import type { ElementType, HTMLAttributes, ReactNode } from "react";
+import type { ElementType, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Button as UiButton, type ButtonProps as UiButtonProps } from "@ui-sdk/react/button";
 import { cn } from "@/ui/cn";
@@ -77,46 +77,34 @@ const buttonVariants = cva(
   },
 );
 
-export function Page({
+export function SectionHeader({
   children,
+  icon,
   testId,
   className,
-  header,
-  contentClassName,
-  ...rest
 }: {
   children: ReactNode;
+  icon?: ReactNode;
   testId?: string;
   className?: string;
-  header?: ReactNode;
-  contentClassName?: string;
-} & HTMLAttributes<HTMLDivElement>) {
+}) {
   return (
-    <div
-      data-testid={testId}
-      className={cn("flex min-h-0 flex-1 flex-col bg-background text-foreground", className)}
-      {...rest}
-    >
-      {header}
-      <div
-        className={cn(
-          "column flex min-h-0 flex-1 flex-col overflow-y-auto pb-ui-8 pt-ui-2",
-          contentClassName,
-        )}
-      >
-        {children}
-      </div>
-    </div>
+    <h2 data-testid={testId} data-section-header="" className={cn("section-title", className)}>
+      {icon ? <span className="section-title-icon">{icon}</span> : null}
+      {children}
+    </h2>
   );
 }
 
 export function Section({
   title,
+  icon,
   children,
   testId,
   className,
 }: {
   title?: ReactNode;
+  icon?: ReactNode;
   children: ReactNode;
   testId?: string;
   className?: string;
@@ -126,7 +114,7 @@ export function Section({
       data-testid={testId}
       className={cn("flex flex-col gap-ui-2 pt-ui-8 first:pt-0", className)}
     >
-      {title ? <Text variant="section">{title}</Text> : null}
+      {title ? <SectionHeader icon={icon}>{title}</SectionHeader> : null}
       <div className="flex flex-col gap-ui-2">{children}</div>
     </section>
   );

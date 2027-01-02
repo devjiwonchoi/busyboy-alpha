@@ -43,6 +43,8 @@ import { USER_LOOP_STAGE_LABELS, USER_LOOP_STAGES } from "@/lib/loop-model";
 import { isTaskResearchBrief, researchSourceType } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
+import { SectionHeader } from "@/ui/layout";
+import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader } from "@/ui/shell";
 import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
@@ -233,8 +235,8 @@ export function TaskDetail({
       <div className="sr-only">
         <StatusPill status={status} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4 pt-2">
-        <div className="column flex w-full flex-col gap-6">
+      <ScrollArea>
+        <div className="column flex w-full flex-col gap-6 pb-4 pt-2">
           {parent ? (
             <button
               type="button"
@@ -372,7 +374,7 @@ export function TaskDetail({
 
           {prLink ? (
             <section>
-              <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">Result</h2>
+              <SectionHeader>Result</SectionHeader>
               <a
                 data-testid="task-loop-pr"
                 href={prLink.url}
@@ -566,7 +568,7 @@ export function TaskDetail({
           ) : null}
           {task.screenshots && task.screenshots.length > 0 ? (
             <div data-testid="task-screenshots" className="flex flex-col gap-2">
-              <h2 className="text-ui-body text-muted-foreground">Screenshots</h2>
+              <SectionHeader>Screenshots</SectionHeader>
               <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
@@ -586,7 +588,7 @@ export function TaskDetail({
             </div>
           ) : null}
         </div>
-      </div>
+      </ScrollArea>
 
       {recovering ? null : showAlign ? (
         <div className="sticky bottom-0 bg-background py-2">

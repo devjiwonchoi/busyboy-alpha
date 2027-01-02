@@ -1,20 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { CaretLeftIcon, GearIcon } from "@/ui/icons";
+import { ScrollArea } from "@/ui/scroll-area";
 import { cn } from "@/ui/cn";
 
 export function Column({
   children,
-  wide = false,
   className,
 }: {
   children: ReactNode;
-  wide?: boolean;
   className?: string;
 }) {
-  return <div className={cn("column", wide ? "column-wide" : null, className)}>{children}</div>;
+  return <div className={cn("column", className)}>{children}</div>;
 }
 
 export function AppShell({
@@ -90,11 +89,44 @@ export function PageHeader({
       </div>
       {title ? (
         <div className="page-title-row column">
-          <h1 className={titleSentence ? "page-title page-title-sentence" : "page-title"}>{title}</h1>
+          <h1
+            data-testid="page-title"
+            className={titleSentence ? "page-title page-title-sentence" : "page-title"}
+          >
+            {title}
+          </h1>
           {titleAction}
         </div>
       ) : null}
     </header>
+  );
+}
+
+export function Page({
+  children,
+  testId,
+  className,
+  header,
+  contentClassName,
+  ...rest
+}: {
+  children: ReactNode;
+  testId?: string;
+  className?: string;
+  header?: ReactNode;
+  contentClassName?: string;
+} & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      data-testid={testId}
+      className={cn("flex min-h-0 flex-1 flex-col bg-background text-foreground", className)}
+      {...rest}
+    >
+      {header}
+      <ScrollArea>
+        <div className={cn("column flex flex-col pb-ui-8 pt-ui-2", contentClassName)}>{children}</div>
+      </ScrollArea>
+    </div>
   );
 }
 
@@ -131,12 +163,12 @@ export function Subpage({
         backLabel={backLabel}
         backTestId={backTestId}
       />
-      <div className="page-body">
+      <ScrollArea>
         <Column>
           {status ? <div className="subpage-status">{status}</div> : null}
           <div className="sections">{children}</div>
         </Column>
-      </div>
+      </ScrollArea>
       {action ? (
         <div className="sticky-action">
           <Column>{action}</Column>
