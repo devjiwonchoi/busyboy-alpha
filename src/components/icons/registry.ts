@@ -303,12 +303,6 @@ export const iconRegistry = {
       { kind: "path", d: "M4.5 17.2 5.6 18.3 7.6 16", fill: "none", stroke: "current", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
     ],
   },
-  "list-filter": {
-    style: "fill",
-    shapes: [
-      { kind: "path", d: "M4 6h16M7 12h10M10 18h4", fill: "none", stroke: "current", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
-    ],
-  },
   "lock-key": {
     style: "fill",
     shapes: [
