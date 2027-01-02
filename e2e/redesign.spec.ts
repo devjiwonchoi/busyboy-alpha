@@ -275,7 +275,7 @@ test.describe("chat redesign isolated flows", () => {
     await expect(card.getByTestId("recovery-confirm-decided")).toHaveText("Approved", {
       timeout: 20_000,
     });
-    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
+    await expect(page.getByTestId("card-queue")).toHaveCount(0);
   });
 
   test("pinned needs-you strip jumps to one card and lists several", async ({
@@ -288,13 +288,11 @@ test.describe("chat redesign isolated flows", () => {
     });
     expect(first.ok()).toBe(true);
     await page.reload();
-    const strip = page.getByTestId("pinned-needs-you-single");
-    await expect(strip).toBeVisible({ timeout: 20_000 });
-    await expect(strip).toContainText("Connect GitHub");
-    await strip.click();
+    const queue = page.getByTestId("card-queue");
+    await expect(queue).toBeVisible({ timeout: 20_000 });
+    await expect(queue).toContainText("Connect GitHub");
     const card = page.getByTestId("recovery-decision-card");
     await expect(card).toBeVisible();
-    await expect(card).toHaveAttribute("data-highlighted", "true");
 
     const second = await page.request.post("/api/tasks/test-recovery-fixture", {
       headers: { "content-type": "application/json" },
@@ -302,23 +300,12 @@ test.describe("chat redesign isolated flows", () => {
     });
     expect(second.ok()).toBe(true);
     await page.reload();
-    const multi = page.getByTestId("pinned-needs-you-multi");
-    await expect(multi).toBeVisible({ timeout: 20_000 });
-    await expect(multi).toContainText("need you");
-    await multi.click();
-    const sheet = page.getByTestId("pinned-needs-you-sheet");
-    await expect(sheet).toBeVisible();
-    await expect(sheet.getByTestId("pinned-needs-you-row").first()).toBeVisible();
-    await sheet.getByTestId("pinned-needs-you-row").first().click();
-    await expect(page.getByTestId("recovery-decision-card").first()).toHaveAttribute(
-      "data-highlighted",
-      "true",
-    );
+    await expect(page.getByTestId("card-queue")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("card-queue")).toContainText("more waiting");
+    await expect(page.getByTestId("recovery-decision-card")).toHaveCount(1);
 
     await page.getByTestId("recovery-decision-card").last().getByTestId("recovery-confirm-approve").click();
-    await expect(
-      page.getByTestId("recovery-decision-card").last().getByTestId("recovery-confirm-decided"),
-    ).toHaveText("Approved", { timeout: 20_000 });
+    await expect(page.getByText("Approved")).toBeVisible({ timeout: 20_000 });
   });
   });
 });

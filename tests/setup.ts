@@ -35,6 +35,14 @@ afterEach(async () => {
   const { resetChatReconcileForTests } = await import("@/lib/chat-reconcile");
   resetChatReconcileForTests();
   applyTestEnv();
+  const { resetOwnerGatewayFundingForTests } = await import(
+    "@/lib/owner-gateway-funding"
+  );
+  const { resetOwnerGatewayBudgetForTests } = await import(
+    "@/lib/owner-gateway-budget"
+  );
+  resetOwnerGatewayFundingForTests();
+  resetOwnerGatewayBudgetForTests();
 });
 
 afterAll(async () => {

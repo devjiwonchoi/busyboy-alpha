@@ -69,7 +69,7 @@ export default defineConfig({
           ? /upgrade-base\.spec\.ts/
           : isVisualSuite
             ? /(visual|layout-prototype)\.spec\.ts/
-            : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|design-rules|scroll-containers|layout-column|tasks|tasks-lifecycle|redesign|detail-screens|shared-credit|non-repo-github|overlapping-plans|stale-reply|research|non-repo-deliverable|gateway-credit|settings-usage)\.spec\.ts/,
+            : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|design-rules|scroll-containers|layout-column|tasks|tasks-lifecycle|redesign|detail-screens|shared-credit|non-repo-github|overlapping-plans|stale-reply|research|non-repo-deliverable|gateway-credit|settings-usage|settings-difficulty)\.spec\.ts/,
   fullyParallel: !(isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite || isVisualSuite),
   workers: isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite || isVisualSuite ? 1 : 2,
   timeout: isVisualSuite ? 300_000 : 90_000,

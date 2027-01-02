@@ -596,14 +596,17 @@ export async function POST(request: Request) {
       },
     });
 
+    const memorySeededAt = Date.now();
     await db.insertMemory({
       scope: "project",
       projectId: alpha.id,
       content: "Use pnpm. The lockfile is pnpm-lock.yaml.",
+      createdAt: new Date(memorySeededAt - 2_000),
     });
     await db.insertMemory({
       scope: "global",
       content: "Write pull request descriptions in English.",
+      createdAt: new Date(memorySeededAt - 1_000),
     });
 
     const sql = await getDb();
@@ -614,14 +617,44 @@ export async function POST(request: Request) {
       { model: "google/gemini-3-pro", calls: 12, tokens: 64_000, costUsd: 0.13 },
       { model: "xai/grok-4.7", calls: 5, tokens: 21_000, costUsd: 0.05 },
     ];
+    const tierPlan = [
+      ...Array.from({ length: 61 }, () => "light"),
+      ...Array.from({ length: 48 }, () => "standard"),
+      ...Array.from({ length: 23 }, () => "advanced"),
+      ...Array.from({ length: 6 }, () => "frontier"),
+    ];
+    let tierIndex = 0;
+    let callIndex = 0;
     for (const row of usageRows) {
-      const perCallTokens = Math.round(row.tokens / row.calls);
-      const perCallCost = row.costUsd / row.calls;
+      const baseTokens = Math.floor(row.tokens / row.calls);
+      let tokensLeft = row.tokens;
+      const bucketCost =
+        row.model === "anthropic/claude-sonnet-4.5"
+          ? { today: 0.18, week: 0.46, month: 0.07 }
+          : { today: 0, week: 0, month: row.costUsd };
+      const bucketCalls = { today: 0, week: 0, month: 0 };
       for (let index = 0; index < row.calls; index += 1) {
+        const bucket = callIndex + index < 8 ? "today" : callIndex + index < 40 ? "week" : "month";
+        bucketCalls[bucket] += 1;
+      }
+      const bucketLeft = { ...bucketCalls };
+      const costLeft = { ...bucketCost };
+      for (let index = 0; index < row.calls; index += 1) {
+        const last = index === row.calls - 1;
+        const totalTokens = last ? tokensLeft : baseTokens;
+        tokensLeft -= totalTokens;
+        const bucket = callIndex < 8 ? "today" : callIndex < 40 ? "week" : "month";
+        const left = bucketLeft[bucket];
+        const costUsd =
+          left <= 1
+            ? costLeft[bucket]
+            : Number((bucketCost[bucket] / bucketCalls[bucket]).toFixed(6));
+        costLeft[bucket] = Number((costLeft[bucket] - costUsd).toFixed(6));
+        bucketLeft[bucket] -= 1;
         const ageMs =
-          index === 0
-            ? 60 * 60 * 1000
-            : index < Math.ceil(row.calls / 3)
+          bucket === "today"
+            ? 60 * 1000
+            : bucket === "week"
               ? 2 * 24 * 60 * 60 * 1000
               : 10 * 24 * 60 * 60 * 1000;
         await sql.insert(usageLogs).values({
@@ -630,13 +663,16 @@ export async function POST(request: Request) {
           taskId: null,
           role: "main",
           model: row.model,
-          inputTokens: Math.round(perCallTokens * 0.6),
-          outputTokens: perCallTokens - Math.round(perCallTokens * 0.6),
-          totalTokens: perCallTokens,
-          costUsd: perCallCost,
+          inputTokens: Math.round(totalTokens * 0.6),
+          outputTokens: totalTokens - Math.round(totalTokens * 0.6),
+          totalTokens,
+          costUsd,
           creditSource: "shared",
+          autoTier: tierPlan[tierIndex] ?? "standard",
           createdAt: new Date(now - ageMs),
         });
+        tierIndex += 1;
+        callIndex += 1;
       }
     }
 

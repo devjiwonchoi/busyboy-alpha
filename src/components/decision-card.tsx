@@ -1,11 +1,7 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
-import {
-  DECISION_CARD_CLASS,
-  PRIMARY_ACTION_CLASS,
-  SECONDARY_ACTION_CLASS,
-} from "@/components/action-styles";
+import Link from "next/link";
+import { Icon } from "@/components/icons/icon";
 import type { ConfirmationDecision } from "@/lib/confirmation-card";
 import {
   resolveCardOptions,
@@ -52,6 +48,11 @@ export function DecisionCard({
   onChoose,
   onReply,
   onSkip,
+  variant = "card",
+  primaryFirst = false,
+  taskTitle,
+  taskHref,
+  prompt: promptProp,
 }: {
   testId: string;
   extraTestIds?: Record<string, string | undefined>;
@@ -71,15 +72,24 @@ export function DecisionCard({
   onChoose: (option: CardOption) => void;
   onReply?: () => void;
   onSkip?: () => void;
+  variant?: "card" | "action";
+  primaryFirst?: boolean;
+  taskTitle?: string;
+  taskHref?: string;
+  prompt?: string;
 }) {
   const rows = options && options.length > 0 ? options : resolveCardOptions(payload);
   const recommendedIndex = rows.findIndex((option) => option.recommended);
+  const prompt =
+    promptProp?.trim() ||
+    (typeof payload?.prompt === "string" && payload.prompt.trim()
+      ? payload.prompt
+      : undefined);
   return (
     <section
       className={cn(
-        DECISION_CARD_CLASS,
-        "group relative",
-        highlighted ? "ring-2 ring-primary" : null,
+        variant === "action" ? "action-card" : "card",
+        highlighted ? "is-highlighted" : null,
       )}
       data-testid={testId}
       data-decision-card=""
@@ -87,11 +97,24 @@ export function DecisionCard({
       {...extraTestIds}
     >
       {failed ? <span data-failed-card="" className="sr-only">Failed</span> : null}
+      {variant === "action" && taskTitle ? (
+        taskHref ? (
+          <Link href={taskHref} className="card-task" data-testid={testId === "recovery-decision-card" ? "recovery-task-link" : "action-card-task"}>
+            <Icon name="attention" size={16} className="c-needs" />
+            <span className="t-meta muted grow">{taskTitle}</span>
+          </Link>
+        ) : (
+          <div className="card-task">
+            <Icon name="attention" size={16} className="c-needs" />
+            <span className="t-meta muted grow">{taskTitle}</span>
+          </div>
+        )
+      ) : null}
       {children}
       {irreversible ? (
         <p
           data-testid="decision-irreversible-note"
-          className="text-ui-body text-warning"
+          className="t-body c-warning"
         >
           {irreversibleNote ?? "This can't be undone"}
         </p>
@@ -100,47 +123,58 @@ export function DecisionCard({
         <p
           data-testid="decision-card-error"
           role="alert"
-          className="text-ui-body text-destructive"
+          className="t-body c-destructive"
         >
           {error}
         </p>
       ) : null}
       {showActions ? (
-        <div className="flex flex-col gap-2">
-          {rows.map((option, index) => {
-            const primary = recommendedIndex === -1 ? index === 0 : index === recommendedIndex;
-            return (
-              <Button
-                key={`${option.label}-${index}`}
-                className={cn(
-                  primary ? PRIMARY_ACTION_CLASS : SECONDARY_ACTION_CLASS,
-                  "w-full justify-start",
-                )}
-                data-testid={optionTestId(option, approveTestId, editTestId, index)}
-                data-recommended={primary ? "true" : undefined}
-                aria-label={option.label}
-                onClick={() => onChoose(option)}
-              >
-                {`${index + 1}. ${option.label}`}
-              </Button>
-            );
-          })}
-          <div className="flex items-center gap-2">
+        <div className="question" role="group" aria-label={prompt}>
+          {prompt ? <p className="t-body strong">{prompt}</p> : null}
+          <ol className="question-options">
+            {rows.map((option, index) => {
+              const primary = primaryFirst
+                ? recommendedIndex === -1
+                  ? index === 0
+                  : index === recommendedIndex
+                : false;
+              return (
+                <li key={`${option.label}-${index}`}>
+                  <button
+                    type="button"
+                    className={cn(
+                      "btn question-option",
+                      primary ? "btn-primary" : "btn-secondary",
+                    )}
+                    data-testid={optionTestId(option, approveTestId, editTestId, index)}
+                    data-recommended={primary ? "true" : undefined}
+                    aria-label={option.label}
+                    onClick={() => onChoose(option)}
+                  >
+                    <span>{`${index + 1}. ${option.label}`}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="question-actions">
             {onReply ? (
               <button
                 type="button"
                 data-testid="decision-reply"
-                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-foreground"
+                className="reply"
                 onClick={onReply}
               >
-                Reply
+                <span>Reply</span>
               </button>
-            ) : null}
+            ) : (
+              <span />
+            )}
             {onSkip ? (
               <button
                 type="button"
                 data-testid="decision-skip"
-                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-muted-foreground"
+                className="reply reply-skip"
                 onClick={onSkip}
               >
                 Skip
@@ -151,7 +185,7 @@ export function DecisionCard({
       ) : decision ? (
         <p
           data-testid={decidedTestId}
-          className="text-ui-body font-ui-strong text-muted-foreground"
+          className="t-body strong muted"
         >
           {decidedLabel(decision)}
         </p>

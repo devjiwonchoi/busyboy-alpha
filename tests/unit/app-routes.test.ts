@@ -24,6 +24,13 @@ describe("app routes", () => {
       checkRouteId: null,
       stepRouteId: null,
     });
+    expect(parseAppPath("/settings/key")).toEqual({
+      view: "key",
+      taskRouteId: null,
+      projectRouteId: null,
+      checkRouteId: null,
+      stepRouteId: null,
+    });
     expect(parseAppPath("/settings/password")).toEqual({
       view: "password",
       taskRouteId: null,

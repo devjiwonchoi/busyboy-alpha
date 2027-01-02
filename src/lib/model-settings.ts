@@ -7,12 +7,17 @@ import {
 import { createScopedDb } from "./db/scoped";
 import { gatewayModel, sharedCreditModel } from "./env";
 import { DEFAULT_TIME_ZONE, resolveTimeZone } from "./clock";
+import {
+  parseDifficultyModels,
+  type DifficultyModels,
+} from "./difficulty-models-shared";
 
 export type UserModelSettings = {
   mainModel: string | null;
   workerModel: string | null;
   effectiveMainModel: string;
   effectiveWorkerModel: string;
+  difficultyModels: DifficultyModels;
 };
 
 export type UserSettingsPayload = UserModelSettings &
@@ -28,6 +33,7 @@ export function resolveEffectiveModels(input: {
   mainModel?: string | null;
   workerModel?: string | null;
   fallback?: string | null;
+  difficultyModels?: unknown;
 }): UserModelSettings {
   const mainModel = input.mainModel?.trim() || null;
   const workerModel = input.workerModel?.trim() || null;
@@ -39,6 +45,7 @@ export function resolveEffectiveModels(input: {
     workerModel,
     effectiveMainModel,
     effectiveWorkerModel,
+    difficultyModels: parseDifficultyModels(input.difficultyModels),
   };
 }
 
@@ -55,6 +62,7 @@ export async function getUserModelSettings(
     mainModel: row?.mainModel ?? null,
     workerModel: row?.workerModel ?? null,
     fallback: await fallbackModelForUser(userId),
+    difficultyModels: row?.difficultyModels,
   });
 }
 
@@ -67,6 +75,7 @@ export async function saveUserModelSettings(
     mainModel: row.mainModel,
     workerModel: row.workerModel,
     fallback: await fallbackModelForUser(userId),
+    difficultyModels: row.difficultyModels,
   });
 }
 

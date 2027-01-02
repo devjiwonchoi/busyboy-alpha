@@ -16,9 +16,9 @@ import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
 import { CapabilitiesView } from "@/components/capabilities-view";
 import { ChangePasswordView } from "@/components/change-password-view";
+import { GatewayKeyView } from "@/components/gateway-key-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import { TaskContract } from "@/components/task-contract";
 import type { TaskContractSource } from "@/lib/task-contract-view";
 import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
@@ -32,7 +32,7 @@ import {
   resolveCardOptions,
   type CardOption,
 } from "@/lib/card-options";
-import { PinnedNeedsYouStrip } from "@/components/pinned-needs-you-strip";
+import { Icon } from "@/components/icons/icon";
 import { SkipUndoToast } from "@/components/skip-undo-toast";
 import { ReplyChip } from "@/components/reply-quote-block";
 import { StatusLine } from "@/components/status-line";
@@ -54,7 +54,6 @@ import {
   recoveryTitle,
 } from "@/lib/recovery-chat";
 import { safeChatHref } from "@/lib/public-http-url";
-import { pendingDecisionItem } from "@/lib/pending-decision-items";
 import { uniquePendingTaskCards } from "@/lib/open-task-card";
 import { planCardTitle } from "@/lib/plan-card-summary";
 import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
@@ -91,7 +90,6 @@ import {
 import {
   isReplyProgressMessage,
   openReplyTurns,
-  statusFromTaskActivity,
 } from "@/lib/reply-progress";
 import { attachmentsFromPayload } from "@/lib/attachments/public";
 import {
@@ -149,6 +147,14 @@ type TaskRow = TaskDetailModel & {
   prState?: string | null;
   recovering?: { attempt: number; description: string } | null;
 };
+
+function isPlanCard(message: { payload?: Record<string, unknown> | null }) {
+  const payload = message.payload;
+  return Boolean(
+    payload &&
+      (typeof payload.intention === "string" || Array.isArray(payload.steps)),
+  );
+}
 
 function isUserMessage(message: ChatMessage) {
   return message.role === "user" || message.kind === "user";
@@ -209,10 +215,6 @@ export function ChatApp({
   const [memoryLoading, setMemoryLoading] = useState(false);
   const memoryRequest = useRef(0);
   const [memoryError, setMemoryError] = useState<string | null>(null);
-  const [memoryLayer, setMemoryLayer] = useState<"all" | "global" | "agent" | "ephemeral">(
-    "agent",
-  );
-  const [memoryProjectId, setMemoryProjectId] = useState("");
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailSettledFor, setDetailSettledFor] = useState<string | null>(null);
   const [detailNonce, setDetailNonce] = useState(0);
@@ -245,11 +247,9 @@ export function ChatApp({
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ReplyQuote | null>(null);
   const [decisionError, setDecisionError] = useState<string | null>(null);
-  const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null);
-  const [needsYouSheetOpen, setNeedsYouSheetOpen] = useState(false);
+  const [highlightedCardId] = useState<string | null>(null);
   const [skipUndoId, setSkipUndoId] = useState<string | null>(null);
   const skipUndoTimer = useRef<number | undefined>(undefined);
-  const highlightTimer = useRef<number | undefined>(undefined);
   const lastSeq = useRef(0);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
@@ -310,9 +310,6 @@ export function ChatApp({
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
     openTurns.map((turn) => [turn.userMessageId, turn]),
-  );
-  const workingTasks = tasks.filter(
-    (task) => task.status === "in_progress" && !task.recovering,
   );
   const recoveringTask = tasks.find((task) => task.recovering);
   const latestRecoveringMessageId = [...messages]
@@ -1361,20 +1358,6 @@ export function ChatApp({
     }
   }
 
-  function jumpToCard(messageId: string) {
-    focusedCard.current = true;
-    pinnedToBottom.current = false;
-    const node = document.querySelector(
-      `[data-message-id="${CSS.escape(messageId)}"]`,
-    );
-    node?.scrollIntoView({ block: "center", behavior: "smooth" });
-    setHighlightedCardId(messageId);
-    if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
-    highlightTimer.current = window.setTimeout(() => {
-      setHighlightedCardId((current) => (current === messageId ? null : current));
-    }, 1800);
-  }
-
   async function confirmNeedsYou(messageId: string, taskId: string | null) {
     if (!taskId) {
       setDecisionError("This card has no task.");
@@ -1480,11 +1463,7 @@ export function ChatApp({
     const requestId = ++memoryRequest.current;
     setMemoryLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (memoryLayer !== "all") params.set("layer", memoryLayer);
-      if (memoryProjectId) params.set("projectId", memoryProjectId);
-      const query = params.toString();
-      const response = await clientFetch(`/api/memories${query ? `?${query}` : ""}`, {
+      const response = await clientFetch("/api/memories", {
         headers,
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
@@ -1496,10 +1475,12 @@ export function ChatApp({
       const data = (await response.json()) as {
         memories: MemoryRow[];
         projects: Array<{ id: string; name: string }>;
+        retros?: RetroView[];
       };
       if (requestId !== memoryRequest.current) return;
       setMemories(data.memories);
       setMemoryProjects(data.projects);
+      setRetros(data.retros ?? []);
       setMemoryError(null);
     } catch {
       if (requestId !== memoryRequest.current) return;
@@ -1511,8 +1492,6 @@ export function ChatApp({
     }
   }, [
     headers,
-    memoryLayer,
-    memoryProjectId,
     setMemories,
     setMemoryError,
     setMemoryLoading,
@@ -1767,39 +1746,14 @@ export function ChatApp({
       });
     }),
   );
+  const queuedCards = pendingCards.filter((card) => Boolean(card.taskId) && !isPlanCard(card));
+  const queuedCardIds = new Set(queuedCards.map((card) => card.id));
   const decisionsReady = tasksReady && messagesReady;
   const pendingCount = tasksReady
     ? taskNeedsYou.length
     : decisionsReady
       ? pendingCards.length
       : 0;
-  const pendingItems = (
-    tasksReady
-      ? taskNeedsYou.flatMap((row) => {
-          const card = pendingCards.find((message) =>
-            row.taskId
-              ? message.taskId === row.taskId
-              : message.id === row.id || row.actionHref.includes(message.id),
-          );
-          if (row.taskId && !card) return [];
-          if (card) {
-            const item = pendingDecisionItem(card, tasks);
-            return [{ ...item, taskTitle: row.shortTitle || item.taskTitle }];
-          }
-          const cardId = row.actionHref.includes("card=")
-            ? decodeURIComponent(row.actionHref.split("card=")[1]?.split("&")[0] ?? row.id)
-            : row.id;
-          return [
-            {
-              messageId: cardId,
-              label: row.shortTitle,
-              taskTitle: row.shortTitle,
-              tone: row.needsYouKind === "retry" ? ("failed" as const) : ("needs" as const),
-            },
-          ];
-        })
-      : pendingCards.map((card) => pendingDecisionItem(card, tasks))
-  );
   const listNeedsYou = tasksReady ? taskNeedsYou.length : listNeedsYouCount(tasks);
   const composerPlaceholder =
     view === "project"
@@ -1842,13 +1796,13 @@ export function ChatApp({
             ref={streamRef}
             testId="chat-stream"
             scrollContainer="chat"
-            viewportClassName="chat-stream py-4"
+            viewportClassName="chat-stream"
             role="log"
             ariaLabel="Chat"
           >
             <div
               ref={streamContentRef}
-              className="column flex w-full flex-col gap-4"
+              className="column chat-scroll"
             >
               {!messagesReady ? (
                 <div
@@ -1916,6 +1870,7 @@ export function ChatApp({
               ) : null}
               {messages.map((message) => {
                 if (isReplyProgressMessage(message)) return null;
+                if (queuedCardIds.has(message.id)) return null;
                 const openTurn = isUserMessage(message)
                   ? openTurnByUserId.get(message.id)
                   : undefined;
@@ -1972,16 +1927,7 @@ export function ChatApp({
                   recovering
                 />
               ) : null}
-              {workingTasks.map((task) => (
-                <ReplyStatusRow
-                  key={`task-progress-${task.id}`}
-                  label={statusFromTaskActivity({
-                    eventType: taskActivity[task.id]?.type,
-                    loopPhase: taskActivity[task.id]?.loopPhase ?? task.loopPhase ?? null,
-                  })}
-                />
-              ))}
-              <div ref={bottomRef} className="h-px w-full shrink-0" />
+              <div ref={bottomRef} className="pointer-events-none absolute h-0 w-0" />
             </div>
           </ScrollArea>
           {awayFromEnd ? (
@@ -2044,7 +1990,7 @@ export function ChatApp({
         ) : null}
 
         {view === "usage" ? (
-          <UsagePanel summary={usage} loading={usageLoading} />
+          <UsagePanel summary={usage} loading={usageLoading} headers={headers} />
         ) : null}
 
         {view === "memories" ? (
@@ -2066,16 +2012,16 @@ export function ChatApp({
 
         {view === "password" ? <ChangePasswordView /> : null}
 
+        {view === "key" ? <GatewayKeyView headers={headers} /> : null}
+
         {view === "memory" ? (
           <MemoryView
             memories={memories}
             projects={memoryProjects}
+            retros={retros}
+            tasks={tasks}
             loading={memoryLoading}
             error={memoryError}
-            layer={memoryLayer}
-            projectId={memoryProjectId}
-            onLayer={setMemoryLayer}
-            onProject={setMemoryProjectId}
             onDelete={(memoryId) => void deleteMemory(memoryId)}
             onRetry={() => void refreshMemories()}
           />
@@ -2220,28 +2166,6 @@ export function ChatApp({
           </form>
         ) : null}
 
-        {view === "chat" ? (
-          <PinnedNeedsYouStrip
-            items={pendingItems}
-            sheetOpen={needsYouSheetOpen}
-            onSheetOpenChange={setNeedsYouSheetOpen}
-            onJump={jumpToCard}
-            onSkip={(item) => {
-              const card = pendingCards.find((row) => row.id === item.messageId);
-              const needs = taskNeedsYou.find(
-                (row) =>
-                  row.id === item.messageId ||
-                  row.taskId === item.messageId ||
-                  row.actionHref.includes(item.messageId),
-              );
-              void skipActionCard({
-                messageId: card?.id ?? item.messageId,
-                taskId: card?.taskId ?? needs?.taskId ?? null,
-              });
-            }}
-          />
-        ) : null}
-
         <SkipUndoToast
           visible={Boolean(skipUndoId)}
           onUndo={() => void undoSkipActionCard()}
@@ -2249,7 +2173,8 @@ export function ChatApp({
 
         {view === "chat" ? (
           <form
-            className="column mt-auto flex w-full shrink-0 flex-col gap-2 pt-2 pb-1"
+            className="page-footer"
+            data-testid="card-queue-form"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
@@ -2257,6 +2182,40 @@ export function ChatApp({
               });
             }}
           >
+            <div className="column chat-footer">
+            {queuedCards.length > 0 ? (
+              <div className="card-queue" aria-label="Needs you" data-testid="card-queue">
+                <ChatRow
+                  message={queuedCards[0]!}
+                  messages={messages}
+                  tasks={tasks}
+                  tasksReady={tasksReady}
+                  pendingDecisions={pendingDecisions}
+                  decidedMessages={decidedMessages}
+                  retryingTaskId={retryingTaskId}
+                  highlighted={highlightedCardId === queuedCards[0]!.id}
+                  decisionError={decisionError}
+                  onConfirm={confirm}
+                  onConfirmConnector={confirmConnector}
+                  onConfirmIrreversible={confirmIrreversible}
+                  onConfirmProjectPlan={confirmProjectPlan}
+                  onConfirmNeedsYou={confirmNeedsYou}
+                  onReply={beginReply}
+                  onAnswer={answerCardOption}
+                  onRetryTask={retryTask}
+                  onCancelTask={(taskId) => void cancelSelectedTask(taskId)}
+                  onSkip={(message) =>
+                    void skipActionCard({
+                      messageId: message.id,
+                      taskId: message.taskId ?? null,
+                    })
+                  }
+                />
+                {queuedCards.length > 1 ? (
+                  <p className="t-meta muted queue-more">{queuedCards.length - 1} more waiting</p>
+                ) : null}
+              </div>
+            ) : null}
             {replyTarget ? (
               <ReplyChip quote={replyTarget} onClear={() => setReplyTarget(null)} />
             ) : null}
@@ -2283,6 +2242,7 @@ export function ChatApp({
               />
               <ComposerSendButton />
             </ComposerAttachments>
+            </div>
           </form>
         ) : decisionError ? (
           <div className="column w-full">
@@ -2436,7 +2396,7 @@ function ChatRow({
   const resultPr = resultPullRequest(message, tasks);
 
   return (
-    <article className="flex w-full flex-col items-start gap-1" data-message-id={message.id}>
+    <article className="flex w-full flex-col items-stretch gap-1" data-message-id={message.id}>
       {isRecoveringStatusMessage(message) ? (
         <StatusLine text={message.content} recovering />
       ) : eventType ? (
@@ -3005,6 +2965,16 @@ function TaskDecisionCard({
   const showDecided = Boolean(decision) && !showActions;
   const href = task ? taskHref(task) : `/tasks/${encodeURIComponent(taskId)}`;
 
+  const plan = isPlanCard(message);
+  const title =
+    typeof message.payload?.title === "string" && message.payload.title.trim()
+      ? message.payload.title
+      : planCardTitle(contract.intention);
+  const taskTitle =
+    task?.shortTitle?.trim() ||
+    (typeof message.payload?.taskTitle === "string" && message.payload.taskTitle.trim()) ||
+    contract.intention;
+
   return (
     <DecisionCard
       testId="confirmation-card"
@@ -3020,6 +2990,11 @@ function TaskDecisionCard({
       highlighted={highlighted}
       payload={message.payload}
       options={resolveCardOptions(message.payload)}
+      variant={plan ? "card" : "action"}
+      primaryFirst={plan}
+      taskTitle={plan ? undefined : taskTitle}
+      taskHref={plan ? undefined : href}
+      prompt={message.content}
       onChoose={(option) => {
         const action = cardOptionAction(option);
         if (action === "edit") {
@@ -3035,27 +3010,70 @@ function TaskDecisionCard({
       onReply={onReply}
       onSkip={onSkip}
     >
-      <Link
-        href={href}
-        data-testid="plan-card-open"
-        className="-mx-2 flex flex-col gap-3 rounded-ui-lg px-2 pt-3 pb-1 no-underline active:bg-muted"
-      >
-        <span className="flex items-start justify-between gap-3">
-          <strong className="text-ui-body leading-ui-body text-foreground">
-            {planCardTitle(contract.intention)}
-          </strong>
-          <span
-            aria-hidden="true"
-            className="mt-1 shrink-0 text-ui-section leading-none text-muted-foreground"
-          >
-            ›
-          </span>
-        </span>
-        <div className="sections">
-          <TaskContract task={contract} />
-        </div>
-      </Link>
+      {plan ? <PlanCardBody title={title} contract={contract} href={href} /> : null}
     </DecisionCard>
+  );
+}
+
+function PlanCardBody({
+  title,
+  contract,
+  href,
+}: {
+  title: string;
+  contract: TaskContractSource;
+  href?: string;
+}) {
+  const endState = (contract.endState ?? "")
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const steps = (contract.steps ?? []).filter((step) => step.trim());
+  const heading = (
+    <div className="card-head">
+      <h2 className="t-section grow">{title}</h2>
+    </div>
+  );
+  return (
+    <>
+      {href ? (
+        <Link href={href} data-testid="plan-card-open" className="card-head">
+          <h2 className="t-section grow">{title}</h2>
+        </Link>
+      ) : (
+        heading
+      )}
+      <div data-testid="task-contract" className="contents">
+        <div className="card-block">
+          <h3 className="card-label">Intention</h3>
+          <p data-testid="task-contract-intention" className="t-body">
+            {contract.intention}
+          </p>
+        </div>
+        <div className="card-block">
+          <h3 className="card-label">End state</h3>
+          <ul data-testid="task-contract-end-state" className="check-list">
+            {endState.map((item) => (
+              <li key={item} className="check-item">
+                <Icon name="circle" size={20} className="muted" />
+                <span className="t-body">{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="card-block">
+          <h3 className="card-label">Steps</h3>
+          <ul data-testid="task-steps" className="check-list">
+            {steps.map((item) => (
+              <li key={item} className="check-item">
+                <Icon name="circle" size={20} className="muted" />
+                <span className="t-body">{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -3097,13 +3115,46 @@ function QuestionDecisionCard({
       highlighted={highlighted}
       payload={message.payload}
       options={resolveCardOptions(message.payload)}
+      variant={isPlanCard(message) ? "card" : "action"}
+      primaryFirst={isPlanCard(message)}
+      prompt={message.content}
       onChoose={(option) => {
         void onAnswer(message, option);
       }}
       onReply={onReply}
       onSkip={onSkip}
     >
-      <strong className="text-ui-body">{message.content}</strong>
+      {isPlanCard(message) ? (
+        <PlanCardBody
+          title={
+            typeof message.payload?.title === "string" && message.payload.title.trim()
+              ? message.payload.title
+              : planCardTitle(
+                  typeof message.payload?.intention === "string"
+                    ? message.payload.intention
+                    : message.content,
+                )
+          }
+          contract={{
+            id: message.id,
+            intention:
+              typeof message.payload?.intention === "string"
+                ? message.payload.intention
+                : message.content,
+            endState:
+              typeof message.payload?.end_state === "string"
+                ? message.payload.end_state
+                : "",
+            steps: Array.isArray(message.payload?.steps)
+              ? message.payload.steps.filter(
+                  (step): step is string => typeof step === "string",
+                )
+              : [],
+            currentStep: 0,
+            status: "needs_you",
+          }}
+        />
+      ) : null}
     </DecisionCard>
   );
 }
@@ -3203,8 +3254,12 @@ function RecoveryDecisionCard({
       highlighted={highlighted}
       failed
       error={error}
+      variant="action"
+      taskTitle={taskTitle}
+      taskHref={href ?? undefined}
       payload={message.payload}
       options={resolveCardOptions(message.payload)}
+      prompt={title}
       onChoose={(option) => {
         const action = cardOptionAction(option);
         if (action === "edit") {
@@ -3224,30 +3279,8 @@ function RecoveryDecisionCard({
       onReply={onEditReply}
       onSkip={onSkip}
     >
-      <div className="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-destructive text-ui-meta font-ui-strong text-background"
-        >
-          ×
-        </span>
-        <strong className="text-ui-body">{title}</strong>
-      </div>
-      <p className="text-ui-body leading-ui-body text-muted-foreground">{reason}</p>
-      {note ? (
-        <p className="text-ui-body leading-ui-body text-foreground">{note}</p>
-      ) : null}
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        {href ? (
-          <Link
-            href={href}
-            data-testid="recovery-task-link"
-            className="min-w-0 truncate text-ui-body font-ui-strong text-primary"
-          >
-            {taskTitle} ›
-          </Link>
-        ) : null}
-      </div>
+      {reason && reason !== title ? <p className="t-body">{reason}</p> : null}
+      {note ? <p className="t-body">{note}</p> : null}
     </DecisionCard>
   );
 }

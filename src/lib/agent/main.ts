@@ -217,6 +217,22 @@ async function runMainRouterInContext(
       });
       return;
     }
+    const { isOwnerGatewayBudgetError, ownerGatewayBudgetMessage } = await import(
+      "../owner-gateway-budget"
+    );
+    if (isOwnerGatewayBudgetError(error)) {
+      await db.insertMessage({
+        role: "assistant",
+        kind: "error",
+        content: ownerGatewayBudgetMessage(
+          error instanceof Error && "capUsd" in error
+            ? Number((error as { capUsd?: number }).capUsd)
+            : undefined,
+        ),
+        payload: { ownerGatewayBudget: true, inReplyTo: message.id },
+      });
+      return;
+    }
     if (isTurnDeadlineError(error) || deadline.expired()) {
       if (!continued) {
         try {

@@ -33,9 +33,13 @@ async function seed(page: Page): Promise<VisualFixture> {
 async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], fixture: VisualFixture) {
   await page.goto(screen.path(fixture));
   await expect(page.getByTestId("bottom-nav")).toBeVisible();
+  await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
   if (screen.ready === "chat") {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByText("Write a local setup guide for new contributors.")).toBeVisible();
+    await page.getByTestId("chat-stream").evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
     return;
   }
   if (screen.ready === "tasks") {
@@ -84,7 +88,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
     await expect(page.getByTestId("password-screen")).toBeVisible();
     return;
   }
-  await expect(page.getByTestId("capabilities-screen")).toBeVisible();
+  await expect(page.getByTestId("key-screen")).toBeVisible();
+  await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
 }
 
 async function audit(page: Page): Promise<LayoutAudit> {
@@ -234,12 +239,13 @@ async function audit(page: Page): Promise<LayoutAudit> {
     if (phosphor.length) violations.push("Phosphor icon present");
 
     const all = [...document.querySelectorAll(".app-shell, .app-shell *")];
-    const idx = new Map(all.map((el, i) => [el, i]));
-    const signature = all
-      .filter((el) => vis(el) && !el.closest("svg"))
+    const visible = all.filter((el) => vis(el) && !el.closest("svg"));
+    const visibleIndex = new Map(visible.map((el, i) => [el, i]));
+    const signature = visible
       .map((el) => {
         const r = el.getBoundingClientRect();
-        const par = el.parentElement;
+        let par = el.parentElement;
+        while (par && !visibleIndex.has(par)) par = par.parentElement;
         const className =
           el.className && typeof el.className === "object" && "baseVal" in el.className
             ? String((el.className as SVGAnimatedString).baseVal)
@@ -250,8 +256,8 @@ async function audit(page: Page): Promise<LayoutAudit> {
             "." +
             className.trim() +
             (el.children.length ? "" : "{" + (el.textContent ?? "").trim().slice(0, 40) + "}"),
-          id: idx.get(el) ?? -1,
-          pid: par && idx.has(par) ? (idx.get(par) ?? -1) : -1,
+          id: visibleIndex.get(el) ?? -1,
+          pid: par ? (visibleIndex.get(par) ?? -1) : -1,
           top: r.top,
           bottom: r.bottom,
         };
@@ -288,6 +294,11 @@ test.describe("prototype layout rules", () => {
         for (const screen of VISUAL_SCREENS) {
           await openScreen(page, screen, fixture);
           await applyTheme(page, theme);
+          if (screen.ready === "chat") {
+            await page.getByTestId("chat-stream").evaluate((node) => {
+              node.scrollTop = node.scrollHeight;
+            });
+          }
           await page.addStyleTag({
             content:
               "nextjs-portal,[data-next-badge-root],[data-nextjs-toast],[data-nextjs-dev-overlay],#__next-build-watcher{display:none!important}",

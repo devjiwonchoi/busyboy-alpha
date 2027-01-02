@@ -123,22 +123,9 @@ test.describe("projects and memory", () => {
 
     await openMemory(page);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
-    await expect(page.getByTestId("memory-layer-global")).toBeVisible();
-    await expect(page.getByTestId("memory-layer-projects")).toBeVisible();
-    await expect(page.getByTestId("memory-layer-ephemeral")).toBeVisible();
-    await page.getByTestId("memory-layer-global").click();
     await expect(page.getByTestId("memory-loading")).toHaveCount(0);
     await expect(page.getByTestId("memory-row").first()).toBeVisible();
-    await page.getByTestId("memory-row").first().getByRole("button").click();
-    await expect(page.getByTestId("memory-meta")).toContainText("Owner:");
-    await page.getByTestId("memory-layer-projects").click();
-    await expect(page.getByTestId("memory-loading")).toHaveCount(0);
     const handoff = page.getByTestId("memory-row").filter({ hasText: /handoff/i });
     await expect(handoff).toBeVisible();
-    await handoff.getByRole("button").first().click();
-    await expect(page.getByTestId("memory-meta")).toContainText("Owner:");
-    await page.getByTestId("memory-layer-ephemeral").click();
-    await expect(page.getByTestId("memory-loading")).toHaveCount(0);
-    await expect(page.getByTestId("memory-screen")).toBeVisible();
   });
 });

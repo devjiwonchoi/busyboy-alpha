@@ -1502,6 +1502,7 @@ export function createScopedDb(userId: string) {
       writer?: MemoryWriter;
       content: string;
       expiresAt?: Date | null;
+      createdAt?: Date;
     }) {
       const db = await getDb();
       const row = {
@@ -1515,7 +1516,7 @@ export function createScopedDb(userId: string) {
         writer: input.writer ?? (input.scope === "global" ? "main" : input.scope === "temp" ? "worker" : "project"),
         content: input.content,
         expiresAt: input.expiresAt ?? null,
-        createdAt: new Date(),
+        createdAt: input.createdAt ?? new Date(),
       };
       await db.insert(memories).values(row);
       return row;
@@ -1613,7 +1614,7 @@ export function createScopedDb(userId: string) {
         .select()
         .from(memories)
         .where(and(...filters))
-        .orderBy(asc(memories.createdAt));
+        .orderBy(asc(memories.createdAt), asc(memories.id));
     },
 
     async countProjectMemories() {
@@ -1796,6 +1797,7 @@ export function createScopedDb(userId: string) {
       aiGatewayApiKeyEnc?: string | null;
       reminderMinutes?: number;
       timezone?: string | null;
+      difficultyModels?: unknown;
     }) {
       const db = await getDb();
       await db
@@ -1832,6 +1834,10 @@ export function createScopedDb(userId: string) {
           : (current?.reminderMinutes ?? 30);
       const nextTimezone =
         input.timezone !== undefined ? input.timezone : (current?.timezone ?? null);
+      const nextDifficulty =
+        input.difficultyModels !== undefined
+          ? input.difficultyModels
+          : (current?.difficultyModels ?? null);
       const updatedAt = new Date();
 
       await db
@@ -1843,6 +1849,7 @@ export function createScopedDb(userId: string) {
           aiGatewayApiKeyEnc: nextKeyEnc,
           reminderMinutes: nextReminder,
           timezone: nextTimezone,
+          difficultyModels: nextDifficulty,
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -1853,6 +1860,7 @@ export function createScopedDb(userId: string) {
             aiGatewayApiKeyEnc: nextKeyEnc,
             reminderMinutes: nextReminder,
             timezone: nextTimezone,
+            difficultyModels: nextDifficulty,
             updatedAt,
           },
         });
@@ -1864,6 +1872,7 @@ export function createScopedDb(userId: string) {
         aiGatewayApiKeyEnc: nextKeyEnc,
         reminderMinutes: nextReminder,
         timezone: nextTimezone,
+        difficultyModels: nextDifficulty,
         updatedAt,
       };
     },

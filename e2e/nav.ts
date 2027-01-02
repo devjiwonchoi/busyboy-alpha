@@ -29,6 +29,7 @@ export async function openGatewaySettings(page: Page) {
   if (!(await key.isVisible())) {
     await page.getByTestId("settings-gateway-row").click();
   }
+  await expect(page.getByTestId("key-screen")).toBeVisible();
   await expect(key).toBeVisible();
 }
 

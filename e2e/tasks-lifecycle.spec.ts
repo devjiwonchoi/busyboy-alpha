@@ -51,19 +51,18 @@ test.describe("tasks lifecycle isolated flows", () => {
     await page.goto("/");
     await seedRecovery(page);
     await page.reload();
-    await expect(page.getByTestId("pinned-needs-you-strip")).toBeVisible({
+    await expect(page.getByTestId("card-queue")).toBeVisible({
       timeout: 20_000,
     });
-    await page.getByTestId("needs-you-skip").click();
+    await page.getByTestId("decision-skip").click();
     await expect(page.getByTestId("skip-undo-toast")).toBeVisible();
-    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
+    await expect(page.getByTestId("card-queue")).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByTestId("recovery-decision-card")).toHaveCount(0);
-    await expect(page.getByTestId("pinned-needs-you-single")).toHaveCount(0);
-    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
+    await expect(page.getByTestId("card-queue")).toHaveCount(0);
     const listed = await page.request.get("/api/tasks");
     const body = (await listed.json()) as { needsYou: unknown[]; awaiting: number };
     expect(body.awaiting).toBe(0);
@@ -113,7 +112,7 @@ test.describe("tasks lifecycle isolated flows", () => {
     await seedRecovery(page, { duplicateCard: true });
     await seedRecovery(page, { extraPlan: true });
     await page.reload();
-    await expect(page.getByTestId("pinned-needs-you-multi")).toBeVisible({
+    await expect(page.getByTestId("card-queue")).toBeVisible({
       timeout: 20_000,
     });
     const listed = await page.request.get("/api/tasks");
@@ -140,9 +139,7 @@ test.describe("tasks lifecycle isolated flows", () => {
     expect(openGithub.filter((row) => row.taskId).length).toBe(
       new Set(openGithub.map((row) => row.taskId).filter(Boolean)).size,
     );
-    await expect(page.getByTestId("pinned-needs-you-multi")).toContainText(
-      `${body.awaiting} need you`,
-    );
+    await expect(page.getByTestId("card-queue")).toContainText("more waiting");
     await page.goto("/tasks");
     await expect(page.getByTestId("needs-you-section").getByTestId("task-row")).toHaveCount(
       body.needsYou.length,
@@ -177,7 +174,7 @@ test.describe("tasks lifecycle isolated flows", () => {
         row.payload?.superseded !== true,
     );
     expect(open).toHaveLength(1);
-    await expect(page.getByTestId("pinned-needs-you-single")).toBeVisible({
+    await expect(page.getByTestId("card-queue")).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByTestId("recovery-decision-card")).toHaveCount(1);
@@ -219,7 +216,7 @@ test.describe("tasks lifecycle isolated flows", () => {
     expect(task?.status).not.toBe("needs_you");
     expect(body.awaiting).toBe(0);
     await expect(page.getByTestId("recovery-decision-card")).toHaveCount(0);
-    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
+    await expect(page.getByTestId("card-queue")).toHaveCount(0);
   });
 
   test("jargon in a needs-you card is replaced with a plain question", async ({
@@ -276,7 +273,7 @@ test.describe("tasks lifecycle isolated flows", () => {
       await expect(page.getByTestId("recovery-decision-card").last()).toContainText(
         "Connect GitHub?",
       );
-      await expect(page.getByTestId("pinned-needs-you-single")).toContainText("Connect GitHub");
+      await expect(page.getByTestId("card-queue")).toContainText("Connect GitHub");
 
       await seedRecovery(page, { githubConnected: true });
       await page.reload();

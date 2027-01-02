@@ -8,11 +8,9 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
-import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
 import {
-  BellIcon,
   DeviceMobileIcon,
   ExportIcon,
   PlusIcon,
@@ -207,42 +205,41 @@ export function NotificationsSettings({
   const note = denied ? notificationDeniedHint() : HELPER;
 
   return (
-    <section data-testid="settings-notifications" className="mb-ui-8">
-      <div className="flex min-h-tap items-center gap-ui-3">
-        <BellIcon size={24} className="text-primary" />
-        <span className="flex-1 text-ui-section">Notifications</span>
-        <Switch
-          data-testid="settings-notifications-toggle"
-          checked={on}
-          disabled={busy}
-          aria-label="Notifications"
-          className="relative inline-flex min-h-tap w-header shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
-          onCheckedChange={(next, details) => {
-            if (next && needsIosHomeScreenInstall()) {
-              details.cancel();
-              setInstallOpen(true);
-              return;
-            }
-            setOn(next);
-            if (next) {
-              void enableFromTap();
-              return;
-            }
-            void disableFromTap();
-          }}
-        >
-          <SwitchThumb className="block h-icon-lg w-icon-lg bg-primary-foreground transition-transform data-[checked]:translate-x-6" />
-        </Switch>
+    <section data-testid="settings-notifications">
+      <div className="list-row is-static">
+        <span className="t-body grow">Notifications</span>
+        <span className="trail">
+          <button
+            type="button"
+            className="switch-hit"
+            role="switch"
+            data-testid="settings-notifications-toggle"
+            aria-checked={on}
+            aria-label="Notifications"
+            disabled={busy}
+            onClick={() => {
+              if (!on && needsIosHomeScreenInstall()) {
+                setInstallOpen(true);
+                return;
+              }
+              if (!on) {
+                setOn(true);
+                void enableFromTap();
+                return;
+              }
+              setOn(false);
+              void disableFromTap();
+            }}
+          >
+            <span className="switch" aria-hidden="true" aria-checked={on} />
+          </button>
+        </span>
       </div>
       <p
         data-testid={
           denied ? "settings-notifications-denied" : "settings-notifications-helper"
         }
-        className={`mt-ui-1 text-ui-meta ${
-          denied
-            ? "text-foreground"
-            : "text-muted-foreground"
-        }`}
+        className="sr-only"
       >
         {note}
       </p>

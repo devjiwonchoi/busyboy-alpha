@@ -10,6 +10,8 @@ import {
 import { fetchPublicWebPage } from "../public-web-fetch";
 import { agentProviderName } from "../env";
 import { getGatewayModel, getGatewayProvider } from "./gateway-provider";
+import { getActiveGatewayModelId } from "./model-context";
+import { recordGenerateTextUsage } from "../usage";
 
 export { assertPublicHttpUrl };
 
@@ -214,6 +216,10 @@ export async function searchPublicWeb(
     toolChoice: { type: "tool", toolName: "search_web" },
     prompt: `Search the public web for: ${trimmed}`,
     stopWhen: stepCountIs(2),
+  });
+  await recordGenerateTextUsage(result, {
+    role: "main",
+    model: getActiveGatewayModelId(),
   });
   const toolError = result.content?.find(
     (part) =>
