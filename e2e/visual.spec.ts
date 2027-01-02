@@ -70,15 +70,16 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "memory") {
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-loading")).toHaveCount(0);
+    await expect(page.getByText("Use pnpm. The lockfile is pnpm-lock.yaml.")).toBeVisible();
+    await expect(page.getByText("Write pull request descriptions in English.")).toBeVisible();
     return;
   }
   if (screen.ready === "password") {
     await expect(page.getByTestId("password-screen")).toBeVisible();
     return;
   }
-  await expect(page.getByTestId("capabilities-screen")).toBeVisible();
-  await expect(page.getByTestId("capabilities-loading")).toHaveCount(0);
-  await expect(page.getByTestId("capabilities-tools")).toBeVisible();
+  await expect(page.getByTestId("key-screen")).toBeVisible();
+  await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
 }
 
 test.describe("prototype visual regression", () => {

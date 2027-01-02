@@ -27,7 +27,7 @@ test.describe("gateway 402 recovery 390x844", () => {
       page.getByTestId("reply-status-row").filter({ hasText: "Working on it" }),
     ).toHaveCount(0);
     await action.click();
-    await expect(page.getByTestId("settings-screen")).toBeVisible();
+    await expect(page.getByTestId("key-screen")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
   });
 });

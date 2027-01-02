@@ -42,6 +42,8 @@ test.describe("shared credit cap", () => {
     expect(after.allTime.calls).toBe(before.allTime.calls);
 
     await settingsLink.click();
+    await expect(page.getByTestId("key-screen")).toBeVisible();
+    await page.getByTestId("key-back").click();
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-shared-credit-usage")).toContainText(
       "$5.00 of $5.00 included credit used",
