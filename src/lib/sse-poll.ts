@@ -1,4 +1,4 @@
-export const SSE_ACTIVE_POLL_MS = 500;
+export const SSE_ACTIVE_POLL_MS = 2_000;
 export const SSE_IDLE_POLL_MS = 10_000;
 export const SSE_IDLE_AFTER_MS = 30_000;
 export const SSE_STALE_CHECK_MS = 60_000;

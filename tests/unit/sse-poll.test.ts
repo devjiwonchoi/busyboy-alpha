@@ -10,7 +10,7 @@ import {
 } from "@/lib/sse-poll";
 
 describe("sse poll helpers", () => {
-  it("polls every 500ms while active and every 10s after 30s idle", () => {
+  it("polls every 2s while active and every 10s after 30s idle", () => {
     expect(ssePollDelayMs(0)).toBe(SSE_ACTIVE_POLL_MS);
     expect(ssePollDelayMs(SSE_IDLE_AFTER_MS - 1)).toBe(SSE_ACTIVE_POLL_MS);
     expect(ssePollDelayMs(SSE_IDLE_AFTER_MS)).toBe(SSE_IDLE_POLL_MS);
