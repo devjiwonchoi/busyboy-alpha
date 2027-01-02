@@ -150,9 +150,20 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: node scripts/run-upgrade-from-base.mjs
 
+  e2e-visual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright
+      - run: PLAYWRIGHT_SUITE=visual pnpm test:e2e
+        env:
+          CI: "true"
+          BUSYBOY_AGENT_PROVIDER: "mock"
+
   quality:
     if: always()
-    needs: [commit-identities, static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]
+    needs: [commit-identities, static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base, e2e-visual]
     runs-on: ubuntu-latest
     steps:
       - name: Require every CI job to succeed
@@ -166,9 +177,10 @@ jobs:
           E2E_AUTH: ${{ needs.e2e-auth.result }}
           E2E_UPGRADE: ${{ needs.e2e-upgrade.result }}
           E2E_UPGRADE_FROM_BASE: ${{ needs.e2e-upgrade-from-base.result }}
+          E2E_VISUAL: ${{ needs.e2e-visual.result }}
         run: |
           failed=0
-          for name in COMMIT_IDENTITIES STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE E2E_UPGRADE_FROM_BASE; do
+          for name in COMMIT_IDENTITIES STATIC BUILD UNIT E2E_MOBILE E2E_ATTACHMENTS E2E_AUTH E2E_UPGRADE E2E_UPGRADE_FROM_BASE E2E_VISUAL; do
             value="${!name}"
             echo "$name=$value"
             if [ "$value" != "success" ]; then

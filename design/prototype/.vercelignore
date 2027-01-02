@@ -1,0 +1,4 @@
+.vercel
+shots
+*.cjs
+check-output.txt

@@ -10,13 +10,15 @@ const suite =
   requested === "auth" ||
   requested === "attachments" ||
   requested === "upgrade" ||
-  requested === "upgrade-base"
+  requested === "upgrade-base" ||
+  requested === "visual"
     ? requested
     : "mobile";
 const isAuthSuite = suite === "auth";
 const isAttachmentSuite = suite === "attachments";
 const isUpgradeSuite = suite === "upgrade";
 const isUpgradeBaseSuite = suite === "upgrade-base";
+const isVisualSuite = suite === "visual";
 const shard = Number(process.env.PLAYWRIGHT_SHARD || "0");
 const shardSuffix = Number.isInteger(shard) && shard > 0 ? `-${shard}` : "";
 const port = isAuthSuite
@@ -27,23 +29,29 @@ const port = isAuthSuite
       ? 3003
       : isUpgradeBaseSuite
         ? 3004
-        : Number.isInteger(shard) && shard > 0
-          ? 3100 + shard
-          : 3000;
+        : isVisualSuite
+          ? 3005
+          : Number.isInteger(shard) && shard > 0
+            ? 3100 + shard
+            : 3000;
 const pgliteDir = isAuthSuite
   ? ".pglite-e2e-auth"
   : isAttachmentSuite
     ? ".pglite-e2e-attachments"
     : isUpgradeSuite
       ? ".pglite-e2e-upgrade"
-      : `.pglite-e2e-mobile${shardSuffix}`;
+      : isVisualSuite
+        ? ".pglite-e2e-visual"
+        : `.pglite-e2e-mobile${shardSuffix}`;
 const attachmentDir = isAuthSuite
   ? ".attachments-e2e-auth"
   : isAttachmentSuite
     ? ".attachments-e2e-attachments"
     : isUpgradeSuite
       ? ".attachments-e2e-upgrade"
-      : `.attachments-e2e-mobile${shardSuffix}`;
+      : isVisualSuite
+        ? ".attachments-e2e-visual"
+        : `.attachments-e2e-mobile${shardSuffix}`;
 const baseURL = isUpgradeBaseSuite
   ? process.env.UPGRADE_BASE_URL?.trim() || `http://127.0.0.1:${port}`
   : `http://127.0.0.1:${port}`;
@@ -59,17 +67,24 @@ export default defineConfig({
         ? /upgrade\.spec\.ts/
         : isUpgradeBaseSuite
           ? /upgrade-base\.spec\.ts/
-          : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|design-rules|scroll-containers|layout-column|tasks|tasks-lifecycle|redesign|detail-screens|shared-credit|non-repo-github|overlapping-plans|stale-reply|research|non-repo-deliverable|gateway-credit)\.spec\.ts/,
-  fullyParallel: !(isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite),
-  workers: isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite ? 1 : 2,
-  timeout: 90_000,
+          : isVisualSuite
+            ? /(visual|layout-prototype)\.spec\.ts/
+            : /(mobile|github|z-connectors|z-core-flow|z-legacy-plan|loop|projects|web-search|notifications|harness|design-rules|scroll-containers|layout-column|tasks|tasks-lifecycle|redesign|detail-screens|shared-credit|non-repo-github|overlapping-plans|stale-reply|research|non-repo-deliverable|gateway-credit)\.spec\.ts/,
+  fullyParallel: !(isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite || isVisualSuite),
+  workers: isAuthSuite || isUpgradeSuite || isUpgradeBaseSuite || isVisualSuite ? 1 : 2,
+  timeout: isVisualSuite ? 300_000 : 90_000,
   expect: { timeout: 20_000 },
   reporter: [["list"]],
+  snapshotPathTemplate: isVisualSuite
+    ? "{testDir}/visual/goldens/{arg}{ext}"
+    : undefined,
+  updateSnapshots: "none",
   use: {
     baseURL,
     viewport: { width: 390, height: 844 },
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
+    deviceScaleFactor: isVisualSuite ? 1 : undefined,
   },
   projects: [
     {
@@ -81,11 +96,18 @@ export default defineConfig({
             ? "upgrade-chrome"
             : isUpgradeBaseSuite
               ? "upgrade-base-chrome"
-              : "mobile-chrome",
-      use: {
-        ...devices["Pixel 5"],
-        viewport: { width: 390, height: 844 },
-      },
+              : isVisualSuite
+                ? "visual-chrome"
+                : "mobile-chrome",
+      use: isVisualSuite
+        ? {
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 1,
+          }
+        : {
+            ...devices["Pixel 5"],
+            viewport: { width: 390, height: 844 },
+          },
     },
   ],
   webServer: isUpgradeBaseSuite

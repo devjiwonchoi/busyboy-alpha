@@ -5,9 +5,10 @@ const suites =
   requested === "mobile" ||
   requested === "auth" ||
   requested === "attachments" ||
-  requested === "upgrade"
+  requested === "upgrade" ||
+  requested === "visual"
     ? [requested]
-    : ["mobile", "attachments", "auth", "upgrade"];
+    : ["mobile", "attachments", "auth", "upgrade", "visual"];
 
 for (const suite of suites) {
   const result = spawnSync("pnpm", ["exec", "playwright", "test"], {

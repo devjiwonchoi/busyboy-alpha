@@ -13,7 +13,7 @@ describe("schema upgrade guards", () => {
     expect(ci).toContain("e2e-upgrade-from-base:");
     expect(ci).toContain("node scripts/run-upgrade-from-base.mjs");
     expect(ci).toContain(
-      "needs: [commit-identities, static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base]",
+      "needs: [commit-identities, static, build, unit, e2e-mobile, e2e-attachments, e2e-auth, e2e-upgrade, e2e-upgrade-from-base, e2e-visual]",
     );
     expect(ci).toContain("E2E_UPGRADE_FROM_BASE");
     const job = ci.split("e2e-upgrade-from-base:")[1]?.split("quality:")[0] ?? "";
