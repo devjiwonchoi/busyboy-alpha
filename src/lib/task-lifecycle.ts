@@ -89,8 +89,8 @@ export async function cancelTask(userId: string, taskIdOrRef: string) {
       skipped: true,
       superseded: true,
     });
-    const { ensureTaskRetro } = await import("./retros");
-    await ensureTaskRetro({ userId, taskId: task.id });
+    const { scheduleTaskRetro } = await import("./retros");
+    scheduleTaskRetro({ userId, taskId: task.id });
     return db.getTask(task.id);
   }
   await stopTaskWork(userId, task.id);
@@ -113,8 +113,8 @@ export async function cancelTask(userId: string, taskIdOrRef: string) {
     type: "canceled",
     payload: { previousStatus: task.status },
   });
-  const { ensureTaskRetro } = await import("./retros");
-  await ensureTaskRetro({ userId, taskId: task.id });
+  const { scheduleTaskRetro } = await import("./retros");
+  scheduleTaskRetro({ userId, taskId: task.id });
   return updated;
 }
 
@@ -136,8 +136,8 @@ export async function deleteTask(userId: string, taskIdOrRef: string) {
       skipped: true,
       superseded: true,
     });
-    const { ensureTaskRetro } = await import("./retros");
-    await ensureTaskRetro({ userId, taskId: task.id });
+    const { scheduleTaskRetro } = await import("./retros");
+    scheduleTaskRetro({ userId, taskId: task.id });
   }
   const deleted = await db.updateTask(task.id, { deletedAt: new Date() });
   await db.insertTaskEvent({

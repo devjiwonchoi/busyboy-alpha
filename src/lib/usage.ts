@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { tasks, usageLogs, type UsageRole } from "./db/schema";
 import { newId } from "./ids";
-import { getUsageContext } from "./usage-context";
+import { getUsageContext, noteUnattributedUsage } from "./usage-context";
 import { formatUsd } from "./usage-format";
 
 export { formatUsd };
@@ -376,6 +376,7 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
       .limit(1);
     const prior = existing[0];
     if (prior) {
+      if (!prior.taskId) noteUnattributedUsage(prior.id);
       const priorCost = asCost(prior.costUsd);
       const priorTokens = asNonNegativeInt(prior.totalTokens);
       if (priorCost > 0 || costUsd <= 0) {
@@ -417,9 +418,10 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
     }
   }
 
+  const usageId = newId();
   try {
     await db.insert(usageLogs).values({
-      id: newId(),
+      id: usageId,
       userId,
       taskId,
       role: input.role,
@@ -442,7 +444,10 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
   const { noteOwnerGatewaySpendRecorded } = await import("./owner-gateway-budget");
   await noteOwnerGatewaySpendRecorded();
 
-  if (!taskId) return;
+  if (!taskId) {
+    noteUnattributedUsage(usageId);
+    return;
+  }
 
   await db
     .update(tasks)

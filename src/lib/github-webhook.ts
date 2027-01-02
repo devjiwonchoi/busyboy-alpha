@@ -4,7 +4,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { isAllowedGithubPullUrl, parseGithubRepoFullName } from "./agent/sandbox-security";
 import { findTasksByPullRequest } from "./db/lookup";
 import { createScopedDb } from "./db/scoped";
-import { ensureTaskRetro } from "./retros";
+import { scheduleTaskRetro } from "./retros";
+import { scheduleBackground } from "./schedule";
 import { composeChatTaskResult, parseGithubPullUrl } from "./task-result";
 import { payloadHasExternalContent } from "./agent/taint";
 import { completeTaskAndFanOut } from "./task-updates";
@@ -121,7 +122,7 @@ export async function handleGithubWebhookEvent(input: {
       continue;
     }
     if (task.status === "done" || task.status === "canceled") {
-      await ensureTaskRetro({ userId: match.userId, taskId: task.id });
+      scheduleTaskRetro({ userId: match.userId, taskId: task.id });
       taskIds.push(task.id);
       continue;
     }
@@ -151,23 +152,25 @@ export async function handleGithubWebhookEvent(input: {
         result: chat,
       });
     }
-    const retro = await ensureTaskRetro({
-      userId: match.userId,
-      taskId: task.id,
-      outcome: merged ? "merged" : "closed",
-    });
-    if (retro) {
+    scheduleBackground(async () => {
+      const { ensureTaskRetro } = await import("./retros");
+      const retro = await ensureTaskRetro({
+        userId: match.userId,
+        taskId: task.id,
+        outcome: merged ? "merged" : "closed",
+      });
+      if (!retro) return;
       await db.insertMemory({
         scope: task.projectId ? "project" : "global",
         projectId: task.projectId,
         content: `Retro (${merged ? "merged" : "closed"}): ${retro.wentWell} Remember: ${retro.rememberNext}`,
       });
-    }
+    });
 
     await db.insertTaskEvent({
       taskId: task.id,
       type: merged ? "completed" : "canceled",
-      payload: { prUrl: task.prUrl ?? prUrl, merged, retro },
+      payload: { prUrl: task.prUrl ?? prUrl, merged },
     });
     await db.insertMessage({
       role: "assistant",
@@ -175,7 +178,7 @@ export async function handleGithubWebhookEvent(input: {
       content: chat,
       taskId: task.id,
       tainted: payloadHasExternalContent({ prUrl: task.prUrl ?? prUrl }),
-      payload: { structured, retro, prUrl: task.prUrl ?? prUrl },
+      payload: { structured, prUrl: task.prUrl ?? prUrl },
     });
     taskIds.push(task.id);
   }

@@ -184,8 +184,8 @@ export async function completeTaskAndFanOut(
   }
   const promoted = await promoteDependentTodos(userId, taskId);
   await startPromotedTasks(userId, promoted);
-  const { ensureTaskRetro } = await import("./retros");
-  await ensureTaskRetro({ userId, taskId });
+  const { scheduleTaskRetro } = await import("./retros");
+  scheduleTaskRetro({ userId, taskId });
   const finished = await db.getTask(taskId);
   if (finished?.projectId) {
     const { ingestTaskRetro } = await import("./agent/project-agent");

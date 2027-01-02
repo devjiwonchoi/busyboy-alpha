@@ -5,6 +5,7 @@ import { createScopedDb } from "@/lib/db/scoped";
 import { runSubAgent } from "@/lib/agent/subagent";
 import { completeTaskAndFanOut } from "@/lib/task-updates";
 import { handleGithubWebhookEvent } from "@/lib/github-webhook";
+import { flushBackgroundWorkForTests } from "@/lib/schedule";
 import {
   listGithubMockPulls,
   resetGithubMock,
@@ -147,6 +148,7 @@ describe("post-approval pull request loop", () => {
 
     const done = await db.getTask(task.id);
     expect(done?.status).toBe("done");
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.outcome).toBe("merged");
     expect(retro?.wentWell).toBeTruthy();

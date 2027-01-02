@@ -116,8 +116,8 @@ export async function syncTasksForList(userId: string): Promise<{
               status: "canceled",
               prState,
             });
-            const { ensureTaskRetro } = await import("@/lib/retros");
-            await ensureTaskRetro({ userId, taskId: task.id, outcome: "closed" });
+            const { scheduleTaskRetro } = await import("@/lib/retros");
+            scheduleTaskRetro({ userId, taskId: task.id, outcome: "closed" });
             next = { ...next, status: "canceled", prState };
           }
         } catch (error) {
@@ -128,6 +128,8 @@ export async function syncTasksForList(userId: string): Promise<{
     synced.push(next);
   }
 
+  const { recoverMissingTaskRetros } = await import("@/lib/retros");
+  await recoverMissingTaskRetros(userId);
   const { syncTaskProgress } = await import("@/lib/task-progress");
   for (const task of synced) {
     await syncTaskProgress(userId, task.id);

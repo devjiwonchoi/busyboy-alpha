@@ -60,6 +60,7 @@ import {
   OWNER_GATEWAY_SETTLE_FUNCTION_SQL,
   OWNER_GATEWAY_SPEND_CORRECTION_SQL,
   COST_MEASUREMENT_VIEW_SQL,
+  SCHEMA_INIT_LOCK_SQL,
   AGENT_WORK_LOG_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
@@ -178,20 +179,85 @@ async function migrateTaskModel(
   }
 }
 
-async function runStatementsInPgliteTransaction(
+type SqlQuery = (sqlText: string) => Promise<unknown>;
+
+let pgliteInitChain: Promise<void> = Promise.resolve();
+
+function serializePgliteInit<T>(work: () => Promise<T>): Promise<T> {
+  const run = pgliteInitChain.then(work, work);
+  pgliteInitChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function withPgliteSchemaLock<T>(
   db: PGlite,
-  statementsToRun: readonly string[],
-): Promise<void> {
-  await db.exec("BEGIN");
-  try {
-    for (const statement of statementsToRun) {
-      await db.query(statement);
+  work: (query: SqlQuery) => Promise<T>,
+): Promise<T> {
+  return serializePgliteInit(async () => {
+    await db.exec("BEGIN");
+    try {
+      await db.query(SCHEMA_INIT_LOCK_SQL);
+      const result = await work(async (sqlText) => {
+        const queryResult = await db.query(sqlText);
+        return queryResult.rows;
+      });
+      await db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      await db.exec("ROLLBACK").catch(() => undefined);
+      throw error;
     }
-    await db.exec("COMMIT");
+  });
+}
+
+async function withPostgresSchemaLock<T>(
+  url: string,
+  work: (query: SqlQuery) => Promise<T>,
+): Promise<T> {
+  const { Client } = await import("pg");
+  const client = new Client({
+    connectionString: url,
+    connectionTimeoutMillis: 5_000,
+  });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(SCHEMA_INIT_LOCK_SQL);
+    const result = await work(async (sqlText) => {
+      const queryResult = await client.query(sqlText);
+      return queryResult.rows;
+    });
+    await client.query("COMMIT");
+    return result;
   } catch (error) {
-    await db.exec("ROLLBACK").catch(() => undefined);
+    await client.query("ROLLBACK").catch(() => undefined);
     throw error;
+  } finally {
+    await client.end().catch(() => undefined);
   }
+}
+
+async function runMigrationsInLock(query: SqlQuery): Promise<void> {
+  await runMigrations(query, async (statementsToRun) => {
+    for (const statement of statementsToRun) {
+      await query(statement);
+    }
+  });
+}
+
+async function applySchemaAndMigrations(
+  query: SqlQuery,
+  includeSchema: boolean,
+): Promise<void> {
+  if (includeSchema) {
+    for (const statement of statements(SCHEMA_SQL)) {
+      await query(statement);
+    }
+  }
+  await runMigrationsInLock(query);
 }
 
 async function runMigrations(
@@ -341,59 +407,37 @@ async function queryRemote(
 export async function applyPendingAuthMigrations(): Promise<void> {
   const store = getCache();
   if (store.pglite) {
-    await migrateEmailVerifiedColumn(async (sqlText) => {
-      const result = await store.pglite!.query(sqlText);
-      return result.rows;
+    await withPgliteSchemaLock(store.pglite, async (query) => {
+      await migrateEmailVerifiedColumn(query);
+      await query(OWNER_EMAIL_VERIFIED_SQL);
     });
-    await store.pglite.query(OWNER_EMAIL_VERIFIED_SQL);
     return;
   }
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
-  await migrateEmailVerifiedColumn(async (sqlText) => queryRemote(url, sqlText));
-  await queryRemote(url, OWNER_EMAIL_VERIFIED_SQL);
+  await withPostgresSchemaLock(url, async (query) => {
+    await migrateEmailVerifiedColumn(query);
+    await query(OWNER_EMAIL_VERIFIED_SQL);
+  });
 }
 
 export async function applyPendingMigrations(): Promise<void> {
   const store = getCache();
   if (store.pglite) {
-    await runMigrations(
-      async (sqlText) => {
-        const result = await store.pglite!.query(sqlText);
-        return result.rows;
-      },
-      (statementsToRun) =>
-        runStatementsInPgliteTransaction(store.pglite!, statementsToRun),
+    await withPgliteSchemaLock(store.pglite, (query) =>
+      applySchemaAndMigrations(query, false),
     );
     return;
   }
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
-  if (usesNeonHttpDriver(url)) {
-    const { neon } = await import("@neondatabase/serverless");
-    const sql = neon(url);
-    await runMigrations(
-      async (sqlText) => sql.query(sqlText),
-      async (statementsToRun) => {
-        await sql.transaction((txn) =>
-          statementsToRun.map((statement) => txn.query(statement)),
-        );
-      },
-    );
-    return;
-  }
-  await runMigrations(async (sqlText) => queryRemote(url, sqlText));
+  await withPostgresSchemaLock(url, (query) =>
+    applySchemaAndMigrations(query, false),
+  );
 }
 
 export async function bootstrapPglite(db: PGlite): Promise<void> {
-  await db.exec(SCHEMA_SQL);
-  await runMigrations(
-    async (sqlText) => {
-      const result = await db.query(sqlText);
-      return result.rows;
-    },
-    (statementsToRun) => runStatementsInPgliteTransaction(db, statementsToRun),
-  );
+  await withPgliteSchemaLock(db, (query) => applySchemaAndMigrations(query, true));
 }
 
 async function createDb(): Promise<AppDb> {
@@ -404,10 +448,9 @@ async function createDb(): Promise<AppDb> {
       const { drizzle: drizzleNeon } = await import("drizzle-orm/neon-http");
       const sql = neon(url);
       const db = drizzleNeon(sql, { schema }) as unknown as AppDb;
-      for (const statement of statements(SCHEMA_SQL)) {
-        await sql.query(statement);
-      }
-      await applyPendingMigrations();
+      await withPostgresSchemaLock(url, (query) =>
+        applySchemaAndMigrations(query, true),
+      );
       return db;
     }
 
@@ -421,10 +464,9 @@ async function createDb(): Promise<AppDb> {
     }
     const { drizzle: drizzlePg } = await import("drizzle-orm/node-postgres");
     const db = drizzlePg(store.pool, { schema }) as unknown as AppDb;
-    for (const statement of statements(SCHEMA_SQL)) {
-      await store.pool.query(statement);
-    }
-    await applyPendingMigrations();
+    await withPostgresSchemaLock(url, (query) =>
+      applySchemaAndMigrations(query, true),
+    );
     return db;
   }
 

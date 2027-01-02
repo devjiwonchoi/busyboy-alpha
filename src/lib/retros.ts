@@ -3,6 +3,7 @@ import "server-only";
 import { classifyTaskCostOutcome } from "./cost-measurement";
 import { createScopedDb } from "./db/scoped";
 import { redactSecrets } from "./format-error";
+import { scheduleBackground } from "./schedule";
 
 export const TASK_RETRO_OUTCOMES = [
   "merged",
@@ -219,6 +220,19 @@ export async function writeTaskRetro(input: {
 
   const { agentProviderName } = await import("./env");
   if (agentProviderName() === "mock" || process.env.VITEST === "true") {
+    const { recordMockUsage } = await import("./usage");
+    const { runWithUsageContext } = await import("./usage-context");
+    await runWithUsageContext(
+      { userId: input.userId, role: "retro", taskId: task.id },
+      () =>
+        recordMockUsage({
+          role: "retro",
+          taskId: task.id,
+          inputTokens: 40,
+          outputTokens: 24,
+          costUsd: 0.0000416,
+        }),
+    );
     return mockRetroCopy({
       intention: task.intention,
       result: task.result,
@@ -237,7 +251,7 @@ export async function writeTaskRetro(input: {
   const { runWithUsageContext } = await import("./usage-context");
   const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
   const result = await runWithUsageContext(
-    { userId: input.userId, role: "main", taskId: task.id },
+    { userId: input.userId, role: "retro", taskId: task.id },
     () =>
       runWithUserModels(input.userId, "main", async () => {
         await assertSharedCreditForCurrentCall();
@@ -262,7 +276,7 @@ export async function writeTaskRetro(input: {
       }),
   );
   await recordGenerateTextUsage(result, {
-    role: "main",
+    role: "retro",
     model: getActiveGatewayModelId(),
     taskId: task.id,
   });
@@ -312,6 +326,60 @@ async function recordTaskRetroCreated(input: {
   if (existing) return { retro: asTaskRetro(existing), created: false };
   const inserted = await db.insertRetro(input);
   return { retro: asTaskRetro(inserted.row), created: inserted.created };
+}
+
+export function scheduleTaskRetro(input: {
+  userId: string;
+  taskId: string;
+  outcome?: TaskRetroOutcome;
+}): void {
+  scheduleBackground(async () => {
+    await ensureTaskRetro(input);
+  });
+}
+
+export async function recoverMissingTaskRetros(userId: string): Promise<void> {
+  const db = createScopedDb(userId);
+  const tasks = await db.listTasksIncludingDeleted();
+  const existing = new Set((await db.listRetros()).map((row) => row.taskId));
+  const { taskRecoveryMaxAttempts } = await import("./task-recovery");
+  for (const task of tasks) {
+    if (existing.has(task.id)) continue;
+    let outcome = retroOutcomeForTask(task);
+    if (
+      !outcome &&
+      task.status === "needs_you" &&
+      !task.recoveryActive &&
+      (task.recoveryAttempt ?? 0) >= taskRecoveryMaxAttempts()
+    ) {
+      outcome = "failed";
+    }
+    if (!outcome) continue;
+    scheduleTaskRetro({
+      userId,
+      taskId: task.id,
+      ...(outcome === "failed" && task.status === "needs_you" ? { outcome } : {}),
+    });
+  }
+}
+
+export async function recoverDroppedTaskRetros(): Promise<void> {
+  const { getDb } = await import("./db/client");
+  const { tasks, taskRetros } = await import("./db/schema");
+  const { isNull, sql } = await import("drizzle-orm");
+  const db = await getDb();
+  const rows = await db
+    .select({ userId: tasks.userId })
+    .from(tasks)
+    .leftJoin(
+      taskRetros,
+      sql`${taskRetros.userId} = ${tasks.userId} AND ${taskRetros.taskId} = ${tasks.id}`,
+    )
+    .where(isNull(taskRetros.id));
+  const userIds = [...new Set(rows.map((row) => row.userId))];
+  for (const userId of userIds) {
+    await recoverMissingTaskRetros(userId);
+  }
 }
 
 export async function ensureTaskRetro(input: {
