@@ -6,6 +6,8 @@ import {
   loopPhaseLabel,
   nextLoopPhase,
   normalizeLoopPhase,
+  userLoopStage,
+  userLoopStageLabel,
 } from "@/lib/loop-model";
 
 describe("loop model", () => {
@@ -36,6 +38,28 @@ describe("loop model", () => {
       "Ready for review",
       "Retro",
     ]);
+  });
+
+  it("maps every internal phase onto the five user-facing stages", () => {
+    expect(LOOP_PHASES.map((phase) => [phase, userLoopStage(phase), userLoopStageLabel(phase)])).toEqual([
+      ["intention", "align", "Align"],
+      ["research", "align", "Align"],
+      ["plan", "align", "Align"],
+      ["align", "align", "Align"],
+      ["execute", "execute", "Execute"],
+      ["review", "review", "Review"],
+      ["iterate", "review", "Review"],
+      ["push", "ship", "Ship"],
+      ["moniterate", "ship", "Ship"],
+      ["ready_for_review", "ship", "Ship"],
+      ["retro", "retro", "Retro"],
+    ]);
+    expect(userLoopStage("implement")).toBe("execute");
+    expect(userLoopStage("self_review")).toBe("review");
+    expect(userLoopStage("publish")).toBe("ship");
+    expect(userLoopStage("monitor")).toBe("ship");
+    expect(userLoopStage("fix_ci")).toBe("ship");
+    expect(userLoopStage("unknown")).toBe("align");
   });
 
   it("maps legacy phase values onto the 11-step model", () => {

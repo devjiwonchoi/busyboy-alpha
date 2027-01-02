@@ -162,6 +162,13 @@ body {
   animation: busyboy-spin 0.8s linear infinite;
 }
 
+/* Upcoming stage markers use the registry circle, filled to match the 24px status icons. */
+[data-testid="task-loop-stepper"] [data-icon="circle"] circle {
+  fill: currentColor;
+  stroke: none;
+  r: 12px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .task-running-dot {
     animation: task-running-pulse 1.4s ease-in-out infinite;

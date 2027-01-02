@@ -1,5 +1,5 @@
 import { canRetryTask } from "@/lib/confirmation-card";
-import { LOOP_PHASES, normalizeLoopPhase } from "@/lib/loop-model";
+import { USER_LOOP_STAGES, userLoopStage } from "@/lib/loop-model";
 import {
   parseNeedsYouAction,
   structuredGithubNeedsYouAction,
@@ -40,11 +40,9 @@ export function checkerForCriterion(criterion: string): TaskCheckChecker {
 
 export function loopStepperIndex(phase: string | null | undefined, status: string): number {
   const normalized = normalizeStatus(status);
-  if (normalized === "done") return LOOP_PHASES.indexOf("retro");
-  if (normalized === "ready_for_review") return LOOP_PHASES.indexOf("ready_for_review");
-  const loop = normalizeLoopPhase(phase) ?? "align";
-  const index = LOOP_PHASES.indexOf(loop);
-  return index >= 0 ? index : LOOP_PHASES.indexOf("align");
+  if (normalized === "done") return USER_LOOP_STAGES.indexOf("retro");
+  if (normalized === "ready_for_review") return USER_LOOP_STAGES.indexOf("ship");
+  return USER_LOOP_STAGES.indexOf(userLoopStage(phase));
 }
 
 export function uiActionFromStored(value: unknown): NeedsYouAction | null {
