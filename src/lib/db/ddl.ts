@@ -849,10 +849,16 @@ CREATE TABLE IF NOT EXISTS owner_gateway_user_budget (
   updated_at timestamptz NOT NULL DEFAULT now()
 )`;
 
+export const OWNER_GATEWAY_RESERVE_FUNCTION_DROP_SQL = `
+DROP FUNCTION IF EXISTS reserve_owner_gateway_budget(
+  text, text, double precision, boolean, double precision, double precision, timestamptz
+)`;
+
 export const OWNER_GATEWAY_RESERVE_FUNCTION_SQL = `
 CREATE OR REPLACE FUNCTION reserve_owner_gateway_budget(
   reservation_id text,
   caller_id text,
+  owner_user_id text,
   amount double precision,
   applies_user_cap boolean,
   aggregate_cap double precision,
@@ -861,31 +867,62 @@ CREATE OR REPLACE FUNCTION reserve_owner_gateway_budget(
 ) RETURNS text
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  recorded double precision;
+  user_spent double precision;
+  aggregate_spent double precision;
+  aggregate_reserved double precision;
+  user_reserved double precision;
 BEGIN
+  PERFORM 1 FROM owner_gateway_budget WHERE id = 'owner' FOR UPDATE;
+  SELECT coalesce(sum(cost_usd), 0) INTO recorded
+  FROM usage_logs
+  WHERE credit_source = 'owner'
+     OR (owner_user_id <> '' AND credit_source = 'user' AND user_id = owner_user_id);
+  UPDATE owner_gateway_budget
+  SET spent_usd = greatest(spent_usd, recorded),
+      recorded_usd = greatest(recorded_usd, recorded),
+      updated_at = now()
+  WHERE id = 'owner';
+
   IF applies_user_cap THEN
+    INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd, updated_at)
+    VALUES (caller_id, 0, 0, now())
+    ON CONFLICT (user_id) DO NOTHING;
+    PERFORM 1 FROM owner_gateway_user_budget WHERE user_id = caller_id FOR UPDATE;
+    SELECT coalesce(sum(cost_usd), 0) INTO user_spent
+    FROM usage_logs
+    WHERE user_id = caller_id
+      AND coalesce(credit_source, 'shared') IN ('shared', 'owner');
+    UPDATE owner_gateway_user_budget
+    SET spent_usd = greatest(spent_usd, user_spent),
+        updated_at = now()
+    WHERE user_id = caller_id;
+  END IF;
+
+  SELECT spent_usd, reserved_usd INTO aggregate_spent, aggregate_reserved
+  FROM owner_gateway_budget
+  WHERE id = 'owner';
+  IF aggregate_spent + aggregate_reserved + amount > aggregate_cap THEN
+    RETURN NULL;
+  END IF;
+
+  IF applies_user_cap THEN
+    SELECT spent_usd, reserved_usd INTO user_spent, user_reserved
+    FROM owner_gateway_user_budget
+    WHERE user_id = caller_id;
+    IF user_spent + user_reserved + amount > user_cap THEN
+      RETURN NULL;
+    END IF;
     UPDATE owner_gateway_user_budget
     SET reserved_usd = reserved_usd + amount,
         updated_at = now()
-    WHERE user_id = caller_id
-      AND spent_usd + reserved_usd + amount <= user_cap;
-    IF NOT FOUND THEN
-      RETURN NULL;
-    END IF;
+    WHERE user_id = caller_id;
   END IF;
 
   UPDATE owner_gateway_budget
   SET reserved_usd = reserved_usd + amount
-  WHERE id = 'owner'
-    AND spent_usd + reserved_usd + amount <= aggregate_cap;
-  IF NOT FOUND THEN
-    IF applies_user_cap THEN
-      UPDATE owner_gateway_user_budget
-      SET reserved_usd = greatest(0, reserved_usd - amount),
-          updated_at = now()
-      WHERE user_id = caller_id;
-    END IF;
-    RETURN NULL;
-  END IF;
+  WHERE id = 'owner';
 
   INSERT INTO owner_gateway_reservations (
     id, user_id, reserved_usd, applies_user_cap, expires_at
@@ -893,5 +930,59 @@ BEGIN
     reservation_id, caller_id, amount, applies_user_cap, expires_at
   );
   RETURN reservation_id;
+END;
+$$`;
+
+export const OWNER_GATEWAY_SETTLE_FUNCTION_SQL = `
+CREATE OR REPLACE FUNCTION settle_owner_gateway_reservation(
+  reservation_id text,
+  owner_user_id text
+) RETURNS void
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  recorded double precision;
+  held_user text;
+  held_amount double precision;
+  held_user_cap boolean;
+  user_spent double precision;
+BEGIN
+  PERFORM 1 FROM owner_gateway_budget WHERE id = 'owner' FOR UPDATE;
+  SELECT coalesce(sum(cost_usd), 0) INTO recorded
+  FROM usage_logs
+  WHERE credit_source = 'owner'
+     OR (owner_user_id <> '' AND credit_source = 'user' AND user_id = owner_user_id);
+  UPDATE owner_gateway_budget
+  SET spent_usd = greatest(spent_usd, recorded),
+      recorded_usd = greatest(recorded_usd, recorded),
+      updated_at = now()
+  WHERE id = 'owner';
+
+  SELECT user_id, reserved_usd, applies_user_cap
+    INTO held_user, held_amount, held_user_cap
+  FROM owner_gateway_reservations
+  WHERE id = reservation_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF held_user_cap THEN
+    PERFORM 1 FROM owner_gateway_user_budget WHERE user_id = held_user FOR UPDATE;
+    SELECT coalesce(sum(cost_usd), 0) INTO user_spent
+    FROM usage_logs
+    WHERE user_id = held_user
+      AND coalesce(credit_source, 'shared') IN ('shared', 'owner');
+    UPDATE owner_gateway_user_budget
+    SET spent_usd = greatest(spent_usd, user_spent),
+        reserved_usd = greatest(0, reserved_usd - held_amount),
+        updated_at = now()
+    WHERE user_id = held_user;
+  END IF;
+
+  DELETE FROM owner_gateway_reservations WHERE id = reservation_id;
+  UPDATE owner_gateway_budget
+  SET reserved_usd = greatest(0, reserved_usd - held_amount)
+  WHERE id = 'owner';
 END;
 $$`;

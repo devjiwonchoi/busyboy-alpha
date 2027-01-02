@@ -26,6 +26,7 @@ import {
   releaseOwnerGatewayReservation,
   reserveOwnerGatewayBudgetForCurrentCall,
   setGatewayCreditsFetchForTests,
+  setOwnerGatewayRefreshPauseForTests,
   signSpendAlert,
 } from "@/lib/owner-gateway-budget";
 import {
@@ -78,6 +79,7 @@ describe("owner gateway budget", () => {
     setDifficultyDecisionInvokerForTests(undefined);
     setDifficultyRaterForTests(undefined);
     setGatewayCreditsFetchForTests(undefined);
+    setOwnerGatewayRefreshPauseForTests(undefined);
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_MIN_RESERVE_USD;
@@ -569,5 +571,59 @@ describe("owner gateway budget", () => {
     expect(seenMax).toBeGreaterThan(0);
     expect(seenMax).toBeLessThan(32_000);
     delete process.env.BUSYBOY_SHARED_CREDIT_CAP_USD;
+  });
+
+  it("keeps settled spend when an older refresh resumes after a newer settlement", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "2";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await refreshOwnerGatewaySpend();
+
+    let releaseRefresh!: () => void;
+    const refreshGate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    let refreshPaused = false;
+    setOwnerGatewayRefreshPauseForTests(async () => {
+      refreshPaused = true;
+      await refreshGate;
+    });
+
+    const staleRefresh = refreshOwnerGatewaySpend();
+    while (!refreshPaused) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    setOwnerGatewayRefreshPauseForTests(undefined);
+
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 2.1,
+      creditSource: "owner",
+    });
+    await expect(
+      runWithUsageContext({ userId: "guest", role: "main" }, () =>
+        runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall(0.01)),
+      ),
+    ).rejects.toBeInstanceOf(OwnerGatewayBudgetError);
+
+    releaseRefresh();
+    await staleRefresh;
+
+    const db = await getDb();
+    const [row] = await db
+      .select({ spentUsd: ownerGatewayBudget.spentUsd, recordedUsd: ownerGatewayBudget.recordedUsd })
+      .from(ownerGatewayBudget)
+      .where(eq(ownerGatewayBudget.id, "owner"));
+    expect(row?.spentUsd).toBeGreaterThanOrEqual(2.1);
+    expect(row?.recordedUsd).toBeGreaterThanOrEqual(2.1);
+
+    await expect(
+      runWithUsageContext({ userId: "guest", role: "main" }, () =>
+        runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall(0.01)),
+      ),
+    ).rejects.toBeInstanceOf(OwnerGatewayBudgetError);
   });
 });

@@ -121,6 +121,7 @@ export function setGatewayCreditsFetchForTests(fetchFn: typeof fetch | undefined
 export function resetOwnerGatewayBudgetForTests(): void {
   delete creditsState.busyboyGatewayCredits;
   delete creditsState.busyboyGatewayCreditsFetch;
+  delete refreshState.busyboyOwnerGatewayRefreshPause;
 }
 
 function asUsd(value: unknown): number {
@@ -220,34 +221,44 @@ async function readBudgetRow() {
   return rows[0] ?? null;
 }
 
+const refreshState = globalThis as unknown as {
+  busyboyOwnerGatewayRefreshPause?: () => Promise<void>;
+};
+
+export function setOwnerGatewayRefreshPauseForTests(
+  pause: (() => Promise<void>) | undefined,
+): void {
+  if (pause) refreshState.busyboyOwnerGatewayRefreshPause = pause;
+  else delete refreshState.busyboyOwnerGatewayRefreshPause;
+}
+
 async function upsertBudgetRow(snapshot: OwnerGatewaySpendSnapshot): Promise<void> {
   const db = await getDb();
-  await db
-    .insert(ownerGatewayBudget)
-    .values({
-      id: OWNER_GATEWAY_BUDGET_ID,
-      spentUsd: snapshot.spentUsd,
-      recordedUsd: snapshot.recordedUsd,
-      gatewayDeltaUsd: snapshot.gatewayDeltaUsd,
-      baselineTotalUsed: snapshot.baselineTotalUsed,
-      gatewayTotalUsed: snapshot.gatewayTotalUsed,
-      capUsd: snapshot.capUsd,
-      alertThresholdUsd: snapshot.alertThresholdUsd,
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: ownerGatewayBudget.id,
-      set: {
-        spentUsd: snapshot.spentUsd,
-        recordedUsd: snapshot.recordedUsd,
-        gatewayDeltaUsd: snapshot.gatewayDeltaUsd,
-        baselineTotalUsed: snapshot.baselineTotalUsed,
-        gatewayTotalUsed: snapshot.gatewayTotalUsed,
-        capUsd: snapshot.capUsd,
-        alertThresholdUsd: snapshot.alertThresholdUsd,
-        updatedAt: new Date(),
-      },
-    });
+  await db.execute(sql`
+    INSERT INTO owner_gateway_budget (
+      id, spent_usd, recorded_usd, gateway_delta_usd, baseline_total_used,
+      gateway_total_used, cap_usd, alert_threshold_usd, updated_at
+    ) VALUES (
+      ${OWNER_GATEWAY_BUDGET_ID},
+      ${snapshot.spentUsd},
+      ${snapshot.recordedUsd},
+      ${snapshot.gatewayDeltaUsd},
+      ${snapshot.baselineTotalUsed},
+      ${snapshot.gatewayTotalUsed},
+      ${snapshot.capUsd},
+      ${snapshot.alertThresholdUsd},
+      now()
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      spent_usd = greatest(owner_gateway_budget.spent_usd, excluded.spent_usd),
+      recorded_usd = greatest(owner_gateway_budget.recorded_usd, excluded.recorded_usd),
+      gateway_delta_usd = excluded.gateway_delta_usd,
+      baseline_total_used = coalesce(owner_gateway_budget.baseline_total_used, excluded.baseline_total_used),
+      gateway_total_used = excluded.gateway_total_used,
+      cap_usd = excluded.cap_usd,
+      alert_threshold_usd = excluded.alert_threshold_usd,
+      updated_at = now()
+  `);
 }
 
 export async function refreshOwnerGatewaySpend(): Promise<OwnerGatewaySpendSnapshot> {
@@ -279,8 +290,16 @@ export async function refreshOwnerGatewaySpend(): Promise<OwnerGatewaySpendSnaps
     capUsd: ownerGatewayCapUsd(),
     alertThresholdUsd: ownerGatewayAlertUsd(),
   };
+  if (refreshState.busyboyOwnerGatewayRefreshPause) {
+    await refreshState.busyboyOwnerGatewayRefreshPause();
+  }
   await upsertBudgetRow(snapshot);
-  return snapshot;
+  const stored = await readBudgetRow();
+  return {
+    ...snapshot,
+    spentUsd: Math.max(snapshot.spentUsd, asUsd(stored?.spentUsd)),
+    recordedUsd: Math.max(snapshot.recordedUsd, asUsd(stored?.recordedUsd)),
+  };
 }
 
 function alertPayload(input: {
@@ -436,34 +455,22 @@ function executeRows(result: unknown): Array<Record<string, unknown>> {
 }
 
 export async function expireStaleOwnerGatewayReservations(now = new Date()): Promise<void> {
+  await prepareOwnerGatewayFunding();
   const db = await getDb();
-  await db.execute(sql`
-    WITH expired AS (
-      DELETE FROM owner_gateway_reservations
-      WHERE expires_at <= ${now}
-      RETURNING user_id, reserved_usd, applies_user_cap
-    ),
-    aggregate_release AS (
-      UPDATE owner_gateway_budget
-      SET reserved_usd = greatest(
-        0,
-        reserved_usd - coalesce((SELECT sum(reserved_usd) FROM expired), 0)
-      )
-      WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
-      RETURNING id
-    )
-    UPDATE owner_gateway_user_budget AS held
-    SET reserved_usd = greatest(0, held.reserved_usd - expired_users.total),
-        updated_at = now()
-    FROM (
-      SELECT user_id, sum(reserved_usd) AS total
-      FROM expired
-      WHERE applies_user_cap = true
-      GROUP BY user_id
-    ) AS expired_users
-    WHERE held.user_id = expired_users.user_id
-      AND EXISTS (SELECT 1 FROM aggregate_release)
+  const expired = await db.execute(sql`
+    SELECT id
+    FROM owner_gateway_reservations
+    WHERE expires_at <= ${now}
   `);
+  for (const row of executeRows(expired)) {
+    if (typeof row.id !== "string" || !row.id) continue;
+    await db.execute(sql`
+      SELECT settle_owner_gateway_reservation(
+        ${row.id},
+        ${getCachedOwnerUserId() ?? ""}
+      )
+    `);
+  }
 }
 
 export async function activeOwnerGatewayReservedUsd(userId?: string): Promise<number> {
@@ -488,18 +495,6 @@ async function currentUserCapApplies(userId: string): Promise<boolean> {
   const { getSharedCreditStatus } = await import("./shared-credit");
   const status = await getSharedCreditStatus(userId);
   return status.applies;
-}
-
-async function syncOwnerGatewayUserSpend(userId: string, spentUsd: number): Promise<void> {
-  if (!userId) return;
-  const db = await getDb();
-  await db.execute(sql`
-    INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd, updated_at)
-    VALUES (${userId}, ${spentUsd}, 0, now())
-    ON CONFLICT (user_id) DO UPDATE
-    SET spent_usd = greatest(owner_gateway_user_budget.spent_usd, excluded.spent_usd),
-        updated_at = now()
-  `);
 }
 
 function estimateInputTokens(value: unknown): number {
@@ -570,7 +565,6 @@ export async function planOwnerGatewayCall(args: unknown[]): Promise<OwnerGatewa
     "./shared-credit"
   );
   const userSpent = appliesUserCap ? await sharedCreditSpendUsd(userId) : 0;
-  if (appliesUserCap) await syncOwnerGatewayUserSpend(userId, userSpent);
   const userCap = appliesUserCap
     ? sharedCreditCapUsd(
         (await (await import("./db/scoped")).createScopedDb(userId).getUserSettings())
@@ -647,11 +641,7 @@ export async function reserveOwnerGatewayBudgetForCurrentCall(
   const userId =
     getUsageContext()?.userId?.trim() || getCapturedUserGatewayUserId()?.trim() || "";
   const appliesUserCap = await currentUserCapApplies(userId);
-  const { sharedCreditSpendUsd, sharedCreditCapUsd, SharedCreditCapError } = await import(
-    "./shared-credit"
-  );
-  const userSpent = appliesUserCap ? await sharedCreditSpendUsd(userId) : 0;
-  if (appliesUserCap) await syncOwnerGatewayUserSpend(userId, userSpent);
+  const { sharedCreditCapUsd, SharedCreditCapError } = await import("./shared-credit");
   const userCap = appliesUserCap
     ? sharedCreditCapUsd(
         (await (await import("./db/scoped")).createScopedDb(userId).getUserSettings())
@@ -662,19 +652,12 @@ export async function reserveOwnerGatewayBudgetForCurrentCall(
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + OWNER_GATEWAY_RESERVATION_TTL_MS);
   await expireStaleOwnerGatewayReservations();
-  if (appliesUserCap) {
-    const db = await getDb();
-    await db.execute(sql`
-      INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd, updated_at)
-      VALUES (${userId}, ${userSpent}, 0, now())
-      ON CONFLICT (user_id) DO NOTHING
-    `);
-  }
   const db = await getDb();
   const inserted = await db.execute(sql`
     SELECT reserve_owner_gateway_budget(
       ${id},
       ${userId},
+      ${getCachedOwnerUserId() ?? ""},
       ${amount},
       ${appliesUserCap},
       ${snapshot.capUsd},
@@ -697,32 +680,13 @@ export async function releaseOwnerGatewayReservation(id: string | null | undefin
   const reservationId = id?.trim();
   if (!reservationId) return;
   try {
+    await prepareOwnerGatewayFunding();
     const db = await getDb();
     await db.execute(sql`
-      WITH released AS (
-        DELETE FROM owner_gateway_reservations
-        WHERE id = ${reservationId}
-        RETURNING user_id, reserved_usd, applies_user_cap
-      ),
-      aggregate_release AS (
-        UPDATE owner_gateway_budget
-        SET reserved_usd = greatest(
-          0,
-          reserved_usd - coalesce((SELECT reserved_usd FROM released), 0)
-        )
-        WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
-          AND EXISTS (SELECT 1 FROM released)
-        RETURNING id
+      SELECT settle_owner_gateway_reservation(
+        ${reservationId},
+        ${getCachedOwnerUserId() ?? ""}
       )
-      UPDATE owner_gateway_user_budget
-      SET reserved_usd = greatest(
-            0,
-            reserved_usd - coalesce((SELECT reserved_usd FROM released), 0)
-          ),
-          updated_at = now()
-      WHERE user_id = (SELECT user_id FROM released)
-        AND (SELECT applies_user_cap FROM released) = true
-        AND EXISTS (SELECT 1 FROM aggregate_release)
     `);
   } catch (error) {
     console.error("[busyboy] Failed to release owner gateway reservation", error);
@@ -768,8 +732,24 @@ export async function noteOwnerGatewaySpendRecorded(): Promise<void> {
     const userId =
       getUsageContext()?.userId?.trim() || getCapturedUserGatewayUserId()?.trim() || "";
     if (userId && (await currentUserCapApplies(userId))) {
-      const { sharedCreditSpendUsd } = await import("./shared-credit");
-      await syncOwnerGatewayUserSpend(userId, await sharedCreditSpendUsd(userId));
+      const db = await getDb();
+      await db.execute(sql`
+        INSERT INTO owner_gateway_user_budget (user_id, spent_usd, reserved_usd, updated_at)
+        SELECT
+          ${userId},
+          coalesce(sum(cost_usd), 0),
+          0,
+          now()
+        FROM usage_logs
+        WHERE user_id = ${userId}
+          AND coalesce(credit_source, 'shared') IN ('shared', 'owner')
+        ON CONFLICT (user_id) DO UPDATE
+        SET spent_usd = greatest(
+              owner_gateway_user_budget.spent_usd,
+              excluded.spent_usd
+            ),
+            updated_at = now()
+      `);
     }
     void deliverOwnerGatewaySpendAlerts(snapshot);
   } catch (error) {
