@@ -12,6 +12,7 @@ import { agentProviderName } from "../env";
 import { getGatewayModel, getGatewayProvider } from "./gateway-provider";
 import { getActiveGatewayModelId } from "./model-context";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 
 export { assertPublicHttpUrl };
 
@@ -220,6 +221,10 @@ export async function searchPublicWeb(
   await recordGenerateTextUsage(result, {
     role: "main",
     model: getActiveGatewayModelId(),
+  });
+  await logGenerateTextResult(result, {
+    model: getActiveGatewayModelId(),
+    phase: "web_search",
   });
   const toolError = result.content?.find(
     (part) =>

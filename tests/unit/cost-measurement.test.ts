@@ -214,6 +214,8 @@ describe("cost measurement views", () => {
        ORDER BY table_name`,
     );
     expect(views.rows.map((row) => row.table_name)).toEqual([
+      "busyboy_agent_run_events",
+      "busyboy_agent_runs",
       "busyboy_cost_by_model",
       "busyboy_cost_by_role",
       "busyboy_cost_summary",

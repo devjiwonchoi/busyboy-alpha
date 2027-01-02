@@ -1067,6 +1067,38 @@ WHERE id = 'owner'
   AND gateway_delta_usd > 0
   AND spent_usd > recorded_usd`;
 
+export const AGENT_WORK_LOG_SQL = [
+  `CREATE TABLE IF NOT EXISTS agent_runs (
+    id text PRIMARY KEY,
+    user_id text NOT NULL,
+    task_id text,
+    role text NOT NULL,
+    attempt integer NOT NULL DEFAULT 0,
+    model text,
+    status text NOT NULL,
+    stop_reason text,
+    error text,
+    context jsonb,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz
+  )`,
+  `CREATE INDEX IF NOT EXISTS agent_runs_user_id_idx ON agent_runs(user_id)`,
+  `CREATE INDEX IF NOT EXISTS agent_runs_task_id_idx ON agent_runs(task_id)`,
+  `CREATE INDEX IF NOT EXISTS agent_runs_user_started_idx ON agent_runs(user_id, started_at)`,
+  `CREATE TABLE IF NOT EXISTS agent_run_events (
+    id text PRIMARY KEY,
+    run_id text NOT NULL,
+    user_id text NOT NULL,
+    seq integer NOT NULL,
+    kind text NOT NULL,
+    payload jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS agent_run_events_run_id_idx ON agent_run_events(run_id)`,
+  `CREATE INDEX IF NOT EXISTS agent_run_events_user_id_idx ON agent_run_events(user_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS agent_run_events_run_seq_idx ON agent_run_events(run_id, seq)`,
+] as const;
+
 export const COST_MEASUREMENT_VIEW_SQL = [
   `DROP VIEW IF EXISTS busyboy_cost_summary`,
   `DROP VIEW IF EXISTS busyboy_cost_by_model`,
@@ -1075,6 +1107,8 @@ export const COST_MEASUREMENT_VIEW_SQL = [
   `DROP VIEW IF EXISTS busyboy_unattributed_spend`,
   `DROP VIEW IF EXISTS busyboy_usage_calls`,
   `DROP VIEW IF EXISTS busyboy_task_cost`,
+  `DROP VIEW IF EXISTS busyboy_agent_run_events`,
+  `DROP VIEW IF EXISTS busyboy_agent_runs`,
   `CREATE VIEW busyboy_usage_calls AS
 SELECT
   u.id,
@@ -1259,7 +1293,32 @@ SELECT
   string_agg(DISTINCT u.model, ', ' ORDER BY u.model) AS models
 FROM usage_logs u
 WHERE u.task_id IS NOT NULL
-GROUP BY u.user_id, u.task_id, u.role`,
+GROUP BY u.user_id, u.task_id, u.role
+UNION ALL
+SELECT
+  r.user_id,
+  r.task_id,
+  'run'::text AS session_kind,
+  r.id AS session_key,
+  NULL::integer AS step_index,
+  r.role,
+  r.started_at,
+  r.finished_at AS ended_at,
+  EXTRACT(EPOCH FROM (coalesce(r.finished_at, now()) - r.started_at))::double precision AS duration_seconds,
+  (
+    SELECT count(*)::bigint
+    FROM agent_run_events e
+    WHERE e.run_id = r.id
+  ) AS event_count,
+  0::double precision AS cost_usd,
+  0::bigint AS input_tokens,
+  0::bigint AS output_tokens,
+  0::bigint AS total_tokens,
+  NULL::bigint AS cached_input_tokens,
+  NULL::bigint AS reasoning_tokens,
+  0::bigint AS calls,
+  r.model AS models
+FROM agent_runs r`,
   `CREATE VIEW busyboy_cost_by_model AS
 SELECT
   user_id,
@@ -1310,4 +1369,30 @@ SELECT
   END AS completion_rate
 FROM busyboy_task_cost t
 GROUP BY t.user_id`,
+  `CREATE VIEW busyboy_agent_runs AS
+SELECT
+  id,
+  user_id,
+  task_id,
+  role,
+  attempt,
+  model,
+  status,
+  stop_reason,
+  error,
+  context,
+  started_at,
+  finished_at,
+  EXTRACT(EPOCH FROM (coalesce(finished_at, now()) - started_at))::double precision AS duration_seconds
+FROM agent_runs`,
+  `CREATE VIEW busyboy_agent_run_events AS
+SELECT
+  id,
+  run_id,
+  user_id,
+  seq,
+  kind,
+  payload,
+  created_at
+FROM agent_run_events`,
 ] as const;

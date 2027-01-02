@@ -19,6 +19,7 @@ import { getGatewayModel } from "./gateway-provider";
 import { getCapturedGatewayOidcToken } from "./gateway-auth";
 import { getActiveGatewayModelId } from "./model-context";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult, withAgentRun } from "../work-log";
 import { startApprovedTask } from "./start-task";
 import { scheduleBackground } from "../schedule";
 import {
@@ -153,6 +154,10 @@ async function designRoadmap(
     role: "main",
     model: getActiveGatewayModelId(),
   });
+  await logGenerateTextResult(result, {
+    model: getActiveGatewayModelId(),
+    phase: "roadmap",
+  });
   const roadmap = parseProjectRoadmap(result.output);
   if (!roadmap) {
     throw new Error("The model did not return a usable project roadmap.");
@@ -168,7 +173,16 @@ export async function wakeProjectAgent(
   const { runWithUsageContext } = await import("../usage-context");
   const { runWithUserModels } = await import("./model-context");
   return runWithUsageContext({ userId, role: "main", taskId: null }, () =>
-    runWithUserModels(userId, "main", () => wakeProjectAgentInContext(userId, projectId, event)),
+    runWithUserModels(userId, "main", () =>
+      withAgentRun(
+        {
+          userId,
+          role: "project",
+          context: { projectId, eventType: event.type },
+        },
+        () => wakeProjectAgentInContext(userId, projectId, event),
+      ),
+    ),
   );
 }
 

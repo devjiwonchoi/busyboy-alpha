@@ -33,6 +33,7 @@ import {
   raceWithTurnDeadline,
   turnGenerateOptions,
 } from "./turn-deadline";
+import { logGenerateTextResult, withAgentRun } from "../work-log";
 
 function wrapToolsWithTurnDeadline<T extends Record<string, unknown>>(tools: T): T {
   const next = { ...tools };
@@ -234,6 +235,10 @@ export async function runPublicWebPhase(input: {
       role: "main",
       model: getActiveGatewayModelId(),
     });
+    await logGenerateTextResult(result, {
+      model: getActiveGatewayModelId(),
+      phase: "web",
+    });
     const retrieval = await briefFromToolResults(input.message.slice(0, 128), result.toolResults);
     if (ctx.toolErrors.length > 0 && !retrieval.searched) {
       return {
@@ -294,10 +299,47 @@ async function analyzeAttachmentsIsolated(input: {
     role: "main",
     model: getActiveGatewayModelId(),
   });
+  await logGenerateTextResult(isolated, {
+    model: getActiveGatewayModelId(),
+    phase: "attachments",
+  });
   return isolated.text.trim();
 }
 
 export async function runMainLoop(input: {
+  userId: string;
+  messageId: string;
+  message: string;
+  quotedContext?: string;
+  recentMessages: RecentMessage[];
+  attachments: ProviderAttachment[];
+  retrieval?: PublicWebRetrieval;
+  historyTainted?: boolean;
+  inFlightUserMessages?: Array<{ id: string; content: string }>;
+}): Promise<{
+  text: string;
+  sources: MainToolContext["sources"];
+  toolErrors: string[];
+  tainted: boolean;
+}> {
+  return withAgentRun(
+    {
+      userId: input.userId,
+      role: "main",
+      context: {
+        messageId: input.messageId,
+        message: input.message,
+        quotedContext: input.quotedContext ?? null,
+        historyCount: input.recentMessages.length,
+        attachmentCount: input.attachments.length,
+        historyTainted: input.historyTainted === true,
+      },
+    },
+    () => runMainLoopLogged(input),
+  );
+}
+
+async function runMainLoopLogged(input: {
   userId: string;
   messageId: string;
   message: string;
@@ -389,6 +431,10 @@ export async function runMainLoop(input: {
         system,
       }),
     );
+    await logGenerateTextResult(
+      { text, finishReason: "stop", steps: [] },
+      { model: "mock/busyboy", phase: "mock" },
+    );
     const sources = await finalizeWebSources(ctx.sources);
     return {
       text,
@@ -423,6 +469,10 @@ export async function runMainLoop(input: {
   await recordGenerateTextUsage(result, {
     role: "main",
     model: getActiveGatewayModelId(),
+  });
+  await logGenerateTextResult(result, {
+    model: getActiveGatewayModelId(),
+    phase: "main",
   });
 
   const toolErrorText = ctx.toolErrors.join("\n");

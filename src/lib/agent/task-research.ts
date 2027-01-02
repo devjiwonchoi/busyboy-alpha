@@ -28,6 +28,7 @@ import {
 import { getGatewayModel } from "./gateway-provider";
 import { getActiveGatewayModelId } from "./model-context";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 import { readPublicWebPage, searchPublicWeb } from "./web-tools";
 import { getAgentProvider } from "./get-provider";
 import type { ProviderAttachment, RecentMessage } from "./provider";
@@ -316,6 +317,10 @@ async function synthesizeResearchBrief(input: {
     role: "main",
     model: getActiveGatewayModelId(),
   });
+  await logGenerateTextResult(gathered, {
+    model: getActiveGatewayModelId(),
+    phase: "research",
+  });
 
   const briefResult = await generateText({
     model: getGatewayModel(),
@@ -333,6 +338,10 @@ async function synthesizeResearchBrief(input: {
   await recordGenerateTextUsage(briefResult, {
     role: "main",
     model: getActiveGatewayModelId(),
+  });
+  await logGenerateTextResult(briefResult, {
+    model: getActiveGatewayModelId(),
+    phase: "research_brief",
   });
   const parsed = researchBriefSchema.parse(briefResult.output);
   const sources = uniqueSources([...parsed.sources, ...input.sources]);
@@ -358,6 +367,10 @@ async function restateIntention(goal: string): Promise<string> {
   await recordGenerateTextUsage(result, {
     role: "main",
     model: getActiveGatewayModelId(),
+  });
+  await logGenerateTextResult(result, {
+    model: getActiveGatewayModelId(),
+    phase: "restate",
   });
   return result.text.trim() || trimmed;
 }

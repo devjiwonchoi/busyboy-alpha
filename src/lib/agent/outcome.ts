@@ -3,6 +3,7 @@ import "server-only";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 import {
   fallbackOutcome,
   isSafeOutcomeSentence,
@@ -107,6 +108,10 @@ export async function generateTaskOutcome(
         role: "sandbox",
         model: getActiveGatewayModelId(),
         taskId: input.taskId,
+      });
+      await logGenerateTextResult(result, {
+        model: getActiveGatewayModelId(),
+        phase: "outcome",
       });
       generated = outcomeSchema.parse(result.output).outcome;
     }

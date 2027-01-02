@@ -8,6 +8,7 @@ import {
   getSandboxTimeoutMs,
 } from "../env";
 import { recordGenerateTextUsage } from "../usage";
+import { logGenerateTextResult } from "../work-log";
 import {
   resolveSandboxGithubReadToken,
   resolveSandboxGithubToken,
@@ -877,6 +878,10 @@ export async function runTaskInSandbox(
       model: getActiveGatewayModelId(),
       taskId: input.taskId,
     });
+    await logGenerateTextResult(result, {
+      model: getActiveGatewayModelId(),
+      phase: "sandbox",
+    });
 
     const review = await generate({
       model:
@@ -916,6 +921,10 @@ export async function runTaskInSandbox(
       role: "sandbox",
       model: getActiveGatewayModelId(),
       taskId: input.taskId,
+    });
+    await logGenerateTextResult(review, {
+      model: getActiveGatewayModelId(),
+      phase: "sandbox_review",
     });
 
     const diff = usesRepo
