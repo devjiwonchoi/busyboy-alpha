@@ -688,7 +688,14 @@ export function ChatApp({
         syncPinnedState();
         return;
       }
-      scrollStreamToBottom("auto");
+      const lastUser = [...messages].reverse().find(isUserMessage);
+      if (lastUser) {
+        const node = stream.querySelector<HTMLElement>(
+          `[data-message-id="${CSS.escape(lastUser.id)}"]`,
+        );
+        if (!node) return;
+        scrollMessageToStart(lastUser.id);
+      } else scrollStreamToBottom("auto");
       landedOnOpen.current = true;
       const last = [...messages]
         .reverse()
