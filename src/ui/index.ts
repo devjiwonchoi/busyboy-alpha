@@ -1,15 +1,16 @@
 export {
   Button,
-  Page,
   Row,
   Section,
+  SectionHeader,
   Stack,
   Text,
   type ButtonVariant,
   type SpaceToken,
   type TextVariant,
 } from "./layout";
-export { AppShell, Column, PageHeader, SettingsAction, Subpage } from "./shell";
+export { AppShell, Column, Page, PageHeader, SettingsAction, Subpage } from "./shell";
+export { ScrollArea } from "./scroll-area";
 export {
   ArrowLeftIcon,
   ArrowUpIcon,

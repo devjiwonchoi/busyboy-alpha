@@ -20,6 +20,9 @@ import {
 import { normalizeStatus } from "@/lib/task-model";
 import type { TasksView } from "@/lib/tasks-view";
 import { useMemo, useState } from "react";
+import { Icon } from "@/components/icons";
+import { SectionHeader } from "@/ui/layout";
+import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader, SettingsAction } from "@/ui/shell";
 
 const STATUS_FILTERS = [
@@ -108,13 +111,9 @@ function GroupHeading({
   testId: string;
 }) {
   return (
-    <h2
-      data-testid={testId}
-      className="mb-1 flex min-h-tap items-center gap-2 text-ui-section font-ui-strong text-foreground"
-    >
-      <StatusIcon kind={icon} />
+    <SectionHeader testId={testId} icon={<StatusIcon kind={icon} size={16} />}>
       {label}
-    </h2>
+    </SectionHeader>
   );
 }
 
@@ -203,7 +202,7 @@ function CollapseGroup({
       <button
         type="button"
         data-testid={testId}
-        className="flex min-h-tap w-full cursor-pointer items-center gap-2 text-left text-ui-section font-ui-strong text-foreground"
+        className="section-title w-full cursor-pointer text-left"
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
@@ -372,17 +371,19 @@ export function TasksPageList({
           <button
             type="button"
             data-testid="tasks-filter"
-            aria-label="Filter tasks"
+            aria-label={filterActive ? `Filter tasks · ${filterSummary}` : "Filter tasks"}
+            title={filterActive ? `Filter · ${filterSummary}` : "Filter tasks"}
+            aria-expanded={filterOpen}
             aria-pressed={filterActive}
-            className="ml-auto flex min-h-tap items-center rounded-ui-lg px-3 text-ui-body text-foreground"
-            style={{ minHeight: 44 }}
+            className="page-header-action"
             onClick={() => setFilterOpen(true)}
           >
-            {filterActive ? `Filter · ${filterSummary}` : "Filter"}
+            <Icon name="list-filter" size={20} />
           </button>
         }
       />
-      <div className="column flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-8">
+      <ScrollArea>
+        <div className="column flex flex-col pt-4 pb-8">
         {loading ? (
           <p data-testid="tasks-loading" className="py-6 text-ui-body text-muted-foreground">
             Loading tasks…
@@ -560,7 +561,8 @@ export function TasksPageList({
             />
           </div>
         )}
-      </div>
+        </div>
+      </ScrollArea>
       <Dialog open={filterOpen} onOpenChange={setFilterOpen}>
         <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
         <DialogContent

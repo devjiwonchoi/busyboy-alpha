@@ -3,8 +3,7 @@
 import { Input } from "@ui-sdk/react/input";
 import { FormError } from "@/components/form-error";
 import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
-import { Page } from "@/ui/layout";
-import { PageHeader } from "@/ui/shell";
+import { Page, PageHeader } from "@/ui/shell";
 import { useMemo, useState } from "react";
 
 export type MemoryRow = {

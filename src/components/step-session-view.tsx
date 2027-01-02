@@ -302,7 +302,7 @@ export function StepSessionScreen({
                       }
                     />
                     {open ? (
-                      <pre className="mb-ui-2 ml-ui-8 overflow-x-auto font-mono text-ui-meta whitespace-pre-wrap text-muted-foreground">
+                      <pre className="code-output mb-ui-2 ml-ui-8 font-mono text-ui-meta whitespace-pre-wrap text-muted-foreground">
                         {event.output || "No output"}
                       </pre>
                     ) : null}

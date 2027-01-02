@@ -23,6 +23,7 @@ import type { TaskContractSource } from "@/lib/task-contract-view";
 import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
 import { BottomNav } from "@/components/bottom-nav";
+import { ScrollArea } from "@/ui/scroll-area";
 import { AppShell, PageHeader, SettingsAction } from "@/ui/shell";
 import { ChatBubble } from "@/components/chat-bubble";
 import { DecisionCard } from "@/components/decision-card";
@@ -223,14 +224,6 @@ export function ChatApp({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [copiedRef, setCopiedRef] = useState<number | null>(null);
-  const [desktop, setDesktop] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setDesktop(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
   const [retroMemories, setRetroMemories] = useState<RetroMemoryView[]>([]);
@@ -261,10 +254,14 @@ export function ChatApp({
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
   const tasksRefreshQueued = useRef(false);
   const refreshTasksRef = useRef<() => Promise<boolean>>(async () => false);
-  const streamRef = useRef<HTMLElement>(null);
+  const streamRef = useRef<HTMLDivElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const pinnedToBottom = useRef(true);
+  const pinnedToBottom = useRef(false);
+  const landedOnOpen = useRef(false);
+  const releasedReplyId = useRef<string | null>(null);
+  const followChatStreamRef = useRef<() => void>(() => {});
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
   const copiedTimer = useRef<number | undefined>(undefined);
   const focusedCard = useRef(false);
 
@@ -274,11 +271,33 @@ export function ChatApp({
     stream.scrollTo({ top: stream.scrollHeight, behavior });
   };
 
+  const scrollMessageToStart = (messageId: string) => {
+    const stream = streamRef.current;
+    if (!stream) return;
+    const node = stream.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(messageId)}"]`,
+    );
+    if (!node) return;
+    const streamRect = stream.getBoundingClientRect();
+    const nodeRect = node.getBoundingClientRect();
+    stream.scrollTop += nodeRect.top - streamRect.top;
+  };
+
   const syncPinnedState = () => {
     const stream = streamRef.current;
     if (!stream) return;
-    pinnedToBottom.current =
-      stream.scrollHeight - stream.scrollTop - stream.clientHeight < 96;
+    const distance =
+      stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+    const atEnd = distance < 96;
+    pinnedToBottom.current = atEnd;
+    setAwayFromEnd(!atEnd && stream.scrollHeight > stream.clientHeight + 1);
+  };
+
+  const jumpToLatest = () => {
+    releasedReplyId.current = null;
+    pinnedToBottom.current = true;
+    scrollStreamToBottom("smooth");
+    setAwayFromEnd(false);
   };
 
   const headers = useMemo(() => {
@@ -648,10 +667,71 @@ export function ChatApp({
     };
   }, [headers, messages.length, messagesError, messagesReady, refreshMessages, refreshTasks]);
 
-  useLayoutEffect(() => {
-    if (view !== "chat") return;
+  followChatStreamRef.current = () => {
+    if (view !== "chat" || !messagesReady || focusedCard.current) return;
+    const stream = streamRef.current;
+    if (!stream) return;
+
+    if (!landedOnOpen.current) {
+      if (messages.length === 0) {
+        landedOnOpen.current = true;
+        syncPinnedState();
+        return;
+      }
+      const lastUser = [...messages].reverse().find(isUserMessage);
+      if (lastUser) {
+        const node = stream.querySelector<HTMLElement>(
+          `[data-message-id="${CSS.escape(lastUser.id)}"]`,
+        );
+        if (!node) return;
+        scrollMessageToStart(lastUser.id);
+      } else scrollStreamToBottom("auto");
+      landedOnOpen.current = true;
+      const last = [...messages]
+        .reverse()
+        .find((message) => !isReplyProgressMessage(message));
+      if (last && !isUserMessage(last)) {
+        pinnedToBottom.current = false;
+        const distance =
+          stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+        setAwayFromEnd(distance > 8 && stream.scrollHeight > stream.clientHeight + 1);
+        return;
+      }
+      syncPinnedState();
+      return;
+    }
+
+    const last = [...messages]
+      .reverse()
+      .find((message) => !isReplyProgressMessage(message));
+    if (last && !isUserMessage(last) && pinnedToBottom.current) {
+      const node = stream.querySelector<HTMLElement>(
+        `[data-message-id="${CSS.escape(last.id)}"]`,
+      );
+      if (node && node.getBoundingClientRect().height > stream.clientHeight + 8) {
+        pinnedToBottom.current = false;
+        releasedReplyId.current = last.id;
+        scrollMessageToStart(last.id);
+        syncPinnedState();
+        return;
+      }
+    }
+    if (releasedReplyId.current && last?.id === releasedReplyId.current) {
+      syncPinnedState();
+      return;
+    }
     if (pinnedToBottom.current) scrollStreamToBottom("auto");
-  }, [messages, sendErrors, taskActivity, tasks, view]);
+    else syncPinnedState();
+  };
+
+  useLayoutEffect(() => {
+    if (view !== "chat") {
+      landedOnOpen.current = false;
+      releasedReplyId.current = null;
+      return;
+    }
+    followChatStreamRef.current();
+  }, [messages, messagesReady, sendErrors, taskActivity, tasks, view]);
 
   const focusCardId = searchParams.get("card");
   const focusReplyReady = searchParams.get("reply") === "1";
@@ -686,7 +766,7 @@ export function ChatApp({
     if (!stream || !content) return;
 
     const stickIfPinned = () => {
-      if (pinnedToBottom.current) scrollStreamToBottom("smooth");
+      followChatStreamRef.current();
     };
 
     stream.addEventListener("scroll", syncPinnedState, { passive: true });
@@ -806,6 +886,7 @@ export function ChatApp({
       pending: true,
     };
     pinnedToBottom.current = true;
+    releasedReplyId.current = null;
     setMessages((current) => [...current, optimistic]);
     setDraft("");
     setReplyTarget(null);
@@ -1729,14 +1810,18 @@ export function ChatApp({
           hidden={view !== "chat"}
         >
           {view === "chat" ? <PageHeader barLabel="BusyBoy" action={<SettingsAction />} /> : null}
-          <main
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <ScrollArea
             ref={streamRef}
-            data-testid="chat-stream"
-            className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto py-4"
+            testId="chat-stream"
+            scrollContainer="chat"
+            viewportClassName="chat-stream py-4"
+            role="log"
+            ariaLabel="Chat"
           >
             <div
               ref={streamContentRef}
-              className="column mt-auto flex w-full flex-col gap-4"
+              className="column flex w-full flex-col gap-4"
             >
               {!messagesReady ? (
                 <div
@@ -1846,56 +1931,21 @@ export function ChatApp({
               ))}
               <div ref={bottomRef} className="h-px w-full shrink-0" />
             </div>
-          </main>
+          </ScrollArea>
+          {awayFromEnd ? (
+            <button
+              type="button"
+              data-testid="chat-jump-latest"
+              className="chat-jump-latest"
+              onClick={jumpToLatest}
+            >
+              Jump to latest
+            </button>
+          ) : null}
+          </div>
         </div>
 
-        {desktop && (view === "tasks" || view === "detail") ? (
-          <div className="panes" data-testid="tasks-panes">
-            <div className="pane pane-list">
-              <TasksPageList
-                tasks={tasks}
-                projects={projects}
-                needsYou={taskNeedsYou}
-                view={tasksView}
-                loading={!tasksReady && !tasksError}
-                error={tasksError}
-                onRetry={() => {
-                  setTasksReady(false);
-                  setTasksError(null);
-                  void refreshTasks().finally(() => setTasksReady(true));
-                }}
-              />
-            </div>
-            <div className="pane pane-detail">
-              {view === "detail" && selectedTask ? (
-                <TaskDetail
-                  task={selectedTask}
-                  parent={parentTask}
-                  childTasks={childTasks}
-                  copied={copiedRef === selectedTask.refNumber}
-                  onOpen={openDetail}
-                  onReference={() => void referenceTask(selectedTask)}
-                  onStatus={(status) => void patchTask(selectedTask.id, { status })}
-                  onPriority={(priority) => void patchTask(selectedTask.id, { priority })}
-                  onRetry={() => void retryTask(selectedTask.id)}
-                  onNeedsYouAction={() => void retryTask(selectedTask.id, true)}
-                  onApprove={() => void confirm(selectedTask.id, "approve")}
-                  onEdit={() => void confirm(selectedTask.id, "edit")}
-                  onCancel={() => void cancelSelectedTask(selectedTask.id)}
-                  onDelete={() => void deleteSelectedTask(selectedTask.id)}
-                  retrying={retryingTaskId === selectedTask.id}
-                />
-              ) : (
-                <>
-                  <PageHeader />
-                  <p className="page-title-row column">Select a task</p>
-                </>
-              )}
-            </div>
-          </div>
-        ) : null}
-
-        {view === "tasks" && !desktop ? (
+        {view === "tasks" ? (
           pathname === "/tasks" ? (
             <TasksPageList
               tasks={tasks}
@@ -2040,7 +2090,7 @@ export function ChatApp({
           />
         ) : null}
 
-        {view === "detail" && selectedTask && !desktop ? (
+        {view === "detail" && selectedTask ? (
           <TaskDetail
             task={selectedTask}
             parent={parentTask}
@@ -2060,7 +2110,7 @@ export function ChatApp({
           />
         ) : null}
 
-        {view === "detail" && !selectedTask && !desktop ? (
+        {view === "detail" && !selectedTask ? (
           <div
             data-testid="task-missing"
             className="flex min-h-0 flex-1 flex-col bg-background text-foreground"

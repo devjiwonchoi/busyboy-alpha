@@ -1900,6 +1900,11 @@ test.describe("mobile chat 390x844", () => {
     await openChat(page);
     await expect(page.getByTestId("app-drawer")).toHaveCount(0);
     await expect(page.getByTestId("bottom-nav")).toBeVisible();
+    const nav = await page.getByTestId("bottom-nav").boundingBox();
+    expect(nav).toBeTruthy();
+    expect(nav!.width).toBeGreaterThan(nav!.height);
+    expect(nav!.y + nav!.height).toBeGreaterThan(796);
+    expect(nav!.x).toBeLessThan(8);
     await expect(page.getByTestId("settings-link")).toBeVisible();
     await page.getByTestId("nav-tasks").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();

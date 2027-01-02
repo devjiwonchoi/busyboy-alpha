@@ -10,7 +10,7 @@ describe("cn", () => {
     expect(cn("rounded-ui-lg", "rounded-ui")).toBe("rounded-ui");
     expect(cn("font-ui-strong", "font-normal")).toBe("font-normal");
     expect(cn("leading-ui-body", "leading-none")).toBe("leading-none");
-    expect(cn("max-w-ui-page", "max-w-ui-wide")).toBe("max-w-ui-wide");
+    expect(cn("max-w-ui-page", "max-w-ui-column")).toBe("max-w-ui-column");
   });
 
   it("keeps type size and text color together", () => {

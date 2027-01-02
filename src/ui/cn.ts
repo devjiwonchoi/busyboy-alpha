@@ -32,7 +32,7 @@ const merge = extendTailwindMerge({
       font: ["sans", "mono"],
       "font-weight": ["normal", "ui-strong"],
       leading: ["none", "ui-title", "ui-section", "ui-body", "ui-meta"],
-      container: ["ui-page", "ui-column", "ui-wide", "ui-bubble", "ui-bubble-user"],
+      container: ["ui-page", "ui-column", "ui-bubble", "ui-bubble-user"],
     },
   },
 });

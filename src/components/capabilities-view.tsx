@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { FormError } from "@/components/form-error";
-import { Page, Section, Text } from "@/ui/layout";
-import { PageHeader } from "@/ui/shell";
+import { Section, Text } from "@/ui/layout";
+import { Page, PageHeader } from "@/ui/shell";
 
 type CapabilityTool = {
   name: string;

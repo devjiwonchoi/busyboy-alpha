@@ -14,9 +14,9 @@ const allowlist = JSON.parse(
 ) as DesignAllowlist;
 
 const viewports = [
-  { name: "390x844", width: 390, height: 844, gutter: 16, column: 720, wide: 1120 },
-  { name: "768x1024", width: 768, height: 1024, gutter: 24, column: 720, wide: 1120 },
-  { name: "1280x800", width: 1280, height: 800, gutter: 32, column: 720, wide: 1120 },
+  { name: "390x844", width: 390, height: 844, gutter: 16, column: 720 },
+  { name: "768x1024", width: 768, height: 1024, gutter: 24, column: 720 },
+  { name: "1280x800", width: 1280, height: 800, gutter: 32, column: 720 },
 ] as const;
 
 const schemes = ["light", "dark"] as const;
@@ -67,7 +67,7 @@ test.describe("design rules harness", () => {
           const violations = await page.evaluate(collectDesignViolations, label);
           found.push(...violations);
           const layout = await page.evaluate(
-            ({ column, wide, gutter, viewportWidth }) => {
+            ({ column, gutter, viewportWidth }) => {
               const visible = (node: Element) => {
                 const rect = node.getBoundingClientRect();
                 return rect.width > 0 && rect.height > 0;
@@ -85,18 +85,15 @@ test.describe("design rules harness", () => {
                     ].join(" "),
                   }
                 : null;
-              const columns = [...document.querySelectorAll(".column, .column-wide, .max-w-ui-page")]
+              const columns = [...document.querySelectorAll(".column, .max-w-ui-page")]
                 .filter(visible)
                 .map((node) => {
-                  const wideColumn = node.classList.contains("column-wide");
-                  const max = wideColumn ? wide : column;
-                  const allowed = Math.min(viewportWidth, max + (node.classList.contains("column") || wideColumn ? gutter * 2 : 0));
+                  const allowed = Math.min(
+                    viewportWidth,
+                    column + (node.classList.contains("column") ? gutter * 2 : 0),
+                  );
                   return {
-                    selector: node.classList.contains("column-wide")
-                      ? ".column-wide"
-                      : node.classList.contains("column")
-                        ? ".column"
-                        : ".max-w-ui-page",
+                    selector: node.classList.contains("column") ? ".column" : ".max-w-ui-page",
                     width: Math.round(node.getBoundingClientRect().width),
                     allowed,
                   };
@@ -105,7 +102,6 @@ test.describe("design rules harness", () => {
             },
             {
               column: viewport.column,
-              wide: viewport.wide,
               gutter: viewport.gutter,
               viewportWidth: viewport.width,
             },

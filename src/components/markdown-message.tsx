@@ -62,7 +62,7 @@ export function MarkdownMessage({
 }) {
   return (
     <div
-      className={`markdown-message min-w-0 max-w-full overflow-x-auto break-words [overflow-wrap:anywhere] ${className ?? ""}`}
+      className={`markdown-message min-w-0 max-w-full break-words [overflow-wrap:anywhere] ${className ?? ""}`}
     >
       <Streamdown
         mode="static"
