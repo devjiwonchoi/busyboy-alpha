@@ -216,6 +216,76 @@ describe("aggregateUsageLogs", () => {
       "anthropic/claude-sonnet-4.5",
       "openai/gpt-4.1-mini",
     ]);
+    expect(summary.byModel.find((row) => row.model === "openai/gpt-4.1-mini")).toMatchObject({
+      calls: 1,
+      totalTokens: 15,
+      costUsd: 0.01,
+    });
+    expect(summary.autoTiers).toEqual([]);
+  });
+
+  it("counts requests, tokens, cost, and auto tiers for the last 30 days", () => {
+    const now = new Date("2026-12-27T18:00:00.000Z");
+    const summary = aggregateUsageLogs(
+      [
+        {
+          model: "anthropic/claude-sonnet-5",
+          inputTokens: 10,
+          outputTokens: 5,
+          totalTokens: 15,
+          costUsd: 0.02,
+          createdAt: "2026-12-27T10:00:00.000Z",
+          autoTier: "advanced",
+        },
+        {
+          model: "anthropic/claude-sonnet-5",
+          inputTokens: 8,
+          outputTokens: 2,
+          totalTokens: 10,
+          costUsd: 0.01,
+          createdAt: "2026-12-20T10:00:00.000Z",
+          autoTier: "advanced",
+        },
+        {
+          model: "openai/gpt-4.1-mini",
+          inputTokens: 4,
+          outputTokens: 1,
+          totalTokens: 5,
+          costUsd: 0.001,
+          createdAt: "2026-12-26T10:00:00.000Z",
+          autoTier: "light",
+        },
+        {
+          model: "openai/gpt-4.1-mini",
+          inputTokens: 40,
+          outputTokens: 10,
+          totalTokens: 50,
+          costUsd: 0.2,
+          createdAt: "2026-11-01T10:00:00.000Z",
+          autoTier: "frontier",
+        },
+      ],
+      now,
+    );
+
+    expect(summary.byModel).toEqual([
+      {
+        model: "anthropic/claude-sonnet-5",
+        calls: 2,
+        totalTokens: 25,
+        costUsd: 0.03,
+      },
+      {
+        model: "openai/gpt-4.1-mini",
+        calls: 1,
+        totalTokens: 5,
+        costUsd: 0.001,
+      },
+    ]);
+    expect(summary.autoTiers).toEqual([
+      { tier: "light", calls: 1 },
+      { tier: "advanced", calls: 2 },
+    ]);
   });
 });
 

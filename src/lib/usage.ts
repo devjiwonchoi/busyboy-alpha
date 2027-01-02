@@ -481,6 +481,7 @@ export function aggregateUsageLogs(
   last30Days: UsageWindow;
   allTime: UsageWindow;
   byModel: Array<{ model: string; costUsd: number; totalTokens: number; calls: number }>;
+  autoTiers: Array<{ tier: AutoTier; calls: number }>;
 } {
   const todayStart = startOfUtcDay(now).getTime();
   const last7Start = now.getTime() - 7 * 24 * 60 * 60 * 1000;
@@ -490,6 +491,7 @@ export function aggregateUsageLogs(
   const last30Days = emptyWindow();
   const allTime = emptyWindow();
   const models = new Map<string, { model: string; costUsd: number; totalTokens: number; calls: number }>();
+  const tiers = new Map<AutoTier, number>();
 
   for (const row of rows) {
     const created = row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt);
@@ -498,6 +500,8 @@ export function aggregateUsageLogs(
     if (Number.isFinite(ts) && ts >= last30Start) addToWindow(last30Days, row);
     if (Number.isFinite(ts) && ts >= last7Start) addToWindow(last7Days, row);
     if (Number.isFinite(ts) && ts >= todayStart) addToWindow(today, row);
+
+    if (!Number.isFinite(ts) || ts < last30Start) continue;
 
     const current = models.get(row.model) ?? {
       model: row.model,
@@ -509,6 +513,9 @@ export function aggregateUsageLogs(
     current.totalTokens += asNonNegativeInt(row.totalTokens);
     current.calls += 1;
     models.set(row.model, current);
+
+    const tier = normalizeAutoTier(row.autoTier);
+    if (tier) tiers.set(tier, (tiers.get(tier) ?? 0) + 1);
   }
 
   return {
@@ -517,6 +524,10 @@ export function aggregateUsageLogs(
     last30Days,
     allTime,
     byModel: [...models.values()].sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens),
+    autoTiers: AUTO_TIERS.filter((tier) => (tiers.get(tier) ?? 0) > 0).map((tier) => ({
+      tier,
+      calls: tiers.get(tier) ?? 0,
+    })),
   };
 }
 
