@@ -2,6 +2,7 @@
 
 import { PageBackLink } from "@/components/page-back-link";
 import { formatTokenCount, formatUsd } from "@/lib/usage-format";
+import { Page, Section, Text } from "@/ui/layout";
 
 export type UsageWindowView = {
   costUsd: number;
@@ -31,7 +32,7 @@ export type UsageSummaryView = {
   }>;
 };
 
-function WindowCard({
+function WindowStat({
   label,
   window,
   testId,
@@ -41,15 +42,12 @@ function WindowCard({
   testId: string;
 }) {
   return (
-    <div
-      data-testid={testId}
-      className="flex min-h-11 flex-col gap-1 rounded-2xl bg-[var(--ui-muted)] px-3.5 py-3"
-    >
-      <span className="text-sm text-[var(--ui-muted-foreground)]">{label}</span>
-      <strong className="text-lg font-medium">{formatUsd(window.costUsd)}</strong>
-      <span className="text-sm text-[var(--ui-muted-foreground)]">
+    <div data-testid={testId} className="flex min-h-11 flex-col gap-ui-1 py-ui-2">
+      <Text variant="meta">{label}</Text>
+      <Text variant="section">{formatUsd(window.costUsd)}</Text>
+      <Text variant="meta">
         {formatTokenCount(window.totalTokens)} tokens · {window.calls} calls
-      </span>
+      </Text>
     </div>
   );
 }
@@ -62,71 +60,71 @@ export function UsagePanel({
   loading: boolean;
 }) {
   return (
-    <div
-      data-testid="usage-panel"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)]"
+    <Page
+      testId="usage-panel"
+      header={
+        <div className="hidden px-ui-4 pt-ui-6 md:block">
+          <PageBackLink href="/settings" label="Settings" testId="usage-settings-back" />
+        </div>
+      }
     >
-      <div className="hidden px-5 pt-6 md:block">
-        <PageBackLink href="/settings" label="Settings" testId="usage-settings-back" />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {loading && !summary ? (
-          <p className="py-4 text-sm text-[var(--ui-muted-foreground)]">Loading usage…</p>
-        ) : null}
+      <Text variant="title" className="mb-ui-4">
+        Usage
+      </Text>
+      {loading && !summary ? (
+        <p className="py-ui-4 text-ui-meta text-muted-foreground">Loading usage…</p>
+      ) : null}
 
-        {summary ? (
-          <div className="flex flex-col gap-4 py-2">
-            <section className="grid grid-cols-2 gap-2">
-              <WindowCard label="Today" window={summary.today} testId="usage-today" />
-              <WindowCard label="7 days" window={summary.last7Days} testId="usage-7d" />
-              <WindowCard label="30 days" window={summary.last30Days} testId="usage-30d" />
-              <WindowCard label="All time" window={summary.allTime} testId="usage-all" />
-            </section>
+      {summary ? (
+        <div className="flex flex-col gap-ui-4 py-ui-2">
+          <section className="grid grid-cols-2 gap-ui-2">
+            <WindowStat label="Today" window={summary.today} testId="usage-today" />
+            <WindowStat label="7 days" window={summary.last7Days} testId="usage-7d" />
+            <WindowStat label="30 days" window={summary.last30Days} testId="usage-30d" />
+            <WindowStat label="All time" window={summary.allTime} testId="usage-all" />
+          </section>
 
-            <section className="flex flex-col gap-2">
-              <h2 className="text-sm text-[var(--ui-muted-foreground)]">By model</h2>
-              {summary.byModel.length === 0 ? (
-                <p className="text-sm text-[var(--ui-muted-foreground)]">No model usage yet.</p>
-              ) : (
-                <ul data-testid="usage-by-model" className="flex flex-col gap-2">
-                  {summary.byModel.map((row) => (
-                    <li
-                      key={row.model}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-[var(--ui-muted)] px-3.5 py-3"
-                    >
-                      <span className="min-w-0 truncate">{row.model}</span>
-                      <span className="shrink-0 text-sm text-[var(--ui-muted-foreground)]">
-                        {formatUsd(row.costUsd)} · {formatTokenCount(row.totalTokens)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+          <Section title="By model">
+            {summary.byModel.length === 0 ? (
+              <Text variant="meta">No model usage yet.</Text>
+            ) : (
+              <ul data-testid="usage-by-model" className="flex flex-col">
+                {summary.byModel.map((row) => (
+                  <li
+                    key={row.model}
+                    className="flex min-h-11 items-center justify-between gap-ui-3 py-ui-2"
+                  >
+                    <span className="min-w-0 truncate text-ui-body">{row.model}</span>
+                    <span className="shrink-0 text-ui-meta text-muted-foreground">
+                      {formatUsd(row.costUsd)} · {formatTokenCount(row.totalTokens)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
 
-            {summary.recentTasks.length > 0 ? (
-              <section className="flex flex-col gap-2">
-                <h2 className="text-sm text-[var(--ui-muted-foreground)]">Recent tasks</h2>
-                <ul data-testid="usage-recent-tasks" className="flex flex-col gap-2">
-                  {summary.recentTasks.map((task) => (
-                    <li
-                      key={task.id}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-[var(--ui-muted)] px-3.5 py-3"
-                    >
-                      <span className="min-w-0 truncate">
-                        #{task.refNumber} {task.intention}
-                      </span>
-                      <span className="shrink-0 text-sm text-[var(--ui-muted-foreground)]">
-                        {formatUsd(task.costUsd)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
+          {summary.recentTasks.length > 0 ? (
+            <Section title="Recent tasks">
+              <ul data-testid="usage-recent-tasks" className="flex flex-col">
+                {summary.recentTasks.map((task) => (
+                  <li
+                    key={task.id}
+                    className="flex min-h-11 items-center justify-between gap-ui-3 py-ui-2"
+                  >
+                    <span className="min-w-0 truncate text-ui-body">
+                      #{task.refNumber} {task.intention}
+                    </span>
+                    <span className="shrink-0 text-ui-meta text-muted-foreground">
+                      {formatUsd(task.costUsd)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+        </div>
+      ) : null}
+    </Page>
   );
 }
