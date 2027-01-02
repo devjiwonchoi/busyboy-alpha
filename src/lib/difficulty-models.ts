@@ -36,13 +36,49 @@ const TIER_CRITERIA = {
 } as const;
 
 type DifficultyRater = (prompt: string) => Promise<DifficultyTier>;
+type DifficultyDecision = {
+  answers: { tier: { choice: DifficultyTier } };
+  usage: { inputTokens?: number; outputTokens?: number };
+};
+
+type DifficultyDecisionInvoker = (
+  prompt: string,
+  maxOutputTokens?: number | null,
+) => Promise<DifficultyDecision>;
 
 const raterState = globalThis as unknown as {
   busyboyDifficultyRater?: DifficultyRater;
+  busyboyDifficultyDecision?: DifficultyDecisionInvoker;
 };
 
 export function setDifficultyRaterForTests(rater: DifficultyRater | undefined): void {
   raterState.busyboyDifficultyRater = rater;
+}
+
+async function invokeDifficultyDecision(
+  prompt: string,
+  maxOutputTokens?: number | null,
+): Promise<DifficultyDecision> {
+  const { getGatewayProvider } = await import("./agent/gateway-provider");
+  return experimental_decide({
+    model: getGatewayProvider().decisionModel("vercel/decision"),
+    state: prompt,
+    ...(maxOutputTokens ? { maxOutputTokens } : {}),
+    questions: {
+      tier: {
+        type: "choice",
+        instructions:
+          "Rate how difficult this request is. Choose exactly one tier.",
+        criteria: TIER_CRITERIA,
+      },
+    },
+  }) as Promise<DifficultyDecision>;
+}
+
+export function setDifficultyDecisionInvokerForTests(
+  invoker: DifficultyDecisionInvoker | undefined,
+): void {
+  raterState.busyboyDifficultyDecision = invoker;
 }
 
 export async function getUserDifficultyModels(
@@ -91,51 +127,46 @@ async function rateRequestTier(prompt: string): Promise<DifficultyTier> {
   if (raterState.busyboyDifficultyRater) {
     return raterState.busyboyDifficultyRater(prompt);
   }
-  const { getGatewayProvider } = await import("./agent/gateway-provider");
-  const result = await experimental_decide({
-    model: getGatewayProvider().decisionModel("vercel/decision"),
-    state: prompt,
-    questions: {
-      tier: {
-        type: "choice",
-        instructions:
-          "Rate how difficult this request is. Choose exactly one tier.",
-        criteria: TIER_CRITERIA,
-      },
-    },
-  });
-  const choice = result.answers.tier.choice;
-  const context = getUsageContext();
-  const userId = context?.userId?.trim();
-  if (userId) {
-    try {
-      const meta = extractGatewayCallMeta(result, "vercel/decision");
-      const inputTokens = result.usage.inputTokens ?? 0;
-      const outputTokens = result.usage.outputTokens ?? 0;
-      const costUsd = await extractGatewayCostUsd(
-        result,
-        meta.servedModel,
-        inputTokens,
-        outputTokens,
-      );
-      await recordUsage({
-        userId,
-        taskId: context?.taskId ?? null,
-        role: context?.role ?? "main",
-        model: meta.servedModel,
-        requestedModel: "vercel/decision",
-        generationId: meta.generationId,
-        autoTier: choice,
-        routing: meta.routing,
-        inputTokens,
-        outputTokens,
-        costUsd,
-      });
-    } catch (error) {
-      console.error("[busyboy] Failed to record difficulty rating usage", error);
+  const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
+  const { withOwnerGatewayReservation } = await import("./owner-gateway-budget");
+  await assertSharedCreditForCurrentCall();
+  return withOwnerGatewayReservation(async (maxOutputTokens) => {
+    const result = await (
+      raterState.busyboyDifficultyDecision ?? invokeDifficultyDecision
+    )(prompt, maxOutputTokens);
+    const choice = result.answers.tier.choice;
+    const context = getUsageContext();
+    const userId = context?.userId?.trim();
+    if (userId) {
+      try {
+        const meta = extractGatewayCallMeta(result, "vercel/decision");
+        const inputTokens = result.usage.inputTokens ?? 0;
+        const outputTokens = result.usage.outputTokens ?? 0;
+        const costUsd = await extractGatewayCostUsd(
+          result,
+          meta.servedModel,
+          inputTokens,
+          outputTokens,
+        );
+        await recordUsage({
+          userId,
+          taskId: context?.taskId ?? null,
+          role: context?.role ?? "main",
+          model: meta.servedModel,
+          requestedModel: "vercel/decision",
+          generationId: meta.generationId,
+          autoTier: choice,
+          routing: meta.routing,
+          inputTokens,
+          outputTokens,
+          costUsd,
+        });
+      } catch (error) {
+        console.error("[busyboy] Failed to record difficulty rating usage", error);
+      }
     }
-  }
-  return choice;
+    return choice;
+  }, [{ prompt }]);
 }
 
 export async function resolveDifficultyRoutedModel(input: {

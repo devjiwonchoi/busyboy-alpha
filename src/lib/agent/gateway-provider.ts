@@ -1,7 +1,13 @@
 import "server-only";
 
 import { createGateway, gateway } from "@ai-sdk/gateway";
-import { generateText, Output, type ModelMessage, type UserContent } from "ai";
+import {
+  generateText,
+  Output,
+  type LanguageModel,
+  type ModelMessage,
+  type UserContent,
+} from "ai";
 import { recordGenerateTextUsage } from "../usage";
 import {
   resolveGatewayAuth,
@@ -37,10 +43,51 @@ export { resolveGatewayAuth };
 
 export function getGatewayProvider(oidcToken?: string) {
   const auth = resolveGatewayAuth(oidcToken);
-  if (auth.apiKey && (auth.source === "user" || auth.source === "oidc")) {
+  if (
+    auth.apiKey &&
+    (auth.source === "user" || auth.source === "owner" || auth.source === "oidc")
+  ) {
     return createGateway({ apiKey: auth.apiKey });
   }
   return gateway;
+}
+
+function createLazyGatewayLanguageModel(modelId: string, oidcToken?: string): LanguageModel {
+  let loaded: Record<string, unknown> | null = null;
+  const load = async () => {
+    const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
+    await prepareOwnerGatewayFunding();
+    loaded = getGatewayProvider(oidcToken)(modelId) as unknown as Record<string, unknown>;
+    return loaded;
+  };
+  const invoke = async (method: "doGenerate" | "doStream", args: unknown[]) => {
+    const model = await load();
+    const fn = model[method];
+    if (typeof fn !== "function") {
+      throw new Error(`Gateway model ${modelId} cannot run ${method}`);
+    }
+    return fn.apply(model, args);
+  };
+  return new Proxy(
+    {
+      specificationVersion: "v4" as const,
+      provider: "gateway",
+      modelId,
+      supportedUrls: {},
+      doGenerate: (options: unknown) => invoke("doGenerate", [options]),
+      doStream: (options: unknown) => invoke("doStream", [options]),
+    },
+    {
+      get(target, prop, receiver) {
+        if (prop in target) return Reflect.get(target, prop, receiver);
+        if (typeof prop === "string" && loaded && prop in loaded) {
+          const value = loaded[prop];
+          return typeof value === "function" ? value.bind(loaded) : value;
+        }
+        return undefined;
+      },
+    },
+  ) as unknown as LanguageModel;
 }
 
 function readChunkGenerationId(chunk: unknown): string | null {
@@ -65,6 +112,7 @@ export function wrapGatewayStreamResult(
     taskId: string | null;
     role: "main" | "worker" | "sandbox";
   } | null,
+  reservationId?: string | null,
 ): unknown {
   if (!result || typeof result !== "object") return result;
   const stream = (result as { stream?: unknown }).stream;
@@ -83,29 +131,34 @@ export function wrapGatewayStreamResult(
   const finishRecording = async (chunk?: unknown) => {
     if (recorded) return;
     recorded = true;
-    const { recordGatewayCallFailure, recordGatewayGenerationId, recordGatewayModelCall } =
-      await import("../usage");
-    if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "finish") {
-      await recordGatewayModelCall(
-        {
-          usage: (chunk as { usage?: unknown }).usage,
-          providerMetadata: (chunk as { providerMetadata?: unknown }).providerMetadata,
-        },
-        modelId,
-        attribution ?? undefined,
-      );
-      return;
-    }
-    if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "error") {
-      await recordGatewayCallFailure(
-        (chunk as { error?: unknown }).error,
-        modelId,
-        attribution ?? undefined,
-      );
-      return;
-    }
-    if (generationId) {
-      await recordGatewayGenerationId(generationId, modelId, attribution ?? undefined);
+    try {
+      const { recordGatewayCallFailure, recordGatewayGenerationId, recordGatewayModelCall } =
+        await import("../usage");
+      if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "finish") {
+        await recordGatewayModelCall(
+          {
+            usage: (chunk as { usage?: unknown }).usage,
+            providerMetadata: (chunk as { providerMetadata?: unknown }).providerMetadata,
+          },
+          modelId,
+          attribution ?? undefined,
+        );
+        return;
+      }
+      if (chunk && typeof chunk === "object" && (chunk as { type?: unknown }).type === "error") {
+        await recordGatewayCallFailure(
+          (chunk as { error?: unknown }).error,
+          modelId,
+          attribution ?? undefined,
+        );
+        return;
+      }
+      if (generationId) {
+        await recordGatewayGenerationId(generationId, modelId, attribution ?? undefined);
+      }
+    } finally {
+      const { releaseOwnerGatewayReservation } = await import("../owner-gateway-budget");
+      await releaseOwnerGatewayReservation(reservationId);
     }
   };
 
@@ -141,7 +194,7 @@ export function wrapGatewayStreamResult(
   return { ...(result as object), stream: wrapped };
 }
 
-function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
+export function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
   if (!model || typeof model !== "object") return model;
   return new Proxy(model as object, {
     get(target, prop, receiver) {
@@ -149,9 +202,22 @@ function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
       if (prop === "doGenerate" && typeof value === "function") {
         return async (...args: unknown[]) => {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+          const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
+          const {
+            applyOwnerGatewayCallPlan,
+            planOwnerGatewayCall,
+            releaseOwnerGatewayReservation,
+            reserveOwnerGatewayBudgetForCurrentCall,
+          } = await import("../owner-gateway-budget");
+          await prepareOwnerGatewayFunding();
           await assertSharedCreditForCurrentCall();
+          const plan = await planOwnerGatewayCall(args);
+          const reservationId = plan
+            ? await reserveOwnerGatewayBudgetForCurrentCall(plan.reservationUsd)
+            : null;
+          const callArgs = applyOwnerGatewayCallPlan(args, plan);
           try {
-            const result = await value.apply(target, args);
+            const result = await value.apply(target, callArgs);
             const { captureGatewayUsageAttribution, recordGatewayModelCall } =
               await import("../usage");
             await recordGatewayModelCall(
@@ -169,21 +235,41 @@ function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
               (await captureGatewayUsageAttribution()) ?? undefined,
             );
             throw error;
+          } finally {
+            await releaseOwnerGatewayReservation(reservationId);
           }
         };
       }
       if (prop === "doStream" && typeof value === "function") {
         return async (...args: unknown[]) => {
           const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+          const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
+          const {
+            applyOwnerGatewayCallPlan,
+            planOwnerGatewayCall,
+            releaseOwnerGatewayReservation,
+            reserveOwnerGatewayBudgetForCurrentCall,
+          } = await import("../owner-gateway-budget");
+          await prepareOwnerGatewayFunding();
           await assertSharedCreditForCurrentCall();
+          const plan = await planOwnerGatewayCall(args);
+          const reservationId = plan
+            ? await reserveOwnerGatewayBudgetForCurrentCall(plan.reservationUsd)
+            : null;
+          const callArgs = applyOwnerGatewayCallPlan(args, plan);
           try {
-            const result = await value.apply(target, args);
+            const result = await value.apply(target, callArgs);
             const { captureGatewayUsageAttribution } = await import("../usage");
-            return wrapGatewayStreamResult(
+            const wrapped = wrapGatewayStreamResult(
               result,
               modelId,
               await captureGatewayUsageAttribution(),
+              reservationId,
             );
+            if (wrapped === result) {
+              await releaseOwnerGatewayReservation(reservationId);
+            }
+            return wrapped;
           } catch (error) {
             const { captureGatewayUsageAttribution, recordGatewayCallFailure } =
               await import("../usage");
@@ -192,6 +278,7 @@ function wrapModelWithSharedCreditCap<T>(model: T, modelId: string): T {
               modelId,
               (await captureGatewayUsageAttribution()) ?? undefined,
             );
+            await releaseOwnerGatewayReservation(reservationId);
             throw error;
           }
         };
@@ -231,8 +318,10 @@ function wrapModelWithSharedRestrictedFallback<T>(
             );
             markSharedModelFallback(notice);
             noteResolvedProviderModel(notice.toModel);
+            const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
+            await prepareOwnerGatewayFunding();
             const fallback = wrapModelWithSharedCreditCap(
-              getGatewayProvider(oidcToken)(sharedCreditModel()),
+              createLazyGatewayLanguageModel(sharedCreditModel(), oidcToken),
               sharedCreditModel(),
             );
             const fallbackFn = (fallback as Record<string, unknown>)[prop as string];
@@ -267,6 +356,8 @@ function wrapModelWithDifficultyRouting<T>(
         return async (...args: unknown[]) => {
           const { promptTextFromModelCall, resolveDifficultyRoutedModel } =
             await import("../difficulty-models");
+          const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+          await assertSharedCreditForCurrentCall();
           const routed = await resolveDifficultyRoutedModel({
             requestedModel: modelId,
             prompt: promptTextFromModelCall(args[0]),
@@ -276,7 +367,7 @@ function wrapModelWithDifficultyRouting<T>(
           }
           noteResolvedProviderModel(routed.model);
           const next = wrapModelWithSharedCreditCap(
-            getGatewayProvider(oidcToken)(routed.model),
+            createLazyGatewayLanguageModel(routed.model, oidcToken),
             routed.model,
           );
           const nextFn = (next as Record<string, unknown>)[prop as string];
@@ -294,7 +385,7 @@ function wrapModelWithDifficultyRouting<T>(
 export function getGatewayModel(oidcToken?: string, modelId?: string) {
   const resolvedModel = resolveGatewayModelId(oidcToken, modelId);
   const model = wrapModelWithSharedCreditCap(
-    getGatewayProvider(oidcToken)(resolvedModel),
+    createLazyGatewayLanguageModel(resolvedModel, oidcToken),
     resolvedModel,
   );
   const routed = wrapModelWithDifficultyRouting(model, resolvedModel, oidcToken);

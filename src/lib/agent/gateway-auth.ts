@@ -2,6 +2,7 @@ import "server-only";
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getCapturedUserGatewayApiKey } from "../ai-gateway-key";
+import { getCachedOwnerGatewayApiKey } from "../owner-gateway-funding";
 
 const OIDC_HEADER = "x-vercel-oidc-token";
 
@@ -53,7 +54,7 @@ export function runWithCapturedGatewayAuth<T>(
 }
 
 export type GatewayAuthResolution = {
-  source: "user" | "env" | "oidc" | "default";
+  source: "user" | "owner" | "env" | "oidc" | "default";
   apiKey?: string;
 };
 
@@ -61,6 +62,11 @@ export function resolveGatewayAuth(oidcToken?: string): GatewayAuthResolution {
   const userKey = getCapturedUserGatewayApiKey();
   if (userKey) {
     return { source: "user", apiKey: userKey };
+  }
+
+  const ownerKey = getCachedOwnerGatewayApiKey();
+  if (ownerKey) {
+    return { source: "owner", apiKey: ownerKey };
   }
 
   const apiKey = process.env.AI_GATEWAY_API_KEY?.trim();
