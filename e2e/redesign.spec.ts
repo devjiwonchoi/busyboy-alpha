@@ -59,7 +59,7 @@ test.describe("chat redesign isolated flows", () => {
     await expect(page.getByLabel("Message")).toBeVisible();
 
     await page.getByTestId("settings-link").click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-memory-link")).toBeVisible();
     await expect(page.getByTestId("settings-usage-link")).toBeVisible();

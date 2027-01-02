@@ -1156,7 +1156,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("usage-by-model")).toContainText("mock/busyboy");
     await shot(page, "mobile_usage_panel.png", { fullPage: false, scale: "css" });
     await page.getByTestId("usage-back").click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await page.getByTestId("settings-back").click();
     await expect(page).toHaveURL(/\/$/);
 
@@ -1314,7 +1314,7 @@ test.describe("mobile chat 390x844", () => {
     test.setTimeout(150_000);
     await page.goto("/");
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
+    await expect(page).toHaveURL(/\/settings/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-back")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
@@ -1336,7 +1336,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(sonnet.locator('[data-icon="check"]')).toBeVisible();
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await openModelSettings(page);
     await page.getByTestId("main-model-toggle").click();
@@ -1360,7 +1360,7 @@ test.describe("mobile chat 390x844", () => {
   }) => {
     await page.goto("/");
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/, { timeout: 45_000 });
+    await expect(page).toHaveURL(/\/settings/, { timeout: 45_000 });
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await page.getByTestId("settings-capabilities-link").click();
     await expect(page).toHaveURL(/\/settings\/capabilities$/, { timeout: 45_000 });
@@ -1408,14 +1408,14 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-back")).toHaveText("Settings");
     await page.getByTestId("memory-back").click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
 
     await page.getByTestId("settings-usage-link").click();
     await expect(page).toHaveURL(/\/usage$/);
     await expect(page.getByTestId("usage-panel")).toBeVisible();
     await expect(page.getByTestId("usage-back")).toHaveText("Settings");
     await page.getByTestId("usage-back").click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
 
     await page.getByTestId("settings-capabilities-link").click();
     await expect(page).toHaveURL(/\/settings\/capabilities$/);

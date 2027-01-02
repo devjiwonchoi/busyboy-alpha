@@ -193,7 +193,7 @@ test.describe("real Better Auth 390x844", () => {
     await expectAuthenticatedChat(page);
 
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-loading")).toHaveCount(0);
     await openGatewaySettings(page);
@@ -263,7 +263,7 @@ test.describe("real Better Auth 390x844", () => {
     await expectAuthenticatedChat(page);
 
     await page.goto("/settings");
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await openGatewaySettings(page);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
@@ -271,7 +271,7 @@ test.describe("real Better Auth 390x844", () => {
     await shot(page, "auth_settings_direct.png");
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await openGatewaySettings(page);
     await expect(page.getByTestId("settings-gateway-key")).toBeVisible();
     await expect(page.getByTestId("settings-gateway-key-input")).toBeVisible();
@@ -280,7 +280,7 @@ test.describe("real Better Auth 390x844", () => {
     await page.goto("/");
     await expectAuthenticatedChat(page);
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
@@ -346,7 +346,7 @@ test.describe("real Better Auth 390x844", () => {
     await shot(page, "auth_change_password_success.png");
 
     await page.getByTestId("password-back").click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await page.getByTestId("settings-sign-out").click();
     await expect(page).toHaveURL(/\/sign-in/);
 

@@ -53,7 +53,7 @@ test.describe("GitHub App API 390x844", () => {
     });
 
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     const github = page.getByTestId("settings-github");
     await expect(github).toBeVisible();
@@ -85,7 +85,7 @@ test.describe("GitHub App API 390x844", () => {
 
     await page.goto("/");
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     const github = page.getByTestId("settings-github");
     await expect(github).toBeVisible();

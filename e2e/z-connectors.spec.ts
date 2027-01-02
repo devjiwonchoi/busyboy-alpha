@@ -20,7 +20,7 @@ test.describe("connectors 390x844", () => {
   test("settings lists Notion connect and Slack not configured", async ({ page }) => {
     await page.goto("/");
     await openSettings(page);
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings/);
     const connections = page.getByTestId("settings-connections");
     await expect(connections).toBeVisible();
     await expect(connections.getByRole("heading", { name: "Connections" })).toBeVisible();

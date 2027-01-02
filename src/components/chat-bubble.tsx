@@ -90,25 +90,27 @@ export function ChatBubble({
       >
         {quote ? <ReplyQuoteBlock quote={quote} /> : null}
         {children}
+        <button
+          type="button"
+          data-testid="message-reply"
+          aria-label="Reply"
+          title="Reply"
+          className={`absolute top-1/2 flex h-tap w-tap -translate-y-1/2 items-center justify-center rounded-ui-lg bg-background text-foreground ${
+            align === "end" ? "right-full mr-1" : "left-full ml-1"
+          } ${
+            actionsOpen
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+          }`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setActionsOpen(false);
+            onReply();
+          }}
+        >
+          <Icon name="arrow-bend-up-left" size={20} />
+        </button>
       </div>
-      <button
-        type="button"
-        data-testid="message-reply"
-        aria-label="Reply"
-        title="Reply"
-        className={`flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg bg-background text-foreground ${
-          actionsOpen
-            ? "opacity-100"
-            : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-        }`}
-        onClick={(event) => {
-          event.stopPropagation();
-          setActionsOpen(false);
-          onReply();
-        }}
-      >
-        <Icon name="arrow-bend-up-left" size={20} />
-      </button>
     </div>
   );
 }
