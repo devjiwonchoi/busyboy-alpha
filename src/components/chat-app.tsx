@@ -446,9 +446,7 @@ export function ChatApp({
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
       if (!messageRes.ok) {
-        setMessagesError("Could not load chat. Try again.");
-        setMessagesReady(true);
-        return;
+        return false;
       }
       const data = (await messageRes.json()) as {
         messages: ChatMessage[];
@@ -471,9 +469,10 @@ export function ChatApp({
       );
       setMessagesError(null);
       setMessagesReady(true);
-    } catch (error) {
-      setMessagesError(friendlyClientError(error, "Could not load chat."));
-      setMessagesReady(true);
+      return true;
+    } catch {
+      // Keep the current chat when a later refresh fails, including offline reconnect.
+      return false;
     }
   }, [headers, setDecidedMessages, setMessages]);
 
@@ -1854,7 +1853,12 @@ export function ChatApp({
                     onClick={() => {
                       setMessagesReady(false);
                       setMessagesError(null);
-                      void refreshMessages();
+                      void refreshMessages().then((ok) => {
+                        if (!ok) {
+                          setMessagesError("Could not load chat. Try again.");
+                          setMessagesReady(true);
+                        }
+                      });
                     }}
                   >
                     Retry
