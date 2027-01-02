@@ -135,16 +135,17 @@ export async function GET(request: Request) {
 
         // First bytes must leave before DB work so EventSource opens immediately.
         safeEnqueue(`retry: 800\n: connected\n\n${ssePaddingComment()}`);
+        safeEnqueue(`event: heartbeat\ndata: {}\n\n`);
         lifetime = setTimeout(() => {
           safeEnqueue(`: reconnect\n\n`);
           stop();
         }, SSE_CLOSE_BEFORE_MS);
+        heartbeat = setInterval(() => {
+          safeEnqueue(`event: heartbeat\ndata: {}\n\n`);
+        }, SSE_HEARTBEAT_MS);
 
         await flush();
         if (closed) return;
-        heartbeat = setInterval(() => {
-          safeEnqueue(`: ping\n\n`);
-        }, SSE_HEARTBEAT_MS);
         schedulePoll();
       },
       cancel() {

@@ -7,9 +7,11 @@ export const SSE_MAX_DURATION_S = 300;
 export const SSE_CLOSE_BEFORE_MS = 270_000;
 export const SSE_PADDING_BYTES = 2_048;
 export const CLIENT_FALLBACK_POLL_MS = 15_000;
-export const CLIENT_OPEN_TURN_POLL_MS = 1_000;
+export const CLIENT_OPEN_TURN_POLL_MS = 5_000;
+export const CLIENT_SSE_STALE_MS = 40_000;
 export const DETAIL_WATCH_POLL_MS = 2_000;
 export const EVENT_SOURCE_OPEN = 1;
+export const SSE_HEARTBEAT_EVENT = "heartbeat";
 
 /** SSE comment padding so proxies and Safari flush the first bytes. */
 export function ssePaddingComment(bytes = SSE_PADDING_BYTES): string {
@@ -23,12 +25,21 @@ export function clientSseNeedsFallback(
   return readyState !== EVENT_SOURCE_OPEN;
 }
 
-/** Catch up over HTTP only while SSE is down; healthy streams deliver events. */
+/** Catch up over HTTP during an open turn, including while SSE stays OPEN. */
 export function clientOpenTurnNeedsCatchUp(
-  readyState: number | null | undefined,
+  _readyState: number | null | undefined,
   hasOpenTurn: boolean,
 ): boolean {
-  return hasOpenTurn && clientSseNeedsFallback(readyState);
+  return hasOpenTurn;
+}
+
+/** True when an OPEN stream has delivered nothing for the stale window. */
+export function clientSseIsStale(
+  lastEventAt: number,
+  now: number,
+  staleMs = CLIENT_SSE_STALE_MS,
+): boolean {
+  return now - lastEventAt >= staleMs;
 }
 
 export function ssePollDelayMs(idleForMs: number): number {

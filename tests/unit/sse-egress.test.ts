@@ -106,6 +106,35 @@ describe("SSE egress regressions", () => {
     expect(response.headers.get("Cache-Control")).toContain("no-transform");
   });
 
+  it("sends the heartbeat as a named event the client can observe", async () => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    const response = await getEvents(
+      authedRequest("http://localhost/api/events?lastEventId=0", {
+        signal: abort.signal,
+      }),
+    );
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const pump = (async () => {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        if (chunk.value) text += decoder.decode(chunk.value, { stream: true });
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    abort.abort();
+    await reader.cancel().catch(() => undefined);
+    await pump.catch(() => undefined);
+
+    expect(text).toContain("event: heartbeat");
+    expect(text).not.toContain(": ping");
+  });
+
   it("opens the SSE stream with an immediate comment before the first heartbeat", async () => {
     const db = createScopedDb("tester");
     const latestSeq = await db.maxUserStreamSeq();

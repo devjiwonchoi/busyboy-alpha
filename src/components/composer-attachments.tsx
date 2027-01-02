@@ -21,7 +21,7 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@/lib/attachments/limits";
 import type { ComposerAttachment } from "@/lib/attachments/client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export function ComposerSendButton({
   disabled,
@@ -58,6 +58,8 @@ export function ComposerAttachments({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const recoveredRef = useRef(false);
+  const capturedFilesRef = useRef<File[]>([]);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [seenItemCount, setSeenItemCount] = useState(items.length);
   if (items.length !== seenItemCount) {
@@ -67,13 +69,22 @@ export function ComposerAttachments({
   const visibleFiles =
     items.length > 0 ? items.map((item) => item.file) : pendingFiles;
 
-  useEffect(() => {
-    const input = rootRef.current?.querySelector('input[type="file"]');
+  const captureNativeFiles = (node: HTMLElement | null) => {
+    if (!node || recoveredRef.current) return;
+    const input = node.parentElement?.querySelector('input[type="file"]');
     if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
-    const recovered = Array.from(input.files);
+    capturedFilesRef.current = Array.from(input.files);
+  };
+
+  useLayoutEffect(() => {
+    if (recoveredRef.current) return;
+    const recovered = capturedFilesRef.current;
+    if (recovered.length === 0) return;
+    recoveredRef.current = true;
     setPendingFiles(recovered);
     onAdd(recovered);
-    // Recover files chosen before hydration. Run once after mount.
+    // Recover files chosen before hydration. FileInput clears the native
+    // input when it binds, so the snapshot has to happen in the earlier ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -88,6 +99,7 @@ export function ComposerAttachments({
 
   return (
     <div ref={rootRef} className="w-full">
+      <span hidden ref={captureNativeFiles} />
       <FileInput
         multiple
         className="w-full max-w-none"

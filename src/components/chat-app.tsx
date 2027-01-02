@@ -90,7 +90,9 @@ import { mergeLoadedMessages } from "@/lib/chat-messages";
 import {
   CLIENT_FALLBACK_POLL_MS,
   CLIENT_OPEN_TURN_POLL_MS,
+  SSE_HEARTBEAT_EVENT,
   clientOpenTurnNeedsCatchUp,
+  clientSseIsStale,
   clientSseNeedsFallback,
   sseStartSeq,
 } from "@/lib/sse-poll";
@@ -672,6 +674,10 @@ export function ChatApp({
     let source: EventSource | null = null;
     let stopped = false;
     let retry: number | undefined;
+    let lastSseAt = Date.now();
+    const markSseAlive = () => {
+      lastSseAt = Date.now();
+    };
 
     const mergeIncomingMessage = (data: ChatMessage) => {
       setMessages((current) => {
@@ -728,7 +734,9 @@ export function ChatApp({
       const startSeq = lastSeq.current;
       const url = `/api/events?lastEventId=${startSeq}`;
       source = new EventSource(url);
+      source.addEventListener(SSE_HEARTBEAT_EVENT, markSseAlive);
       source.addEventListener("message", (event) => {
+        markSseAlive();
         const data = JSON.parse((event as MessageEvent).data) as ChatMessage;
         lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || data.seq || 0));
         mergeIncomingMessage(data);
@@ -744,6 +752,7 @@ export function ChatApp({
         if (data.taskId) void refreshLiveTaskRef.current(data.taskId);
       });
       source.addEventListener("task_event", (event) => {
+        markSseAlive();
         lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || 0));
         try {
           const payload = JSON.parse((event as MessageEvent).data) as {
@@ -775,6 +784,7 @@ export function ChatApp({
         }
       });
       source.onopen = () => {
+        markSseAlive();
         setStreamReady(true);
         catchUpMessages();
       };
@@ -816,6 +826,18 @@ export function ChatApp({
     }, CLIENT_FALLBACK_POLL_MS);
     const openTurnPoll = window.setInterval(() => {
       if (stopped || document.hidden) return;
+      if (
+        source &&
+        source.readyState === EventSource.OPEN &&
+        clientSseIsStale(lastSseAt, Date.now())
+      ) {
+        source.close();
+        source = null;
+        setStreamReady(false);
+        connect();
+        catchUpMessages();
+        return;
+      }
       if (
         !clientOpenTurnNeedsCatchUp(
           source?.readyState,

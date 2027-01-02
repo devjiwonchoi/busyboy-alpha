@@ -4,9 +4,12 @@ import {
   SSE_CLOSE_BEFORE_MS,
   SSE_IDLE_AFTER_MS,
   SSE_IDLE_POLL_MS,
+  CLIENT_OPEN_TURN_POLL_MS,
+  CLIENT_SSE_STALE_MS,
   SSE_MAX_DURATION_S,
   SSE_PADDING_BYTES,
   clientOpenTurnNeedsCatchUp,
+  clientSseIsStale,
   clientSseNeedsFallback,
   messagesThroughSeq,
   ssePaddingComment,
@@ -34,10 +37,17 @@ describe("sse poll helpers", () => {
     expect(clientSseNeedsFallback(null)).toBe(true);
   });
 
-  it("does not catch up an open turn while SSE is healthy", () => {
-    expect(clientOpenTurnNeedsCatchUp(1, true)).toBe(false);
+  it("keeps a 5s open-turn catch-up even while SSE is healthy", () => {
+    expect(CLIENT_OPEN_TURN_POLL_MS).toBe(5_000);
+    expect(clientOpenTurnNeedsCatchUp(1, true)).toBe(true);
     expect(clientOpenTurnNeedsCatchUp(0, true)).toBe(true);
     expect(clientOpenTurnNeedsCatchUp(1, false)).toBe(false);
+  });
+
+  it("treats an OPEN stream as stale after 40s without an event", () => {
+    expect(CLIENT_SSE_STALE_MS).toBe(40_000);
+    expect(clientSseIsStale(1_000, 40_999)).toBe(false);
+    expect(clientSseIsStale(1_000, 41_000)).toBe(true);
   });
 
   it("closes SSE before the 300s function timeout and pads the first flush", () => {
