@@ -13,7 +13,9 @@ export {
 } from "./route";
 export {
   ensureCloudRunner,
+  isTaskStoppedError,
   runLeasedTaskStep,
+  TaskStoppedError,
   withTaskLease,
 } from "./execute-step";
 export type {
