@@ -1685,11 +1685,11 @@ export function ChatApp({
           <main
             ref={streamRef}
             data-testid="chat-stream"
-            className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 py-4 md:px-8"
+            className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto py-4"
           >
             <div
               ref={streamContentRef}
-              className="mx-auto mt-auto flex w-full max-w-ui-page flex-col gap-4"
+              className="column mt-auto flex w-full flex-col gap-4"
             >
               {!messagesReady ? (
                 <div
@@ -1834,6 +1834,8 @@ export function ChatApp({
                   onNeedsYouAction={() => void retryTask(selectedTask.id, true)}
                   onApprove={() => void confirm(selectedTask.id, "approve")}
                   onEdit={() => void confirm(selectedTask.id, "edit")}
+                  onCancel={() => void cancelSelectedTask(selectedTask.id)}
+                  onDelete={() => void deleteSelectedTask(selectedTask.id)}
                   retrying={retryingTaskId === selectedTask.id}
                 />
               ) : (
@@ -2023,7 +2025,7 @@ export function ChatApp({
               backTestId="task-tasks-back"
             />
             {detailError && detailSettledFor === route.taskRouteId ? (
-              <div className="flex flex-col items-start gap-2 px-4 py-3">
+              <div className="column flex flex-col items-start gap-2 py-3">
                 <FormError data-testid="task-load-error">{detailError}</FormError>
                 <button
                   type="button"
@@ -2040,7 +2042,7 @@ export function ChatApp({
                 </button>
               </div>
             ) : (
-              <p className="px-4 py-3 text-ui-body text-muted-foreground">
+              <p className="column py-3 text-ui-body text-muted-foreground">
                 {detailSettledFor === route.taskRouteId
                   ? "Task not found."
                   : "Loading task…"}
@@ -2051,7 +2053,7 @@ export function ChatApp({
 
         {view === "project" ? (
           <form
-            className="mx-auto mt-auto flex w-full max-w-ui-page shrink-0 flex-col gap-2 px-4 pt-2 pb-3 md:px-8"
+            className="column mt-auto flex w-full shrink-0 flex-col gap-2 pt-2 pb-3"
             onSubmit={(event) => {
               event.preventDefault();
               const text = projectDraft.trim();
@@ -2120,7 +2122,7 @@ export function ChatApp({
 
         {view === "chat" ? (
           <form
-            className="mx-auto mt-auto flex w-full max-w-ui-page shrink-0 flex-col gap-2 px-4 pt-2 pb-1 md:px-8"
+            className="column mt-auto flex w-full shrink-0 flex-col gap-2 pt-2 pb-1"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
@@ -2156,7 +2158,7 @@ export function ChatApp({
             </ComposerAttachments>
           </form>
         ) : decisionError ? (
-          <div className="mx-auto w-full max-w-ui-page px-4">
+          <div className="column w-full">
             <FormError>{decisionError}</FormError>
           </div>
         ) : null}

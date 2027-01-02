@@ -69,7 +69,7 @@ export function PinnedNeedsYouStrip({
   return (
     <div
       data-testid="pinned-needs-you-strip"
-      className="mx-auto w-full max-w-ui-page shrink-0 px-4 md:px-8"
+      className="column w-full shrink-0"
     >
       {single ? (
         <div className="flex min-h-tap w-full items-center gap-1 rounded-ui-lg bg-muted pr-1">
@@ -112,7 +112,7 @@ export function PinnedNeedsYouStrip({
           <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
           <DialogContent
             data-testid="pinned-needs-you-sheet"
-            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-ui-page flex-col gap-3 rounded-t-ui-lg border border-border bg-background px-4 pb-safe pt-3 text-foreground shadow-lg"
+            className="column fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full flex-col gap-3 rounded-t-ui-lg bg-background pb-safe pt-3 text-foreground shadow-lg"
           >
             <div className="mx-auto h-1 w-8 rounded-ui-lg bg-border" />
             <div className="flex items-center justify-between gap-3">

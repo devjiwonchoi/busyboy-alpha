@@ -186,6 +186,48 @@ export function TaskDetail({
         backHref="/tasks"
         backLabel="Tasks"
         backTestId="task-tasks-back"
+        action={
+          onCancel || onDelete ? (
+            <Menu
+              onAction={(value) => {
+                if (value === "cancel") onCancel?.();
+                if (value === "delete") setConfirmDelete(true);
+              }}
+            >
+              <MenuTrigger
+                data-testid="task-detail-overflow"
+                aria-label="Task actions"
+                className="page-header-action"
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="4" cy="10" r="1.8" fill="currentColor" />
+                  <circle cx="10" cy="10" r="1.8" fill="currentColor" />
+                  <circle cx="16" cy="10" r="1.8" fill="currentColor" />
+                </svg>
+              </MenuTrigger>
+              <MenuContent className="z-50 rounded-ui-lg bg-background p-1 text-foreground shadow-lg">
+                {onCancel && status !== "canceled" && status !== "done" ? (
+                  <MenuItem
+                    value="cancel"
+                    data-testid="task-detail-cancel"
+                    className="flex min-h-tap cursor-pointer items-center rounded-ui-lg px-3 text-ui-body"
+                  >
+                    Cancel
+                  </MenuItem>
+                ) : null}
+                {onDelete ? (
+                  <MenuItem
+                    value="delete"
+                    data-testid="task-detail-delete"
+                    className="flex min-h-tap cursor-pointer items-center rounded-ui-lg px-3 text-ui-body text-destructive"
+                  >
+                    Delete
+                  </MenuItem>
+                ) : null}
+              </MenuContent>
+            </Menu>
+          ) : null
+        }
       />
       <div className="sr-only">
         <StatusPill status={status} />
@@ -205,52 +247,9 @@ export function TaskDetail({
           ) : null}
 
           <header className="flex flex-col gap-4">
-            <div className="flex items-start gap-2">
-              <h1 data-testid="task-detail-title" className="sr-only">
-                {title}
-              </h1>
-              {onCancel || onDelete ? (
-                <Menu
-                  onAction={(value) => {
-                    if (value === "cancel") onCancel?.();
-                    if (value === "delete") setConfirmDelete(true);
-                  }}
-                >
-                  <MenuTrigger
-                    data-testid="task-detail-overflow"
-                    aria-label="Task actions"
-                    className="inline-flex h-tap w-tap shrink-0 cursor-pointer items-center justify-center rounded-ui-lg text-foreground"
-                    style={{ minHeight: 44, minWidth: 44 }}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                      <circle cx="4" cy="10" r="1.8" fill="currentColor" />
-                      <circle cx="10" cy="10" r="1.8" fill="currentColor" />
-                      <circle cx="16" cy="10" r="1.8" fill="currentColor" />
-                    </svg>
-                  </MenuTrigger>
-                  <MenuContent className="z-50 rounded-ui-lg bg-background p-1 text-foreground shadow-lg">
-                    {onCancel && status !== "canceled" && status !== "done" ? (
-                      <MenuItem
-                        value="cancel"
-                        data-testid="task-detail-cancel"
-                        className="flex min-h-tap cursor-pointer items-center rounded-ui-lg px-3 text-ui-body"
-                      >
-                        Cancel
-                      </MenuItem>
-                    ) : null}
-                    {onDelete ? (
-                      <MenuItem
-                        value="delete"
-                        data-testid="task-detail-delete"
-                        className="flex min-h-tap cursor-pointer items-center rounded-ui-lg px-3 text-ui-body text-destructive"
-                      >
-                        Delete
-                      </MenuItem>
-                    ) : null}
-                  </MenuContent>
-                </Menu>
-              ) : null}
-            </div>
+            <h1 data-testid="task-detail-title" className="sr-only">
+              {title}
+            </h1>
             {failed && failureText ? (
               <p className="text-ui-body leading-ui-body text-foreground">
                 {failureText}
@@ -276,7 +275,7 @@ export function TaskDetail({
             <ol
               data-testid="task-loop-stepper"
               aria-label="Progress"
-              className="flex w-full gap-3 overflow-x-auto"
+              className="grid w-full min-w-0 grid-cols-11"
             >
               {LOOP_LABELS.map((label, index) => {
                 const complete = status === "done" || index < lifecycle;
@@ -298,24 +297,23 @@ export function TaskDetail({
                   <li
                     key={label}
                     aria-current={current ? "step" : undefined}
-                    className={`relative flex min-w-header flex-col items-center gap-2 ${
+                    title={label}
+                    className={`relative flex min-w-0 flex-col items-center ${
                       current
                         ? failed
-                          ? "font-ui-strong text-destructive"
+                          ? "text-destructive"
                           : stalled
-                            ? "font-ui-strong text-warning"
-                            : "font-ui-strong text-foreground"
+                            ? "text-warning"
+                            : "text-foreground"
                         : "text-muted-foreground"
                     }`}
                   >
                     <StatusIcon kind={kind} size={18} />
-                    <span className="whitespace-nowrap text-ui-meta leading-ui-meta md:text-ui-body">
-                      {label}
-                    </span>
+                    <span className="sr-only">{label}</span>
                     {index < LOOP_LABELS.length - 1 ? (
                       <span
                         aria-hidden
-                        className={`absolute left-1/2 right-0 top-2 ml-3 h-px ${
+                        className={`absolute left-1/2 top-2 h-px w-full ${
                           complete
                             ? "bg-success/45"
                             : "bg-border"
@@ -326,7 +324,10 @@ export function TaskDetail({
                 );
               })}
             </ol>
-            <p data-testid="task-loop-phase" className="sr-only">
+            <p
+              data-testid="task-loop-phase"
+              className="pt-2 text-center text-ui-body font-ui-strong text-foreground"
+            >
               {LOOP_LABELS[lifecycle]}
             </p>
             {task.headBranch ? (

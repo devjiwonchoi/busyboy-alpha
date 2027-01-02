@@ -77,10 +77,10 @@ export function ChatBubble({
         data-testid={testId}
         className={`relative ${
           align === "end"
-            ? `max-w-ui-bubble-user rounded-ui-lg bg-muted px-4 py-2 text-ui-body leading-ui-body text-foreground ${
+            ? `max-w-ui-bubble-user rounded-ui-lg rounded-br-ui bg-primary px-4 py-2 text-ui-body leading-ui-body text-primary-foreground ${
                 pending ? "opacity-80" : ""
               }`
-            : "max-w-ui-bubble rounded-ui-lg rounded-bl-ui border border-border bg-muted px-4 py-2 text-ui-body leading-ui-body text-foreground"
+            : "max-w-ui-bubble rounded-ui-lg rounded-bl-ui bg-muted px-4 py-2 text-ui-body leading-ui-body text-foreground"
         }`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

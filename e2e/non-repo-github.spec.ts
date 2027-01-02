@@ -108,8 +108,8 @@ test.describe("non-repo tasks without GitHub", () => {
       const research = (await note.json()) as { refNumber: number };
       await page.goto(`/tasks/${research.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
-      await expect(page.getByText("Reconnect GitHub")).toHaveCount(0);
-      await expect(page.getByText("Connect GitHub")).toHaveCount(0);
+      await expect(page.getByTestId("task-detail").getByText("Reconnect GitHub")).toHaveCount(0);
+      await expect(page.getByTestId("task-detail").getByText("Connect GitHub")).toHaveCount(0);
     });
   });
 
