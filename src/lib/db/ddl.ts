@@ -760,3 +760,34 @@ export const TASK_REF_CONSTRAINT_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS tasks_user_ref_idx ON tasks(user_id, ref_number)`,
   `CREATE INDEX IF NOT EXISTS tasks_parent_task_id_idx ON tasks(parent_task_id)`,
 ] as const;
+
+export const OPEN_TASK_CARD_CLEANUP_SQL = `
+UPDATE messages AS older
+SET payload = COALESCE(older.payload, '{}'::jsonb) || '{"superseded": true}'::jsonb
+WHERE older.kind = 'confirmation'
+  AND older.task_id IS NOT NULL
+  AND (older.payload->>'decision' IS NULL OR older.payload->>'decision' = '')
+  AND COALESCE(older.payload->>'superseded', 'false') <> 'true'
+  AND COALESCE(older.payload->>'skipped', 'false') <> 'true'
+  AND EXISTS (
+    SELECT 1
+    FROM messages AS newer
+    WHERE newer.user_id = older.user_id
+      AND newer.task_id = older.task_id
+      AND newer.kind = 'confirmation'
+      AND newer.seq > older.seq
+      AND (newer.payload->>'decision' IS NULL OR newer.payload->>'decision' = '')
+      AND COALESCE(newer.payload->>'superseded', 'false') <> 'true'
+      AND COALESCE(newer.payload->>'skipped', 'false') <> 'true'
+  )
+`;
+
+export const OPEN_TASK_CARD_INDEX_SQL = `
+CREATE UNIQUE INDEX IF NOT EXISTS messages_one_open_task_card_idx
+ON messages (user_id, task_id)
+WHERE kind = 'confirmation'
+  AND task_id IS NOT NULL
+  AND (payload->>'decision' IS NULL OR payload->>'decision' = '')
+  AND COALESCE(payload->>'superseded', 'false') <> 'true'
+  AND COALESCE(payload->>'skipped', 'false') <> 'true'
+`;

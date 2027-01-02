@@ -57,6 +57,7 @@ import {
 } from "@/lib/recovery-chat";
 import { safeChatHref } from "@/lib/public-http-url";
 import { pendingDecisionItem } from "@/lib/pending-decision-items";
+import { uniquePendingTaskCards } from "@/lib/open-task-card";
 import { planCardTitle } from "@/lib/plan-card-summary";
 import { listNeedsYouCount, parseTasksView } from "@/lib/tasks-view";
 import { parseGithubPullUrl } from "@/lib/task-result";
@@ -1720,26 +1721,28 @@ export function ChatApp({
     copiedTimer.current = window.setTimeout(() => setCopiedRef(null), 1600);
   }
 
-  const pendingCards = messages.filter((row) => {
-    if (decidedMessages[row.id]) return false;
-    const task = row.taskId ? tasks.find((item) => item.id === row.taskId) : null;
-    const planId =
-      typeof row.payload?.projectPlanId === "string" ? row.payload.projectPlanId : null;
-    const planStatus = planId
-      ? needsYouItems.some((item) => item.id === planId)
-        ? "needs_you"
-        : tasksReady
-          ? "approved"
-          : null
-      : null;
-    return isOpenConfirmationDecision({
-      kind: row.kind,
-      payload: row.payload,
-      taskId: row.taskId,
-      task,
-      planStatus,
-    });
-  });
+  const pendingCards = uniquePendingTaskCards(
+    messages.filter((row) => {
+      if (decidedMessages[row.id]) return false;
+      const task = row.taskId ? tasks.find((item) => item.id === row.taskId) : null;
+      const planId =
+        typeof row.payload?.projectPlanId === "string" ? row.payload.projectPlanId : null;
+      const planStatus = planId
+        ? needsYouItems.some((item) => item.id === planId)
+          ? "needs_you"
+          : tasksReady
+            ? "approved"
+            : null
+        : null;
+      return isOpenConfirmationDecision({
+        kind: row.kind,
+        payload: row.payload,
+        taskId: row.taskId,
+        task,
+        planStatus,
+      });
+    }),
+  );
   const decisionsReady = tasksReady && messagesReady;
   const pendingCount = tasksReady
     ? taskNeedsYou.length
@@ -2380,6 +2383,10 @@ function ChatRow({
         <StatusLine text={message.content} error />
       </div>
     );
+  }
+
+  if (message.kind === "confirmation" && message.payload?.superseded === true) {
+    return null;
   }
 
   if (message.payload?.sharedCreditCap === true && !message.taskId) {
@@ -3123,7 +3130,11 @@ function RecoveryDecisionCard({
       localDecision,
       task,
     });
-  const showActions = !decision && (!task || (task.status === "needs_you" && !task.editRequested));
+  const showActions =
+    !decision &&
+    message.payload?.superseded !== true &&
+    message.payload?.skipped !== true &&
+    (!task || (task.status === "needs_you" && !task.editRequested));
   const title = recoveryTitle(payload, message.content);
   const reason = recoveryReason(payload, message.content);
   const note =

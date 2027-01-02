@@ -141,6 +141,9 @@ test.describe("tasks lifecycle isolated flows", () => {
         row.payload?.superseded !== true,
     );
     expect(openGithub.length).toBe(body.needsYou.length);
+    expect(openGithub.filter((row) => row.taskId).length).toBe(
+      new Set(openGithub.map((row) => row.taskId).filter(Boolean)).size,
+    );
     await expect(page.getByTestId("pinned-needs-you-multi")).toContainText(
       `${body.awaiting} need you`,
     );
@@ -151,6 +154,40 @@ test.describe("tasks lifecycle isolated flows", () => {
     await expect(page.getByTestId("needs-you-section").getByTestId("task-row")).toHaveCount(
       body.needsYou.length,
     );
+  });
+
+  test("repeat asks for one task leave exactly one open card", async ({ page }) => {
+    await page.goto("/");
+    const seeded = await seedRecovery(page, { duplicateCard: true });
+    await page.reload();
+    const listed = await page.request.get("/api/tasks");
+    const body = (await listed.json()) as {
+      needsYou: Array<{ taskId: string | null }>;
+      awaiting: number;
+    };
+    expect(body.awaiting).toBe(1);
+    expect(body.needsYou).toHaveLength(1);
+    expect(body.needsYou[0]?.taskId).toBe(seeded.taskId);
+    const messages = await page.request.get("/api/messages");
+    const chat = (await messages.json()) as {
+      messages: Array<{
+        kind: string;
+        taskId?: string | null;
+        payload?: { superseded?: boolean; decision?: string };
+      }>;
+    };
+    const open = chat.messages.filter(
+      (row) =>
+        row.kind === "confirmation" &&
+        row.taskId === seeded.taskId &&
+        !row.payload?.decision &&
+        row.payload?.superseded !== true,
+    );
+    expect(open).toHaveLength(1);
+    await expect(page.getByTestId("pinned-needs-you-single")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("recovery-decision-card")).toHaveCount(1);
   });
 
   test("list rows use a short title instead of the raw intention", async ({

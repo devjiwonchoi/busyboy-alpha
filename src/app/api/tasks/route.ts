@@ -56,6 +56,13 @@ export async function GET(request: Request) {
     );
     const working = workingTaskCount(rows);
     const active = rows.filter((task) => task.status === "in_progress").length;
+    const seenNeedsYou = new Set<string>();
+    needsYou = needsYou.filter((row) => {
+      const key = row.taskId?.trim() || `row:${row.id}`;
+      if (seenNeedsYou.has(key)) return false;
+      seenNeedsYou.add(key);
+      return true;
+    });
     const awaiting = needsYou.length;
     return Response.json(
       { tasks, needsYou, working, active, awaiting },
