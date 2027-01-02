@@ -237,11 +237,16 @@ test.describe("chat redesign isolated flows", () => {
       data: { recovering: true },
     });
     expect(recovering.ok()).toBe(true);
+    const recoveringBody = (await recovering.json()) as { taskId: string };
     await page.reload();
     const status = page.getByTestId("recovering-status");
     await expect(status).toBeVisible({ timeout: 20_000 });
     await expect(status).toContainText("Recovering daily task summary");
     await expect(status.getByRole("button")).toHaveCount(0);
+    const canceled = await page.request.post(
+      `/api/tasks/${recoveringBody.taskId}/cancel`,
+    );
+    expect(canceled.ok()).toBe(true);
 
     const exhausted = await page.request.post("/api/tasks/test-recovery-fixture", {
       headers: { "content-type": "application/json" },
