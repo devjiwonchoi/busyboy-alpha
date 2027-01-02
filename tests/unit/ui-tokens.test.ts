@@ -84,6 +84,9 @@ describe("layout primitives", () => {
     expect(layout).toContain("text-ui-meta");
     expect(layout).not.toMatch(/(?:^|[\s"'`])(?:p|m|gap|px|py|pt|pb|pl|pr|mx|my|mt|mb)-\[/);
     expect(layout).not.toMatch(/text-\[[0-9]/);
+    expect(layout).toContain("class-variance-authority");
+    expect(layout).toContain("cva(");
+    expect(layout).toContain("from \"@/ui/cn\"");
   });
 });
 

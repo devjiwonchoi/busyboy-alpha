@@ -11,6 +11,7 @@ import {
   resolveCardOptions,
   type CardOption,
 } from "@/lib/card-options";
+import { cn } from "@/ui/cn";
 import type { ReactNode } from "react";
 
 export function decidedLabel(decision: ConfirmationDecision): string {
@@ -75,9 +76,11 @@ export function DecisionCard({
   const recommendedIndex = rows.findIndex((option) => option.recommended);
   return (
     <section
-      className={`${DECISION_CARD_CLASS} group relative ${
-        highlighted ? "ring-2 ring-primary" : ""
-      }`}
+      className={cn(
+        DECISION_CARD_CLASS,
+        "group relative",
+        highlighted ? "ring-2 ring-primary" : null,
+      )}
       data-testid={testId}
       data-decision-card=""
       data-highlighted={highlighted ? "true" : undefined}
@@ -109,7 +112,10 @@ export function DecisionCard({
             return (
               <Button
                 key={`${option.label}-${index}`}
-                className={`${primary ? PRIMARY_ACTION_CLASS : SECONDARY_ACTION_CLASS} w-full justify-start`}
+                className={cn(
+                  primary ? PRIMARY_ACTION_CLASS : SECONDARY_ACTION_CLASS,
+                  "w-full justify-start",
+                )}
                 data-testid={optionTestId(option, approveTestId, editTestId, index)}
                 data-recommended={primary ? "true" : undefined}
                 aria-label={option.label}
