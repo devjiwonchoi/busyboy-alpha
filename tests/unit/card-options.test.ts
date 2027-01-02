@@ -42,6 +42,25 @@ describe("card options", () => {
     ]);
   });
 
+  it("rejects jargon in stored option labels", () => {
+    expect(
+      resolveCardOptions({
+        options: [
+          {
+            label:
+              "Reset the task's saved branch reference so the runner can create a new branch",
+            value: "approve",
+            recommended: true,
+          },
+          { label: "Edit", value: "edit" },
+        ],
+      }),
+    ).toEqual([
+      { label: "Keep going with a smaller goal", value: "approve", recommended: true },
+      { label: "Edit", value: "edit" },
+    ]);
+  });
+
   it("treats a custom value as the user's answer", () => {
     expect(cardOptionAction({ label: "Ship it", value: "ship" })).toBe("answer");
     expect(cardOptionAction({ label: "Approve", value: "approve" })).toBe("approve");

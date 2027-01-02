@@ -48,6 +48,12 @@ export async function GET(
     const events = await db.listTaskEvents(task.id);
     const progress = await syncTaskProgress(user.id, task.id);
     const fresh = (await db.getTask(task.id)) ?? task;
+    const { sanitizeNeedsYouCopy } = await import("@/lib/card-copy");
+    const rawAction = progress?.action ?? fresh.needsYouAction ?? null;
+    const needsYouAction =
+      rawAction && typeof rawAction === "object" && "label" in rawAction && "reason" in rawAction
+        ? sanitizeNeedsYouCopy(rawAction as { label: string; reason: string })
+        : rawAction;
     return Response.json(
       {
         task: {
@@ -58,7 +64,7 @@ export async function GET(
           stalled: isTaskStalled(fresh),
           stepProgress: progress?.steps ?? [],
           checks: progress?.checks ?? [],
-          needsYouAction: progress?.action ?? fresh.needsYouAction ?? null,
+          needsYouAction,
         },
         parent,
         children,

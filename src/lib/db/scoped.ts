@@ -4,6 +4,11 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } f
 import { getDb } from "./client";
 import { storedStatusToProgress } from "../task-check-rows";
 import { withCardOptions } from "@/lib/card-options";
+import {
+  hasInternalJargon,
+  PLAIN_NEEDS_YOU_REASON,
+  sanitizeConfirmationPayload,
+} from "@/lib/card-copy";
 import { isOpenTaskActionCard } from "@/lib/open-task-card";
 import {
   agentHandoffs,
@@ -988,10 +993,23 @@ export function createScopedDb(userId: string) {
     }) {
       const db = await getDb();
       const thread = input.thread ?? (input.projectId ? "project" : "main");
+      const sanitizedPayload =
+        input.kind === "confirmation"
+          ? sanitizeConfirmationPayload(input.payload ?? null)
+          : (input.payload ?? null);
       const payload =
         input.kind === "confirmation"
-          ? withCardOptions(input.payload)
-          : (input.payload ?? null);
+          ? withCardOptions(sanitizedPayload)
+          : sanitizedPayload;
+      const needsYouCard = Boolean(
+        sanitizedPayload?.needsYouAction || sanitizedPayload?.recoveryExhausted,
+      );
+      const content =
+        input.kind === "confirmation" &&
+        needsYouCard &&
+        hasInternalJargon(input.content)
+          ? PLAIN_NEEDS_YOU_REASON
+          : input.content;
       const taskId = input.taskId ?? null;
       if (
         isOpenTaskActionCard({
@@ -1008,7 +1026,7 @@ export function createScopedDb(userId: string) {
         seq: await nextSeq(),
         role: input.role,
         kind: input.kind,
-        content: input.content,
+        content,
         taskId,
         projectId: input.projectId ?? null,
         thread,

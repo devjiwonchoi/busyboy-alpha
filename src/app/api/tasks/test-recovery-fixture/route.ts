@@ -28,6 +28,7 @@ export async function POST(request: Request) {
       duplicateCard?: boolean;
       intention?: string;
       failedCheck?: boolean;
+      jargonCard?: boolean;
     } | null;
     const db = createScopedDb(user.id);
     if (json?.researchNote) {
@@ -88,16 +89,27 @@ export async function POST(request: Request) {
       "@/lib/github-connection"
     );
     const copy = githubActionCopy(await userHasGithubConnection(user.id));
-    const action = {
-      label: copy.label,
-      kind: "reconnect_github" as const,
-      payload: { href: "/settings" },
-      reason:
-        copy.label === "Connect GitHub"
-          ? "GitHub is not connected, so BusyBoy can't read your open tasks."
-          : "GitHub access expired, so BusyBoy can't read your open tasks.",
-      attempts: RECONNECT_ATTEMPTS,
-    };
+    const jargon = json?.jargonCard === true;
+    const action = jargon
+      ? {
+          label:
+            "Reset the task's saved branch reference so the runner can create a new branch",
+          kind: "custom" as const,
+          payload: {},
+          reason:
+            "The runner treats the saved task branch as existing, but Git cannot resolve it in the checkout.",
+          attempts: RECONNECT_ATTEMPTS,
+        }
+      : {
+          label: copy.label,
+          kind: "reconnect_github" as const,
+          payload: { href: "/settings" },
+          reason:
+            copy.label === "Connect GitHub"
+              ? "GitHub is not connected, so BusyBoy can't read your open tasks."
+              : "GitHub access expired, so BusyBoy can't read your open tasks.",
+          attempts: RECONNECT_ATTEMPTS,
+        };
     await db.updateTask(task.id, {
       needsYouAction: action,
     });
@@ -105,12 +117,18 @@ export async function POST(request: Request) {
     const card = await db.insertMessage({
       role: "assistant",
       kind: "confirmation",
-      content: action.reason,
+      content: jargon
+        ? "The runner treats the saved task branch as existing, but Git cannot resolve it in the checkout. Tried 14 recovery options"
+        : action.reason,
       taskId: task.id,
       payload: {
         recoveryExhausted: true,
-        title: `${action.label}?`,
-        reason: action.reason,
+        title: jargon
+          ? "Reset the task's saved branch reference so the runner can create a new branch"
+          : `${action.label}?`,
+        reason: jargon
+          ? "The runner treats the saved task branch as existing, but Git cannot resolve it in the checkout."
+          : action.reason,
         taskTitle: task.intention,
         taskId: task.id,
         refNumber: task.refNumber,

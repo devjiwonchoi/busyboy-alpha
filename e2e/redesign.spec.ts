@@ -252,7 +252,8 @@ test.describe("chat redesign isolated flows", () => {
     const card = page.getByTestId("recovery-decision-card").last();
     await expect(card).toBeVisible({ timeout: 20_000 });
     await expect(card).toContainText("Connect GitHub?");
-    await expect(card).toContainText("Tried 3 recovery options");
+    await expect(card).not.toContainText(/Tried \d+ recovery option/);
+    await expect(card).not.toContainText(/runner|checkout|branch reference/i);
     await expect(card.getByTestId("recovery-task-link")).toHaveAttribute(
       "href",
       /\/tasks\//,

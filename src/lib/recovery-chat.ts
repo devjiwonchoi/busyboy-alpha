@@ -1,4 +1,5 @@
 import { parseNeedsYouAction } from "@/lib/needs-you-action";
+import { plainCardText, PLAIN_NEEDS_YOU_REASON, PLAIN_NEEDS_YOU_TITLE } from "@/lib/card-copy";
 
 export function isExhaustedRecoveryMessage(message: {
   kind: string;
@@ -40,13 +41,14 @@ export function recoveryTitle(
   fallback: string,
 ): string {
   if (typeof payload?.title === "string" && payload.title.trim()) {
-    return payload.title.trim();
+    return plainCardText(payload.title, PLAIN_NEEDS_YOU_TITLE);
   }
   const action = parseNeedsYouAction(payload?.needsYouAction);
   if (action) {
-    return action.label.endsWith("?") ? action.label : `${action.label}?`;
+    const label = plainCardText(action.label, PLAIN_NEEDS_YOU_TITLE.replace(/\?$/, ""));
+    return label.endsWith("?") ? label : `${label}?`;
   }
-  return fallback;
+  return plainCardText(fallback, PLAIN_NEEDS_YOU_TITLE);
 }
 
 export function recoveryReason(
@@ -54,11 +56,11 @@ export function recoveryReason(
   fallback: string,
 ): string {
   const action = parseNeedsYouAction(payload?.needsYouAction);
-  if (action?.reason) return action.reason;
+  if (action?.reason) return plainCardText(action.reason, PLAIN_NEEDS_YOU_REASON);
   if (typeof payload?.reason === "string" && payload.reason.trim()) {
-    return payload.reason.trim();
+    return plainCardText(payload.reason, PLAIN_NEEDS_YOU_REASON);
   }
-  return fallback;
+  return plainCardText(fallback, PLAIN_NEEDS_YOU_REASON);
 }
 
 export function recoveryStripLabel(
@@ -66,9 +68,11 @@ export function recoveryStripLabel(
   fallback: string,
 ): string {
   const action = parseNeedsYouAction(payload?.needsYouAction);
-  if (action) return action.label.replace(/\?$/, "");
-  if (typeof payload?.label === "string" && payload.label.trim()) {
-    return payload.label.trim().replace(/\?$/, "");
+  if (action) {
+    return plainCardText(action.label, PLAIN_NEEDS_YOU_TITLE).replace(/\?$/, "");
   }
-  return fallback.replace(/\?$/, "");
+  if (typeof payload?.label === "string" && payload.label.trim()) {
+    return plainCardText(payload.label, PLAIN_NEEDS_YOU_TITLE).replace(/\?$/, "");
+  }
+  return plainCardText(fallback, PLAIN_NEEDS_YOU_TITLE).replace(/\?$/, "");
 }

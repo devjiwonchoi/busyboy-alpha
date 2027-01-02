@@ -230,6 +230,18 @@ test.describe("tasks lifecycle isolated flows", () => {
     await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
   });
 
+  test("jargon in a needs-you card is replaced with a plain question", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await seedRecovery(page, { jargonCard: true });
+    await page.reload();
+    const card = page.getByTestId("recovery-decision-card").last();
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toContainText("Should I keep going with a smaller goal?");
+    await expect(card).not.toContainText(/runner|checkout|branch reference|recovery options|Tried 14/i);
+  });
+
   test("list rows use a short title instead of the raw intention", async ({
     page,
   }) => {

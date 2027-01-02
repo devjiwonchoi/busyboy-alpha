@@ -46,11 +46,21 @@ export async function GET(request: Request) {
           db.listTaskSteps(task.id),
           db.listTaskProgressChecks(task.id),
         ]);
+        const { sanitizeNeedsYouCopy } = await import("@/lib/card-copy");
+        const rawAction = task.needsYouAction;
+        const needsYouAction =
+          rawAction &&
+          typeof rawAction === "object" &&
+          "label" in rawAction &&
+          "reason" in rawAction
+            ? sanitizeNeedsYouCopy(rawAction as { label: string; reason: string })
+            : rawAction;
         return {
           ...task,
           recovering: recoveringState(task),
           stepProgress,
           checks,
+          needsYouAction,
         };
       }),
     );
