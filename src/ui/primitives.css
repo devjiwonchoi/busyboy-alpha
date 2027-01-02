@@ -170,6 +170,12 @@
   padding-bottom: var(--ui-space-2);
   background: var(--ui-background);
 }
+.pb-safe {
+  padding-bottom: max(var(--ui-space-4), var(--ui-safe-bottom));
+}
+.h-safe {
+  height: max(var(--ui-space-3), var(--ui-safe-bottom));
+}
 
 .panes {
   display: flex;

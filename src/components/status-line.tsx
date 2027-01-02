@@ -20,20 +20,20 @@ function StatusIcon({
     return (
       <span
         aria-hidden="true"
-        className="mt-1 inline-flex h-icon-sm w-icon-sm shrink-0 animate-spin rounded-ui-lg border-2 border-[var(--ui-border)] border-t-[var(--ui-primary)]"
+        className="mt-1 inline-flex h-icon-sm w-icon-sm shrink-0 animate-spin rounded-ui-lg border-2 border-border border-t-primary"
       />
     );
   }
   const color =
     tone === "error"
-      ? "bg-[var(--ui-destructive)]"
+      ? "bg-destructive"
       : tone === "warning"
-        ? "bg-[var(--ui-warning)]"
+        ? "bg-warning"
         : tone === "info"
-          ? "bg-[var(--ui-primary)]"
+          ? "bg-primary"
           : tone === "success"
-            ? "bg-[var(--ui-success)]"
-            : "bg-[var(--ui-muted-foreground)]";
+            ? "bg-success"
+            : "bg-muted-foreground";
   return (
     <span
       aria-hidden="true"
@@ -73,8 +73,8 @@ export function StatusLine({
       role={error ? "alert" : "status"}
       className={`flex w-full min-w-0 items-start gap-2 px-1 text-ui-body leading-ui-body ${
         error
-          ? "text-[var(--ui-destructive)]"
-          : "text-[var(--ui-muted-foreground)]"
+          ? "text-destructive"
+          : "text-muted-foreground"
       }`}
     >
       <StatusIcon tone={tone} recovering={recovering} />
@@ -95,7 +95,7 @@ export function StatusLine({
               <Link
                 href={safeHref}
                 data-testid="status-line-link"
-                className="font-ui-strong text-[var(--ui-primary)]"
+                className="font-ui-strong text-primary"
               >
                 {linkLabel}
               </Link>
@@ -103,7 +103,7 @@ export function StatusLine({
               <a
                 href={safeHref}
                 data-testid="status-line-link"
-                className="font-ui-strong text-[var(--ui-primary)]"
+                className="font-ui-strong text-primary"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -118,7 +118,7 @@ export function StatusLine({
             <button
               type="button"
               data-testid="status-line-retry"
-              className="font-ui-strong text-[var(--ui-primary)]"
+              className="font-ui-strong text-primary"
               disabled={retrying}
               onClick={onRetry}
             >

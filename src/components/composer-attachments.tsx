@@ -33,7 +33,7 @@ export function ComposerSendButton({
       type="submit"
       aria-label="Send"
       disabled={disabled}
-      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-[var(--ui-primary)] p-0 text-[var(--ui-primary-foreground)] hover:opacity-90 disabled:opacity-40"
+      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-primary p-0 text-primary-foreground hover:opacity-90 disabled:opacity-40"
       style={{ minHeight: 44, minWidth: 44 }}
     >
       <svg
@@ -116,7 +116,7 @@ export function ComposerAttachments({
         <FileInputDropzone
           pasteTarget={pasteTarget}
           target="document"
-          className="flex w-full max-w-none flex-col items-stretch gap-2 border-0 bg-transparent p-0 text-[var(--ui-foreground)]"
+          className="flex w-full max-w-none flex-col items-stretch gap-2 border-0 bg-transparent p-0 text-foreground"
         >
           {error ? (
             <FormError data-testid="attachment-error">{error}</FormError>
@@ -127,7 +127,7 @@ export function ComposerAttachments({
               data-testid="composer-attachments"
               className="flex flex-wrap gap-2"
             >
-              <FileInputItem className="flex min-h-tap items-center gap-2 rounded-ui-lg border border-[var(--ui-border)] px-2 py-1">
+              <FileInputItem className="flex min-h-tap items-center gap-2 rounded-ui-lg border border-border px-2 py-1">
                 {({ file }) => {
                   const item = items.find((row) => row.file === file);
                   return (
@@ -171,7 +171,7 @@ export function ComposerAttachments({
             <FileInputTrigger
               data-testid="attach-button"
               aria-label="Attach files"
-              className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-transparent p-0 text-[22px] font-ui-strong text-[var(--ui-muted-foreground)]"
+              className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-transparent p-0 text-ui-section font-ui-strong text-muted-foreground"
               style={{ minHeight: 44, minWidth: 44 }}
             >
               +

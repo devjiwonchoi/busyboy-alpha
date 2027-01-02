@@ -164,7 +164,7 @@ export function Text({
 }
 
 const BUTTON_CLASS: Record<ButtonVariant, string> = {
-  primary: "bg-[var(--ui-accent)] text-[var(--ui-accent-foreground)]",
+  primary: "bg-accent text-accent-foreground",
   secondary: "bg-transparent text-foreground",
 };
 

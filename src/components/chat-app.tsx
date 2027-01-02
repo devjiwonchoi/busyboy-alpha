@@ -1669,7 +1669,7 @@ export function ChatApp({
         {copiedRef ? (
           <span
             data-testid="ref-copied"
-            className="px-3 pt-1 text-ui-body text-[var(--ui-muted-foreground)]"
+            className="px-3 pt-1 text-ui-body text-muted-foreground"
           >
             #{copiedRef} Referenced ✓
           </span>
@@ -1689,7 +1689,7 @@ export function ChatApp({
           >
             <div
               ref={streamContentRef}
-              className="mx-auto mt-auto flex w-full max-w-[720px] flex-col gap-4"
+              className="mx-auto mt-auto flex w-full max-w-ui-page flex-col gap-4"
             >
               {!messagesReady ? (
                 <div
@@ -1698,9 +1698,9 @@ export function ChatApp({
                   aria-busy="true"
                   aria-label="Loading chat"
                 >
-                  <div className="h-8 w-2/3 animate-pulse rounded-ui-lg bg-[var(--ui-muted)]" />
-                  <div className="ml-auto h-8 w-1/2 animate-pulse rounded-ui-lg bg-[var(--ui-muted)]" />
-                  <div className="h-header w-5/6 animate-pulse rounded-ui-lg bg-[var(--ui-muted)]" />
+                  <div className="h-8 w-2/3 animate-pulse rounded-ui-lg bg-muted" />
+                  <div className="ml-auto h-8 w-1/2 animate-pulse rounded-ui-lg bg-muted" />
+                  <div className="h-header w-5/6 animate-pulse rounded-ui-lg bg-muted" />
                 </div>
               ) : null}
               {messagesReady && messagesError ? (
@@ -1712,7 +1712,7 @@ export function ChatApp({
                   <button
                     type="button"
                     data-testid="chat-history-retry"
-                    className="min-h-tap rounded-ui-lg border border-[var(--ui-border)] px-3 text-ui-body font-ui-strong"
+                    className="min-h-tap rounded-ui-lg border border-border px-3 text-ui-body font-ui-strong"
                     onClick={() => {
                       setMessagesReady(false);
                       setMessagesError(null);
@@ -1726,7 +1726,7 @@ export function ChatApp({
               {messagesReady && !messagesError && messages.length === 0 ? (
                 <p
                   data-testid="chat-history-empty"
-                  className="px-1 py-2 text-ui-body text-[var(--ui-muted-foreground)]"
+                  className="px-1 py-2 text-ui-body text-muted-foreground"
                 >
                   Send a message to start.
                 </p>
@@ -2014,7 +2014,7 @@ export function ChatApp({
         {view === "detail" && !selectedTask && !desktop ? (
           <div
             data-testid="task-missing"
-            className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+            className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
           >
             <PageHeader
               title="Task"
@@ -2028,7 +2028,7 @@ export function ChatApp({
                 <button
                   type="button"
                   data-testid="task-load-retry"
-                  className="min-h-tap text-ui-body text-[var(--ui-foreground)]"
+                  className="min-h-tap text-ui-body text-foreground"
                   style={{ minHeight: 44 }}
                   onClick={() => {
                     setDetailError(null);
@@ -2040,7 +2040,7 @@ export function ChatApp({
                 </button>
               </div>
             ) : (
-              <p className="px-4 py-3 text-ui-body text-[var(--ui-muted-foreground)]">
+              <p className="px-4 py-3 text-ui-body text-muted-foreground">
                 {detailSettledFor === route.taskRouteId
                   ? "Task not found."
                   : "Loading task…"}
@@ -2051,7 +2051,7 @@ export function ChatApp({
 
         {view === "project" ? (
           <form
-            className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-3 md:px-8"
+            className="mx-auto mt-auto flex w-full max-w-ui-page shrink-0 flex-col gap-2 px-4 pt-2 pb-3 md:px-8"
             onSubmit={(event) => {
               event.preventDefault();
               const text = projectDraft.trim();
@@ -2120,7 +2120,7 @@ export function ChatApp({
 
         {view === "chat" ? (
           <form
-            className="mx-auto mt-auto flex w-full max-w-[760px] shrink-0 flex-col gap-2 px-4 pt-2 pb-1 md:px-8"
+            className="mx-auto mt-auto flex w-full max-w-ui-page shrink-0 flex-col gap-2 px-4 pt-2 pb-1 md:px-8"
             onSubmit={(event) => {
               event.preventDefault();
               void send(draft).then(() => {
@@ -2156,7 +2156,7 @@ export function ChatApp({
             </ComposerAttachments>
           </form>
         ) : decisionError ? (
-          <div className="mx-auto w-full max-w-[760px] px-4">
+          <div className="mx-auto w-full max-w-ui-page px-4">
             <FormError>{decisionError}</FormError>
           </div>
         ) : null}
@@ -2402,9 +2402,9 @@ function ChatRow({
         <section
           data-testid="result-card"
           data-task-id={message.taskId ?? undefined}
-          className="flex w-full min-w-0 flex-col gap-2 rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 py-3"
+          className="flex w-full min-w-0 flex-col gap-2 rounded-ui-lg border border-border bg-background px-4 py-3"
         >
-          <strong className="text-[15px]">Result</strong>
+          <strong className="text-ui-body">Result</strong>
           <MarkdownMessage className="leading-ui-body">
             {resultPr
               ? message.content
@@ -2423,7 +2423,7 @@ function ChatRow({
                   href={resultPr.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-tap items-center gap-2 rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3 text-ui-body font-ui-strong"
+                  className="inline-flex min-h-tap items-center gap-2 rounded-ui-lg border border-border bg-muted px-3 text-ui-body font-ui-strong"
                   style={{ minHeight: 44 }}
                 >
                   PR #{resultPr.number}
@@ -2448,7 +2448,7 @@ function ChatRow({
           quote={quote}
           onReply={() => onReply(message)}
         >
-          <MarkdownMessage className="text-[16px] leading-[1.5] text-[var(--ui-foreground)]">
+          <MarkdownMessage className="text-ui-body leading-ui-body text-foreground">
             {message.content}
           </MarkdownMessage>
         </ChatBubble>
@@ -2555,7 +2555,7 @@ function ConnectorDecisionCard({
       onReply={onReply}
       onSkip={onSkip}
     >
-      <strong className="text-[16px]">{title}</strong>
+      <strong className="text-ui-body">{title}</strong>
       {destination ? (
         <p className="sr-only" data-testid="connector-confirm-destination">
           Destination: {destination}
@@ -2563,13 +2563,13 @@ function ConnectorDecisionCard({
       ) : null}
       {body ? (
         <p
-          className="whitespace-pre-wrap break-words text-ui-body leading-ui-body text-[var(--ui-muted-foreground)]"
+          className="whitespace-pre-wrap break-words text-ui-body leading-ui-body text-muted-foreground"
           data-testid="connector-confirm-body"
         >
           {body}
         </p>
       ) : (
-        <p className="text-ui-body leading-ui-body text-[var(--ui-muted-foreground)]">{summary}</p>
+        <p className="text-ui-body leading-ui-body text-muted-foreground">{summary}</p>
       )}
     </DecisionCard>
   );
@@ -2652,7 +2652,7 @@ function IrreversibleDecisionCard({
     >
       {irreversibleAction === "merge_to_main" ? (
         <>
-          <p className="text-[16px] font-ui-strong text-[var(--ui-foreground)]">
+          <p className="text-ui-body font-ui-strong text-foreground">
             Merge{" "}
             {mergePr ? (
               <a
@@ -2660,7 +2660,7 @@ function IrreversibleDecisionCard({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="merge-pr-link"
-                className="cursor-pointer font-ui-strong text-[var(--ui-primary)]"
+                className="cursor-pointer font-ui-strong text-primary"
               >
                 PR #{mergePr.number}
               </a>
@@ -2670,15 +2670,15 @@ function IrreversibleDecisionCard({
             into main?
           </p>
           {summary ? (
-            <p className="text-ui-body leading-ui-body text-[var(--ui-muted-foreground)]">
+            <p className="text-ui-body leading-ui-body text-muted-foreground">
               {summary}
             </p>
           ) : null}
         </>
       ) : (
         <>
-          <strong className="text-[16px]">Delete this memory?</strong>
-          <p className="text-ui-body leading-ui-body text-[var(--ui-muted-foreground)]">
+          <strong className="text-ui-body">Delete this memory?</strong>
+          <p className="text-ui-body leading-ui-body text-muted-foreground">
             {summary || "Delete this memory"}
           </p>
         </>
@@ -2768,17 +2768,17 @@ function ProjectPlanDecisionCard({
       onReply={onReply}
       onSkip={onSkip}
     >
-      <strong className="text-[16px]">Approve the project plan?</strong>
-      <p className="text-[15px] font-ui-strong">{plainTextFromMarkdown(name)}</p>
+      <strong className="text-ui-body">Approve the project plan?</strong>
+      <p className="text-ui-body font-ui-strong">{plainTextFromMarkdown(name)}</p>
       {goal ? (
-        <p className="text-ui-body text-[var(--ui-muted-foreground)]">
+        <p className="text-ui-body text-muted-foreground">
           {plainTextFromMarkdown(goal)}
         </p>
       ) : null}
       {completionCriterion ? (
         <p className="sr-only">{`Done when: ${plainTextFromMarkdown(completionCriterion)}`}</p>
       ) : null}
-      <p className="text-ui-body text-[var(--ui-muted-foreground)]">{summary}</p>
+      <p className="text-ui-body text-muted-foreground">{summary}</p>
       <ul className="sr-only">
         {milestones.flatMap((milestone, index) =>
           (milestone.tasks ?? []).map((task, taskIndex) => (
@@ -2900,15 +2900,15 @@ function TaskDecisionCard({
       <Link
         href={href}
         data-testid="plan-card-open"
-        className="-mx-2 flex flex-col gap-3 rounded-ui-lg px-2 pt-3 pb-1 no-underline active:bg-[var(--ui-muted)]"
+        className="-mx-2 flex flex-col gap-3 rounded-ui-lg px-2 pt-3 pb-1 no-underline active:bg-muted"
       >
         <span className="flex items-start justify-between gap-3">
-          <strong className="text-[16px] leading-[1.3] text-[var(--ui-foreground)]">
+          <strong className="text-ui-body leading-ui-body text-foreground">
             {planCardTitle(contract.intention)}
           </strong>
           <span
             aria-hidden="true"
-            className="mt-1 shrink-0 text-[18px] leading-none text-[var(--ui-muted-foreground)]"
+            className="mt-1 shrink-0 text-ui-section leading-none text-muted-foreground"
           >
             ›
           </span>
@@ -3078,20 +3078,20 @@ function RecoveryDecisionCard({
       <div className="flex items-center gap-2">
         <span
           aria-hidden="true"
-          className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-[var(--ui-destructive)] text-[11px] font-ui-strong text-[var(--ui-background)]"
+          className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-destructive text-ui-meta font-ui-strong text-background"
         >
           ×
         </span>
-        <strong className="text-[16px]">{title}</strong>
+        <strong className="text-ui-body">{title}</strong>
       </div>
-      <p className="text-ui-body leading-ui-body text-[var(--ui-muted-foreground)]">{reason}</p>
+      <p className="text-ui-body leading-ui-body text-muted-foreground">{reason}</p>
       {note ? (
-        <p className="text-ui-body leading-ui-body text-[var(--ui-foreground)]">{note}</p>
+        <p className="text-ui-body leading-ui-body text-foreground">{note}</p>
       ) : null}
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <p
           data-testid="recovery-attempts"
-          className="shrink-0 text-ui-body text-[var(--ui-muted-foreground)]"
+          className="shrink-0 text-ui-body text-muted-foreground"
         >
           Tried {attempts} recovery option{attempts === 1 ? "" : "s"}
         </p>
@@ -3099,7 +3099,7 @@ function RecoveryDecisionCard({
           <Link
             href={href}
             data-testid="recovery-task-link"
-            className="min-w-0 truncate text-ui-body font-ui-strong text-[var(--ui-primary)]"
+            className="min-w-0 truncate text-ui-body font-ui-strong text-primary"
           >
             {taskTitle} ›
           </Link>

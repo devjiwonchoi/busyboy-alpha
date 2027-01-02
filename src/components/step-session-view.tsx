@@ -264,7 +264,7 @@ export function StepSessionScreen({
                       }
                     />
                     {open ? (
-                      <pre className="mb-ui-2 ml-ui-8 overflow-x-auto font-[family-name:var(--ui-font-mono)] text-ui-meta whitespace-pre-wrap text-muted-foreground">
+                      <pre className="mb-ui-2 ml-ui-8 overflow-x-auto font-mono text-ui-meta whitespace-pre-wrap text-muted-foreground">
                         {event.output || "No output"}
                       </pre>
                     ) : null}
@@ -290,10 +290,10 @@ export function StepSessionScreen({
                     (typeof event.additions === "number" || typeof event.deletions === "number") ? (
                       <Text variant="meta" className="mb-ui-2 ml-ui-8 tabular-nums">
                         {typeof event.additions === "number" ? (
-                          <span className="text-[var(--ui-success)]">+{event.additions}</span>
+                          <span className="text-success">+{event.additions}</span>
                         ) : null}{" "}
                         {typeof event.deletions === "number" ? (
-                          <span className="text-[var(--ui-destructive)]">−{event.deletions}</span>
+                          <span className="text-destructive">−{event.deletions}</span>
                         ) : null}
                       </Text>
                     ) : null}

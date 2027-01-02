@@ -6,17 +6,17 @@ import {
 
 const PILL_CLASS: Record<TaskStatus, string> = {
   needs_you:
-    "bg-[var(--ui-muted)] text-[var(--ui-destructive)]",
+    "bg-muted text-destructive",
   in_progress:
-    "bg-[var(--ui-muted)] text-[var(--ui-foreground)]",
+    "bg-muted text-foreground",
   ready_for_review:
-    "bg-[var(--ui-muted)] text-[var(--ui-foreground)]",
-  todo: "border border-[var(--ui-border)] bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",
+    "bg-muted text-foreground",
+  todo: "border border-border bg-muted text-muted-foreground",
   failed:
-    "bg-[var(--ui-muted)] text-[var(--ui-destructive)]",
-  done: "bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",
+    "bg-muted text-destructive",
+  done: "bg-muted text-muted-foreground",
   canceled:
-    "bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]",
+    "bg-muted text-muted-foreground",
 };
 
 export function StatusPill({

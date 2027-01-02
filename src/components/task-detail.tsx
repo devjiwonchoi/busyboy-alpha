@@ -111,7 +111,7 @@ export type TaskDetailModel = {
 const LOOP_LABELS = LOOP_PHASES.map((phase) => LOOP_PHASE_LABELS[phase]);
 
 const PICKER_CLASS =
-  "inline-flex min-h-tap w-auto min-w-0 cursor-pointer items-center gap-1 rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-2";
+  "inline-flex min-h-tap w-auto min-w-0 cursor-pointer items-center gap-1 rounded-ui-lg border border-border bg-background px-2";
 
 function taskHref(task: { id: string; refNumber: number }, suffix = "") {
   return `/tasks/${task.refNumber}${suffix}`;
@@ -179,7 +179,7 @@ export function TaskDetail({
     <div
       data-testid="task-detail"
       data-task-id={task.id}
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+      className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
     >
       <PageHeader
         title={title}
@@ -196,7 +196,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="parent-link"
-              className="min-h-tap cursor-pointer self-start text-left text-ui-body text-[var(--ui-muted-foreground)]"
+              className="min-h-tap cursor-pointer self-start text-left text-ui-body text-muted-foreground"
               style={{ minHeight: 44 }}
               onClick={() => onOpen(parent.id)}
             >
@@ -252,17 +252,17 @@ export function TaskDetail({
               ) : null}
             </div>
             {failed && failureText ? (
-              <p className="text-[15px] leading-[22px] text-[var(--ui-foreground)]">
+              <p className="text-ui-body leading-ui-body text-foreground">
                 {failureText}
               </p>
             ) : null}
             {failed && attemptCount > 0 ? (
               <details data-testid="task-recovery-attempts">
-                <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]">
+                <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between text-ui-body text-muted-foreground">
                   Tried {attemptCount} {attemptCount === 1 ? "thing" : "things"}
                   <RowChevron />
                 </summary>
-                <ul className="flex flex-col gap-1 pb-2 text-[14px] text-[var(--ui-muted-foreground)]">
+                <ul className="flex flex-col gap-1 pb-2 text-ui-body text-muted-foreground">
                   {action?.attempts?.map((attempt) => (
                     <li key={`${attempt.at}-${attempt.what}`}>
                       {attempt.what}
@@ -301,24 +301,24 @@ export function TaskDetail({
                     className={`relative flex min-w-header flex-col items-center gap-2 ${
                       current
                         ? failed
-                          ? "font-ui-strong text-[var(--ui-destructive)]"
+                          ? "font-ui-strong text-destructive"
                           : stalled
-                            ? "font-ui-strong text-[var(--ui-warning)]"
-                            : "font-ui-strong text-[var(--ui-foreground)]"
-                        : "text-[var(--ui-muted-foreground)]"
+                            ? "font-ui-strong text-warning"
+                            : "font-ui-strong text-foreground"
+                        : "text-muted-foreground"
                     }`}
                   >
                     <StatusIcon kind={kind} size={18} />
-                    <span className="whitespace-nowrap text-[12px] leading-ui-meta md:text-[14px]">
+                    <span className="whitespace-nowrap text-ui-meta leading-ui-meta md:text-ui-body">
                       {label}
                     </span>
                     {index < LOOP_LABELS.length - 1 ? (
                       <span
                         aria-hidden
-                        className={`absolute left-[calc(50%+12px)] top-[8px] h-px w-[calc(100%-24px)] ${
+                        className={`absolute left-1/2 right-0 top-2 ml-3 h-px ${
                           complete
-                            ? "bg-[color-mix(in_srgb,var(--ui-success)_45%,var(--ui-background))]"
-                            : "bg-[var(--ui-border)]"
+                            ? "bg-success/45"
+                            : "bg-border"
                         }`}
                       />
                     ) : null}
@@ -397,17 +397,17 @@ export function TaskDetail({
 
           {prLink ? (
             <section>
-              <h2 className="mb-2 text-[17px] leading-ui-body font-ui-strong">Result</h2>
+              <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">Result</h2>
               <a
                 data-testid="task-loop-pr"
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="tap-row -mx-2 flex min-h-[30px] items-center gap-2 rounded-ui-lg px-2 text-[14px] no-underline hover:bg-[color-mix(in_srgb,var(--ui-foreground)_4.5%,var(--ui-background))]"
+                className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 text-ui-body no-underline hover:bg-pressed"
               >
-                <span className="font-ui-strong text-[var(--ui-running)]">PR #{prLink.number}</span>
+                <span className="font-ui-strong text-running">PR #{prLink.number}</span>
                 {task.ciState ? (
-                  <span className="text-[var(--ui-muted-foreground)]">{task.ciState}</span>
+                  <span className="text-muted-foreground">{task.ciState}</span>
                 ) : null}
                 <RowChevron />
               </a>
@@ -419,7 +419,7 @@ export function TaskDetail({
           {recovering && !steps.some((step) => step.recoveryNote) ? (
             <p
               data-testid="task-recovering"
-              className="text-[14px] text-[var(--ui-muted-foreground)]"
+              className="text-ui-body text-muted-foreground"
             >
               {task.recovering?.description || "Recovering"}
             </p>
@@ -435,11 +435,7 @@ export function TaskDetail({
             <p
               data-testid="task-loop-error"
               role={waitingOnGithub ? "status" : "alert"}
-              className={
-                waitingOnGithub
-                  ? "text-[var(--ui-foreground)]"
-                  : "text-[var(--ui-destructive)]"
-              }
+              className={waitingOnGithub ? "text-foreground" : "text-destructive"}
             >
               {task.loopError}
             </p>
@@ -450,12 +446,12 @@ export function TaskDetail({
           <details data-testid="task-more" className="group">
             <summary
               data-testid="task-more-toggle"
-              className="flex min-h-tap cursor-pointer list-none items-center justify-between text-[14px] text-[var(--ui-muted-foreground)]"
+              className="flex min-h-tap cursor-pointer list-none items-center justify-between text-ui-body text-muted-foreground"
             >
               More
               <RowChevron />
             </summary>
-            <div className="flex flex-col gap-3 pt-2 text-[14px] text-[var(--ui-muted-foreground)]">
+            <div className="flex flex-col gap-3 pt-2 text-ui-body text-muted-foreground">
               <button
                 type="button"
                 data-testid="task-ref"
@@ -539,7 +535,7 @@ export function TaskDetail({
           ) : null}
           {task.screenshots && task.screenshots.length > 0 ? (
             <div data-testid="task-screenshots" className="flex flex-col gap-2">
-              <h2 className="text-ui-body text-[var(--ui-muted-foreground)]">Screenshots</h2>
+              <h2 className="text-ui-body text-muted-foreground">Screenshots</h2>
               <MessageAttachments attachments={task.screenshots} />
             </div>
           ) : null}
@@ -562,12 +558,12 @@ export function TaskDetail({
       </div>
 
       {recovering ? null : showAlign ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] py-2">
+        <div className="sticky bottom-0 bg-background py-2">
           <div className="column grid w-full grid-cols-2 gap-2">
             <button
               type="button"
               data-testid="task-edit"
-              className="flex h-control items-center justify-center rounded-ui-lg bg-[var(--ui-muted)] text-[16px] font-ui-strong"
+              className="flex h-control items-center justify-center rounded-ui-lg bg-muted text-ui-body font-ui-strong"
               onClick={onEdit}
             >
               Edit
@@ -575,7 +571,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-approve"
-              className="flex h-control items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
+              className="flex h-control items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
               onClick={onApprove}
             >
               Approve
@@ -583,13 +579,13 @@ export function TaskDetail({
           </div>
         </div>
       ) : action ? (
-        <div className="sticky bottom-0 bg-[var(--ui-background)] py-2">
+        <div className="sticky bottom-0 bg-background py-2">
           <div className="column w-full">
             {action.type === "retry" ? (
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
                 disabled={retrying}
                 onClick={onRetry}
               >
@@ -601,7 +597,7 @@ export function TaskDetail({
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
               >
                 {action.label}
               </a>
@@ -609,7 +605,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href={taskHref(task, `/checks/${action.payload.checkId}`)}
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
               >
                 {action.label}
               </Link>
@@ -619,7 +615,7 @@ export function TaskDetail({
                 href={
                   typeof action.payload.href === "string" ? action.payload.href : "/settings"
                 }
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
               >
                 {action.label}
               </Link>
@@ -627,7 +623,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-primary-action"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
                 disabled={retrying}
                 onClick={onNeedsYouAction}
               >
@@ -637,7 +633,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href="/?reply=1"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)] no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
               >
                 {action.label}
               </Link>
@@ -645,7 +641,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-[var(--ui-running)] text-[16px] font-ui-strong text-[var(--ui-background)]"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
                 disabled={retrying}
                 onClick={onRetry}
               >

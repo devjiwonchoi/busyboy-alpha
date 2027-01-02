@@ -24,18 +24,18 @@ export function CheckStatusIcon({
   size?: IconSize;
 }) {
   if (status === "passed") {
-    return <CheckCircleIcon size={size} className="text-[var(--ui-success)]" />;
+    return <CheckCircleIcon size={size} className="text-success" />;
   }
   if (status === "failed") {
-    return <XCircleIcon size={size} className="text-[var(--ui-destructive)]" />;
+    return <XCircleIcon size={size} className="text-destructive" />;
   }
   if (status === "running") {
     return (
-      <CircleNotchIcon size={size} className="status-spin text-[var(--ui-running)]" />
+      <CircleNotchIcon size={size} className="status-spin text-running" />
     );
   }
   if (status === "human" || status === "pending") {
-    return <UserCircleIcon size={size} className="text-[var(--ui-needs)]" />;
+    return <UserCircleIcon size={size} className="text-needs" />;
   }
   return <CircleIcon size={size} className="text-muted-foreground" />;
 }

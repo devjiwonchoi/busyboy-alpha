@@ -15,7 +15,7 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
     return (
       <span
         aria-hidden="true"
-        className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-[var(--ui-destructive)] text-[11px] font-ui-strong text-[var(--ui-background)]"
+        className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-destructive text-ui-meta font-ui-strong text-background"
       >
         ×
       </span>
@@ -24,7 +24,7 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-[var(--ui-warning)] text-[11px] font-ui-strong text-[var(--ui-background)]"
+      className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-warning text-ui-meta font-ui-strong text-background"
     >
       !
     </span>
@@ -69,20 +69,20 @@ export function PinnedNeedsYouStrip({
   return (
     <div
       data-testid="pinned-needs-you-strip"
-      className="mx-auto w-full max-w-[760px] shrink-0 px-4 md:px-8"
+      className="mx-auto w-full max-w-ui-page shrink-0 px-4 md:px-8"
     >
       {single ? (
-        <div className="flex min-h-tap w-full items-center gap-1 rounded-ui-lg bg-[var(--ui-muted)] pr-1">
+        <div className="flex min-h-tap w-full items-center gap-1 rounded-ui-lg bg-muted pr-1">
           <button
             type="button"
             data-testid="pinned-needs-you-single"
-            className="flex min-h-tap min-w-0 flex-1 items-center gap-2 rounded-ui-lg px-3 text-left text-[15px] font-ui-strong text-[var(--ui-foreground)]"
+            className="flex min-h-tap min-w-0 flex-1 items-center gap-2 rounded-ui-lg px-3 text-left text-ui-body font-ui-strong text-foreground"
             style={{ minHeight: 44 }}
             onClick={() => onJump(single.messageId)}
           >
             <ToneIcon tone={single.tone} />
             <span className="min-w-0 flex-1 truncate">{single.label}</span>
-            <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+            <span aria-hidden="true" className="text-muted-foreground">
               ›
             </span>
           </button>
@@ -95,7 +95,7 @@ export function PinnedNeedsYouStrip({
             data-testid="pinned-needs-you-multi"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
-            className="flex min-h-tap w-full items-center gap-2 rounded-ui-lg bg-[var(--ui-muted)] px-3 text-left text-[15px] font-ui-strong text-[var(--ui-foreground)]"
+            className="flex min-h-tap w-full items-center gap-2 rounded-ui-lg bg-muted px-3 text-left text-ui-body font-ui-strong text-foreground"
             style={{ minHeight: 44 }}
             onClick={() => onSheetOpenChange(true)}
           >
@@ -105,21 +105,21 @@ export function PinnedNeedsYouStrip({
               ))}
             </span>
             <span className="min-w-0 flex-1 truncate">{items.length} need you</span>
-            <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+            <span aria-hidden="true" className="text-muted-foreground">
               ›
             </span>
           </button>
-          <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
+          <DialogBackdrop className="fixed inset-0 bg-foreground/35" />
           <DialogContent
             data-testid="pinned-needs-you-sheet"
-            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-t-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-foreground)] shadow-lg"
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-ui-page flex-col gap-3 rounded-t-ui-lg border border-border bg-background px-4 pb-safe pt-3 text-foreground shadow-lg"
           >
-            <div className="mx-auto h-1 w-8 rounded-ui-lg bg-[var(--ui-border)]" />
+            <div className="mx-auto h-1 w-8 rounded-ui-lg bg-border" />
             <div className="flex items-center justify-between gap-3">
               <DialogTitle className="text-ui-section font-ui-strong">Needs you</DialogTitle>
               <DialogClose
                 aria-label="Close"
-                className="flex h-tap w-tap items-center justify-center rounded-ui-lg text-[var(--ui-muted-foreground)]"
+                className="flex h-tap w-tap items-center justify-center rounded-ui-lg text-muted-foreground"
                 style={{ minHeight: 44, minWidth: 44 }}
               >
                 ×
@@ -143,11 +143,11 @@ export function PinnedNeedsYouStrip({
                     <ToneIcon tone={item.tone} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-ui-strong">{item.label}</span>
-                      <span className="block truncate text-ui-body text-[var(--ui-muted-foreground)]">
+                      <span className="block truncate text-ui-body text-muted-foreground">
                         {item.taskTitle}
                       </span>
                     </span>
-                    <span aria-hidden="true" className="text-[var(--ui-muted-foreground)]">
+                    <span aria-hidden="true" className="text-muted-foreground">
                       ›
                     </span>
                   </button>

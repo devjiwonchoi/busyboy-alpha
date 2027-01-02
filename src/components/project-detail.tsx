@@ -105,7 +105,7 @@ export function ProjectDetail({
   return (
     <div
       data-testid="project-screen"
-      className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] text-[var(--ui-foreground)]"
+      className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
     >
       <PageHeader
         title={detail?.project.name}
@@ -121,9 +121,9 @@ export function ProjectDetail({
             aria-busy="true"
             aria-label="Loading project"
           >
-            <div className="h-8 w-2/3 animate-pulse rounded-ui bg-[var(--ui-muted)]" />
-            <div className="h-8 w-full animate-pulse rounded-ui bg-[var(--ui-muted)]" />
-            <div className="h-8 w-full animate-pulse rounded-ui bg-[var(--ui-muted)]" />
+            <div className="h-8 w-2/3 animate-pulse rounded-ui bg-muted" />
+            <div className="h-8 w-full animate-pulse rounded-ui bg-muted" />
+            <div className="h-8 w-full animate-pulse rounded-ui bg-muted" />
           </div>
         ) : error ? (
           <div className="flex flex-col items-start gap-2 py-6">
@@ -139,7 +139,7 @@ export function ProjectDetail({
             </button>
           </div>
         ) : !detail ? (
-          <p className="py-6 text-ui-body text-[var(--ui-muted-foreground)]">Project not found.</p>
+          <p className="py-6 text-ui-body text-muted-foreground">Project not found.</p>
         ) : (
           <div className="flex w-full flex-col">
             <p className="sr-only" data-testid="project-goal">
@@ -155,13 +155,13 @@ export function ProjectDetail({
               data-testid="project-agent-card"
               className="mt-6 flex items-center gap-3"
             >
-              <p className="min-w-0 flex-1 truncate text-[15px] text-[var(--ui-muted-foreground)]">
+              <p className="min-w-0 flex-1 truncate text-ui-body text-muted-foreground">
                 Project agent
               </p>
               <button
                 type="button"
                 data-testid="message-agent"
-                className="min-h-tap cursor-pointer px-2 text-[15px] text-[var(--ui-foreground)]"
+                className="min-h-tap cursor-pointer px-2 text-ui-body text-foreground"
                 style={{ minHeight: 44 }}
                 onClick={() => {
                   setShowThread(true);
@@ -173,7 +173,7 @@ export function ProjectDetail({
             </div>
 
             {detail.milestones.length === 0 ? (
-              <p className="mt-8 text-ui-body text-[var(--ui-muted-foreground)]">
+              <p className="mt-8 text-ui-body text-muted-foreground">
                 Approve the roadmap in chat to create milestones.
               </p>
             ) : (
@@ -185,7 +185,7 @@ export function ProjectDetail({
                     <section
                       key={milestone.id}
                       data-testid="project-milestone"
-                      className="border-b border-[var(--ui-border)]"
+                      className="border-b border-border"
                     >
                       <button
                         type="button"
@@ -198,18 +198,18 @@ export function ProjectDetail({
                         }
                       >
                         <span
-                          className={`min-w-0 flex-1 text-[17px] ${
+                          className={`min-w-0 flex-1 text-ui-body ${
                             expanded ? "font-ui-strong" : "font-normal"
                           }`}
                         >
                           {milestone.title}
                         </span>
                         {done ? (
-                          <span aria-hidden className="text-[var(--ui-muted-foreground)]">
+                          <span aria-hidden className="text-muted-foreground">
                             ✓
                           </span>
                         ) : null}
-                        <span aria-hidden className="text-[var(--ui-muted-foreground)]">
+                        <span aria-hidden className="text-muted-foreground">
                           {expanded ? "⌄" : "›"}
                         </span>
                       </button>
@@ -230,15 +230,15 @@ export function ProjectDetail({
                               >
                                 {active ? (
                                   <span
-                                    className="h-2 w-2 shrink-0 rounded-ui-lg bg-[var(--ui-primary)]"
+                                    className="h-2 w-2 shrink-0 rounded-ui-lg bg-primary"
                                     aria-hidden
                                   />
                                 ) : (
                                   <span className="w-2 shrink-0" />
                                 )}
                                 <span
-                                  className={`min-w-0 flex-1 text-[16px] ${
-                                    active ? "font-ui-strong" : "text-[var(--ui-muted-foreground)]"
+                                  className={`min-w-0 flex-1 text-ui-body ${
+                                    active ? "font-ui-strong" : "text-muted-foreground"
                                   }`}
                                 >
                                   {taskTitle(task)}
@@ -258,7 +258,7 @@ export function ProjectDetail({
                 href={pr.url}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-6 cursor-pointer text-[16px] text-[var(--ui-foreground)] no-underline hover:underline"
+                className="mt-6 cursor-pointer text-ui-body text-foreground no-underline hover:underline"
               >
                 PR #{pr.number}
               </a>
@@ -275,7 +275,7 @@ export function ProjectDetail({
               <button
                 type="button"
                 data-testid="project-more-toggle"
-                className="flex min-h-tap w-full cursor-pointer items-center justify-between text-left text-[15px] text-[var(--ui-muted-foreground)]"
+                className="flex min-h-tap w-full cursor-pointer items-center justify-between text-left text-ui-body text-muted-foreground"
                 style={{ minHeight: 44 }}
                 onClick={() => setShowMore((current) => !current)}
               >
@@ -286,7 +286,7 @@ export function ProjectDetail({
                 <div className="flex flex-col gap-3 pb-2">
                   <div
                     data-testid="project-criterion"
-                    className="text-ui-body text-[var(--ui-muted-foreground)]"
+                    className="text-ui-body text-muted-foreground"
                   >
                     <MarkdownMessage>
                       {detail.project.completionCriterion || "No completion criterion yet."}
@@ -294,7 +294,7 @@ export function ProjectDetail({
                   </div>
                   <div data-testid="project-decisions">
                     {detail.decisions.length === 0 ? (
-                      <p className="text-ui-body text-[var(--ui-muted-foreground)]">
+                      <p className="text-ui-body text-muted-foreground">
                         No decisions yet.
                       </p>
                     ) : (
@@ -339,10 +339,10 @@ export function ProjectDetail({
                             ? "project-bubble-error"
                             : "project-bubble-agent"
                       }
-                      className={`mb-2 max-w-[90%] rounded-ui-lg px-4 py-2 text-ui-body ${
+                      className={`mb-2 max-w-ui-bubble rounded-ui-lg px-4 py-2 text-ui-body ${
                         message.role === "user"
-                          ? "ml-auto bg-[var(--ui-muted)] text-[var(--ui-foreground)]"
-                          : "border border-[var(--ui-border)] bg-[var(--ui-background)]"
+                          ? "ml-auto bg-muted text-foreground"
+                          : "border border-border bg-background"
                       }`}
                     >
                       {gatewayCredit ? (
