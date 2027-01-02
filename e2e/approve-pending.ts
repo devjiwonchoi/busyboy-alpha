@@ -21,17 +21,14 @@ async function listTasks(page: Page): Promise<ListedTask[]> {
 
 async function clickApproveIfNeeded(page: Page, task: ListedTask) {
   if (task.status !== "needs_you") return;
-  const card = page.locator(
-    `[data-testid="confirmation-card"][data-task-id="${task.id}"]`,
-  );
-  const approve = card.getByTestId("confirm-approve");
-  if (await approve.isVisible().catch(() => false)) {
-    await approve.click();
-    return;
-  }
-  const fallback = page.getByTestId("confirm-approve").last();
-  await expect(fallback).toBeVisible({ timeout: 20_000 });
-  await fallback.click();
+  const confirmed = await page.request.post(`/api/tasks/${task.id}/confirm`, {
+    headers,
+    data: { action: "approve" },
+  });
+  if (confirmed.ok()) return;
+  const latest = (await listTasks(page)).find((row) => row.id === task.id);
+  if (latest && taskStarted(latest)) return;
+  expect(confirmed.ok(), await confirmed.text()).toBe(true);
 }
 
 function taskStarted(task: ListedTask) {

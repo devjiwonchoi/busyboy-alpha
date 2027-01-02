@@ -42,6 +42,14 @@ import { canRetryTask } from "@/lib/confirmation-card";
 import { USER_LOOP_STAGE_LABELS, USER_LOOP_STAGES } from "@/lib/loop-model";
 import { isTaskResearchBrief, researchSourceType } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
+import {
+  CODING_PR_STATE_LABELS,
+  codingSessionsForTask,
+  type CodingPrState,
+  type TaskCodingSession,
+} from "@/lib/task-coding-sessions";
+import type { IconName } from "@/components/icons";
+
 import { MarkdownMessage } from "@/components/markdown-message";
 import { SectionHeader } from "@/ui/layout";
 import { ScrollArea } from "@/ui/scroll-area";
@@ -99,6 +107,7 @@ export type TaskDetailModel = {
   } | null;
   prUrl?: string | null;
   prState?: string | null;
+  codingSessions?: TaskCodingSession[] | null;
   repoFullName?: string | null;
   ciState?: string | null;
   loopError?: string | null;
@@ -118,14 +127,12 @@ const LOOP_LABELS = USER_LOOP_STAGES.map((stage) => USER_LOOP_STAGE_LABELS[stage
 const PICKER_CLASS =
   "inline-flex min-h-tap w-auto min-w-0 cursor-pointer items-center gap-1 rounded-ui-lg border border-border bg-background px-2";
 
-function resultCiLabel(task: TaskDetailModel) {
-  if (task.prState === "merged" || task.result === "Merged") return "Merged";
-  if (task.result === "Checks passed" || task.result === "Checks running") return task.result;
-  if (task.ciState === "success") return "Checks passed";
-  if (task.ciState === "pending") return "Checks running";
-  if (task.ciState === "failure" || task.ciState === "failed") return "Checks failed";
-  return task.ciState || "";
-}
+const CODING_PR_ICON: Record<CodingPrState, { name: IconName; className: string }> = {
+  open: { name: "git-pull-request", className: "c-success" },
+  merged: { name: "git-merge", className: "c-merged" },
+  closed: { name: "git-pull-request-closed", className: "c-destructive" },
+  canceled: { name: "x-circle", className: "muted" },
+};
 
 function stageMarker(input: {
   index: number;
@@ -200,6 +207,7 @@ export function TaskDetail({
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
+  const codingSessions = codingSessionsForTask(task, childTasks);
   const recovering = Boolean(task.recovering);
   const action =
     task.needsYouAction &&
@@ -226,7 +234,6 @@ export function TaskDetail({
   const failureText = (action?.reason || task.loopError || task.result || "").trim();
   const attemptCount = action?.attempts?.length ?? 0;
   const reason = (action?.reason || (failed ? failureText : "") || "").trim();
-  const ciLabel = resultCiLabel(task);
 
   return (
     <div
@@ -393,28 +400,54 @@ export function TaskDetail({
             interactive
             showAlign={showAlign}
             taskHref={(suffix) => taskHref(task, suffix)}
+            stepsHeading="Subtasks"
+            endStateAfterSteps
+            afterSteps={
+              codingSessions.length > 0 ? (
+                <section className="section" data-coding="" data-testid="task-coding">
+                  <SectionHeader>Coding</SectionHeader>
+                  <ul className="stack stack-1">
+                    {codingSessions.map((session, index) => {
+                      const link = parseGithubPullUrl(session.prUrl);
+                      const state = CODING_PR_ICON[session.prState];
+                      const label = CODING_PR_STATE_LABELS[session.prState];
+                      return (
+                        <li
+                          key={session.id}
+                          data-coding-session={session.id}
+                          data-pr-state={session.prState}
+                        >
+                          <a
+                            data-testid={index === 0 ? "task-loop-pr" : "task-coding-session"}
+                            data-pr-state={session.prState}
+                            href={session.prUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="check-row coding-row"
+                            aria-label={`${session.text}, PR #${link?.number ?? ""}, ${label}`}
+                          >
+                            <Icon name={state.name} size={20} className={state.className} />
+                            <span className="grow row-text">
+                              <span className="t-body">{session.text}</span>
+                            </span>
+                            <span className="coding-meta t-meta muted">
+                              <span>PR #{link?.number}</span>
+                              <span className={state.className}>{label}</span>
+                            </span>
+                            <span className="trail">
+                              <Icon name="caret-right" size={16} />
+                            </span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : (
+                <div data-testid="task-loop-pr" className="sr-only" />
+              )
+            }
           />
-
-          {prLink ? (
-            <section className="section">
-              <SectionHeader>Result</SectionHeader>
-              <a
-                data-testid="task-loop-pr"
-                href={prLink.url}
-                target="_blank"
-                rel="noreferrer"
-                className="check-row"
-              >
-                <span className="link-accent">PR #{prLink.number}</span>
-                {ciLabel ? <span className="t-body muted grow">{ciLabel}</span> : null}
-                <span className="trail">
-                  <Icon name="arrow-square-out" size={16} />
-                </span>
-              </a>
-            </section>
-          ) : (
-            <div data-testid="task-loop-pr" className="sr-only" />
-          )}
 
           {recovering && !steps.some((step) => step.recoveryNote) ? (
             <p
@@ -597,10 +630,14 @@ export function TaskDetail({
                   key={child.id}
                   type="button"
                   data-testid="child-link"
+                  data-subtask-status={normalizeStatus(child.status) === "canceled" ? "canceled" : normalizeStatus(child.status)}
                   className="min-h-tap cursor-pointer text-left"
                   onClick={() => onOpen(child.id)}
                 >
-                  ↳ {taskTitle(child)}
+                  {normalizeStatus(child.status) === "canceled" ? (
+                    <Icon name="x-circle" size={20} className="status-icon muted" />
+                  ) : null}
+                  <span className="t-body">↳ {taskTitle(child)}</span>
                 </button>
               ))}
             </div>

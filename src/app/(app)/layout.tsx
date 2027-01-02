@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <ChatApp
           testAuth={isTestAuthEnabled()}
           testUserId={isTestAuthEnabled() ? (user?.id ?? "tester") : undefined}
+          userId={user?.id ?? null}
         />
       </Suspense>
       {children}

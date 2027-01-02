@@ -642,6 +642,7 @@ export function createScopedDb(userId: string) {
         needsYouAction: null,
         shortTitle: normalizeShortTitle(input.shortTitle, input),
         prState: null,
+        codingSessions: null,
         deletedAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -700,6 +701,7 @@ export function createScopedDb(userId: string) {
         } | null;
         shortTitle: string | null;
         prState: string | null;
+        codingSessions: import("../task-coding-sessions").TaskCodingSession[] | null;
         deletedAt: Date | null;
       }>,
     ) {

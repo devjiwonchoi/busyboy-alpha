@@ -232,6 +232,14 @@ export async function POST(request: Request) {
         reason: "GitHub isn’t connected yet.",
         attempts: [],
       },
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Install setup checks",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/160",
+          prState: "open",
+        },
+      ],
     });
 
     const shotId = await storeTaskFile(
@@ -361,10 +369,6 @@ export async function POST(request: Request) {
       currentStep: 2,
       loopPhase: "retro",
       lastProgressAt: HOLD_PROGRESS(),
-      prUrl: "https://github.com/example/busyboy-alpha/pull/212",
-      prNumber: 212,
-      ciState: "success",
-      result: "Checks passed",
       needsYouAction: {
         label: "Verify",
         kind: "custom",
@@ -425,6 +429,26 @@ export async function POST(request: Request) {
       currentStep: 1,
       loopPhase: "execute",
       lastProgressAt: HOLD_PROGRESS(),
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Add installation scripts",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/165",
+          prState: "merged",
+        },
+        {
+          id: "code2",
+          text: "Document test commands",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/166",
+          prState: "open",
+        },
+        {
+          id: "code3",
+          text: "Automate guide generation",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/167",
+          prState: "canceled",
+        },
+      ],
     });
 
     const readme = await db.insertTask({
@@ -441,7 +465,16 @@ export async function POST(request: Request) {
       prUrl: "https://github.com/example/busyboy-alpha/pull/208",
       prNumber: 208,
       ciState: "pending",
+      prState: "open",
       result: "Checks running",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Add MVP status to README",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/208",
+          prState: "open",
+        },
+      ],
     });
     await paintChecks(db, readme.id, [
       { status: "passed", howChecked: "Read the README heading." },
@@ -482,6 +515,14 @@ export async function POST(request: Request) {
       ciState: "success",
       prState: "merged",
       result: "Merged",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Publish release notes",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/201",
+          prState: "merged",
+        },
+      ],
     });
 
     const signin = await db.insertTask({
@@ -501,6 +542,26 @@ export async function POST(request: Request) {
       ciState: "success",
       prState: "merged",
       result: "Merged",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Fix the sign-in redirect",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/197",
+          prState: "merged",
+        },
+        {
+          id: "code2",
+          text: "Try a new redirect handler",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/196",
+          prState: "closed",
+        },
+        {
+          id: "code3",
+          text: "Add regression tests",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/198",
+          prState: "merged",
+        },
+      ],
     });
     await db.insertRetro({
       taskId: signin.id,
@@ -525,7 +586,113 @@ export async function POST(request: Request) {
     await db.updateTask(banner.id, {
       currentStep: 1,
       loopPhase: "execute",
+      prUrl: "https://github.com/example/marketing-site/pull/41",
+      prNumber: 41,
+      prState: "canceled",
       result: "You canceled this task.",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Remove beta banner",
+          prUrl: "https://github.com/example/marketing-site/pull/41",
+          prState: "canceled",
+        },
+      ],
+    });
+
+    const matchPrototype = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Match app to the prototype",
+      intention: "Make the app match the prototype.",
+      endState: "It should match the prototype.",
+      steps: ["Open a pull request"],
+      status: "ready_for_review",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(matchPrototype.id, {
+      currentStep: 1,
+      loopPhase: "ready_for_review",
+      lastProgressAt: HOLD_PROGRESS(),
+      prUrl: "https://github.com/example/busyboy-alpha/pull/164",
+      prNumber: 164,
+      ciState: "success",
+      prState: "open",
+      result: "Checks passed",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Match app to the prototype",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/164",
+          prState: "open",
+        },
+      ],
+    });
+
+    const researchSummary = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Summarize contributor feedback",
+      intention: "Collect feedback from new contributors.",
+      endState: "It should collect feedback from new contributors.",
+      steps: ["Write the summary"],
+      status: "done",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(researchSummary.id, {
+      currentStep: 1,
+      loopPhase: "retro",
+      result: "Summarized contributor feedback.",
+    });
+
+    const oldOnboarding = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Replace onboarding flow",
+      intention: "Try a shorter onboarding flow.",
+      endState: "It should try a shorter onboarding flow.",
+      steps: ["Open a pull request"],
+      status: "canceled",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(oldOnboarding.id, {
+      currentStep: 1,
+      loopPhase: "retro",
+      prUrl: "https://github.com/example/busyboy-alpha/pull/158",
+      prNumber: 158,
+      prState: "closed",
+      result: "The pull request closed without merging.",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Replace onboarding flow",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/158",
+          prState: "closed",
+        },
+      ],
+    });
+
+    const legacyExport = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Add legacy data export",
+      intention: "Export data in the old format.",
+      endState: "It should export data in the old format.",
+      steps: ["Write the summary"],
+      status: "canceled",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(legacyExport.id, {
+      currentStep: 0,
+      loopPhase: "align",
+      prUrl: "https://github.com/example/busyboy-alpha/pull/155",
+      prNumber: 155,
+      prState: "canceled",
+      result: "You canceled this task.",
+      codingSessions: [
+        {
+          id: "code1",
+          text: "Add legacy data export",
+          prUrl: "https://github.com/example/busyboy-alpha/pull/155",
+          prState: "canceled",
+        },
+      ],
     });
 
     await db.insertMessage({

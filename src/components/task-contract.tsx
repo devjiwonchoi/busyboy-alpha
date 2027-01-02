@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons/icon";
 import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
@@ -14,6 +15,7 @@ import {
 
 function stepIcon(status: string): StatusIconKind {
   if (status === "done") return "done";
+  if (status === "canceled") return "canceled";
   if (status === "failed") return "failed";
   if (status === "stalled") return "stalled";
   if (status === "running") return "running";
@@ -29,6 +31,7 @@ function checkIcon(status: string, checker: string): StatusIconKind {
 
 function stepState(status: string): string {
   if (status === "done") return "complete";
+  if (status === "canceled") return "canceled";
   if (status === "running") return "running";
   return "pending";
 }
@@ -43,14 +46,54 @@ export function TaskContract({
   interactive = false,
   showAlign = false,
   taskHref,
+  stepsHeading = "Steps",
+  endStateAfterSteps = false,
+  afterSteps,
 }: {
   task: TaskContractSource;
   interactive?: boolean;
   showAlign?: boolean;
   taskHref?: (suffix: string) => string;
+  stepsHeading?: string;
+  endStateAfterSteps?: boolean;
+  afterSteps?: ReactNode;
 }) {
   const checks = taskContractChecks(task);
   const steps = taskContractSteps(task);
+  const endState = (
+    <section className="section">
+      <SectionHeader>End state</SectionHeader>
+      <ul data-testid="task-contract-end-state" className="stack stack-1">
+        {checks.map((check) => (
+          <CheckRow
+            key={check.id}
+            check={check}
+            interactive={
+              interactive &&
+              !showAlign &&
+              (check.status === "pass" || check.status === "fail")
+            }
+            href={taskHref?.(`/checks/${check.id}`)}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+  const stepList = (
+    <section className="section" data-subtasks={endStateAfterSteps ? "" : undefined}>
+      <SectionHeader>{stepsHeading}</SectionHeader>
+      <ol data-testid="task-steps" className="stack stack-1">
+        {steps.map((step) => (
+          <StepRow
+            key={step.id}
+            step={step}
+            interactive={interactive}
+            href={taskHref?.(`/steps/${step.id}`)}
+          />
+        ))}
+      </ol>
+    </section>
+  );
 
   return (
     <div data-testid="task-contract" className="contents">
@@ -61,37 +104,18 @@ export function TaskContract({
         </p>
       </section>
 
-      <section className="section">
-        <SectionHeader>End state</SectionHeader>
-        <ul data-testid="task-contract-end-state" className="stack stack-1">
-          {checks.map((check) => (
-            <CheckRow
-              key={check.id}
-              check={check}
-              interactive={
-                interactive &&
-                !showAlign &&
-                (check.status === "pass" || check.status === "fail")
-              }
-              href={taskHref?.(`/checks/${check.id}`)}
-            />
-          ))}
-        </ul>
-      </section>
-
-      <section className="section">
-        <SectionHeader>Steps</SectionHeader>
-        <ol data-testid="task-steps" className="stack stack-1">
-          {steps.map((step) => (
-            <StepRow
-              key={step.id}
-              step={step}
-              interactive={interactive}
-              href={taskHref?.(`/steps/${step.id}`)}
-            />
-          ))}
-        </ol>
-      </section>
+      {endStateAfterSteps ? (
+        <>
+          {stepList}
+          {afterSteps}
+          {endState}
+        </>
+      ) : (
+        <>
+          {endState}
+          {stepList}
+        </>
+      )}
     </div>
   );
 }
@@ -138,12 +162,13 @@ function StepRow({
 }) {
   const pending = step.status === "pending";
   const running = step.status === "running";
+  const finished = step.status === "done" || step.status === "canceled";
   const inner = (
     <>
       <StatusIcon kind={stepIcon(step.status)} />
       <span className="grow">
         <span
-          className={`t-body${step.status === "done" ? " muted" : ""}${
+          className={`t-body${finished ? " muted" : ""}${
             running ? " strong" : ""
           }`}
         >
@@ -156,7 +181,7 @@ function StepRow({
     </>
   );
   return (
-    <li data-step-state={stepState(step.status)}>
+    <li data-step-state={stepState(step.status)} data-subtask-status={step.status === "canceled" ? "canceled" : step.status}>
       {!interactive || pending || !href ? (
         <div className="check-row is-static">{inner}</div>
       ) : (

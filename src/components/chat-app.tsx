@@ -175,9 +175,11 @@ function decidedFromMessages(
 export function ChatApp({
   testAuth,
   testUserId,
+  userId = null,
 }: {
   testAuth: boolean;
   testUserId?: string;
+  userId?: string | null;
 }) {
   const resolvedTestUserId = testUserId?.trim() || "tester";
   const router = useRouter();
@@ -1950,6 +1952,7 @@ export function ChatApp({
               projects={projects}
               needsYou={taskNeedsYou}
               view={tasksView}
+              userId={userId ?? (testAuth ? resolvedTestUserId : null)}
               loading={!tasksReady && !tasksError}
               error={tasksError}
               onRetry={() => {

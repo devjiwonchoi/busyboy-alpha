@@ -11,6 +11,7 @@ export function TaskRowActions({
   taskId,
   status,
   section,
+  listStatus,
   needsYouKind,
   title,
   children,
@@ -22,6 +23,7 @@ export function TaskRowActions({
   taskId: string;
   status?: string;
   section?: string;
+  listStatus?: string;
   needsYouKind?: string;
   title: string;
   children: ReactNode;
@@ -61,6 +63,7 @@ export function TaskRowActions({
   return (
     <div
       className="task-item"
+      data-status={listStatus ?? status}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenu({ x: event.clientX, y: event.clientY });
