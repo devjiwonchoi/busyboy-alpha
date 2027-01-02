@@ -338,47 +338,64 @@ export function scheduleTaskRetro(input: {
   });
 }
 
-export async function recoverMissingTaskRetros(userId: string): Promise<void> {
-  const db = createScopedDb(userId);
-  const tasks = await db.listTasksIncludingDeleted();
-  const existing = new Set((await db.listRetros()).map((row) => row.taskId));
-  const { taskRecoveryMaxAttempts } = await import("./task-recovery");
-  for (const task of tasks) {
-    if (existing.has(task.id)) continue;
-    let outcome = retroOutcomeForTask(task);
-    if (
-      !outcome &&
-      task.status === "needs_you" &&
-      !task.recoveryActive &&
-      (task.recoveryAttempt ?? 0) >= taskRecoveryMaxAttempts()
-    ) {
-      outcome = "failed";
-    }
-    if (!outcome) continue;
-    scheduleTaskRetro({
-      userId,
-      taskId: task.id,
-      ...(outcome === "failed" && task.status === "needs_you" ? { outcome } : {}),
-    });
-  }
-}
+const RETRO_RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const RETRO_RECOVERY_LIMIT = 5;
 
 export async function recoverDroppedTaskRetros(): Promise<void> {
   const { getDb } = await import("./db/client");
   const { tasks, taskRetros } = await import("./db/schema");
-  const { isNull, sql } = await import("drizzle-orm");
+  const { and, eq, gte, inArray, isNotNull, isNull, or, sql } = await import(
+    "drizzle-orm"
+  );
+  const { taskRecoveryMaxAttempts } = await import("./task-recovery");
   const db = await getDb();
+  const since = new Date(Date.now() - RETRO_RECOVERY_WINDOW_MS);
+  const maxAttempts = taskRecoveryMaxAttempts();
   const rows = await db
-    .select({ userId: tasks.userId })
+    .select({
+      userId: tasks.userId,
+      taskId: tasks.id,
+      status: tasks.status,
+      recoveryActive: tasks.recoveryActive,
+      recoveryAttempt: tasks.recoveryAttempt,
+    })
     .from(tasks)
     .leftJoin(
       taskRetros,
       sql`${taskRetros.userId} = ${tasks.userId} AND ${taskRetros.taskId} = ${tasks.id}`,
     )
-    .where(isNull(taskRetros.id));
-  const userIds = [...new Set(rows.map((row) => row.userId))];
-  for (const userId of userIds) {
-    await recoverMissingTaskRetros(userId);
+    .where(
+      and(
+        isNull(taskRetros.id),
+        or(gte(tasks.updatedAt, since), gte(tasks.deletedAt, since)),
+        or(
+          inArray(tasks.status, ["done", "canceled"]),
+          isNotNull(tasks.deletedAt),
+          and(
+            eq(tasks.status, "failed"),
+            eq(tasks.recoveryActive, false),
+            gte(tasks.recoveryAttempt, maxAttempts),
+          ),
+          and(
+            eq(tasks.status, "needs_you"),
+            eq(tasks.recoveryActive, false),
+            gte(tasks.recoveryAttempt, maxAttempts),
+          ),
+        ),
+      ),
+    )
+    .orderBy(sql`${tasks.updatedAt} DESC`)
+    .limit(RETRO_RECOVERY_LIMIT);
+  for (const row of rows) {
+    const exhaustedNeedsYou =
+      row.status === "needs_you" &&
+      !row.recoveryActive &&
+      (row.recoveryAttempt ?? 0) >= maxAttempts;
+    await ensureTaskRetro({
+      userId: row.userId,
+      taskId: row.taskId,
+      ...(exhaustedNeedsYou ? { outcome: "failed" as const } : {}),
+    });
   }
 }
 

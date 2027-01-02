@@ -61,6 +61,7 @@ import {
   OWNER_GATEWAY_SPEND_CORRECTION_SQL,
   COST_MEASUREMENT_VIEW_SQL,
   SCHEMA_INIT_LOCK_SQL,
+  SCHEMA_INIT_LOCK_TIMEOUT_SQL,
   AGENT_WORK_LOG_SQL,
   TASK_STATUS_MIGRATION_SQL,
   PROJECT_MODEL_SQL,
@@ -199,6 +200,7 @@ async function withPgliteSchemaLock<T>(
   return serializePgliteInit(async () => {
     await db.exec("BEGIN");
     try {
+      await db.query(SCHEMA_INIT_LOCK_TIMEOUT_SQL);
       await db.query(SCHEMA_INIT_LOCK_SQL);
       const result = await work(async (sqlText) => {
         const queryResult = await db.query(sqlText);
@@ -225,6 +227,7 @@ async function withPostgresSchemaLock<T>(
   await client.connect();
   try {
     await client.query("BEGIN");
+    await client.query(SCHEMA_INIT_LOCK_TIMEOUT_SQL);
     await client.query(SCHEMA_INIT_LOCK_SQL);
     const result = await work(async (sqlText) => {
       const queryResult = await client.query(sqlText);

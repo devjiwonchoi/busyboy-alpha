@@ -8,18 +8,6 @@ import { newId } from "@/lib/ids";
 import { syncTaskProgress } from "@/lib/task-progress";
 import { withAuth } from "@/lib/with-auth";
 
-const FIXTURE_RETRO_COST = "Cost: $0.0000";
-
-function fixtureRememberNext(succeeded: boolean, failure: string): string {
-  return [
-    succeeded
-      ? "Reuse the research brief and CI notes on the next similar task."
-      : failure,
-    "Do similar work cheaper by cutting retries and unused model calls.",
-    FIXTURE_RETRO_COST,
-  ].join(" ");
-}
-
 function crc32(bytes: Buffer) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -536,14 +524,6 @@ export async function POST(request: Request) {
         },
       ],
     });
-    await db.insertRetro({
-      taskId: release.id,
-      prUrl: "https://github.com/example/busyboy-alpha/pull/201",
-      prNumber: 201,
-      outcome: "merged",
-      wentWell: "Merged",
-      rememberNext: fixtureRememberNext(true, "Merged"),
-    });
 
     const signin = await db.insertTask({
       projectId: alpha.id,
@@ -619,16 +599,6 @@ export async function POST(request: Request) {
         },
       ],
     });
-    await db.insertRetro({
-      taskId: banner.id,
-      projectId: site.id,
-      prUrl: "https://github.com/example/marketing-site/pull/41",
-      prNumber: 41,
-      repoFullName: "example/marketing-site",
-      outcome: "canceled",
-      wentWell: "You canceled this task.",
-      rememberNext: fixtureRememberNext(false, "You canceled this task."),
-    });
 
     const matchPrototype = await db.insertTask({
       projectId: alpha.id,
@@ -672,14 +642,6 @@ export async function POST(request: Request) {
       loopPhase: "retro",
       result: "Summarized contributor feedback.",
     });
-    await db.insertRetro({
-      taskId: researchSummary.id,
-      projectId: alpha.id,
-      repoFullName: "example/busyboy-alpha",
-      outcome: "completed",
-      wentWell: "Summarized contributor feedback.",
-      rememberNext: fixtureRememberNext(true, "Summarized contributor feedback."),
-    });
 
     const oldOnboarding = await db.insertTask({
       projectId: alpha.id,
@@ -706,19 +668,6 @@ export async function POST(request: Request) {
         },
       ],
     });
-    await db.insertRetro({
-      taskId: oldOnboarding.id,
-      projectId: alpha.id,
-      prUrl: "https://github.com/example/busyboy-alpha/pull/158",
-      prNumber: 158,
-      repoFullName: "example/busyboy-alpha",
-      outcome: "closed",
-      wentWell: "The pull request closed without merging.",
-      rememberNext: fixtureRememberNext(
-        false,
-        "The pull request closed without merging.",
-      ),
-    });
 
     const legacyExport = await db.insertTask({
       projectId: alpha.id,
@@ -744,16 +693,6 @@ export async function POST(request: Request) {
           prState: "canceled",
         },
       ],
-    });
-    await db.insertRetro({
-      taskId: legacyExport.id,
-      projectId: alpha.id,
-      prUrl: "https://github.com/example/busyboy-alpha/pull/155",
-      prNumber: 155,
-      repoFullName: "example/busyboy-alpha",
-      outcome: "canceled",
-      wentWell: "You canceled this task.",
-      rememberNext: fixtureRememberNext(false, "You canceled this task."),
     });
 
     await db.insertMessage({

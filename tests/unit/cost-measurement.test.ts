@@ -202,7 +202,9 @@ describe("cost measurement views", () => {
 
   it("keeps the views when the database initializes twice", async () => {
     const { bootstrapPglite } = await import("@/lib/db/client");
-    const { COST_MEASUREMENT_VIEW_SQL } = await import("@/lib/db/ddl");
+    const { COST_MEASUREMENT_VIEW_SQL, SCHEMA_INIT_LOCK_TIMEOUT_SQL } =
+      await import("@/lib/db/ddl");
+    expect(SCHEMA_INIT_LOCK_TIMEOUT_SQL).toMatch(/lock_timeout/);
     const { PGlite } = await import("@electric-sql/pglite");
     expect(COST_MEASUREMENT_VIEW_SQL.some((sql) => /DROP VIEW/i.test(sql))).toBe(
       false,

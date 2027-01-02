@@ -128,8 +128,6 @@ export async function syncTasksForList(userId: string): Promise<{
     synced.push(next);
   }
 
-  const { recoverMissingTaskRetros } = await import("@/lib/retros");
-  await recoverMissingTaskRetros(userId);
   const { syncTaskProgress } = await import("@/lib/task-progress");
   for (const task of synced) {
     await syncTaskProgress(userId, task.id);

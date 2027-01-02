@@ -1112,6 +1112,7 @@ export const AGENT_WORK_LOG_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS agent_run_events_run_seq_idx ON agent_run_events(run_id, seq)`,
 ] as const;
 
+export const SCHEMA_INIT_LOCK_TIMEOUT_SQL = `SET LOCAL lock_timeout = '30s'`;
 export const SCHEMA_INIT_LOCK_SQL = `SELECT pg_advisory_xact_lock(872314001)`;
 
 export const COST_MEASUREMENT_VIEW_SQL = [
