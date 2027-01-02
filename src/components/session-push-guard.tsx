@@ -50,14 +50,24 @@ export function SessionPushGuard() {
       }
     }
 
-    void sync();
+    const start = () => {
+      if (!cancelled) void sync();
+    };
+    // Keep session/notifications compile off the first chat send and SSE window.
+    let ready = false;
+    const idle = window.setTimeout(() => {
+      ready = true;
+      start();
+    }, 10_000);
     const onVisible = () => {
+      if (!ready) return;
       if (document.visibilityState === "visible") void sync();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
+      window.clearTimeout(idle);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };

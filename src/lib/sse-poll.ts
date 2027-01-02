@@ -4,7 +4,16 @@ export const SSE_IDLE_AFTER_MS = 30_000;
 export const SSE_STALE_CHECK_MS = 60_000;
 export const SSE_HEARTBEAT_MS = 15_000;
 export const CLIENT_FALLBACK_POLL_MS = 15_000;
+export const CLIENT_OPEN_TURN_POLL_MS = 1_000;
 export const DETAIL_WATCH_POLL_MS = 2_000;
+export const EVENT_SOURCE_OPEN = 1;
+
+/** True when the browser stream is missing or not OPEN. */
+export function clientSseNeedsFallback(
+  readyState: number | null | undefined,
+): boolean {
+  return readyState !== EVENT_SOURCE_OPEN;
+}
 
 export function ssePollDelayMs(idleForMs: number): number {
   return idleForMs >= SSE_IDLE_AFTER_MS ? SSE_IDLE_POLL_MS : SSE_ACTIVE_POLL_MS;

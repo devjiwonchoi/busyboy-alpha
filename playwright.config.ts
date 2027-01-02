@@ -114,11 +114,14 @@ export default defineConfig({
     ? undefined
     : {
         command: isAuthSuite
-          ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-user.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
+          ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-user.ts && node scripts/e2e-dev-server.mjs --port ${port} --ready /sign-in --ready-port ${port + 1000}`
           : isUpgradeSuite
-            ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-upgrade.ts && pnpm dev --port ${port} --hostname 127.0.0.1`
-            : `rm -rf ${pgliteDir} ${attachmentDir} && pnpm dev --port ${port} --hostname 127.0.0.1`,
-        url: isAuthSuite || isUpgradeSuite ? `${baseURL}/sign-in` : baseURL,
+            ? `rm -rf ${pgliteDir} ${attachmentDir} && pnpm exec tsx scripts/seed-e2e-upgrade.ts && node scripts/e2e-dev-server.mjs --port ${port} --ready /sign-in --ready-port ${port + 1000}`
+            : `rm -rf ${pgliteDir} ${attachmentDir} && node scripts/e2e-dev-server.mjs --port ${port} --ready / --ready-port ${port + 1000}`,
+        url:
+          process.env.CI || isAuthSuite || isUpgradeSuite
+            ? `http://127.0.0.1:${port + 1000}/`
+            : baseURL,
         reuseExistingServer: isAuthSuite || isUpgradeSuite ? false : !process.env.CI,
         timeout: 120_000,
         env: {

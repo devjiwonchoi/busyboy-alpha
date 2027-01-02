@@ -1,11 +1,8 @@
 import "server-only";
 
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
-import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
-import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
-import { neon } from "@neondatabase/serverless";
-import { Pool } from "pg";
+import type { PGlite } from "@electric-sql/pglite";
+import type { PgliteDatabase } from "drizzle-orm/pglite";
+import type { Pool } from "pg";
 import {
   EMAIL_VERIFIED_BOOLEAN_MIGRATION_SQL,
   EMAIL_VERIFIED_TYPE_SQL,
@@ -77,7 +74,7 @@ import {
 import { backfillLegacyApprovedPlans } from "./legacy-plan-backfill";
 import * as schema from "./schema";
 
-export type AppDb = ReturnType<typeof drizzlePglite<typeof schema>>;
+export type AppDb = PgliteDatabase<typeof schema>;
 
 type Cache = {
   db?: AppDb;
@@ -328,9 +325,11 @@ async function queryRemote(
     return result.rows;
   }
   if (usesNeonHttpDriver(url)) {
+    const { neon } = await import("@neondatabase/serverless");
     const sql = neon(url);
     return sql.query(sqlText);
   }
+  const { Pool } = await import("pg");
   store.pool = new Pool({
     connectionString: url,
     connectionTimeoutMillis: 5_000,
@@ -371,6 +370,7 @@ export async function applyPendingMigrations(): Promise<void> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) return;
   if (usesNeonHttpDriver(url)) {
+    const { neon } = await import("@neondatabase/serverless");
     const sql = neon(url);
     await runMigrations(
       async (sqlText) => sql.query(sqlText),
@@ -400,6 +400,8 @@ async function createDb(): Promise<AppDb> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (url) {
     if (usesNeonHttpDriver(url)) {
+      const { neon } = await import("@neondatabase/serverless");
+      const { drizzle: drizzleNeon } = await import("drizzle-orm/neon-http");
       const sql = neon(url);
       const db = drizzleNeon(sql, { schema }) as unknown as AppDb;
       for (const statement of statements(SCHEMA_SQL)) {
@@ -410,10 +412,14 @@ async function createDb(): Promise<AppDb> {
     }
 
     const store = getCache();
-    store.pool ??= new Pool({
-      connectionString: url,
-      connectionTimeoutMillis: 5_000,
-    });
+    if (!store.pool) {
+      const { Pool } = await import("pg");
+      store.pool = new Pool({
+        connectionString: url,
+        connectionTimeoutMillis: 5_000,
+      });
+    }
+    const { drizzle: drizzlePg } = await import("drizzle-orm/node-postgres");
     const db = drizzlePg(store.pool, { schema }) as unknown as AppDb;
     for (const statement of statements(SCHEMA_SQL)) {
       await store.pool.query(statement);
@@ -428,8 +434,12 @@ async function createDb(): Promise<AppDb> {
     process.env.VITEST === "true" ||
     process.env.BUSYBOY_PGLITE_MEMORY === "1";
   const pgliteDir = process.env.BUSYBOY_PGLITE_DIR?.trim() || ".pglite";
-  store.pglite ??= inMemory ? new PGlite() : new PGlite(pgliteDir);
+  if (!store.pglite) {
+    const { PGlite } = await import("@electric-sql/pglite");
+    store.pglite = inMemory ? new PGlite() : new PGlite(pgliteDir);
+  }
   await bootstrapPglite(store.pglite);
+  const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
   return drizzlePglite(store.pglite, { schema });
 }
 

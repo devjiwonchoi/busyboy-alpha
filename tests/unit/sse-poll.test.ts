@@ -3,6 +3,7 @@ import {
   SSE_ACTIVE_POLL_MS,
   SSE_IDLE_AFTER_MS,
   SSE_IDLE_POLL_MS,
+  clientSseNeedsFallback,
   messagesThroughSeq,
   ssePollDelayMs,
   sseStartSeq,
@@ -19,6 +20,13 @@ describe("sse poll helpers", () => {
     expect(sseStartSeq({ latestSeq: 42, messages: [{ seq: 40 }] })).toBe(42);
     expect(sseStartSeq({ messages: [{ seq: 7 }, { seq: 3 }] })).toBe(7);
     expect(sseStartSeq({ latestSeq: 0, messages: [] })).toBe(0);
+  });
+
+  it("falls back only when the client stream is not open", () => {
+    expect(clientSseNeedsFallback(1)).toBe(false);
+    expect(clientSseNeedsFallback(0)).toBe(true);
+    expect(clientSseNeedsFallback(2)).toBe(true);
+    expect(clientSseNeedsFallback(null)).toBe(true);
   });
 
   it("drops messages newer than the snapshotted stream cursor", () => {
