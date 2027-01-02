@@ -86,6 +86,10 @@ describe("task auto-recovery", () => {
     expect(exhausted?.status).toBe("needs_you");
     expect(exhausted?.needsYouAction?.label).toBeTruthy();
     expect(exhausted?.needsYouAction?.kind).toBe("approve_scope");
+    expect(exhausted?.needsYouAction?.label).toBe("Keep going with a smaller goal");
+    expect(exhausted?.needsYouAction?.reason).not.toMatch(
+      /runner|checkout|branch reference|recovery options|tried \d+/i,
+    );
     expect(exhausted?.needsYouAction?.attempts.length).toBeGreaterThan(0);
     expect(exhausted?.needsYouAction?.reason).toBeTruthy();
     const attempts = (await db.listTaskEvents(task.id)).filter(
@@ -199,13 +203,14 @@ describe("task auto-recovery", () => {
     expect(action.kind).not.toBe("reconnect_github");
   });
 
-  it("says recovery ran out and still names one action when the failure is undiagnosable", () => {
+  it("asks a plain question when the failure is undiagnosable", () => {
     const action = heuristicNeedsYouAction({
       error: "GatewayInternalServerError (503): Forced worker failure",
     });
-    expect(action.label).toBe("Approve a smaller scope");
+    expect(action.label).toBe("Keep going with a smaller goal");
     expect(action.kind).toBe("approve_scope");
-    expect(action.reason).toMatch(/Automatic recovery ran out of attempts/);
+    expect(action.reason).toMatch(/smaller goal/);
+    expect(action.reason).not.toMatch(/runner|checkout|recovery options|tried \d+/i);
   });
 
   it("drops untrusted needs-you payload fields", () => {

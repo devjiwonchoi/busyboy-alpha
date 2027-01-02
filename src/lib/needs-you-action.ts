@@ -183,10 +183,10 @@ export function heuristicNeedsYouAction(input: {
 
   if (/runner|local runner|subscription limit|sandbox/.test(lower)) {
     return {
-      label: "Switch runner",
+      label: "Try a different way to run this",
       kind: "switch_runner",
       payload: { runner: "cloud" },
-      reason: "The current runner could not finish this run.",
+      reason: "This run could not finish with the current setup.",
       attempts,
     };
   }
@@ -232,11 +232,11 @@ export function heuristicNeedsYouAction(input: {
   }
 
   return {
-    label: "Approve a smaller scope",
+    label: "Keep going with a smaller goal",
     kind: "approve_scope",
     payload: {},
     reason:
-      "Automatic recovery ran out of attempts. The failure did not name a closed pull request, missing credential, runner, model, or env var.",
+      "This task got stuck. I can continue if you want a smaller goal, or you can change the plan.",
     attempts,
   };
 }

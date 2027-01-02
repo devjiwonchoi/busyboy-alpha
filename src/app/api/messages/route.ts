@@ -21,9 +21,15 @@ async function publicMessages(
 ) {
   const hydrated = await hydrateMessageAttachments(userId, rows);
   const { withCardOptions } = await import("@/lib/card-options");
+  const { plainCardText, PLAIN_NEEDS_YOU_REASON, sanitizeConfirmationPayload } =
+    await import("@/lib/card-copy");
   return hydrated.map((row) =>
     row.kind === "confirmation"
-      ? { ...row, payload: withCardOptions(row.payload) }
+      ? {
+          ...row,
+          content: plainCardText(row.content, PLAIN_NEEDS_YOU_REASON),
+          payload: withCardOptions(sanitizeConfirmationPayload(row.payload)),
+        }
       : row,
   );
 }

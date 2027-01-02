@@ -51,7 +51,6 @@ import { matchTaskRouteId, parseAppPath, taskHref } from "@/lib/app-routes";
 import {
   isExhaustedRecoveryMessage,
   isRecoveringStatusMessage,
-  recoveryAttempts,
   recoveryReason,
   recoveryTitle,
 } from "@/lib/recovery-chat";
@@ -3141,7 +3140,6 @@ function RecoveryDecisionCard({
     typeof payload.note === "string" && payload.note.trim()
       ? payload.note.trim()
       : null;
-  const attempts = recoveryAttempts(payload);
   const taskTitle =
     task?.shortTitle?.trim() ||
     (typeof payload.taskTitle === "string" && payload.taskTitle.trim()) ||
@@ -3199,12 +3197,6 @@ function RecoveryDecisionCard({
         <p className="text-ui-body leading-ui-body text-foreground">{note}</p>
       ) : null}
       <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <p
-          data-testid="recovery-attempts"
-          className="shrink-0 text-ui-body text-muted-foreground"
-        >
-          Tried {attempts} recovery option{attempts === 1 ? "" : "s"}
-        </p>
         {href ? (
           <Link
             href={href}
