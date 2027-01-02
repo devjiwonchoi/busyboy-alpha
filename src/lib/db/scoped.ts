@@ -1492,10 +1492,19 @@ export function createScopedDb(userId: string) {
       prUrl?: string | null;
       prNumber?: number | null;
       repoFullName?: string | null;
-      outcome: string;
+      outcome: "merged" | "completed" | "closed" | "canceled" | "failed";
       wentWell: string;
       rememberNext: string;
     }) {
+      if (
+        input.outcome !== "merged" &&
+        input.outcome !== "completed" &&
+        input.outcome !== "closed" &&
+        input.outcome !== "canceled" &&
+        input.outcome !== "failed"
+      ) {
+        throw new Error("Unknown task retro outcome.");
+      }
       const db = await getDb();
       const row = {
         id: newId(),
@@ -1562,7 +1571,7 @@ export function createScopedDb(userId: string) {
       );
       const runs = rowsFromExecute(
         await db.execute(sql`
-          SELECT role, status, stop_reason, error, duration_seconds, model
+          SELECT role, status, stop_reason, duration_seconds, model
           FROM busyboy_agent_runs
           WHERE user_id = ${uid} AND task_id = ${taskId}
           ORDER BY started_at
