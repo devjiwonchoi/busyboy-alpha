@@ -10,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import type { TaskPriority, TaskStatus } from "../task-model";
 import type { TaskResearchBrief } from "../research-brief";
 
@@ -529,6 +530,9 @@ export const usageLogs = pgTable(
     index("usage_logs_user_id_idx").on(table.userId),
     index("usage_logs_user_created_idx").on(table.userId, table.createdAt),
     index("usage_logs_task_id_idx").on(table.taskId),
+    uniqueIndex("usage_logs_generation_id_uidx")
+      .on(table.generationId)
+      .where(sql`${table.generationId} is not null`),
   ],
 );
 
