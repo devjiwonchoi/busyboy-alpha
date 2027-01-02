@@ -1077,9 +1077,9 @@ test.describe("mobile chat 390x844", () => {
           await page.getByTestId("queued-toggle").click();
         }
         if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-          await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+/);
+          await expect(page.getByTestId("done-heading")).toHaveText("Done");
           await expect(
-            page.getByTestId("closed-toggle").locator('[data-icon="check-circle"]'),
+            page.getByTestId("done-heading").locator('[data-icon="check-circle"]'),
           ).toBeVisible();
           if ((await page.getByTestId("done-tasks-list").count()) === 0) {
             await page.getByTestId("closed-toggle").click();

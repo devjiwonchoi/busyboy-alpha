@@ -216,7 +216,7 @@ export function NotificationsSettings({
           checked={on}
           disabled={busy}
           aria-label="Notifications"
-          className="relative inline-flex min-h-tap w-header shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-primary data-[disabled]:opacity-50"
+          className="relative inline-flex min-h-tap w-header shrink-0 cursor-pointer items-center bg-muted p-ui-1 data-[checked]:bg-accent data-[disabled]:opacity-50"
           onCheckedChange={(next, details) => {
             if (next && needsIosHomeScreenInstall()) {
               details.cancel();

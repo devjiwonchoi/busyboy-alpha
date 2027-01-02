@@ -82,7 +82,7 @@ function sectionIcon(
   section: "needs_you" | "stalled" | "running",
   needsYouKind?: string | null,
 ): StatusIconKind {
-  if (section === "stalled" || needsYouKind === "retry") return "failed";
+  if (needsYouKind === "retry") return "failed";
   if (section === "needs_you") return "stalled";
   return "running";
 }
@@ -183,38 +183,28 @@ function CollapseGroup({
   onCancel: (taskId: string) => void;
   onDelete: (taskId: string) => void;
 }) {
-  const [open, setOpen] = useState(true);
   if (count === 0) return null;
   return (
-    <div className="mt-4">
-      <button
-        type="button"
-        data-testid={testId}
-        className="section-title w-full cursor-pointer text-left"
-        style={{ minHeight: 44 }}
-        onClick={() => setOpen((current) => !current)}
+    <section className="mb-4" data-testid={testId}>
+      <SectionHeader
+        testId={headingTestId}
+        icon={<StatusIcon kind={section === "done" ? "done" : "pending"} size={16} />}
       >
-        <span data-testid={headingTestId} className="inline-flex items-center gap-ui-1">
-          <StatusIcon kind={section === "done" ? "done" : "pending"} size={16} />
-          {label} {count}
-          <Icon name="caret-right" size={16} />
-        </span>
-      </button>
-      {open ? (
-        <ul data-testid={listTestId} className="flex flex-col">
-          {tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              section={section}
-              projectName={projectName(task)}
-              onCancel={onCancel}
-              onDelete={onDelete}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </div>
+        {label}
+      </SectionHeader>
+      <ul data-testid={listTestId} className="flex flex-col">
+        {tasks.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            section={section}
+            projectName={projectName(task)}
+            onCancel={onCancel}
+            onDelete={onDelete}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 

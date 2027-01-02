@@ -6,7 +6,7 @@ export const actionVariants = cva(
     variants: {
       variant: {
         primary:
-          "border-0 bg-primary text-primary-foreground hover:opacity-90",
+          "border-0 bg-accent text-accent-foreground hover:opacity-90",
         secondary: "border border-border bg-background text-foreground",
       },
     },
