@@ -16,6 +16,7 @@ describe("task progress model", () => {
   it("marks human checks from the criterion text", () => {
     expect(checkerForCriterion("It should run the app locally.")).toBe("auto");
     expect(checkerForCriterion("It should be easy to follow.")).toBe("human");
+    expect(checkerForCriterion("It should read clearly to a new customer.")).toBe("human");
   });
 
   it("maps loop phases onto the five user-facing stages", () => {

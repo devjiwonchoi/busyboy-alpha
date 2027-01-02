@@ -62,6 +62,13 @@ function stepStatusFor(input: {
   if (input.failed) return "failed";
   if (input.stalled) return "stalled";
   if (input.recovering || input.taskStatus === "in_progress") return "running";
+  if (
+    input.taskStatus === "needs_you" &&
+    input.index === input.currentStep &&
+    input.currentStep > 0
+  ) {
+    return "running";
+  }
   return "pending";
 }
 

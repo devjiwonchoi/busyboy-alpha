@@ -20,12 +20,15 @@ export function sessionRunnerMeta(input: {
       : input.cli === "codex"
         ? "Codex"
         : null;
-  const place = input.runnerKind === "local" ? "MacBook" : "cloud sandbox";
-  return cliLabel ? `${place} · ${cliLabel}` : place;
+  const place = input.runnerKind === "local" ? "MacBook" : "Cloud";
+  if (cliLabel) return `${place} · ${cliLabel}`;
+  return input.runnerKind === "local" ? place : `${place} · BusyBoy`;
 }
 
-export function sessionStatusWord(running: boolean): string {
-  return running ? "Running" : "Done";
+export function sessionStatusWord(running: boolean, failed = false): string {
+  if (running) return "Running";
+  if (failed) return "Failed";
+  return "Done";
 }
 
 export function sessionSummary(

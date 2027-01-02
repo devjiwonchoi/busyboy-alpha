@@ -87,14 +87,19 @@ export function buildStepSession(input: {
     }
   }
 
+  const completed = [...stepEvents]
+    .reverse()
+    .find((event) => event.type === "step_completed");
   const running =
-    (task.status === "in_progress" || task.status === "recovering") &&
-    task.currentStep === stepIndex;
+    task.currentStep === stepIndex &&
+    !completed &&
+    (task.status === "in_progress" ||
+      task.status === "recovering" ||
+      task.status === "needs_you");
   const started =
     stepEvents[0]?.createdAt ??
     events.find((event) => event.type === "started")?.createdAt ??
     task.createdAt;
-  const completed = [...stepEvents].reverse().find((event) => event.type === "step_completed");
   const artifacts: PublicSessionArtifact[] = attachments
     .filter((row) => artifactIds.has(row.id))
     .map((row, index) => ({
@@ -142,7 +147,11 @@ export function buildStepSession(input: {
     thread,
     commitSha: thread.commitSha,
     commitMessage: thread.commitMessage,
-    status: running ? "running" : "done",
+    status: running
+      ? "running"
+      : task.status === "failed" && task.currentStep === stepIndex
+        ? "failed"
+        : "done",
     stepIndex,
     stepTitle: task.steps[stepIndex] ?? null,
     startedAt: started.toISOString(),

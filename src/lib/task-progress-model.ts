@@ -19,7 +19,7 @@ export type NeedsYouAction = {
 export type TaskCheckChecker = "auto" | "human";
 
 const HUMAN_CHECK =
-  /\b(easy to follow|look and feel|readable|wording|tone|human|manual)\b/i;
+  /\b(easy to follow|look and feel|readable|read clearly|wording|tone|human|manual)\b/i;
 
 export function splitEndStateChecks(endState: string): string[] {
   const lines = endState

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FormError } from "@/components/form-error";
 import {
-  CheckStatusIcon,
   FileIcon,
   GlobeIcon,
   ImageIcon,
@@ -20,7 +19,6 @@ import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
 import { DETAIL_WATCH_POLL_MS } from "@/lib/sse-poll";
 import {
   checkStatusLabel,
-  evidenceCheckRows,
   howCheckedRows,
   howCheckedTitle,
   type PublicCheckEvidence,
@@ -56,21 +54,9 @@ type CheckPayload = {
   };
 };
 
-function howCheckedIcon(
-  line: string,
-  index: number,
-  total: number,
-  status: CheckPayload["check"]["status"],
-  kind: CheckPayload["check"]["kind"],
-) {
-  if (status === "passed" && index === total - 1) {
-    return <CheckStatusIcon status="passed" size={20} />;
-  }
-  if (kind === "human" && status !== "passed" && index === total - 1) {
-    return <CheckStatusIcon status="human" size={20} />;
-  }
+function howCheckedIcon(line: string) {
   if (/localhost|http|open/i.test(line)) return <GlobeIcon />;
-  if (/read|guide|follow/i.test(line)) return <FileIcon size={20} />;
+  if (/read|guide/i.test(line)) return <FileIcon size={20} />;
   return <TerminalIcon size={20} />;
 }
 
@@ -244,6 +230,7 @@ export function CheckEvidence({
       <SubpageShell
         testId="check-evidence"
         title="Check"
+        titleSentence
         backHref={taskHref}
         backTestId="check-back"
       >
@@ -257,6 +244,7 @@ export function CheckEvidence({
       <SubpageShell
         testId="check-missing"
         title="Check"
+        titleSentence
         backHref={taskHref}
         backTestId="check-back"
       >
@@ -279,13 +267,17 @@ export function CheckEvidence({
             : "pending";
   const word = checkStatusLabel(check.status, check.kind);
   const meta =
-    check.status === "running"
+    check.status === "running" ||
+    check.status === "pending" ||
+    (check.kind === "human" && check.status !== "passed")
       ? null
-      : check.kind === "human" && (check.status === "pending" || check.status === "changes_requested")
-        ? time
-          ? `Requested ${time}`
-          : null
-        : time;
+      : time;
+  const note =
+    check.status === "failed"
+      ? check.failure
+      : check.status === "passed"
+        ? "The check passed."
+        : null;
   const howRows = howCheckedRows(check.howChecked);
   const sessionLabel = check.session?.stepTitle || "Open the session that checked this";
   const showVerify =
@@ -298,7 +290,8 @@ export function CheckEvidence({
       <SubpageShell
         testId="check-evidence"
         title={check.text}
-        status={<SubpageStatus tone={tone} word={word} meta={meta} />}
+        titleSentence
+        status={<SubpageStatus tone={tone} word={word} meta={meta} note={note} />}
         backHref={taskHref}
         backTestId="check-back"
         action={
@@ -338,10 +331,10 @@ export function CheckEvidence({
 
         <SubpageSection title={howCheckedTitle()}>
           {howRows.length > 0 ? (
-            howRows.map((line, index) => (
+            howRows.map((line) => (
               <SubpageRow
                 key={line}
-                icon={howCheckedIcon(line, index, howRows.length, check.status, check.kind)}
+                icon={howCheckedIcon(line)}
                 text={line}
               />
             ))
@@ -378,7 +371,7 @@ export function CheckEvidence({
               {outputs.map((item, index) => {
                 const key = `${item.kind}-${index}`;
                 const open = Boolean(openLogs[key]);
-                const label = item.kind === "log" || check.status === "failed" ? "Server log" : "Test log";
+                const label = item.kind === "log" || check.status === "failed" ? "Check log" : "Test log";
                 return (
                   <div key={key}>
                     <SubpageRow
@@ -392,35 +385,11 @@ export function CheckEvidence({
                       }
                     />
                     {open ? (
-                      <pre className="code-output mb-ui-2 ml-ui-8 font-mono text-ui-meta whitespace-pre-wrap text-muted-foreground">
-                        {item.text}
-                      </pre>
+                      <pre className="log">{item.text}</pre>
                     ) : null}
                   </div>
                 );
               })}
-              {check.status === "failed" && check.failure ? (
-                <SubpageRow
-                  icon={<CheckStatusIcon status="failed" size={20} />}
-                  text={check.failure}
-                  tone="failed"
-                />
-              ) : null}
-              {outputs.flatMap((item, itemIndex) =>
-                evidenceCheckRows(item.text).map((row, rowIndex) => (
-                  <SubpageRow
-                    key={`${itemIndex}-${rowIndex}-${row.text}`}
-                    icon={
-                      <CheckStatusIcon
-                        status={row.tone === "failed" ? "failed" : "passed"}
-                        size={20}
-                      />
-                    }
-                    text={row.text}
-                    tone={row.tone === "failed" ? "failed" : "done"}
-                  />
-                )),
-              )}
             </>
           )}
         </SubpageSection>

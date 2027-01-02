@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CheckStatusIcon, ChevronIcon } from "@/components/status-icons";
-import { Button, Row, Section, Text } from "@/ui/layout";
+import { CaretDownIcon } from "@/ui/icons";
 import { Subpage } from "@/ui/shell";
 
 export type SubpageStatusTone = "passed" | "failed" | "running" | "needs" | "pending";
@@ -17,6 +17,7 @@ export function SubpageShell({
   backHref,
   backLabel = "Task",
   backTestId,
+  titleSentence = false,
 }: {
   testId: string;
   title: string;
@@ -24,6 +25,7 @@ export function SubpageShell({
   backHref: string;
   backLabel?: string;
   backTestId: string;
+  titleSentence?: boolean;
   children: ReactNode;
   action?: ReactNode;
 }) {
@@ -31,7 +33,7 @@ export function SubpageShell({
     <Subpage
       testId={testId}
       title={title}
-      titleSentence
+      titleSentence={titleSentence}
       backHref={backHref}
       backLabel={backLabel}
       backTestId={backTestId}
@@ -47,10 +49,12 @@ export function SubpageStatus({
   tone,
   word,
   meta,
+  note,
 }: {
   tone: SubpageStatusTone;
   word: string;
   meta?: string | null;
+  note?: string | null;
 }) {
   const iconStatus =
     tone === "passed"
@@ -59,27 +63,28 @@ export function SubpageStatus({
         ? "failed"
         : tone === "running"
           ? "running"
-          : "human";
+          : tone === "needs"
+            ? "human"
+            : "pending";
   const wordClass =
     tone === "passed"
-      ? "text-success"
+      ? "c-success"
       : tone === "failed"
-        ? "text-destructive"
+        ? "c-destructive"
         : tone === "running"
-          ? "text-running"
+          ? "c-running"
           : tone === "needs"
-            ? "text-needs"
-            : "text-foreground";
+            ? "c-needs"
+            : "muted";
   return (
-    <Row gap={2}>
-      <span role="status" className="flex items-center gap-ui-2">
+    <>
+      <span role="status" className="contents">
         <CheckStatusIcon status={iconStatus} size={20} />
-        <Text as="p" variant="body" className="min-w-0">
-          <span className={`font-ui-strong ${wordClass}`}>{word}</span>
-          {meta ? <span className="text-muted-foreground"> · {meta}</span> : null}
-        </Text>
+        <span className={`t-body strong ${wordClass}`}>{word}</span>
+        {meta ? <span className="t-body muted">· {meta}</span> : null}
       </span>
-    </Row>
+      {note ? <span className="t-body grow">{note}</span> : null}
+    </>
   );
 }
 
@@ -93,9 +98,12 @@ export function SubpageSection({
   children: ReactNode;
 }) {
   return (
-    <Section title={title} testId={testId}>
-      {children}
-    </Section>
+    <section data-testid={testId} className="section">
+      <h2 className="section-title" data-section-header="">
+        {title}
+      </h2>
+      <div className="stack stack-1">{children}</div>
+    </section>
   );
 }
 
@@ -127,26 +135,27 @@ export function SubpageRow({
   const interactive = Boolean(href || onClick);
   const textClass =
     tone === "failed"
-      ? "text-destructive"
+      ? "c-destructive"
       : tone === "muted"
-        ? "text-muted-foreground"
-        : "text-foreground";
-  const className = `flex min-h-tap w-full items-center gap-ui-3 text-left text-ui-body no-underline ${
-    interactive ? "cursor-pointer hover:opacity-80" : ""
-  }`;
+        ? "muted"
+        : "";
+  const className = `list-row${interactive ? "" : " is-static"}`;
   const body = (
     <>
-      <span
-        className="flex h-icon-md w-icon-md shrink-0 items-center justify-center text-muted-foreground"
-        aria-hidden
-      >
+      <span className="muted" aria-hidden>
         {icon}
       </span>
-      <span className={`min-w-0 flex-1 break-words ${textClass}`}>{text}</span>
-      {trailing}
-      {chevron ? (
-        <span className="text-muted-foreground">
-          <ChevronIcon size={16} />
+      <span className={`t-body grow ${textClass}`}>{text}</span>
+      {trailing || chevron ? (
+        <span className="trail">
+          {trailing}
+          {chevron ? (
+            expanded == null ? (
+              <ChevronIcon size={16} />
+            ) : (
+              <CaretDownIcon size={16} />
+            )
+          ) : null}
         </span>
       ) : null}
     </>
@@ -181,7 +190,7 @@ export function SubpageRow({
         data-testid={testId}
         aria-label={ariaLabel}
         aria-expanded={expanded}
-        className={`${className} border-0 bg-transparent`}
+        className={className}
         onClick={onClick}
       >
         {body}
@@ -208,8 +217,14 @@ export function StickyAction({
   onClick: () => void;
 }) {
   return (
-    <Button data-testid={testId} disabled={disabled} onClick={onClick}>
+    <button
+      type="button"
+      data-testid={testId}
+      disabled={disabled}
+      className="btn btn-primary btn-block"
+      onClick={onClick}
+    >
       {label}
-    </Button>
+    </button>
   );
 }

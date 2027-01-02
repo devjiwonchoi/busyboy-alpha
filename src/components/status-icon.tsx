@@ -1,6 +1,6 @@
 import { Icon, type IconSize } from "@/components/icons";
 
-export type StatusIconKind = "done" | "running" | "pending" | "stalled" | "failed";
+export type StatusIconKind = "done" | "running" | "pending" | "stalled" | "failed" | "human";
 
 const KIND_ICON = {
   done: { name: "check-circle", className: "status-icon status-done c-success" },
@@ -8,6 +8,7 @@ const KIND_ICON = {
   stalled: { name: "attention", className: "status-icon status-stalled c-needs" },
   pending: { name: "circle", className: "status-icon status-pending muted" },
   running: { name: "circle-notch", className: "status-icon status-running c-running spin" },
+  human: { name: "human", className: "status-icon status-human c-needs" },
 } as const;
 
 export function StatusIcon({

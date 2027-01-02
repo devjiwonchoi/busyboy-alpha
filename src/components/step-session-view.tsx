@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FormError } from "@/components/form-error";
 import {
-  ChatBubbleIcon,
   CheckStatusIcon,
   CommitIcon,
   CopyIcon,
@@ -144,6 +143,7 @@ export function StepSessionScreen({
   }, [taskRouteId, stepId]);
 
   const running = data?.session.status === "running";
+  const failed = data?.session.status === "failed";
 
   useEffect(() => {
     if (!running) return;
@@ -258,22 +258,18 @@ export function StepSessionScreen({
         backTestId="session-back"
         status={
           <SubpageStatus
-            tone={running ? "running" : "passed"}
-            word={sessionStatusWord(Boolean(running))}
-            meta={[started, sessionRunnerMeta(session)].filter(Boolean).join(" · ")}
+            tone={running ? "running" : failed ? "failed" : "passed"}
+            word={sessionStatusWord(Boolean(running), Boolean(failed))}
+            meta={[started ? `Started ${started}` : null, sessionRunnerMeta(session)]
+              .filter(Boolean)
+              .join(" · ")}
           />
         }
       >
         <SubpageSection title="Summary">
           {summary ? (
             <SubpageRow
-              icon={
-                running ? (
-                  <CheckStatusIcon status="running" size={20} />
-                ) : (
-                  <ChatBubbleIcon />
-                )
-              }
+              icon={<FileIcon size={20} />}
               text={summary}
             />
           ) : (
@@ -295,7 +291,6 @@ export function StepSessionScreen({
                       testId="session-command"
                       icon={<TerminalIcon size={20} />}
                       text={event.command}
-                      chevron
                       expanded={open}
                       onClick={() =>
                         setOpenRows((current) => ({ ...current, [key]: !current[key] }))
@@ -318,7 +313,6 @@ export function StepSessionScreen({
                       testId="session-edit"
                       icon={<FileEditIcon size={20} />}
                       text={`Edited ${event.path}`}
-                      chevron
                       expanded={open}
                       onClick={() =>
                         setOpenRows((current) => ({ ...current, [key]: !current[key] }))
@@ -348,7 +342,6 @@ export function StepSessionScreen({
                     icon={<CommitIcon size={20} />}
                     text={label}
                     href={href ?? undefined}
-                    chevron
                   />
                 );
               }
@@ -365,11 +358,8 @@ export function StepSessionScreen({
             })
           )}
           {running ? (
-            <div data-testid="session-working" role="status">
-              <SubpageRow
-                icon={<CheckStatusIcon status="running" size={20} />}
-                text="Working…"
-              />
+            <div data-testid="session-working" role="status" className="sr-only">
+              Working…
             </div>
           ) : null}
         </SubpageSection>
@@ -396,7 +386,6 @@ export function StepSessionScreen({
                   icon={<FileIcon size={20} />}
                   text={artifact.name}
                   href={artifact.href}
-                  chevron
                 />
               ),
             )
