@@ -94,7 +94,7 @@ test.describe("tasks lifecycle isolated flows", () => {
       .toBe("canceled");
 
     await page.goto("/tasks?view=all");
-    await page.getByTestId("closed-toggle").click();
+    await page.getByTestId("canceled-toggle").click();
     const canceled = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
     await expect(canceled).toBeVisible({ timeout: 20_000 });
     await longPress(page, canceled);
