@@ -85,7 +85,11 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@/lib/task-model";
-import { maxMessageSeq, mergeLoadedMessages } from "@/lib/chat-messages";
+import { mergeLoadedMessages } from "@/lib/chat-messages";
+import {
+  CLIENT_FALLBACK_POLL_MS,
+  sseStartSeq,
+} from "@/lib/sse-poll";
 import {
   isReplyProgressMessage,
   openReplyTurns,
@@ -432,9 +436,12 @@ export function ChatApp({
     refreshTasksRef.current = refreshTasks;
   }, [refreshTasks]);
 
-  const refreshMessages = useCallback(async () => {
+  const refreshMessages = useCallback(async (opts?: { afterSeq?: number }) => {
     try {
-      const messageRes = await clientFetch("/api/messages", {
+      const afterSeq = opts?.afterSeq ?? 0;
+      const path =
+        afterSeq > 0 ? `/api/messages?afterSeq=${afterSeq}` : "/api/messages";
+      const messageRes = await clientFetch(path, {
         headers,
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
@@ -443,7 +450,10 @@ export function ChatApp({
         setMessagesReady(true);
         return;
       }
-      const data = (await messageRes.json()) as { messages: ChatMessage[] };
+      const data = (await messageRes.json()) as {
+        messages: ChatMessage[];
+        latestSeq?: number;
+      };
       setMessages((current) => mergeLoadedMessages(data.messages, current));
       setDecidedMessages((current) => {
         const next = { ...current, ...decidedFromMessages(data.messages) };
@@ -455,7 +465,10 @@ export function ChatApp({
         }
         return next;
       });
-      lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+      lastSeq.current = Math.max(
+        lastSeq.current,
+        sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),
+      );
       setMessagesError(null);
       setMessagesReady(true);
     } catch (error) {
@@ -499,14 +512,20 @@ export function ChatApp({
           setMessagesReady(true);
           return;
         }
-        const data = (await messageRes.json()) as { messages: ChatMessage[] };
+        const data = (await messageRes.json()) as {
+          messages: ChatMessage[];
+          latestSeq?: number;
+        };
         if (cancelled) return;
         setMessages((current) => mergeLoadedMessages(data.messages, current));
         setDecidedMessages((current) => ({
           ...current,
           ...decidedFromMessages(data.messages),
         }));
-        lastSeq.current = maxMessageSeq(data.messages, lastSeq.current);
+        lastSeq.current = Math.max(
+          lastSeq.current,
+          sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),
+        );
         setMessagesError(null);
         setMessagesReady(true);
       } catch (error) {
@@ -524,35 +543,47 @@ export function ChatApp({
   }, [headers, refreshTasks]);
 
   useEffect(() => {
+    if (!messagesReady || messagesError) return;
     let source: EventSource | null = null;
     let stopped = false;
     let retry: number | undefined;
 
+    const mergeIncomingMessage = (data: ChatMessage) => {
+      setMessages((current) => {
+        const existing = current.findIndex((row) => row.id === data.id);
+        if (existing >= 0) {
+          const next = current.slice();
+          next[existing] = { ...current[existing], ...data };
+          return next;
+        }
+        const withoutPending = current.filter(
+          (row) =>
+            !(
+              row.pending &&
+              row.content === data.content &&
+              data.role === "user" &&
+              messageAttachments(row)
+                .map((item) => item.id)
+                .join(",") ===
+                messageAttachments(data)
+                  .map((item) => item.id)
+                  .join(",")
+            ),
+        );
+        return [...withoutPending, data];
+      });
+    };
+
     const connect = () => {
-      if (stopped) return;
-      const url = `/api/events?lastEventId=${lastSeq.current}`;
+      if (stopped || document.hidden) return;
+      const startSeq = lastSeq.current;
+      if (startSeq <= 0 && messages.length > 0) return;
+      const url = `/api/events?lastEventId=${startSeq}`;
       source = new EventSource(url);
       source.addEventListener("message", (event) => {
         const data = JSON.parse((event as MessageEvent).data) as ChatMessage;
         lastSeq.current = Math.max(lastSeq.current, Number(event.lastEventId || data.seq || 0));
-        setMessages((current) => {
-          if (current.some((row) => row.id === data.id)) return current;
-          const withoutPending = current.filter(
-            (row) =>
-              !(
-                row.pending &&
-                row.content === data.content &&
-                data.role === "user" &&
-                messageAttachments(row)
-                  .map((item) => item.id)
-                  .join(",") ===
-                  messageAttachments(data)
-                    .map((item) => item.id)
-                    .join(",")
-              ),
-          );
-          return [...withoutPending, data];
-        });
+        mergeIncomingMessage(data);
         const liveTask = taskFromConfirmation(data);
         const decided = isConfirmationDecision(data.payload?.decision);
         if (liveTask && !decided) {
@@ -574,6 +605,13 @@ export function ChatApp({
             type?: string;
             payload?: Record<string, unknown> | null;
           };
+          if (payload.type === "message_updated") {
+            const updated = payload.payload?.message;
+            if (updated && typeof updated === "object") {
+              mergeIncomingMessage(updated as ChatMessage);
+            }
+            return;
+          }
           setTasks((current) => applyTaskEvent(current, payload));
           if (payload.taskId) {
             const loopPhase =
@@ -591,22 +629,44 @@ export function ChatApp({
         void refreshTasks();
       });
       source.onopen = () => {
-        void refreshTasks();
-        void refreshMessages();
+        void refreshMessages({ afterSeq: lastSeq.current });
       };
       source.onerror = () => {
         source?.close();
-        retry = window.setTimeout(connect, 800);
+        if (!stopped && !document.hidden) {
+          retry = window.setTimeout(connect, 800);
+        }
       };
     };
 
+    const onVisibility = () => {
+      if (document.hidden) {
+        source?.close();
+        source = null;
+        if (retry) window.clearTimeout(retry);
+        return;
+      }
+      connect();
+      void refreshMessages({ afterSeq: lastSeq.current });
+      void refreshTasks();
+    };
+
     connect();
+    document.addEventListener("visibilitychange", onVisibility);
+    const fallback = window.setInterval(() => {
+      if (stopped || document.hidden) return;
+      if (source && source.readyState !== EventSource.CLOSED) return;
+      void refreshMessages({ afterSeq: lastSeq.current });
+      void refreshTasks();
+    }, CLIENT_FALLBACK_POLL_MS);
     return () => {
       stopped = true;
       source?.close();
       if (retry) window.clearTimeout(retry);
+      window.clearInterval(fallback);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers, refreshMessages, refreshTasks]);
+  }, [headers, messages.length, messagesError, messagesReady, refreshMessages, refreshTasks]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;
@@ -681,19 +741,6 @@ export function ChatApp({
     focusedCard.current = false;
   }, [focusCardId, focusReplyReady]);
 
-  useEffect(() => {
-    if (
-      openTurns.length === 0 &&
-      !tasks.some((task) => task.status === "in_progress")
-    ) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      void refreshTasks();
-      void refreshMessages();
-    }, 4_000);
-    return () => window.clearInterval(timer);
-  }, [openTurns.length, refreshMessages, refreshTasks, tasks]);
 
   useEffect(() => {
     if (view !== "chat" || focusedCard.current) return;

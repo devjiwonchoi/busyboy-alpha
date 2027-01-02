@@ -51,6 +51,11 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     await expect(page.getByTestId("needs-you-section")).toBeVisible();
+    await expect(page.getByTestId("needs-you-heading")).toHaveText("Needs you");
+    await expect(page.getByTestId("needs-you-heading").locator('[data-icon="attention"]')).toBeVisible();
+    await expect(page.getByTestId("tasks-view-projects")).toHaveCount(0);
+    await expect(page.getByTestId("tasks-view-all")).toHaveCount(0);
+    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-label", "Filter tasks");
     await expect(page.getByTestId("needs-you-clear")).toHaveText("All clear");
     await expect(page.getByRole("button", { name: /Review|Approve|Answer|Retry/ })).toHaveCount(0);
   });
@@ -336,6 +341,7 @@ test.describe("Tasks list v8", () => {
     await expect(
       page.getByTestId("closed-toggle").locator('[data-icon="caret-right"]'),
     ).toBeVisible();
+    await expect(page.getByTestId("queued-heading")).toHaveCSS("font-weight", "600");
     await expect(
       page.getByTestId("task-row").filter({ hasText: queuedTask!.shortTitle! }),
     ).toHaveCount(0);
@@ -355,7 +361,7 @@ test.describe("Tasks list v8", () => {
     ).toBeVisible();
   });
 
-  test("Projects tab groups remaining work under muted project names", async ({
+  test("project tasks show the project name and the list filters by project and status", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -374,21 +380,45 @@ test.describe("Tasks list v8", () => {
     });
 
     await page.goto("/tasks");
-    const group = page.getByTestId("project-group").filter({ hasText: name });
-    await expect(group).toBeVisible({ timeout: 45_000 });
-    await expect(group.getByTestId("project-progress")).toBeVisible();
-    await expect(group.getByTestId("project-row")).toHaveAttribute("href", /\/projects\//);
-    const remaining = group.getByTestId("task-row").first();
-    if (!(await remaining.isVisible())) {
-      await expect(page.getByTestId("closed-toggle")).toBeVisible();
-      await page.getByTestId("closed-toggle").click();
+    await expect(page.getByTestId("project-group")).toHaveCount(0);
+    await expect(page.getByTestId("tasks-filter")).toBeVisible();
+    const projectLabel = page.getByTestId("task-project-name").filter({ hasText: name }).first();
+    if (!(await projectLabel.isVisible())) {
+      if ((await page.getByTestId("queued-toggle").count()) > 0) {
+        await page.getByTestId("queued-toggle").click();
+      }
+      if ((await page.getByTestId("closed-toggle").count()) > 0) {
+        await page.getByTestId("closed-toggle").click();
+      }
     }
-    const row = (await remaining.isVisible())
-      ? remaining
-      : page.getByTestId("done-tasks-list").getByTestId("task-row").first();
+    await expect(projectLabel).toBeVisible({ timeout: 45_000 });
+    const row = page.getByTestId("task-row").filter({ has: page.getByTestId("task-project-name").filter({ hasText: name }) }).first();
     await expect(row).toBeVisible();
-    const title = await row.locator("span.truncate").textContent();
+    const title = await row.locator("span.truncate").first().textContent();
     expect((title ?? "").split(" ").filter(Boolean).length).toBeLessThanOrEqual(6);
+
+    await page.getByTestId("tasks-filter").click();
+    await expect(page.getByTestId("tasks-filter-dialog")).toBeVisible();
+    await page.getByTestId("tasks-filter-project").filter({ hasText: name }).click();
+    await page.getByTestId("tasks-filter-status-queued").click();
+    await page.getByTestId("tasks-filter-done").click();
+    await expect(page.getByTestId("tasks-filter")).toHaveAttribute(
+      "aria-label",
+      new RegExp(`Filter tasks · .*${name}`),
+    );
+    await expect(page.getByTestId("needs-you-section")).toHaveCount(0);
+    await expect(page.getByTestId("in-progress-section")).toHaveCount(0);
+    if ((await page.getByTestId("queued-toggle").count()) > 0) {
+      await page.getByTestId("queued-toggle").click();
+      await expect(
+        page.getByTestId("queued-tasks-list").getByTestId("task-project-name").filter({ hasText: name }).first(),
+      ).toBeVisible();
+    }
+    await page.getByTestId("tasks-filter").click();
+    await page.getByTestId("tasks-filter-clear").click();
+    await page.getByTestId("tasks-filter-done").click();
+    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-label", "Filter tasks");
+    await expect(page.getByTestId("needs-you-section")).toBeVisible();
   });
 });
 

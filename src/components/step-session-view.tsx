@@ -19,6 +19,7 @@ import {
   SubpageStatus,
 } from "@/components/subpage";
 import { CLIENT_GET_TIMEOUT_MS, clientFetch } from "@/lib/client-api";
+import { DETAIL_WATCH_POLL_MS } from "@/lib/sse-poll";
 import type { StepSessionEvent, StepSessionThread } from "@/lib/db/schema";
 import {
   commitHref,
@@ -34,6 +35,7 @@ import { ExportIcon, XIcon } from "@/ui/icons";
 import { Text } from "@/ui/layout";
 
 type SessionPayload = {
+  latestSeq?: number;
   task: {
     id: string;
     refNumber: number;
@@ -145,12 +147,48 @@ export function StepSessionScreen({
 
   useEffect(() => {
     if (!running) return;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || document.hidden) return;
+      const afterSeq = data?.latestSeq ?? 0;
+      if (afterSeq <= 0) {
+        await load();
+        return;
+      }
+      try {
+        const response = await clientFetch(
+          `/api/tasks/${encodeURIComponent(taskRouteId)}/steps/${encodeURIComponent(stepId)}?afterSeq=${afterSeq}`,
+          { timeoutMs: CLIENT_GET_TIMEOUT_MS },
+        );
+        const body = (await response.json().catch(() => null)) as
+          | (SessionPayload & { unchanged?: boolean; error?: string })
+          | null;
+        if (cancelled || !response.ok) return;
+        if (body?.unchanged) return;
+        if (body?.session) {
+          setData(body);
+          setError(null);
+          return;
+        }
+        await load();
+      } catch {
+        // Keep the last good payload while a watch poll fails.
+      }
+    };
     const timer = window.setInterval(() => {
-      void load();
-    }, 2000);
-    return () => window.clearInterval(timer);
+      void tick();
+    }, DETAIL_WATCH_POLL_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void tick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, taskRouteId, stepId]);
+  }, [running, data?.latestSeq, taskRouteId, stepId]);
 
   const events = useMemo(() => {
     if (!data) return [] as StepSessionEvent[];
