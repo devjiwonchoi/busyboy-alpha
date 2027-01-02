@@ -600,7 +600,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-approve"
-              className="flex h-control items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+              className="flex h-control items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground"
               onClick={onApprove}
             >
               Approve
@@ -614,7 +614,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground"
                 disabled={retrying}
                 onClick={onRetry}
               >
@@ -626,7 +626,7 @@ export function TaskDetail({
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground no-underline"
               >
                 {action.label}
               </a>
@@ -634,7 +634,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href={taskHref(task, `/checks/${action.payload.checkId}`)}
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground no-underline"
               >
                 {action.label}
               </Link>
@@ -644,7 +644,7 @@ export function TaskDetail({
                 href={
                   typeof action.payload.href === "string" ? action.payload.href : "/settings"
                 }
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground no-underline"
               >
                 {action.label}
               </Link>
@@ -652,7 +652,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-primary-action"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground"
                 disabled={retrying}
                 onClick={onNeedsYouAction}
               >
@@ -662,7 +662,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href="/?reply=1"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground no-underline"
               >
                 {action.label}
               </Link>
@@ -670,7 +670,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-accent text-ui-body font-ui-strong text-accent-foreground"
                 disabled={retrying}
                 onClick={onRetry}
               >
