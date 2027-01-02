@@ -52,6 +52,7 @@ import {
   deriveNeedsYouAction,
   isGithubConnectWait,
   loopStepperIndex,
+  uiActionFromStored,
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
 import Link from "next/link";
@@ -200,7 +201,13 @@ export function TaskDetail({
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
   const recovering = Boolean(task.recovering);
-  const action = task.needsYouAction ?? deriveNeedsYouAction(task);
+  const action =
+    task.needsYouAction &&
+    typeof task.needsYouAction === "object" &&
+    "kind" in task.needsYouAction &&
+    !("type" in task.needsYouAction)
+      ? (uiActionFromStored(task.needsYouAction) ?? deriveNeedsYouAction(task))
+      : (task.needsYouAction ?? deriveNeedsYouAction(task));
   const storedAction = Boolean(
     action?.stored || (action as { kind?: string } | null)?.kind,
   );

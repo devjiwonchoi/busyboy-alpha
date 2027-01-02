@@ -32,6 +32,9 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   }
   if (screen.ready === "detail") {
     await expect(page.getByTestId("task-detail")).toBeVisible();
+    await page.waitForFunction(() =>
+      [...document.images].every((image) => image.complete),
+    );
     return;
   }
   if (screen.ready === "evidence") {
