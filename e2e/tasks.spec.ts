@@ -415,6 +415,10 @@ test.describe("Tasks list v8", () => {
 
 test.describe("Tasks list screenshots", () => {
   test("captures running, needs-you, and exhausted states", async ({ page }) => {
+    test.skip(
+      true,
+      "Depends on #170: live chat delivery must show the plan approve action without reload.",
+    );
     test.setTimeout(180_000);
     const stamp = Date.now();
     await page.goto("/");

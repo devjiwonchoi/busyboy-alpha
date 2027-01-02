@@ -1,8 +1,9 @@
 import { deflateSync } from "node:zlib";
+import { eq } from "drizzle-orm";
 import { attachmentStorageKey, putAttachmentBytes } from "@/lib/attachments/storage";
 import { getDb } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
-import { usageLogs, type StepSessionEvent } from "@/lib/db/schema";
+import { memories, usageLogs, type StepSessionEvent } from "@/lib/db/schema";
 import { isProductionRuntime, isTestAuthEnabled } from "@/lib/env";
 import { newId } from "@/lib/ids";
 import { syncTaskProgress } from "@/lib/task-progress";
@@ -596,17 +597,26 @@ export async function POST(request: Request) {
       },
     });
 
-    await db.insertMemory({
+    const projectMemory = await db.insertMemory({
       scope: "project",
       projectId: alpha.id,
       content: "Use pnpm. The lockfile is pnpm-lock.yaml.",
     });
-    await db.insertMemory({
+    const globalMemory = await db.insertMemory({
       scope: "global",
       content: "Write pull request descriptions in English.",
     });
 
     const sql = await getDb();
+    const memoryBase = Date.now() - 2_000;
+    await sql
+      .update(memories)
+      .set({ createdAt: new Date(memoryBase) })
+      .where(eq(memories.id, projectMemory.id));
+    await sql
+      .update(memories)
+      .set({ createdAt: new Date(memoryBase + 1_000) })
+      .where(eq(memories.id, globalMemory.id));
     const now = Date.now();
     const usageRows = [
       { model: "anthropic/claude-sonnet-4.5", calls: 84, tokens: 412_000, costUsd: 0.71 },

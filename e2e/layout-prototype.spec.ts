@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
-import { applyTheme } from "./visual/prepare";
+import { applyTheme, freezeMotion, waitForFonts } from "./visual/prepare";
 import {
   VISUAL_SCREENS,
   VISUAL_THEMES,
@@ -37,6 +37,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "chat") {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByText("Write a local setup guide for new contributors.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve plan" })).toBeVisible();
+    await expect(page.getByText("Connect Slack notifications")).toBeVisible();
     await page.getByTestId("chat-stream").evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
@@ -73,6 +75,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "settings") {
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-loading")).toHaveCount(0);
+    await expect(page.getByTestId("settings-difficulty-models")).toBeVisible();
+    await expect(page.getByText("Model per difficulty")).toBeVisible();
     return;
   }
   if (screen.ready === "usage") {
@@ -82,6 +86,11 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "memory") {
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-loading")).toHaveCount(0);
+    await expect(page.getByText("Use pnpm. The lockfile is pnpm-lock.yaml.")).toBeVisible();
+    await expect(page.getByText("Write pull request descriptions in English.")).toBeVisible();
+    await expect(page.getByTestId("memory-row").first()).toContainText(
+      "Use pnpm. The lockfile is pnpm-lock.yaml.",
+    );
     return;
   }
   if (screen.ready === "password") {
@@ -294,15 +303,13 @@ test.describe("prototype layout rules", () => {
         for (const screen of VISUAL_SCREENS) {
           await openScreen(page, screen, fixture);
           await applyTheme(page, theme);
+          await freezeMotion(page);
+          await waitForFonts(page);
           if (screen.ready === "chat") {
             await page.getByTestId("chat-stream").evaluate((node) => {
               node.scrollTop = node.scrollHeight;
             });
           }
-          await page.addStyleTag({
-            content:
-              "nextjs-portal,[data-next-badge-root],[data-nextjs-toast],[data-nextjs-dev-overlay],#__next-build-watcher{display:none!important}",
-          });
           const sample = await audit(page);
           if (sample.column && Math.abs(sample.column.gutter - viewport.gutter) > 0.5) {
             sample.violations.push(`gutter ${sample.column.gutter} != ${viewport.gutter}`);
@@ -378,6 +385,15 @@ test.describe("prototype layout rules", () => {
         const keys = sigs.map((sig) => sig.map((el) => el.k).join("\n"));
         const sameSet = keys.every((key) => key === keys[0]);
         const orders = sigs.map((sig) => {
+          const pathById = new Map<number, string>();
+          const seen = new Map<string, number>();
+          for (const el of sig) {
+            const parentPath = pathById.get(el.pid) ?? "root";
+            const stamp = `${parentPath}/${el.k}`;
+            const n = seen.get(stamp) ?? 0;
+            seen.set(stamp, n + 1);
+            pathById.set(el.id, `${stamp}#${n}`);
+          }
           const byParent = new Map<number, typeof sig>();
           for (const el of sig) {
             const kids = byParent.get(el.pid) ?? [];
@@ -386,13 +402,16 @@ test.describe("prototype layout rules", () => {
           }
           const out: string[] = [];
           for (const [pid, kids] of byParent) {
+            const parentPath = pathById.get(pid) ?? "root";
             for (let a = 0; a < kids.length; a += 1) {
               for (let b = a + 1; b < kids.length; b += 1) {
                 const A = kids[a]!;
                 const B = kids[b]!;
                 const overlap = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
                 if (overlap > 1) continue;
-                out.push(`${pid}:${A.id}${A.top < B.top ? "<" : ">"}${B.id}`);
+                const left = pathById.get(A.id) ?? A.k;
+                const right = pathById.get(B.id) ?? B.k;
+                out.push(`${parentPath}:${left}${A.top < B.top ? "<" : ">"}${right}`);
               }
             }
           }

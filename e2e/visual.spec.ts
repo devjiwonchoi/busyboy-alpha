@@ -24,6 +24,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByTestId("chat-stream")).toBeVisible();
     await expect(page.getByText("Write a local setup guide for new contributors.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve plan" })).toBeVisible();
+    await expect(page.getByText("Connect Slack notifications")).toBeVisible();
     await page.getByTestId("chat-stream").evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
@@ -60,6 +62,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "settings") {
     await expect(page.getByTestId("settings-screen")).toBeVisible();
     await expect(page.getByTestId("settings-loading")).toHaveCount(0);
+    await expect(page.getByTestId("settings-difficulty-models")).toBeVisible();
+    await expect(page.getByText("Model per difficulty")).toBeVisible();
     return;
   }
   if (screen.ready === "usage") {
@@ -72,6 +76,9 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
     await expect(page.getByTestId("memory-loading")).toHaveCount(0);
     await expect(page.getByText("Use pnpm. The lockfile is pnpm-lock.yaml.")).toBeVisible();
     await expect(page.getByText("Write pull request descriptions in English.")).toBeVisible();
+    await expect(page.getByTestId("memory-row").first()).toContainText(
+      "Use pnpm. The lockfile is pnpm-lock.yaml.",
+    );
     return;
   }
   if (screen.ready === "password") {

@@ -90,6 +90,11 @@ describe("layout primitives", () => {
     expect(body).not.toMatch(/border|shadow|rounded|bg-\[var\(--ui-muted\)\]/);
   });
 
+  it("lets button text colors override the inherited foreground", () => {
+    expect(primitives).toContain("button, input, textarea, select { font: inherit; }");
+    expect(primitives).not.toMatch(/button[^{]*\{[^}]*color:\s*inherit/);
+  });
+
   it("uses token gap and type classes instead of arbitrary values", () => {
     expect(layout).toContain("px-ui-4");
     expect(layout).toContain("min-h-tap");

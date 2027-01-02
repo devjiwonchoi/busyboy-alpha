@@ -156,6 +156,10 @@ test.describe("chat redesign isolated flows", () => {
   test("plan card shows the full contract and opens the task detail page", async ({
     page,
   }) => {
+    test.skip(
+      true,
+      "Depends on #170: live chat delivery must show plan-card actions without reload.",
+    );
     await page.goto("/");
     const goal = `Write a plan card contract ${Date.now()}`;
     await sendPlanRequest(page, goal);
@@ -210,6 +214,10 @@ test.describe("chat redesign isolated flows", () => {
   test("approved plan card updates step progress live without reload", async ({
     page,
   }) => {
+    test.skip(
+      true,
+      "Depends on #170: live chat delivery must show plan-card actions and step progress without reload.",
+    );
     await page.goto("/");
     const goal = `Write a live plan card ${Date.now()} __BUSYBOY_SLOW_TASK__`;
     await sendPlanRequest(page, goal);

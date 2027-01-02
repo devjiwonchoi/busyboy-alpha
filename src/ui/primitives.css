@@ -2,7 +2,8 @@
 
 h1, h2, h3, p, ul, ol, li, figure, dl, dd, dt { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-button, input, textarea, select { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; }
+input, textarea, select { color: inherit; }
 
 .app-shell {
   display: flex;
