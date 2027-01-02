@@ -36,12 +36,13 @@ export function PasswordInput({
       onValueChange={onValueChange}
       autoComplete={autoComplete}
       required={required}
-      className="w-full"
+      className="min-h-11 w-full"
     >
       <PasswordInputControl
         aria-label={ariaLabel}
         placeholder={placeholder}
         data-testid={testId}
+        className="min-h-11"
       />
       <PasswordInputToggle
         render={(props, state) => (

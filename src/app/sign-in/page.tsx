@@ -1,11 +1,14 @@
 import { SignInForm } from "@/components/sign-in-form";
+import { Stack, Text } from "@/ui/layout";
 
 export default function SignInPage() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 p-4">
-      <h1 className="text-xl font-semibold">BusyBoy</h1>
-      <p>Sign in with an allowlisted email.</p>
-      <SignInForm />
+    <main className="flex min-h-dvh items-center justify-center bg-background px-ui-4 text-foreground">
+      <Stack gap={4} className="w-full max-w-md">
+        <Text variant="title">BusyBoy</Text>
+        <Text variant="body">Sign in with an allowlisted email.</Text>
+        <SignInForm />
+      </Stack>
     </main>
   );
 }
