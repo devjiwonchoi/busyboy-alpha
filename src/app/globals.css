@@ -192,19 +192,19 @@ body {
 }
 
 .reply-status-text {
-  font-size: 14px;
+  font-size: var(--ui-meta-size);
 }
 
 .composer-pill {
   display: flex;
-  align-items: center;
-  min-height: 48px;
-  gap: 2px;
-  border: 1px solid var(--ui-border);
-  border-radius: 999px;
-  background: var(--ui-background);
-  padding: 2px 4px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  align-items: flex-end;
+  min-height: var(--ui-control-h);
+  gap: var(--ui-space-1);
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-muted);
+  padding: var(--ui-space-1);
+  box-shadow: none;
 }
 
 .composer-pill:focus-within {
@@ -223,21 +223,21 @@ body {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-lg);
   padding: 0;
 }
 
 .composer-field[data-slot="textarea"] {
-  min-height: 24px;
+  min-height: var(--ui-tap);
   height: auto;
   max-height: 8rem;
   border: 0;
   border-radius: 0;
   background: transparent;
   resize: none;
-  padding: 0 6px;
-  font-size: 15px;
-  line-height: 24px;
+  padding: var(--ui-space-2);
+  font-size: var(--ui-body-size);
+  line-height: var(--ui-body-line);
   box-shadow: none;
   outline: none;
 }

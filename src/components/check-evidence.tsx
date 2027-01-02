@@ -412,7 +412,7 @@ export function CheckEvidence({
           data-testid="check-fullscreen"
           className="fixed inset-0 z-30 flex flex-col bg-foreground text-background"
         >
-          <header className="flex min-h-tap items-center justify-between px-ui-3">
+          <header className="column flex h-header items-center justify-between">
             <button
               type="button"
               data-testid="check-fullscreen-close"

@@ -341,8 +341,8 @@ export function ProjectDetail({
                       }
                       className={`mb-2 max-w-ui-bubble rounded-ui-lg px-4 py-2 text-ui-body ${
                         message.role === "user"
-                          ? "ml-auto bg-muted text-foreground"
-                          : "border border-border bg-background"
+                          ? "ml-auto rounded-br-ui bg-primary text-primary-foreground"
+                          : "rounded-bl-ui bg-muted text-foreground"
                       }`}
                     >
                       {gatewayCredit ? (

@@ -72,7 +72,7 @@ export function MemoryView({
       testId="memory-screen"
       header={
         <>
-          <div className="mx-auto flex w-full max-w-ui-page shrink-0 flex-col gap-ui-3 px-ui-4 py-ui-2">
+          <div className="column flex w-full shrink-0 flex-col gap-ui-3 py-ui-2">
             <Input
               data-testid="memory-search"
               aria-label="Search memory"
