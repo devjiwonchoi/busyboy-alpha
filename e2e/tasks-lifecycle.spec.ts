@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { waitForTaskAndApprove } from "./approve-pending";
 
 async function seedRecovery(
   page: Page,
@@ -188,6 +189,45 @@ test.describe("tasks lifecycle isolated flows", () => {
       timeout: 20_000,
     });
     await expect(page.getByTestId("recovery-decision-card")).toHaveCount(1);
+  });
+
+  test("a stale saved branch resets itself and asks for no decision", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.goto("/");
+    const goal = `Write the GitHub App docs __BUSYBOY_STALE_BRANCH__ ${Date.now()}`;
+    await page.getByLabel("Message").fill(goal);
+    await page.getByRole("button", { name: "Send" }).click();
+    await waitForTaskAndApprove(page, "GitHub App docs");
+    await expect
+      .poll(
+        async () => {
+          const listed = await page.request.get("/api/tasks");
+          const body = (await listed.json()) as {
+            tasks: Array<{ intention: string; status: string }>;
+            awaiting: number;
+          };
+          return {
+            status:
+              body.tasks.find((row) => row.intention.includes(goal))?.status ?? "",
+            awaiting: body.awaiting,
+          };
+        },
+        { timeout: 60_000 },
+      )
+      .toMatchObject({ awaiting: 0 });
+    const listed = await page.request.get("/api/tasks");
+    const body = (await listed.json()) as {
+      tasks: Array<{ intention: string; status: string }>;
+      awaiting: number;
+    };
+    const task = body.tasks.find((row) => row.intention.includes(goal));
+    expect(task?.status).toMatch(/done|ready_for_review|in_progress/);
+    expect(task?.status).not.toBe("needs_you");
+    expect(body.awaiting).toBe(0);
+    await expect(page.getByTestId("recovery-decision-card")).toHaveCount(0);
+    await expect(page.getByTestId("pinned-needs-you-strip")).toHaveCount(0);
   });
 
   test("list rows use a short title instead of the raw intention", async ({

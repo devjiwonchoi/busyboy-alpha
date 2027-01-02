@@ -105,6 +105,9 @@ export const FORCE_SLOW_TASK_INTENTION = "__BUSYBOY_SLOW_TASK__";
 export const FORCE_STALL_TASK_INTENTION = "__BUSYBOY_STALL_TASK__";
 export const FORCE_STALL_EXHAUST_INTENTION = "__BUSYBOY_STALL_EXHAUST__";
 export const FORCE_CLOSED_PR_INTENTION = "__BUSYBOY_CLOSED_PR__";
+export const FORCE_STALE_BRANCH_INTENTION = "__BUSYBOY_STALE_BRANCH__";
+export const FORCE_STALE_BRANCH_ERROR =
+  "Could not check out existing branch busyboy/task-stale: pathspec 'busyboy/task-stale' did not match any file(s) known to git";
 export const FORCE_CLOSED_PR_ERROR =
   "PR #59 was closed and cannot be checked. Left the workspace unchanged to avoid duplicating PR #59. GitHub read access is unavailable.";
 export const FORCE_SLOW_PLAN_INTENTION = "__BUSYBOY_SLOW_PLAN__";
@@ -240,6 +243,19 @@ export const mockProvider: AgentProvider = {
     }
     if (intention.includes(FORCE_CLOSED_PR_INTENTION)) {
       throw new Error(FORCE_CLOSED_PR_ERROR);
+    }
+    if (intention.includes(FORCE_STALE_BRANCH_INTENTION) && taskId && userId) {
+      const { createScopedDb } = await import("../db/scoped");
+      const db = createScopedDb(userId);
+      const events = await db.listTaskEvents(taskId);
+      const reset = events.some((event) => event.type === "stale_branch_reset");
+      if (!reset) {
+        await db.updateTask(taskId, {
+          headBranch: "busyboy/task-stale",
+          headCommit: "deadbeef",
+        });
+        throw new Error(FORCE_STALE_BRANCH_ERROR);
+      }
     }
     getActiveGatewayModelId();
     const shared = memories.length > 0 ? ` Shared findings: ${memories.join(" | ")}` : "";

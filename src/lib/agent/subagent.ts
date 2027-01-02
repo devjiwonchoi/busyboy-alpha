@@ -829,7 +829,8 @@ async function runSandboxSubAgent(
           attachments,
           reuseExisting:
             !task.recoveryFreshSandbox &&
-            (publishTarget.reuseExisting || Boolean(task.headCommit)),
+            (publishTarget.reuseExisting ||
+              Boolean(task.headCommit && task.prUrl)),
           prNumber: publishTarget.prNumber,
         },
         checkpoint: {
