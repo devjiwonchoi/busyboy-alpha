@@ -562,6 +562,7 @@ export const USAGE_AND_DIFFICULTY_MIGRATION_SQL = [
   `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS auto_tier text`,
   `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS routing jsonb`,
   `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS difficulty_models jsonb`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS usage_logs_generation_id_uidx ON usage_logs(generation_id) WHERE generation_id IS NOT NULL`,
 ] as const;
 
 export const ATTACHMENTS_TABLE_SQL = `
