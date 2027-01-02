@@ -1890,6 +1890,7 @@ export function ChatApp({
                       onReply={beginReply}
                       onAnswer={answerCardOption}
                       onRetryTask={retryTask}
+                      onCancelTask={(taskId) => void cancelSelectedTask(taskId)}
                       onSkip={(message) =>
                         void skipActionCard({
                           messageId: message.id,
@@ -2284,6 +2285,7 @@ function ChatRow({
   onReply,
   onAnswer,
   onRetryTask,
+  onCancelTask,
   onSkip,
   hideRecovering,
 }: {
@@ -2313,6 +2315,7 @@ function ChatRow({
   onReply: (message: ChatMessage) => void;
   onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
   onRetryTask: (taskId: string) => Promise<void>;
+  onCancelTask: (taskId: string) => void;
   onSkip: (message: ChatMessage) => void;
   hideRecovering?: boolean;
 }) {
@@ -2433,6 +2436,9 @@ function ChatRow({
           onApprove={() => void onConfirmNeedsYou(message.id, message.taskId ?? null)}
           onEditReply={() => onReply(message)}
           onSkip={() => onSkip(message)}
+          onStop={() =>
+            message.taskId ? onCancelTask(message.taskId) : undefined
+          }
           onAnswer={onAnswer}
         />
       ) : message.kind === "confirmation" &&
@@ -3083,6 +3089,7 @@ function RecoveryDecisionCard({
   onApprove,
   onEditReply,
   onSkip,
+  onStop,
   onAnswer,
 }: {
   message: ChatMessage;
@@ -3094,6 +3101,7 @@ function RecoveryDecisionCard({
   onApprove: () => void;
   onEditReply: () => void;
   onSkip: () => void;
+  onStop: () => void;
   onAnswer: (message: ChatMessage, option: CardOption) => Promise<void>;
 }) {
   const payload = message.payload ?? {};
@@ -3176,6 +3184,10 @@ function RecoveryDecisionCard({
         }
         if (action === "approve") {
           onApprove();
+          return;
+        }
+        if (action === "stop") {
+          onStop();
           return;
         }
         void onAnswer(message, option);

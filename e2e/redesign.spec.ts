@@ -237,11 +237,16 @@ test.describe("chat redesign isolated flows", () => {
       data: { recovering: true },
     });
     expect(recovering.ok()).toBe(true);
+    const recoveringBody = (await recovering.json()) as { taskId: string };
     await page.reload();
     const status = page.getByTestId("recovering-status");
     await expect(status).toBeVisible({ timeout: 20_000 });
     await expect(status).toContainText("Recovering daily task summary");
     await expect(status.getByRole("button")).toHaveCount(0);
+    const canceled = await page.request.post(
+      `/api/tasks/${recoveringBody.taskId}/cancel`,
+    );
+    expect(canceled.ok()).toBe(true);
 
     const exhausted = await page.request.post("/api/tasks/test-recovery-fixture", {
       headers: { "content-type": "application/json" },
@@ -258,7 +263,13 @@ test.describe("chat redesign isolated flows", () => {
       "href",
       /\/tasks\//,
     );
-    await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card.getByTestId("recovery-confirm-approve")).toHaveText("1. Connect GitHub");
+    await expect(card.getByRole("button", { name: "Change the plan" })).toHaveText("2. Change the plan");
+    await expect(card.getByRole("button", { name: "Stop this task" })).toHaveText("3. Stop this task");
+    await expect(card.getByTestId("decision-reply")).toBeVisible();
+    await expect(card.getByTestId("decision-skip")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
     await expect(card.getByTestId("recovery-confirm-approve")).toBeVisible();
     await card.getByTestId("recovery-confirm-approve").click();
     await expect(card.getByTestId("recovery-confirm-decided")).toHaveText("Approved", {

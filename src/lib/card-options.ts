@@ -6,7 +6,7 @@ export type CardOption = {
   recommended?: boolean;
 };
 
-export type CardOptionAction = "approve" | "edit" | "answer";
+export type CardOptionAction = "approve" | "edit" | "stop" | "answer";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -44,7 +44,8 @@ export function defaultCardOptions(
   if (actionLabel) {
     return [
       { label: actionLabel, value: "approve", recommended: true },
-      { label: "Edit", value: "edit" },
+      { label: "Change the plan", value: "edit" },
+      { label: "Stop this task", value: "stop" },
     ];
   }
   if (typeof data.projectPlanId === "string" || typeof data.taskId === "string") {
@@ -59,11 +60,24 @@ export function defaultCardOptions(
   ];
 }
 
+function isLegacyNeedsYouOptions(options: CardOption[]): boolean {
+  if (options.length !== 2) return false;
+  const second = options[1];
+  return (
+    second?.value === "edit" &&
+    (second.label === "Edit" || second.label === "Edit plan")
+  );
+}
+
 export function resolveCardOptions(
   payload?: Record<string, unknown> | null,
 ): CardOption[] {
   const parsed = parseCardOptions(payload?.options);
-  return parsed.length > 0 ? parsed : defaultCardOptions(payload);
+  const needsYou = Boolean(payload?.needsYouAction || payload?.recoveryExhausted);
+  if (parsed.length > 0 && !(needsYou && isLegacyNeedsYouOptions(parsed))) {
+    return parsed;
+  }
+  return defaultCardOptions(payload);
 }
 
 export function withCardOptions(
@@ -76,6 +90,7 @@ export function withCardOptions(
 
 export function cardOptionAction(option: CardOption): CardOptionAction {
   if (option.value === "edit") return "edit";
+  if (option.value === "stop") return "stop";
   if (!option.value || option.value === "approve") return "approve";
   return "answer";
 }
