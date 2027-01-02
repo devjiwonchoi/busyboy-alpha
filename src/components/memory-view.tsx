@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { FormError } from "@/components/form-error";
 import type { RetroView } from "@/components/memories-view";
 import { PageHeader } from "@/ui/shell";
@@ -54,6 +55,7 @@ export function MemoryView({
   onRetry: () => void;
 }) {
   const findings = memories.filter((memory) => memory.layer !== "ephemeral");
+  const [openId, setOpenId] = useState<string | null>(null);
 
   return (
     <div className="subpage flex min-h-0 flex-1 flex-col" data-testid="memory-screen">
@@ -88,24 +90,40 @@ export function MemoryView({
                   </p>
                 ) : (
                   <div className="stack stack-2" data-testid="memory-list">
-                    {findings.map((memory) => (
-                      <article
-                        key={memory.id}
-                        className="memory-card"
-                        data-testid="memory-row"
-                      >
-                        <p className="t-meta muted">{findingMeta(memory, projects)}</p>
-                        <p className="t-body">{memory.content}</p>
-                        <button
-                          type="button"
-                          data-testid="memory-delete"
-                          className="sr-only"
-                          onClick={() => onDelete(memory.id)}
+                    {findings.map((memory) => {
+                      const open = openId === memory.id;
+                      return (
+                        <article
+                          key={memory.id}
+                          className="memory-card"
+                          data-testid="memory-row"
+                          tabIndex={0}
+                          onClick={() => setOpenId(open ? null : memory.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              setOpenId(open ? null : memory.id);
+                            }
+                          }}
                         >
-                          Delete
-                        </button>
-                      </article>
-                    ))}
+                          <p className="t-meta muted">{findingMeta(memory, projects)}</p>
+                          <p className="t-body">{memory.content}</p>
+                          {open ? (
+                            <button
+                              type="button"
+                              data-testid="memory-delete"
+                              className="min-h-tap t-meta"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onDelete(memory.id);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          ) : null}
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </section>

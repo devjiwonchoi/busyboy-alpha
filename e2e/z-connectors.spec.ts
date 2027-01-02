@@ -99,4 +99,48 @@ test.describe("connectors 390x844", () => {
       timeout: 45_000,
     });
   });
+
+  test("Disconnect removes the stored connection and expires pending actions", async ({
+    page,
+  }) => {
+    const headers = { "Cache-Control": "no-cache" };
+    const seed = await page.request.post("/api/connectors/test-seed", {
+      headers,
+      data: { connectorId: "slack", accountName: "acme-slack" },
+    });
+    expect(seed.status()).toBe(200);
+
+    await page.goto("/");
+    await page.getByLabel("Message").fill("post to slack #general: revoke me");
+    await page.getByRole("button", { name: "Send" }).click();
+    const card = page.getByTestId("connector-confirmation-card").last();
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
+    await openSettings(page);
+    await expect(page.getByTestId("settings-connector-slack-status")).toHaveText(
+      "acme-slack",
+    );
+    await page.getByTestId("settings-connector-slack-disconnect").click();
+    await expect(page.getByTestId("settings-connector-slack-status")).not.toHaveText(
+      "acme-slack",
+    );
+    await expect(page.getByTestId("settings-connector-slack-disconnect")).toHaveCount(0);
+
+    const listed = await page.request.get("/api/connectors", { headers });
+    expect(listed.ok()).toBe(true);
+    const body = (await listed.json()) as {
+      connectors?: Array<{ id: string; status: string; accountName: string | null }>;
+    };
+    const slack = body.connectors?.find((row) => row.id === "slack");
+    expect(slack?.status).not.toBe("connected");
+    expect(slack?.accountName).toBeNull();
+
+    await page.getByTestId("settings-back").click();
+    await expect(page.getByLabel("Message")).toBeVisible();
+    await page.getByTestId("connector-confirm-approve").click();
+    await expect(
+      page.getByTestId("result-card").filter({ hasText: "Posted to Slack" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(/expired because the connection changed/i)).toBeVisible();
+  });
 });

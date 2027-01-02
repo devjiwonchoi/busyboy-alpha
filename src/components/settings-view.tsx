@@ -258,6 +258,7 @@ export function SettingsView({
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [mainQuery] = useState("");
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
+  const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
   const [difficultyTierOpen, setDifficultyTierOpen] = useState<DifficultyTier | null>(
     null,
   );
@@ -273,6 +274,7 @@ export function SettingsView({
   const [githubBusyId, setGithubBusyId] = useState("");
   const [connectors, setConnectors] = useState<ConnectorStatusView[] | null>(null);
   const [connectorError, setConnectorError] = useState("");
+  const [connectorBusyId, setConnectorBusyId] = useState("");
   const settingsEpoch = useRef(0);
 
   async function loadGithubStatus() {
@@ -307,6 +309,13 @@ export function SettingsView({
   useEffect(() => {
     applyAppearance(appearance);
   }, [appearance]);
+
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    document
+      .querySelector("[data-testid='settings-saved']")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [saveState]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -427,6 +436,7 @@ export function SettingsView({
     () => models.filter((model) => matchesQuery(model, mainQuery.trim().toLowerCase())),
     [models, mainQuery],
   );
+  const filteredWorker = models;
 
   async function save(patch: {
     mainModel?: string | null;
@@ -456,6 +466,53 @@ export function SettingsView({
     settingsEpoch.current += 1;
     setSettings(body);
     setSaveState("saved");
+  }
+
+  async function loadConnectors() {
+    const response = await fetch("/api/connectors", { headers }).catch(() => null);
+    if (!response) {
+      setConnectors(null);
+      setConnectorError("Could not load connection status.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      setConnectors(null);
+      setConnectorError(
+        body?.error || `Could not load connection status. (${response.status})`,
+      );
+      return;
+    }
+    const parsed = parseConnectorStatus(body);
+    if (!parsed) {
+      setConnectors(null);
+      setConnectorError("Could not load connection status.");
+      return;
+    }
+    setConnectors(parsed);
+    setConnectorError("");
+  }
+
+  async function disconnectConnector(connectorId: string) {
+    setConnectorBusyId(connectorId);
+    setConnectorError("");
+    const response = await fetch(`/api/connectors/${connectorId}`, {
+      method: "DELETE",
+      headers,
+    }).catch(() => null);
+    if (!response) {
+      setConnectorBusyId("");
+      setConnectorError("Could not disconnect.");
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      setConnectorBusyId("");
+      setConnectorError(body?.error || `Could not disconnect. (${response.status})`);
+      return;
+    }
+    await loadConnectors();
+    setConnectorBusyId("");
   }
 
   async function disconnectGithub(installationId: string) {
@@ -692,8 +749,41 @@ export function SettingsView({
                 className="list-row"
                 onClick={() => void save({ workerModel: null })}
               >
-                <span className="t-body grow">Same as main model</span>
+                <span className="t-body grow">
+                  Same as main model
+                  {settings?.workerModel == null ? " ✓" : ""}
+                </span>
               </button>
+              <button
+                type="button"
+                data-testid="worker-model-toggle"
+                className="list-row"
+                onClick={() => setWorkerModelsOpen((current) => !current)}
+              >
+                <span className="t-body grow">
+                  {workerModelsOpen
+                    ? "Hide models"
+                    : `Show models (${filteredWorker.length})`}
+                </span>
+              </button>
+              {workerModelsOpen
+                ? filteredWorker.map((model) => (
+                    <button
+                      key={model.id}
+                      type="button"
+                      data-testid="worker-model-option"
+                      data-model-id={model.id}
+                      className="list-row"
+                      onClick={() => void save({ workerModel: model.id })}
+                    >
+                      <span className="t-body grow">
+                        {model.name}
+                        {settings?.workerModel === model.id ? " ✓" : ""}
+                      </span>
+                      <span className="t-meta muted">{model.id}</span>
+                    </button>
+                  ))
+                : null}
             </div>
 
             <nav data-testid="settings-nav-links" className="stack stack-1">
@@ -743,8 +833,10 @@ export function SettingsView({
                       type="button"
                       data-testid={`settings-connector-${connector.id}-disconnect`}
                       className="min-h-tap t-body"
+                      disabled={connectorBusyId === connector.id}
+                      onClick={() => void disconnectConnector(connector.id)}
                     >
-                      Disconnect
+                      {connectorBusyId === connector.id ? "Disconnecting…" : "Disconnect"}
                     </button>
                   ) : (
                     <a
