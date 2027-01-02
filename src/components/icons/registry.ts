@@ -750,6 +750,35 @@ export const iconRegistry = {
       },
     ],
   },
+  spinner: {
+    style: "fill",
+    shapes: [
+      { kind: "path", d: "M12 7.5L12 2", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 1 },
+      { kind: "path", d: "M15.18 8.82L19.07 4.93", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.895 },
+      { kind: "path", d: "M16.5 12L22 12", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.79 },
+      { kind: "path", d: "M15.18 15.18L19.07 19.07", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.685 },
+      { kind: "path", d: "M12 16.5L12 22", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.58 },
+      { kind: "path", d: "M8.82 15.18L4.93 19.07", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.475 },
+      { kind: "path", d: "M7.5 12L2 12", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.37 },
+      { kind: "path", d: "M8.82 8.82L4.93 4.93", fill: "none", stroke: "current", strokeWidth: 2.1, strokeLinecap: "round", opacity: 0.265 },
+    ],
+  },
+  "git-pull-request": {
+    style: "fill",
+    shapes: [
+      { kind: "circle", cx: 4.5, cy: 4.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "circle", cx: 4.5, cy: 19.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "circle", cx: 19.5, cy: 19.5, r: 3, fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "path", d: "M4.5 7.5v9M19.5 16.5V9a4.5 4.5 0 0 0-4.5-4.5h-4m3-3-3 3 3 3", fill: "none", stroke: "current", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+    ],
+  },
+  "check-circle-muted": {
+    style: "fill",
+    shapes: [
+      { kind: "circle", cx: 12, cy: 12, r: 10, fill: "none", stroke: "current", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+      { kind: "path", d: "m7.5 12.2 3 3 6-6.2", fill: "none", stroke: "current", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+    ],
+  },
 } as const satisfies Record<string, IconDefinition>;
 
 export type IconName = keyof typeof iconRegistry;

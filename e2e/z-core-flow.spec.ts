@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openOverview } from "./nav";
 import { waitForTaskAndApprove } from "./approve-pending";
+import { expandDoneGroups } from "./tasks-list";
 
 const README_REQUEST =
   "Start a project on devjiwonchoi/busyboy-alpha: add a short Local development section to README.md that explains pnpm install, pnpm dev, and the required env var names (no secret values). Break it into milestones.";
@@ -28,7 +29,7 @@ test.describe("core project flow", () => {
     await openOverview(page);
     await expect(page.getByTestId("tasks-error")).toHaveCount(0);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
-    await expect(page.getByTestId("needs-you-clear")).toHaveText("All clear");
+    await expect(page.getByTestId("tasks-empty")).toHaveText("No tasks yet.");
   });
 
   test("chat history is not a blank pane on first load", async ({ page }) => {
@@ -206,24 +207,18 @@ test.describe("core project flow", () => {
     }
 
     await openOverview(page);
-    if ((await page.getByTestId("queued-toggle").count()) > 0) {
-      await page.getByTestId("queued-toggle").click();
-    }
-    await expect(page.getByTestId("task-project-name").first()).toBeVisible();
-    await expect(page.getByTestId("project-group")).toHaveCount(0);
+    await expect(page.getByTestId("project-heading").first()).toBeVisible();
+    await expect(page.getByTestId("project-section").first()).toBeVisible();
     const readmeTask = page.getByTestId("task-row").filter({
       hasText: "Add a Local development",
     });
-    if ((await readmeTask.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
-      await page.getByTestId("queued-toggle").click();
-    }
-    if ((await readmeTask.count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
-      await page.getByTestId("closed-toggle").click();
+    if ((await readmeTask.count()) === 0 || !(await readmeTask.isVisible())) {
+      await expandDoneGroups(page);
     }
     await expect(readmeTask).toBeVisible();
     await expect(readmeTask).toHaveAttribute(
       "data-section",
-      /running|queued|needs_you|stalled|done/,
+      /in_progress|needs_you|ready_for_review|done/,
     );
   });
 

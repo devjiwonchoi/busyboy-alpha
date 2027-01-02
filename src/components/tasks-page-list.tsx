@@ -7,8 +7,7 @@ import {
   DialogTitle,
 } from "@ui-sdk/react/dialog";
 import { FormError } from "@/components/form-error";
-import { NavLink } from "@/components/nav-link";
-import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { TaskListStatusIcon } from "@/components/task-list-status-icon";
 import { TaskRowActions } from "@/components/task-row-actions";
 import type { ProjectListItem, TaskListItem } from "@/components/tasks-list";
 import { taskHref } from "@/lib/app-routes";
@@ -17,9 +16,20 @@ import {
   type EnrichedListTask,
   type NeedsYouRow,
 } from "@/lib/tasks-list-data";
+import {
+  compareTaskListState,
+  isDoneListState,
+  taskListState,
+  type TaskListState,
+} from "@/lib/task-list-state";
+import {
+  parseTaskListCollapse,
+  taskListCollapseKey,
+  type TaskListCollapseState,
+} from "@/lib/task-list-collapse";
 import { normalizeStatus } from "@/lib/task-model";
 import type { TasksView } from "@/lib/tasks-view";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
 import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader, SettingsAction } from "@/ui/shell";
@@ -27,23 +37,11 @@ import { PageHeader, SettingsAction } from "@/ui/shell";
 const STATUS_FILTERS = [
   { id: "needs_you", label: "Needs you" },
   { id: "in_progress", label: "In progress" },
-  { id: "queued", label: "Queued" },
+  { id: "ready_for_review", label: "Ready for review" },
   { id: "done", label: "Done" },
-  { id: "failed", label: "Failed" },
-  { id: "canceled", label: "Canceled" },
 ] as const;
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]["id"];
-
-function groupForTask(task: EnrichedListTask): StatusFilter {
-  const status = normalizeStatus(task.status);
-  if (status === "failed") return "failed";
-  if (status === "canceled") return "canceled";
-  if (status === "done" || task.listSection === "done") return "done";
-  if (task.listSection === "needs_you") return "needs_you";
-  if (task.listSection === "queued") return "queued";
-  return "in_progress";
-}
 
 type TasksPageItem = TaskListItem & {
   refNumber?: number | null;
@@ -62,6 +60,8 @@ type TasksPageItem = TaskListItem & {
   stalled?: boolean;
 };
 
+type ListedTask = EnrichedListTask & { listState: TaskListState };
+
 function asEnriched(task: TasksPageItem): EnrichedListTask {
   if (task.listSection && task.shortTitle && task.actionHref) {
     return {
@@ -77,60 +77,49 @@ function asEnriched(task: TasksPageItem): EnrichedListTask {
   return classifyListTask(task);
 }
 
-type RowSection = "needs_you" | "stalled" | "running" | "queued" | "done" | "failed" | "canceled";
-
-function sectionIcon(section: RowSection): StatusIconKind {
-  if (section === "failed") return "failed";
-  if (section === "needs_you" || section === "stalled") return "stalled";
-  if (section === "running") return "running";
-  if (section === "done") return "done";
-  return "pending";
+function asListed(task: TasksPageItem, related: TasksPageItem[]): ListedTask {
+  const enriched = asEnriched(task);
+  return { ...enriched, listState: taskListState(enriched, related) };
 }
 
-function StatusDot({ section }: { section: RowSection }) {
-  return (
-    <span data-testid={`task-dot-${section}`} className="inline-flex">
-      <StatusIcon kind={sectionIcon(section)} />
-    </span>
-  );
+const collapseListeners = new Set<() => void>();
+
+function emitCollapse() {
+  for (const listener of collapseListeners) listener();
 }
 
-function GroupHeading({
-  label,
-  icon,
-  testId,
-}: {
-  label: string;
-  icon: StatusIconKind;
-  testId: string;
-}) {
-  return (
-    <h2 className="group-label" data-testid={testId} data-section-header="">
-      <StatusIcon kind={icon} size={16} />
-      <span>{label}</span>
-    </h2>
-  );
+function subscribeCollapse(listener: () => void) {
+  collapseListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    collapseListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
 }
 
-function ProjectMeta({ name }: { name?: string | null }) {
-  if (!name) return null;
-  return (
-    <span data-testid="task-project-name" className="t-meta muted">
-      {name}
-    </span>
-  );
+function collapseSnapshot(userId: string | null | undefined): string {
+  try {
+    return window.localStorage.getItem(taskListCollapseKey(userId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeCollapse(userId: string | null | undefined, state: TaskListCollapseState) {
+  try {
+    window.localStorage.setItem(taskListCollapseKey(userId), JSON.stringify(state));
+  } catch {
+    // Ignore quota or private-mode failures; collapse still works for this visit.
+  }
+  emitCollapse();
 }
 
 function TaskRow({
   task,
-  section,
-  projectName,
   onCancel,
   onDelete,
 }: {
-  task: EnrichedListTask;
-  section: RowSection;
-  projectName?: string | null;
+  task: ListedTask;
   onCancel: (taskId: string) => void;
   onDelete: (taskId: string) => void;
 }) {
@@ -141,71 +130,29 @@ function TaskRow({
       testId="task-row"
       taskId={task.id}
       status={task.status}
-      section={section}
+      section={task.listState}
       needsYouKind={task.needsYouKind ?? undefined}
       title={task.shortTitle}
       onCancel={() => onCancel(task.id)}
       onDelete={() => onDelete(task.id)}
     >
-      <StatusDot section={section} />
+      <TaskListStatusIcon
+        state={task.listState}
+        canceled={normalizeStatus(task.status) === "canceled"}
+      />
       <span className="grow row-text">
         <span className="t-body">{task.shortTitle}</span>
-        <ProjectMeta name={projectName} />
       </span>
     </TaskRowActions>
-  );
-}
-
-function TaskGroup({
-  label,
-  icon,
-  count,
-  listTestId,
-  headingTestId,
-  sectionTestId,
-  tasks,
-  section,
-  projectName,
-  onCancel,
-  onDelete,
-}: {
-  label: string;
-  icon: StatusIconKind;
-  count: number;
-  listTestId: string;
-  headingTestId: string;
-  sectionTestId: string;
-  tasks: EnrichedListTask[];
-  section: RowSection;
-  projectName: (task: EnrichedListTask) => string | null;
-  onCancel: (taskId: string) => void;
-  onDelete: (taskId: string) => void;
-}) {
-  if (count === 0) return null;
-  return (
-    <section className="task-group" data-testid={sectionTestId}>
-      <GroupHeading label={label} icon={icon} testId={headingTestId} />
-      <div data-testid={listTestId}>
-        {tasks.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            section={section}
-            projectName={projectName(task)}
-            onCancel={onCancel}
-            onDelete={onDelete}
-          />
-        ))}
-      </div>
-    </section>
   );
 }
 
 export function TasksPageList({
   tasks,
   projects = [],
-  needsYou = [],
+  needsYou: _needsYou = [],
   view: _view = "projects",
+  userId = null,
   loading = false,
   error = null,
   onRetry,
@@ -215,16 +162,28 @@ export function TasksPageList({
   projects?: ProjectListItem[];
   needsYou?: NeedsYouRow[];
   view?: TasksView | string | null;
+  userId?: string | null;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
   onChanged?: () => void;
 }) {
   void _view;
+  void _needsYou;
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter | null>(null);
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
+  const collapseRaw = useSyncExternalStore(
+    subscribeCollapse,
+    () => collapseSnapshot(userId),
+    () => "",
+  );
+  const collapse = parseTaskListCollapse(collapseRaw || null);
+
+  function persist(next: TaskListCollapseState) {
+    writeCollapse(userId, next);
+  }
 
   async function cancelTask(taskId: string) {
     await fetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
@@ -237,104 +196,82 @@ export function TasksPageList({
     onChanged?.();
   }
 
-  const classified = useMemo(() => tasks.map(asEnriched), [tasks]);
-  const projectNameById = useMemo(
-    () => new Map(projects.map((project) => [project.id, project.name])),
-    [projects],
-  );
-  const projectName = (projectId?: string | null) =>
-    projectId ? (projectNameById.get(projectId) ?? null) : null;
+  const classified = useMemo(() => tasks.map((task) => asListed(task, tasks)), [tasks]);
+  const listedProjectIds = useMemo(() => new Set(projects.map((project) => project.id)), [projects]);
 
-  const matchesProject = (projectId?: string | null) =>
-    !projectFilter || projectId === projectFilter;
-  const matchesStatus = (group: StatusFilter) => !statusFilter || statusFilter === group;
+  const sections = useMemo(() => {
+    const buckets: Array<{ key: string; name: string; projectId: string | null }> = [
+      ...projects.map((project) => ({ key: project.id, name: project.name, projectId: project.id })),
+      { key: "none", name: "One-off tasks", projectId: null },
+    ];
+    return buckets
+      .filter((bucket) => {
+        if (!projectFilter) return true;
+        if (projectFilter === "none") return bucket.key === "none";
+        return bucket.projectId === projectFilter;
+      })
+      .map((bucket) => {
+        const rows = classified
+          .filter((task) => {
+            const inProject = Boolean(task.projectId && listedProjectIds.has(task.projectId));
+            const key = inProject ? task.projectId : "none";
+            if (key !== bucket.key) return false;
+            if (!statusFilter) return true;
+            if (statusFilter === "done") return isDoneListState(task.listState);
+            return statusFilter === task.listState;
+          })
+          .sort(compareTaskListState);
+        return {
+          ...bucket,
+          active: rows.filter((task) => !isDoneListState(task.listState)),
+          done: rows.filter((task) => isDoneListState(task.listState)),
+        };
+      })
+      .filter((bucket) => bucket.active.length + bucket.done.length > 0);
+  }, [classified, listedProjectIds, projectFilter, projects, statusFilter]);
 
-  const needsYouRows = useMemo(() => {
-    if (needsYou.length > 0) return needsYou;
-    return classified
-      .filter((task) => task.listSection === "needs_you" && task.needsYouKind)
-      .map((task) => ({
-        id: task.id,
-        kind: "task" as const,
-        taskId: task.id,
-        projectId: task.projectId ?? null,
-        shortTitle: task.shortTitle,
-        needsYouKind: task.needsYouKind!,
-        actionHref: task.actionHref,
-        createdAt: task.createdAt,
-      }));
-  }, [classified, needsYou]);
-
-  const needsYouTaskIds = useMemo(
-    () => new Set(needsYouRows.map((row) => row.taskId).filter(Boolean)),
-    [needsYouRows],
-  );
-
-  const visibleNeedsYou = needsYouRows.filter((row) => {
-    if (!matchesProject(row.projectId)) return false;
-    const task = row.taskId ? classified.find((item) => item.id === row.taskId) : null;
-    if (task && (groupForTask(task) === "failed" || groupForTask(task) === "canceled")) {
-      return false;
-    }
-    if (!statusFilter) return true;
-    if (statusFilter === "needs_you") return true;
-    return task ? groupForTask(task) === statusFilter : false;
-  });
-
-  const stalled = classified.filter(
-    (task) =>
-      task.listSection === "stalled" &&
-      !needsYouTaskIds.has(task.id) &&
-      groupForTask(task) === "in_progress" &&
-      matchesProject(task.projectId) &&
-      matchesStatus("in_progress"),
-  );
-  const running = classified.filter(
-    (task) =>
-      task.listSection === "running" &&
-      !needsYouTaskIds.has(task.id) &&
-      groupForTask(task) === "in_progress" &&
-      matchesProject(task.projectId) &&
-      matchesStatus("in_progress"),
-  );
-  const queued = classified.filter(
-    (task) =>
-      groupForTask(task) === "queued" &&
-      matchesProject(task.projectId) &&
-      matchesStatus("queued"),
-  );
-  const done = classified.filter(
-    (task) =>
-      groupForTask(task) === "done" &&
-      matchesProject(task.projectId) &&
-      matchesStatus("done"),
-  );
-  const failed = classified.filter(
-    (task) =>
-      groupForTask(task) === "failed" &&
-      matchesProject(task.projectId) &&
-      matchesStatus("failed"),
-  );
-  const canceled = classified.filter(
-    (task) =>
-      groupForTask(task) === "canceled" &&
-      matchesProject(task.projectId) &&
-      matchesStatus("canceled"),
-  );
-
-  const showNeedsYou = matchesStatus("needs_you") || visibleNeedsYou.length > 0;
   const filterActive = Boolean(statusFilter || projectFilter);
   const filterSummary = [
     statusFilter ? STATUS_FILTERS.find((item) => item.id === statusFilter)?.label : null,
-    projectFilter ? projectNameById.get(projectFilter) : null,
+    projectFilter === "none"
+      ? "One-off tasks"
+      : projectFilter
+        ? projects.find((project) => project.id === projectFilter)?.name
+        : null,
   ]
     .filter(Boolean)
     .join(" · ");
   const pendingDeleteTitle =
-    (pendingDeleteId &&
-      (classified.find((task) => task.id === pendingDeleteId)?.shortTitle ||
-        needsYouRows.find((row) => row.taskId === pendingDeleteId)?.shortTitle)) ||
-    null;
+    (pendingDeleteId && classified.find((task) => task.id === pendingDeleteId)?.shortTitle) || null;
+
+  function projectOpen(key: string) {
+    return !collapse.collapsedProjects[key];
+  }
+
+  function doneOpen(key: string) {
+    if (statusFilter === "done") return true;
+    return Boolean(collapse.expandedDone[key]);
+  }
+
+  function toggleProject(key: string) {
+    const next = {
+      collapsedProjects: { ...collapse.collapsedProjects },
+      expandedDone: { ...collapse.expandedDone },
+    };
+    if (next.collapsedProjects[key]) delete next.collapsedProjects[key];
+    else next.collapsedProjects[key] = true;
+    persist(next);
+  }
+
+  function toggleDone(key: string) {
+    const next = {
+      collapsedProjects: { ...collapse.collapsedProjects },
+      expandedDone: { ...collapse.expandedDone },
+    };
+    if (next.expandedDone[key]) delete next.expandedDone[key];
+    else next.expandedDone[key] = true;
+    persist(next);
+  }
 
   return (
     <div
@@ -361,7 +298,7 @@ export function TasksPageList({
       />
       <ScrollArea>
         <div className="column page-pad">
-          <div data-testid="tasks-list" className="sections stack-4">
+          <div data-testid="tasks-list" className="sections stack-2">
             {loading ? (
               <p data-testid="tasks-loading" className="t-body muted">
                 Loading tasks…
@@ -387,150 +324,87 @@ export function TasksPageList({
                     Filtered by {filterSummary}
                   </p>
                 ) : null}
-                {showNeedsYou ? (
-                  <section data-testid="needs-you-section" className="task-group">
-                    <GroupHeading label="Needs you" icon="stalled" testId="needs-you-heading" />
-                    {visibleNeedsYou.length === 0 ? (
-                      <p data-testid="needs-you-clear" className="t-body muted">
-                        All clear
-                      </p>
-                    ) : (
-                      visibleNeedsYou.map((row) =>
-                        row.taskId ? (
-                          <TaskRowActions
-                            key={`${row.kind}-${row.id}`}
-                            href={row.actionHref}
-                            testId="task-row"
-                            taskId={row.taskId}
-                            section="needs_you"
-                            needsYouKind={row.needsYouKind}
-                            title={row.shortTitle}
-                            onCancel={() => void cancelTask(row.taskId!)}
-                            onDelete={() => setPendingDeleteId(row.taskId!)}
+                {sections.length === 0 ? (
+                  <p className="t-body muted empty" data-testid="tasks-empty">
+                    {classified.length === 0 ? "No tasks yet." : "No tasks match this filter."}
+                  </p>
+                ) : (
+                  sections.map((section) => {
+                    const open = projectOpen(section.key);
+                    const showDone = doneOpen(section.key);
+                    return (
+                      <section
+                        key={section.key}
+                        className="task-group"
+                        data-testid="project-section"
+                        data-project-id={section.projectId ?? ""}
+                        data-project-key={section.key}
+                      >
+                        <h2 className="project-heading">
+                          <button
+                            type="button"
+                            className="project-toggle"
+                            data-testid="project-toggle"
+                            aria-expanded={open}
+                            aria-controls={`project-${section.key}`}
+                            onClick={() => toggleProject(section.key)}
                           >
-                            <StatusDot section="needs_you" />
-                            <span className="grow row-text">
-                              <span className="t-body">{row.shortTitle}</span>
-                              <ProjectMeta name={projectName(row.projectId)} />
-                            </span>
-                          </TaskRowActions>
-                        ) : (
-                          <div key={`${row.kind}-${row.id}`} className="task-item">
-                            <NavLink
-                              href={row.actionHref}
-                              data-testid="task-row"
-                              data-task-id={row.id}
-                              data-section="needs_you"
-                              data-needs-you-kind={row.needsYouKind}
-                              className="task-row"
+                            <Icon name={open ? "caret-down" : "caret-right"} size={16} className="muted" />
+                            <span
+                              className="group-label"
+                              data-section-header=""
+                              data-testid="project-heading"
                             >
-                              <StatusDot section="needs_you" />
-                              <span className="grow row-text">
-                                <span className="t-body">{row.shortTitle}</span>
-                                <ProjectMeta name={projectName(row.projectId)} />
-                              </span>
-                            </NavLink>
-                          </div>
-                        ),
-                      )
-                    )}
-                  </section>
-                ) : null}
-
-                {stalled.length > 0 || running.length > 0 ? (
-                  <section data-testid="in-progress-section" className="task-group">
-                    <GroupHeading
-                      label="In progress"
-                      icon="running"
-                      testId="in-progress-heading"
-                    />
-                    {stalled.length > 0 ? (
-                      <div data-testid="stalled-list">
-                        {stalled.map((task) => (
-                          <TaskRow
-                            key={task.id}
-                            task={task}
-                            section="stalled"
-                            projectName={projectName(task.projectId)}
-                            onCancel={(taskId) => void cancelTask(taskId)}
-                            onDelete={setPendingDeleteId}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                    {running.length > 0 ? (
-                      <div data-testid="running-list">
-                        {running.map((task) => (
-                          <TaskRow
-                            key={task.id}
-                            task={task}
-                            section="running"
-                            projectName={projectName(task.projectId)}
-                            onCancel={(taskId) => void cancelTask(taskId)}
-                            onDelete={setPendingDeleteId}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                  </section>
-                ) : null}
-
-                <TaskGroup
-                  label="Queued"
-                  icon="pending"
-                  count={queued.length}
-                  listTestId="queued-tasks-list"
-                  headingTestId="queued-heading"
-                  sectionTestId="queued-section"
-                  tasks={queued}
-                  section="queued"
-                  projectName={(task) => projectName(task.projectId)}
-                  onCancel={(taskId) => void cancelTask(taskId)}
-                  onDelete={setPendingDeleteId}
-                />
-                <TaskGroup
-                  label="Done"
-                  icon="done"
-                  count={done.length}
-                  listTestId="done-tasks-list"
-                  headingTestId="done-heading"
-                  sectionTestId="done-section"
-                  tasks={done}
-                  section="done"
-                  projectName={(task) => projectName(task.projectId)}
-                  onCancel={(taskId) => void cancelTask(taskId)}
-                  onDelete={setPendingDeleteId}
-                />
-                {failed.length > 0 ? (
-                  <section data-testid="failed-section" className="task-group">
-                    <GroupHeading label="Failed" icon="failed" testId="failed-heading" />
-                    <div data-testid="failed-tasks-list">
-                      {failed.map((task) => (
-                        <TaskRow
-                          key={task.id}
-                          task={task}
-                          section="failed"
-                          projectName={projectName(task.projectId)}
-                          onCancel={(taskId) => void cancelTask(taskId)}
-                          onDelete={setPendingDeleteId}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-                <TaskGroup
-                  label="Canceled"
-                  icon="pending"
-                  count={canceled.length}
-                  listTestId="canceled-tasks-list"
-                  headingTestId="canceled-heading"
-                  sectionTestId="canceled-section"
-                  tasks={canceled}
-                  section="canceled"
-                  projectName={(task) => projectName(task.projectId)}
-                  onCancel={(taskId) => void cancelTask(taskId)}
-                  onDelete={setPendingDeleteId}
-                />
+                              {section.name}
+                            </span>
+                          </button>
+                        </h2>
+                        <div id={`project-${section.key}`} hidden={!open}>
+                          {section.active.map((task) => (
+                            <TaskRow
+                              key={task.id}
+                              task={task}
+                              onCancel={(taskId) => void cancelTask(taskId)}
+                              onDelete={setPendingDeleteId}
+                            />
+                          ))}
+                          {section.done.length > 0 ? (
+                            <div className="task-done" data-testid="done-group" data-done-group={section.key}>
+                              <h3 className="project-heading done-heading">
+                                <button
+                                  type="button"
+                                  className="project-toggle done-toggle"
+                                  data-testid="done-toggle"
+                                  aria-expanded={showDone}
+                                  aria-controls={`done-${section.key}`}
+                                  onClick={() => toggleDone(section.key)}
+                                >
+                                  <Icon
+                                    name={showDone ? "caret-down" : "caret-right"}
+                                    size={16}
+                                    className="muted"
+                                  />
+                                  <span>Done</span>
+                                  <span className="task-count muted num">{section.done.length}</span>
+                                </button>
+                              </h3>
+                              <div id={`done-${section.key}`} hidden={!showDone}>
+                                {section.done.map((task) => (
+                                  <TaskRow
+                                    key={task.id}
+                                    task={task}
+                                    onCancel={(taskId) => void cancelTask(taskId)}
+                                    onDelete={setPendingDeleteId}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      </section>
+                    );
+                  })
+                )}
               </>
             )}
           </div>

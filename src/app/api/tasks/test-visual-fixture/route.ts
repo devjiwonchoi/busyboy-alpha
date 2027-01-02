@@ -528,6 +528,74 @@ export async function POST(request: Request) {
       result: "You canceled this task.",
     });
 
+    const matchPrototype = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Match app to the prototype",
+      intention: "Make the app match the prototype.",
+      endState: "It should match the prototype.",
+      steps: ["Open a pull request"],
+      status: "ready_for_review",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(matchPrototype.id, {
+      currentStep: 1,
+      loopPhase: "ready_for_review",
+      lastProgressAt: HOLD_PROGRESS(),
+      prUrl: "https://github.com/example/busyboy-alpha/pull/164",
+      prNumber: 164,
+      ciState: "success",
+      prState: "open",
+      result: "Checks passed",
+    });
+
+    const researchSummary = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Summarize contributor feedback",
+      intention: "Collect feedback from new contributors.",
+      endState: "It should collect feedback from new contributors.",
+      steps: ["Write the summary"],
+      status: "done",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(researchSummary.id, {
+      currentStep: 1,
+      loopPhase: "retro",
+      result: "Summarized contributor feedback.",
+    });
+
+    const oldOnboarding = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Replace onboarding flow",
+      intention: "Try a shorter onboarding flow.",
+      endState: "It should try a shorter onboarding flow.",
+      steps: ["Open a pull request"],
+      status: "canceled",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(oldOnboarding.id, {
+      currentStep: 1,
+      loopPhase: "retro",
+      prUrl: "https://github.com/example/busyboy-alpha/pull/158",
+      prNumber: 158,
+      prState: "closed",
+      result: "The pull request closed without merging.",
+    });
+
+    const legacyExport = await db.insertTask({
+      projectId: alpha.id,
+      shortTitle: "Add legacy data export",
+      intention: "Export data in the old format.",
+      endState: "It should export data in the old format.",
+      steps: ["Write the summary"],
+      status: "canceled",
+      repoFullName: "example/busyboy-alpha",
+    });
+    await db.updateTask(legacyExport.id, {
+      currentStep: 0,
+      loopPhase: "align",
+      result: "You canceled this task.",
+    });
+
     await db.insertMessage({
       role: "user",
       kind: "user",

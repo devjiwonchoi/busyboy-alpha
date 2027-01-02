@@ -45,10 +45,14 @@ describe("visual fixture seed", () => {
         "Document GitHub App setup",
         "Draft release notes",
         "Fix sign-in redirect",
+        "Match app to the prototype",
         "Remove old beta banner",
+        "Replace onboarding flow",
         "Review local setup guide",
         "Send daily task summary",
+        "Summarize contributor feedback",
         "Write local development guide",
+        "Add legacy data export",
       ].sort(),
     );
 
