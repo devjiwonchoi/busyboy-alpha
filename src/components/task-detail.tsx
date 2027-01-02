@@ -38,7 +38,7 @@ import {
 } from "@/lib/task-model";
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
-import { LOOP_PHASE_LABELS, LOOP_PHASES } from "@/lib/loop-model";
+import { USER_LOOP_STAGE_LABELS, USER_LOOP_STAGES } from "@/lib/loop-model";
 import { isTaskResearchBrief } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
@@ -108,7 +108,7 @@ export type TaskDetailModel = {
   checks?: TaskCheckProgress[];
 };
 
-const LOOP_LABELS = LOOP_PHASES.map((phase) => LOOP_PHASE_LABELS[phase]);
+const LOOP_LABELS = USER_LOOP_STAGES.map((stage) => USER_LOOP_STAGE_LABELS[stage]);
 
 const PICKER_CLASS =
   "inline-flex min-h-tap w-auto min-w-0 cursor-pointer items-center gap-1 rounded-ui-lg border border-border bg-background px-2";
@@ -275,7 +275,7 @@ export function TaskDetail({
             <ol
               data-testid="task-loop-stepper"
               aria-label="Progress"
-              className="grid w-full min-w-0 grid-cols-11"
+              className="grid w-full min-w-0 grid-cols-5"
             >
               {LOOP_LABELS.map((label, index) => {
                 const complete = status === "done" || index < lifecycle;
@@ -352,7 +352,7 @@ export function TaskDetail({
 
           {isTaskResearchBrief(task.researchBrief) ? (
             <section data-testid="task-research-brief">
-              <h2 className="mb-2 text-ui-section font-ui-strong">Research</h2>
+              <h2 className="mb-2 text-ui-section font-ui-strong">Research evidence</h2>
               <p className="text-ui-body">{task.researchBrief.summary}</p>
               {task.researchBrief.sources.length > 0 ? (
                 <ul className="mt-2 flex flex-col gap-1">

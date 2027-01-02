@@ -202,9 +202,12 @@ test.describe("Tasks list v8", () => {
 
     await page.goto(`/tasks/${task!.refNumber}`);
     await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-loop-stepper").locator("li")).toHaveCount(5);
     await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Iterate");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Moniterate");
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Review");
+    await expect(page.getByTestId("task-loop-stepper")).toContainText("Ship");
+    await expect(page.getByTestId("task-loop-stepper")).not.toContainText("Iterate");
+    await expect(page.getByTestId("task-loop-stepper")).not.toContainText("Moniterate");
     await expect(page.getByRole("heading", { name: "Intention" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "End state" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Steps" })).toBeVisible();

@@ -63,6 +63,48 @@ export function loopPhaseLabel(value: unknown): string {
   return phase ? LOOP_PHASE_LABELS[phase] : "";
 }
 
+/** User-facing stages. The harness still stores the 11 internal phases. */
+export const USER_LOOP_STAGES = [
+  "align",
+  "execute",
+  "review",
+  "ship",
+  "retro",
+] as const;
+
+export type UserLoopStage = (typeof USER_LOOP_STAGES)[number];
+
+export const USER_LOOP_STAGE_LABELS: Record<UserLoopStage, string> = {
+  align: "Align",
+  execute: "Execute",
+  review: "Review",
+  ship: "Ship",
+  retro: "Retro",
+};
+
+const USER_LOOP_STAGE_BY_PHASE: Record<LoopPhase, UserLoopStage> = {
+  intention: "align",
+  research: "align",
+  plan: "align",
+  align: "align",
+  execute: "execute",
+  review: "review",
+  iterate: "review",
+  push: "ship",
+  moniterate: "ship",
+  ready_for_review: "ship",
+  retro: "retro",
+};
+
+export function userLoopStage(value: unknown): UserLoopStage {
+  const phase = normalizeLoopPhase(value);
+  return phase ? USER_LOOP_STAGE_BY_PHASE[phase] : "align";
+}
+
+export function userLoopStageLabel(value: unknown): string {
+  return USER_LOOP_STAGE_LABELS[userLoopStage(value)];
+}
+
 const NEXT_LOOP_PHASE: Record<LoopPhase, LoopPhase | null> = {
   intention: "research",
   research: "plan",
