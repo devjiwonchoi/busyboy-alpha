@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } f
 import { getDb } from "./client";
 import { storedStatusToProgress } from "../task-check-rows";
 import { withCardOptions } from "@/lib/card-options";
+import { isOpenTaskActionCard } from "@/lib/open-task-card";
 import {
   agentHandoffs,
   agents,
@@ -84,6 +85,47 @@ function hydrateTask<
     costUsd: asNumber(row.costUsd, 0),
     loopPhase: row.loopPhase ? (normalizeLoopPhase(row.loopPhase) ?? row.loopPhase) : row.loopPhase,
   };
+}
+
+function isUniqueOpenTaskCardError(error: unknown): boolean {
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+  const message = error instanceof Error ? error.message : String(error);
+  return code === "23505" || /messages_one_open_task_card_idx/.test(message);
+}
+
+async function supersedeOpenTaskCards(
+  db: Awaited<ReturnType<typeof getDb>>,
+  userId: string,
+  taskId: string,
+) {
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(
+      and(
+        eq(messages.userId, userId),
+        eq(messages.taskId, taskId),
+        eq(messages.kind, "confirmation"),
+      ),
+    );
+  for (const row of rows) {
+    if (
+      !isOpenTaskActionCard({
+        kind: row.kind,
+        taskId: row.taskId,
+        payload: row.payload,
+      })
+    ) {
+      continue;
+    }
+    await db
+      .update(messages)
+      .set({ payload: { ...(row.payload ?? {}), superseded: true } })
+      .where(and(eq(messages.userId, userId), eq(messages.id, row.id)));
+  }
 }
 
 export async function nextSeq(): Promise<number> {
@@ -948,6 +990,20 @@ export function createScopedDb(userId: string) {
     }) {
       const db = await getDb();
       const thread = input.thread ?? (input.projectId ? "project" : "main");
+      const payload =
+        input.kind === "confirmation"
+          ? withCardOptions(input.payload)
+          : (input.payload ?? null);
+      const taskId = input.taskId ?? null;
+      if (
+        isOpenTaskActionCard({
+          kind: input.kind,
+          taskId,
+          payload,
+        })
+      ) {
+        await supersedeOpenTaskCards(db, uid, taskId!);
+      }
       const row = {
         id: newId(),
         userId: uid,
@@ -955,17 +1011,29 @@ export function createScopedDb(userId: string) {
         role: input.role,
         kind: input.kind,
         content: input.content,
-        taskId: input.taskId ?? null,
+        taskId,
         projectId: input.projectId ?? null,
         thread,
-        payload:
-          input.kind === "confirmation"
-            ? withCardOptions(input.payload)
-            : (input.payload ?? null),
+        payload,
         tainted: input.tainted === true,
         createdAt: input.createdAt ?? new Date(),
       };
-      await db.insert(messages).values(row);
+      try {
+        await db.insert(messages).values(row);
+      } catch (error) {
+        if (
+          !isOpenTaskActionCard({
+            kind: input.kind,
+            taskId,
+            payload,
+          }) ||
+          !isUniqueOpenTaskCardError(error)
+        ) {
+          throw error;
+        }
+        await supersedeOpenTaskCards(db, uid, taskId!);
+        await db.insert(messages).values(row);
+      }
       return row;
     },
 
