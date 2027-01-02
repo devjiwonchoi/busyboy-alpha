@@ -61,7 +61,6 @@
   --ui-bp-desktop: 1024px;
   --ui-gutter: var(--ui-space-4);
   --ui-column: 720px;       /* single content column max width */
-  --ui-column-wide: 1120px; /* tasks list + detail two-pane */
   --ui-safe-top: env(safe-area-inset-top, 0px);
   --ui-safe-bottom: env(safe-area-inset-bottom, 0px);
 }

@@ -56,7 +56,6 @@ button, a, [role="button"] { cursor: pointer; -webkit-tap-highlight-color: trans
   max-width: calc(var(--ui-column) + 2 * var(--ui-gutter));
     padding-left: var(--ui-gutter); padding-right: var(--ui-gutter);
 }
-.column-wide { max-width: calc(var(--ui-column-wide) + 2 * var(--ui-gutter)); }
 
 /* ---------- PageHeader (identical on every screen) ---------- */
 .page-header { flex: none; background: var(--ui-background); }
@@ -123,9 +122,6 @@ button, a, [role="button"] { cursor: pointer; -webkit-tap-highlight-color: trans
 
 @media (min-width: 1024px) {
   .app-main { min-width: 0; }
-  .panes { flex-direction: row; gap: var(--ui-space-8); }
-  .pane-list { flex: 0 0 400px; }
-  .pane-detail { display: flex; }
   .hide-desktop { display: none !important; }
   .only-desktop { display: flex !important; }
 }
@@ -144,14 +140,11 @@ button, a, [role="button"] { cursor: pointer; -webkit-tap-highlight-color: trans
 .grow { flex: 1 1 auto; min-width: 0; }
 .sections { display: flex; flex-direction: column; gap: var(--ui-space-6); }
 .section { display: flex; flex-direction: column; gap: var(--ui-space-2); }
-.section-title {
-  font-size: var(--ui-section-size); line-height: var(--ui-section-line);
-  font-weight: var(--ui-section-weight);
-}
-.group-label {
-  font-size: var(--ui-meta-size); line-height: var(--ui-meta-line);
+.section-title, .group-label {
+  display: flex; align-items: center; gap: var(--ui-space-2);
+  font-size: var(--ui-body-size); line-height: var(--ui-body-line);
   font-weight: var(--ui-weight-strong);
-  color: var(--ui-muted-foreground);
+  color: var(--ui-foreground);
   padding: var(--ui-space-2) var(--ui-space-0);
 }
 

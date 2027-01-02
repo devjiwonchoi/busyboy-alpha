@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="primitives.css">
 <link rel="stylesheet" href="components.css">
 <script>const t=new URLSearchParams(location.search).get("theme");if(t)document.documentElement.dataset.theme=t;</script>
-<style>.group-label{display:flex;align-items:center;gap:var(--ui-space-2);font-size:var(--ui-body-size);line-height:var(--ui-body-line);font-weight:var(--ui-weight-strong);color:var(--ui-foreground)}.group-label .icon-sm{width:16px;height:16px;flex:none}.row-text{display:flex;flex-direction:column;min-width:0}.row-text>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.icon-button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;background:transparent;color:var(--ui-foreground);border-radius:var(--ui-radius-sm)}</style></head>
+<style>.group-label .icon-sm{width:16px;height:16px;flex:none}.row-text{display:flex;flex-direction:column;min-width:0}.row-text>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.icon-button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;background:transparent;color:var(--ui-foreground);border-radius:var(--ui-radius-sm)}</style></head>
 <body>
 <div class="app-shell" data-screen="tasks">
   <div class="app-main panes column-wide-host">
@@ -53,7 +53,7 @@
   </section>
 </div></div></main>
     </div>
-    <div class="pane pane-detail only-desktop" aria-label="Selected task">
+    <div class="pane pane-detail" aria-label="Selected task">
       <header class="page-header header-anchor">
         <div class="page-header-bar column"><div></div><p class="page-header-title">Task</p><div><button class="page-header-action" type="button" aria-label="More actions" aria-expanded="false"><svg class="icon i-dots-three icon-lg" data-icon="icons/dots-three.svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
 <div class="menu" role="menu" hidden>
