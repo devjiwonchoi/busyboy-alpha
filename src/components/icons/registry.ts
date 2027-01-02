@@ -1,6 +1,6 @@
 /**
- * Original in-app icon geometry from main before the design stack (02413a7).
- * Hand-drawn SVGs that lived in the app before the design stack.
+ * Custom in-app icon geometry, collected from the SVGs the app already draws.
+ * Every icon uses the 24 grid. A new icon is added here, never inlined.
  */
 export type IconStyle = "fill" | "bold";
 export type IconPaint = "current" | "knockout" | "none";
@@ -56,7 +56,7 @@ const stroke = {
 };
 
 export const iconRegistry = {
-  "arrow-square-out": {
+  "arrow-down": {
     style: "bold",
     shapes: [
       { kind: "path", d: "M12 5v14", ...stroke, strokeWidth: 2.2 },
@@ -91,6 +91,12 @@ export const iconRegistry = {
   "caret-down": {
     style: "bold",
     shapes: [{ kind: "path", d: "m6 9 6 6 6-6", ...stroke, strokeWidth: 2.2 }],
+  },
+  check: {
+    style: "bold",
+    shapes: [
+      { kind: "path", d: "M5.5 12.5 10 17 18.5 7.5", ...stroke, strokeWidth: 2.2 },
+    ],
   },
   "caret-left": {
     style: "bold",
@@ -146,6 +152,13 @@ export const iconRegistry = {
       { kind: "circle", cx: 4.8, cy: 12, r: 2.16, fill: "current" },
       { kind: "circle", cx: 12, cy: 12, r: 2.16, fill: "current" },
       { kind: "circle", cx: 19.2, cy: 12, r: 2.16, fill: "current" },
+    ],
+  },
+  exclaim: {
+    style: "bold",
+    shapes: [
+      { kind: "path", d: "M12 6.5v7", ...stroke, strokeWidth: 2.2 },
+      { kind: "circle", cx: 12, cy: 17.2, r: 1.3, fill: "current" },
     ],
   },
   eye: {
@@ -239,6 +252,18 @@ export const iconRegistry = {
     shapes: [
       { kind: "rect", x: 4, y: 4, width: 16, height: 16, rx: 4, fill: "none", stroke: "current", strokeWidth: 1.8 },
       { kind: "path", d: "M12 8v8M8 12h8", fill: "none", stroke: "current", strokeWidth: 1.8 },
+    ],
+  },
+  "plus-mark": {
+    style: "bold",
+    shapes: [{ kind: "path", d: "M12 6v12M6 12h12", ...stroke, strokeWidth: 2.2 }],
+  },
+  share: {
+    style: "bold",
+    shapes: [
+      { kind: "path", d: "M12 4v10", ...stroke, strokeWidth: 1.8 },
+      { kind: "path", d: "m8 8 4-4 4 4", ...stroke, strokeWidth: 1.8 },
+      { kind: "path", d: "M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6", ...stroke, strokeWidth: 1.8 },
     ],
   },
   "terminal-window": {

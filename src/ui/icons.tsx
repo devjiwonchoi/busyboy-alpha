@@ -125,7 +125,7 @@ export function ArrowUpIcon(props: IconProps) {
 }
 
 export function ArrowsOutIcon(props: IconProps) {
-  return <AppIcon name="arrow-square-out" {...props} />;
+  return <AppIcon name="arrow-down" {...props} />;
 }
 
 export function PlusIcon(props: IconProps) {
@@ -133,15 +133,15 @@ export function PlusIcon(props: IconProps) {
 }
 
 export function ExportIcon(props: IconProps) {
-  return <AppIcon name="arrow-square-out" {...props} />;
+  return <AppIcon name="arrow-down" {...props} />;
 }
 
 export function ShareIcon(props: IconProps) {
-  return <AppIcon name="arrow-up" {...props} />;
+  return <AppIcon name="share" {...props} />;
 }
 
 export function CheckIcon(props: IconProps) {
-  return <AppIcon name="check-circle" {...props} />;
+  return <AppIcon name="check" {...props} />;
 }
 
 export function XIcon(props: IconProps) {

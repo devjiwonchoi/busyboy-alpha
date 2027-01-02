@@ -8,6 +8,7 @@ import {
 } from "@ui-sdk/react/dialog";
 import { FormError } from "@/components/form-error";
 import { NavLink } from "@/components/nav-link";
+import { Icon } from "@/components/icons";
 import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import { TaskRowActions } from "@/components/task-row-actions";
 import type { ProjectListItem, TaskListItem } from "@/components/tasks-list";
@@ -144,7 +145,10 @@ function CollapseGroup({
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
-        {label} {count} ›
+        <span className="inline-flex items-center gap-ui-1">
+          {label} {count}
+          <Icon name="caret-right" size={16} />
+        </span>
       </button>
       {open ? (
         <ul data-testid={listTestId} className="flex flex-col">

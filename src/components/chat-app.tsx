@@ -7,6 +7,7 @@ import {
   ComposerSendButton,
 } from "@/components/composer-attachments";
 import { FormError } from "@/components/form-error";
+import { Icon } from "@/components/icons";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { SharedCreditCapNotice } from "@/components/shared-credit-cap-notice";
 import { GatewayCreditNotice } from "@/components/gateway-credit-notice";
@@ -1671,7 +1672,10 @@ export function ChatApp({
             data-testid="ref-copied"
             className="px-3 pt-1 text-ui-body text-muted-foreground"
           >
-            #{copiedRef} Referenced ✓
+            <span className="inline-flex items-center gap-ui-1">
+              #{copiedRef} Referenced
+              <Icon name="check" size={16} />
+            </span>
           </span>
         ) : null}
 
@@ -2910,9 +2914,9 @@ function TaskDecisionCard({
           </strong>
           <span
             aria-hidden="true"
-            className="mt-1 shrink-0 text-ui-section leading-none text-muted-foreground"
+            className="mt-1 shrink-0 text-muted-foreground"
           >
-            ›
+            <Icon name="caret-right" size={16} />
           </span>
         </span>
         <TaskContract task={contract} />
@@ -3082,7 +3086,7 @@ function RecoveryDecisionCard({
           aria-hidden="true"
           className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-destructive text-ui-meta font-ui-strong text-background"
         >
-          ×
+          <Icon name="x" size={16} />
         </span>
         <strong className="text-ui-body">{title}</strong>
       </div>
@@ -3103,7 +3107,10 @@ function RecoveryDecisionCard({
             data-testid="recovery-task-link"
             className="min-w-0 truncate text-ui-body font-ui-strong text-primary"
           >
-            {taskTitle} ›
+            <span className="inline-flex items-center gap-ui-1">
+              {taskTitle}
+              <Icon name="caret-right" size={16} />
+            </span>
           </Link>
         ) : null}
       </div>

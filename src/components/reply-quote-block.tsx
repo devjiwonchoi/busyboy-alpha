@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import type { ReplyQuote } from "@/lib/reply-quote";
 
 export function ReplyQuoteBlock({ quote }: { quote: ReplyQuote }) {
@@ -42,7 +43,7 @@ export function ReplyChip({
         style={{ minHeight: 44, minWidth: 44 }}
         onClick={onClear}
       >
-        ×
+        <Icon name="x" size={16} />
       </button>
     </div>
   );

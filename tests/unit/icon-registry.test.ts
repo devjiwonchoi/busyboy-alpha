@@ -6,13 +6,17 @@ import { describe, expect, it } from "vitest";
 import { Icon, iconNames, iconRegistry } from "@/components/icons";
 
 const bold = new Set([
-  "arrow-square-out",
+  "arrow-down",
   "arrow-up",
   "caret-down",
   "caret-left",
   "caret-right",
+  "check",
   "chevron",
+  "exclaim",
   "plus",
+  "plus-mark",
+  "share",
   "x",
 ]);
 
@@ -45,6 +49,18 @@ describe("icon registry", () => {
       const entry = iconRegistry[name];
       expect(entry.shapes.length).toBeGreaterThan(0);
       expect(entry.style).toBe(bold.has(name) ? "bold" : "fill");
+    }
+  });
+
+  it("draws every icon on the 24 grid", () => {
+    const markup = renderToStaticMarkup(
+      createElement(Icon, { name: "gear-six", size: 16 }),
+    );
+    expect(markup).toContain('viewBox="0 0 24 24"');
+    for (const name of iconNames) {
+      const icon = renderToStaticMarkup(createElement(Icon, { name, size: 24 }));
+      expect(icon).toContain('viewBox="0 0 24 24"');
+      expect(icon).toContain(`data-icon="${name}"`);
     }
   });
 

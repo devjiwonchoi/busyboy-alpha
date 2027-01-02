@@ -14,8 +14,8 @@ import { FormError } from "@/components/form-error";
 import {
   BellIcon,
   DeviceMobileIcon,
-  ExportIcon,
   PlusIcon,
+  ShareIcon,
 } from "@/ui/icons";
 import { Button, Text } from "@/ui/layout";
 import {
@@ -292,7 +292,7 @@ export function NotificationsSettings({
           <ol className="mt-ui-4 flex list-none flex-col gap-ui-3">
             <li className="flex items-center gap-ui-4 text-ui-body">
               <span className="flex h-header min-w-header shrink-0 items-center justify-center bg-muted">
-                <ExportIcon size={24} className="text-primary" />
+                <ShareIcon size={24} className="text-primary" />
               </span>
               <span>
                 <span className="mr-ui-1 text-muted-foreground">1.</span>

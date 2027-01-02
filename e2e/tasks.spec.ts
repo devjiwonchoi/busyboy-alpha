@@ -320,8 +320,14 @@ test.describe("Tasks list v8", () => {
     expect((queuedTask?.shortTitle ?? "").split(" ").length).toBeLessThanOrEqual(6);
 
     await page.goto("/tasks?view=all");
-    await expect(page.getByTestId("queued-toggle")).toHaveText(/Queued \d+ ›/);
-    await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+ ›/);
+    await expect(page.getByTestId("queued-toggle")).toHaveText(/Queued \d+/);
+    await expect(
+      page.getByTestId("queued-toggle").locator('[data-icon="caret-right"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+/);
+    await expect(
+      page.getByTestId("closed-toggle").locator('[data-icon="caret-right"]'),
+    ).toBeVisible();
     await expect(
       page.getByTestId("task-row").filter({ hasText: queuedTask!.shortTitle! }),
     ).toHaveCount(0);

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormError } from "@/components/form-error";
+import { Icon } from "@/components/icons";
 import { StatusPill } from "@/components/status-pill";
 import {
   isClosedStatus,
@@ -204,7 +205,7 @@ export function TasksList({
                 <span className="h-2 w-2 shrink-0 rounded-ui-lg bg-destructive" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-ui-body">{item.title}</span>
                 <span aria-hidden className="text-muted-foreground">
-                  ›
+                  <Icon name="caret-right" size={16} />
                 </span>
               </button>
             ))}
@@ -294,7 +295,7 @@ export function TasksList({
                         data-testid="task-row-chevron"
                         className="shrink-0 text-ui-body leading-none text-muted-foreground"
                       >
-                        ›
+                        <Icon name="caret-right" size={16} />
                       </span>
                     </button>
                   </li>
