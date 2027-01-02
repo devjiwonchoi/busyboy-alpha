@@ -27,6 +27,7 @@ import {
   taskListCollapseKey,
   type TaskListCollapseState,
 } from "@/lib/task-list-collapse";
+import { taskListGroup } from "@/lib/task-list-groups";
 import type { TasksView } from "@/lib/tasks-view";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
@@ -47,6 +48,9 @@ type TasksPageItem = TaskListItem & {
   refNumber?: number | null;
   shortTitle?: string | null;
   repoFullName?: string | null;
+  projectKind?: string | null;
+  projectName?: string | null;
+  projectRepoFullName?: string | null;
   prUrl?: string | null;
   prState?: string | null;
   steps?: string[] | null;
@@ -197,25 +201,45 @@ export function TasksPageList({
   }
 
   const classified = useMemo(() => tasks.map((task) => asListed(task, tasks)), [tasks]);
-  const listedProjectIds = useMemo(() => new Set(projects.map((project) => project.id)), [projects]);
+  const listedProjects = useMemo(
+    () => projects.map((project) => ({ id: project.id, name: project.name, kind: "project" })),
+    [projects],
+  );
+
+  const repoGroups = useMemo(() => {
+    const groups = new Map<string, { key: string; name: string }>();
+    for (const task of classified) {
+      const group = taskListGroup(task, listedProjects);
+      if (group.key.startsWith("repo:")) groups.set(group.key, group);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [classified, listedProjects]);
 
   const sections = useMemo(() => {
-    const buckets: Array<{ key: string; name: string; projectId: string | null }> = [
-      ...projects.map((project) => ({ key: project.id, name: project.name, projectId: project.id })),
+    const grouped = new Map<string, { key: string; name: string; projectId: string | null }>();
+    for (const project of projects) {
+      grouped.set(project.id, { key: project.id, name: project.name, projectId: project.id });
+    }
+    for (const task of classified) {
+      const group = taskListGroup(task, listedProjects);
+      if (!grouped.has(group.key)) grouped.set(group.key, group);
+    }
+    const buckets = [
+      ...projects.map((project) => grouped.get(project.id)!),
+      ...[...grouped.values()]
+        .filter((bucket) => bucket.key.startsWith("repo:"))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       { key: "none", name: "One-off tasks", projectId: null },
     ];
     return buckets
       .filter((bucket) => {
         if (!projectFilter) return true;
-        if (projectFilter === "none") return bucket.key === "none";
-        return bucket.projectId === projectFilter;
+        return bucket.key === projectFilter;
       })
       .map((bucket) => {
         const rows = classified
           .filter((task) => {
-            const inProject = Boolean(task.projectId && listedProjectIds.has(task.projectId));
-            const key = inProject ? task.projectId : "none";
-            if (key !== bucket.key) return false;
+            if (taskListGroup(task, listedProjects).key !== bucket.key) return false;
             if (!statusFilter) return true;
             if (statusFilter === "done") return isDoneListState(task.listState);
             return statusFilter === task.listState;
@@ -228,7 +252,7 @@ export function TasksPageList({
         };
       })
       .filter((bucket) => bucket.active.length + bucket.done.length > 0);
-  }, [classified, listedProjectIds, projectFilter, projects, statusFilter]);
+  }, [classified, listedProjects, projectFilter, projects, statusFilter]);
 
   const filterActive = Boolean(statusFilter || projectFilter);
   const filterSummary = [
@@ -236,7 +260,8 @@ export function TasksPageList({
     projectFilter === "none"
       ? "One-off tasks"
       : projectFilter
-        ? projects.find((project) => project.id === projectFilter)?.name
+        ? (projects.find((project) => project.id === projectFilter)?.name ??
+          repoGroups.find((group) => group.key === projectFilter)?.name)
         : null,
   ]
     .filter(Boolean)
@@ -474,6 +499,19 @@ export function TasksPageList({
                     onClick={() => setProjectFilter(project.id)}
                   >
                     {project.name}
+                  </button>
+                ))}
+                {repoGroups.map((group) => (
+                  <button
+                    key={group.key}
+                    type="button"
+                    data-testid="tasks-filter-project"
+                    data-project-id={group.key}
+                    className="chip"
+                    aria-pressed={projectFilter === group.key}
+                    onClick={() => setProjectFilter(group.key)}
+                  >
+                    {group.name}
                   </button>
                 ))}
               </div>

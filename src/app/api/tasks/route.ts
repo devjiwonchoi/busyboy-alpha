@@ -40,6 +40,7 @@ export async function GET(request: Request) {
       tasks = rows.map((task) => ({ ...task, attachments: [], screenshots: [] }));
     }
     const db = createScopedDb(user.id);
+    const projectsById = new Map((await db.listProjects()).map((project) => [project.id, project]));
     tasks = await Promise.all(
       tasks.map(async (task) => {
         const [stepProgress, checks] = await Promise.all([
@@ -55,12 +56,16 @@ export async function GET(request: Request) {
           "reason" in rawAction
             ? sanitizeNeedsYouCopy(rawAction as { label: string; reason: string })
             : rawAction;
+        const project = task.projectId ? projectsById.get(task.projectId) : undefined;
         return {
           ...task,
           recovering: recoveringState(task),
           stepProgress,
           checks,
           needsYouAction,
+          projectKind: project?.kind ?? null,
+          projectName: project?.name ?? null,
+          projectRepoFullName: project?.repoFullName ?? null,
         };
       }),
     );
