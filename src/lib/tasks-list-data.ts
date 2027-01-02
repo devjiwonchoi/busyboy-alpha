@@ -24,6 +24,7 @@ export type ListTaskInput = {
   needsYouAction?: { kind?: string | null } | null;
   prUrl?: string | null;
   prState?: string | null;
+  parentTaskId?: string | null;
   projectId?: string | null;
   createdAt?: Date | string | null;
   updatedAt?: Date | string | null;

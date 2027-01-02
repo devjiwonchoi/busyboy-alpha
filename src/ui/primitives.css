@@ -371,6 +371,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .c-destructive { color: var(--ui-destructive); }
 .c-needs { color: var(--ui-needs); }
 .c-running { color: var(--ui-running); }
+.c-merged { color: var(--ui-merged); }
+.coding-meta { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: calc(var(--ui-space-8) * 2); white-space: nowrap; }
 .spin { animation: bb-spin 0.9s linear infinite; }
 @keyframes bb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
@@ -504,6 +506,40 @@ a.task-row:active { background: var(--ui-pressed); }
 .task-item .icon-btn { margin-right: calc(-1 * var(--ui-space-3)); }
 .task-group { display: flex; flex-direction: column; }
 .task-group + .task-group { margin-top: var(--ui-space-4); }
+.project-heading { margin: 0 calc(-1 * var(--ui-space-3)); }
+.project-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  width: 100%;
+  min-height: var(--ui-tap);
+  padding: var(--ui-space-0) var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-muted);
+  text-align: left;
+}
+.project-toggle:active { background: var(--ui-pressed); }
+.project-toggle:focus-visible { outline-offset: calc(-1 * var(--ui-space-1)); }
+.done-heading { margin-left: 0; margin-right: 0; }
+.done-toggle {
+  background: transparent;
+  padding: var(--ui-space-0);
+  color: var(--ui-muted-foreground);
+  font-size: var(--ui-meta-size);
+  line-height: var(--ui-meta-line);
+  font-weight: var(--ui-weight-strong);
+}
+.project-toggle > .icon { width: var(--ui-icon-md); }
+.task-item[data-status="canceled"] .row-text .t-body,
+[data-subtask-status="canceled"] .t-body,
+[data-pr-state="canceled"] .row-text .t-body { color: var(--ui-muted-foreground); text-decoration: line-through; }
+.task-status { display: inline-flex; flex: none; }
+.c-complete { color: var(--ui-foreground); }
+.task-count {
+  font-size: var(--ui-meta-size);
+  line-height: var(--ui-meta-line);
+  font-weight: var(--ui-weight-regular);
+}
 .menu {
   position: fixed;
   z-index: 30;

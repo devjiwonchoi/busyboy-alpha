@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 import { waitForTaskAndApprove } from "./approve-pending";
+import { expandDoneGroups } from "./tasks-list";
 
 async function seedRecovery(
   page: Page,
@@ -90,6 +91,7 @@ test.describe("tasks lifecycle isolated flows", () => {
       .toBe("canceled");
 
     await page.goto("/tasks?view=all");
+    await expandDoneGroups(page);
     const canceled = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
     await expect(canceled).toBeVisible({ timeout: 20_000 });
     await canceled.locator("xpath=..").getByTestId("task-row-more").click();
@@ -141,8 +143,8 @@ test.describe("tasks lifecycle isolated flows", () => {
     );
     await expect(page.getByTestId("card-queue")).toContainText("more waiting");
     await page.goto("/tasks");
-    await expect(page.getByTestId("needs-you-section").getByTestId("task-row")).toHaveCount(
-      body.needsYou.length,
+    await expect(page.locator('[data-testid="task-row"][data-section="needs_you"]')).toHaveCount(
+      body.needsYou.filter((row) => row.taskId).length,
     );
   });
 

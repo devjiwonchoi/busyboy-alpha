@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { expandDoneGroups, expectTaskRow } from "./tasks-list";
 import fs from "node:fs";
 import path from "node:path";
 import { beginTaskApproval, waitForTaskAndApprove } from "./approve-pending";
@@ -943,7 +944,7 @@ test.describe("mobile chat 390x844", () => {
       await openOverview(page);
       await expect(
         page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }),
-      ).toHaveAttribute("data-section", "running");
+      ).toHaveAttribute("data-section", "in_progress");
       await page.goto("/");
       await holdTasksMatching(page, `parent${stamp}`);
 
@@ -976,7 +977,7 @@ test.describe("mobile chat 390x844", () => {
       await openOverview(page);
       await expect(page).toHaveURL(/\/tasks/);
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
       await expect(page.getByTestId("tasks-back")).toHaveCount(0);
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
@@ -986,7 +987,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(parentRow).toBeVisible();
       await expect(parentRow).toHaveAttribute(
         "data-section",
-        /running|queued|needs_you|stalled/,
+        /in_progress|needs_you|ready_for_review|todo|done|canceled/,
       );
       await expect(parentRow).not.toContainText("Urgent");
       await expect(parentRow).not.toContainText(`#${parent!.refNumber}`);
@@ -1024,11 +1025,8 @@ test.describe("mobile chat 390x844", () => {
       );
 
       await openOverview(page);
-      if ((await parentRow.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
-        await page.getByTestId("queued-toggle").click();
-      }
-      if ((await parentRow.count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
-        await page.getByTestId("closed-toggle").click();
+      if ((await parentRow.count()) === 0 || !(await parentRow.isVisible())) {
+        await expandDoneGroups(page);
       }
       await parentRow.click();
       await page.getByTestId("task-more-toggle").click();
@@ -1073,11 +1071,8 @@ test.describe("mobile chat 390x844", () => {
       await page.getByTestId("task-tasks-back").click();
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
       const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
-      if ((await childRow.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
-        await page.getByTestId("queued-toggle").click();
-      }
-      if ((await childRow.count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
-        await page.getByTestId("closed-toggle").click();
+      if ((await childRow.count()) === 0 || !(await childRow.isVisible())) {
+        await expandDoneGroups(page);
       }
       await expect(childRow).toBeVisible();
         if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
@@ -1175,13 +1170,17 @@ test.describe("mobile chat 390x844", () => {
 
     await openOverview(page);
     await expect(page).toHaveURL(/\/tasks/);
-    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-    const usageRow = page
-      .getByTestId("task-row")
-      .filter({ hasText: goal.split(" ").slice(0, 5).join(" ") });
-    if ((await usageRow.count()) === 0) {
-      await expect(usageRow).toBeVisible();
-    }
+    const listedUsage = await page.request.get("/api/tasks");
+    expect(listedUsage.ok()).toBe(true);
+    const usageTask = (
+      (await listedUsage.json()) as {
+        tasks: Array<{ intention: string; shortTitle?: string | null }>;
+      }
+    ).tasks.find((row) => row.intention.includes(goal));
+    const usageRow = await expectTaskRow(
+      page,
+      usageTask?.shortTitle?.trim() || goal.split(" ").slice(0, 5).join(" "),
+    );
     await usageRow.click();
     await expect(page).toHaveURL(/\/tasks\/\d+$/);
     await expect(page.getByTestId("task-detail")).toBeVisible();
@@ -1279,7 +1278,7 @@ test.describe("mobile chat 390x844", () => {
     }
     await expect(row).toBeVisible();
     await expect(row).toHaveJSProperty("tagName", "A");
-    await expect(row).toHaveAttribute("data-section", "queued");
+    await expect(row).toHaveAttribute("data-section", "todo");
     await shot(page, "tasks_list_dark.png", { fullPage: false, scale: "css" });
 
     await row.click();
@@ -1437,7 +1436,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByTestId("nav-tasks")).toBeVisible();
     await expect(page.getByTestId("tasks-back")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
     await page.getByTestId("nav-chat").click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByLabel("Message")).toBeVisible();
@@ -1513,7 +1512,7 @@ test.describe("mobile chat 390x844", () => {
       await openOverview(page);
       await expect(
         page.getByTestId("task-row").filter({ hasText: String(stamp) }),
-      ).toHaveAttribute("data-section", "running");
+      ).toHaveAttribute("data-section", "in_progress");
       await page.goto("/");
       await expect
         .poll(async () => {
@@ -1580,7 +1579,7 @@ test.describe("mobile chat 390x844", () => {
       await openOverview(page);
       await expect(
         page.getByTestId("task-row").filter({ hasText: goal.split(" ").slice(-2)[0] ?? goal }),
-      ).toHaveAttribute("data-section", "queued");
+      ).toHaveAttribute("data-section", "todo");
       await page.goto("/");
 
       await page.waitForTimeout(9_000);
@@ -1777,16 +1776,11 @@ test.describe("mobile chat 390x844", () => {
     await openOverview(page);
     await expect
       .poll(async () => {
-        if ((await page.getByTestId("task-project-name").filter({ hasText: project }).count()) > 0) {
+        if ((await page.getByTestId("project-heading").filter({ hasText: project }).count()) > 0) {
           return true;
         }
-        if ((await page.getByTestId("queued-toggle").count()) > 0) {
-          await page.getByTestId("queued-toggle").click();
-        }
-        if ((await page.getByTestId("closed-toggle").count()) > 0) {
-          await page.getByTestId("closed-toggle").click();
-        }
-        return (await page.getByTestId("task-project-name").filter({ hasText: project }).count()) > 0;
+        await expandDoneGroups(page);
+        return (await page.getByTestId("project-heading").filter({ hasText: project }).count()) > 0;
       }, { timeout: 45_000 })
       .toBe(true);
     const listedProjects = await page.request.get(`/api/projects?ts=${Date.now()}`);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { expandDoneGroups } from "./tasks-list";
 
 const headers = { "Cache-Control": "no-cache" };
 
@@ -170,12 +171,7 @@ test.describe("single scroll container", () => {
       await page.goto("/tasks");
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
       await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-      if ((await page.getByTestId("queued-toggle").count()) > 0) {
-        await page.getByTestId("queued-toggle").click();
-      }
-      if ((await page.getByTestId("closed-toggle").count()) > 0) {
-        await page.getByTestId("closed-toggle").click();
-      }
+      await expandDoneGroups(page);
       await expectSingleScroller(page, `tasks ${viewport.name}`);
 
       await page.goto(`/tasks/${seeded.taskRef}`);

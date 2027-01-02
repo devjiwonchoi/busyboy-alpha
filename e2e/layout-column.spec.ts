@@ -31,7 +31,7 @@ async function openScreen(page: Page, screen: ScreenName, taskRef: number) {
     await page.goto("/tasks");
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
-    await expect(page.getByTestId("needs-you-section")).toBeVisible();
+    await expect(page.getByTestId("tasks-list")).toBeVisible();
     await expect(page.getByTestId("page-title")).toHaveText("Tasks");
     await expect(page.getByTestId("tasks-filter")).toBeVisible();
     await expect(page.getByTestId("settings-link")).toBeVisible();
