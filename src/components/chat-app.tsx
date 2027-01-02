@@ -3105,12 +3105,10 @@ function RecoveryDecisionCard({
           <Link
             href={href}
             data-testid="recovery-task-link"
-            className="min-w-0 truncate text-ui-body font-ui-strong text-primary"
+            className="inline-flex min-w-0 items-center gap-ui-1 text-ui-body font-ui-strong text-primary"
           >
-            <span className="inline-flex items-center gap-ui-1">
-              {taskTitle}
-              <Icon name="caret-right" size={16} />
-            </span>
+            <span className="truncate">{taskTitle}</span>
+            <Icon name="caret-right" size={16} />
           </Link>
         ) : null}
       </div>
