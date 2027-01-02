@@ -283,7 +283,6 @@ export function CheckEvidence({
   const showVerify =
     check.kind === "human" &&
     (check.status === "pending" || check.status === "changes_requested");
-  const showRetry = check.status === "failed";
 
   return (
     <>
@@ -295,18 +294,7 @@ export function CheckEvidence({
         backHref={taskHref}
         backTestId="check-back"
         action={
-          showRetry ? (
-            <StickyAction
-              label="Retry check"
-              testId="check-retry"
-              disabled={busy}
-              onClick={() =>
-                void postAction(
-                  `/api/tasks/${encodeURIComponent(taskRouteId)}/checks/${encodeURIComponent(checkId)}/retry`,
-                )
-              }
-            />
-          ) : showVerify ? (
+          showVerify ? (
             <StickyAction
               label="Verify"
               testId="check-approve"

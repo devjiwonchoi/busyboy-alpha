@@ -295,9 +295,29 @@ export function TaskDetail({
             {reason ? (
               <div className="status-reason">
                 <Icon
-                  name={failed ? "x-circle" : status === "needs_you" ? "attention" : "circle"}
+                  name={
+                    status === "failed"
+                      ? "x-circle"
+                      : status === "needs_you"
+                        ? "attention"
+                        : status === "in_progress"
+                          ? "circle-notch"
+                          : status === "done"
+                            ? "check-circle"
+                            : "circle"
+                  }
                   size={20}
-                  className={failed ? "c-destructive" : status === "needs_you" ? "c-needs" : "muted"}
+                  className={
+                    status === "failed"
+                      ? "c-destructive"
+                      : status === "needs_you"
+                        ? "c-needs"
+                        : status === "in_progress"
+                          ? "c-running spin"
+                          : status === "done"
+                            ? "c-success"
+                            : "muted"
+                  }
                 />
                 <p className="t-body grow">{reason}</p>
               </div>
@@ -331,7 +351,7 @@ export function TaskDetail({
                   index,
                   stage: lifecycle,
                   status,
-                  failed,
+                  failed: status === "failed",
                   githubWait: waitingOnGithub,
                 });
                 const current = marker.cls === "is-current" || marker.cls === "is-failed";

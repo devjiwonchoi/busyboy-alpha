@@ -71,7 +71,7 @@ export function TaskContract({
               interactive={
                 interactive &&
                 !showAlign &&
-                (check.status !== "pending" || check.checker === "human")
+                (check.status === "pass" || check.status === "fail")
               }
               href={taskHref?.(`/checks/${check.id}`)}
             />

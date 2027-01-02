@@ -53,7 +53,11 @@ test.describe("end state evidence and step session", () => {
     await page.goto(`/tasks/${fixture.task.refNumber}/checks/${fixture.checks.failed}`);
     await expect(page.getByText("Failed")).toBeVisible();
     await expect(page.getByTestId("check-failure")).toHaveText("The home page didn't load.");
-    await page.getByTestId("check-retry").click();
+    const retried = await page.request.post(
+      `/api/tasks/${fixture.task.refNumber}/checks/${fixture.checks.failed}/retry`,
+    );
+    expect(retried.ok(), await retried.text()).toBeTruthy();
+    await page.reload();
     await expect(page.getByText("Checking")).toBeVisible();
 
     await page.goto(`/tasks/${fixture.task.refNumber}/checks/${fixture.checks.human}`);
