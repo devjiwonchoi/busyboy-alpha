@@ -47,6 +47,7 @@ function Shape({ shape }: { shape: IconShape }) {
 
 export function Icon({ name, size = 20, className, label }: IconProps) {
   const icon = iconRegistry[name];
+  const sizeClass = size === 16 ? "icon-sm" : size === 24 ? "icon-lg" : "";
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -54,7 +55,7 @@ export function Icon({ name, size = 20, className, label }: IconProps) {
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      className={className}
+      className={["icon", sizeClass, className].filter(Boolean).join(" ")}
       data-icon={name}
       data-style={icon.style}
       aria-hidden={label ? undefined : true}

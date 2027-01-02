@@ -334,22 +334,17 @@ test.describe("Tasks list v8", () => {
     expect((queuedTask?.shortTitle ?? "").split(" ").length).toBeLessThanOrEqual(6);
 
     await page.goto("/tasks?view=all");
-    await expect(page.getByTestId("queued-toggle")).toHaveText(/Queued \d+ ›/);
-    await expect(page.getByTestId("queued-toggle").locator(".status-icon")).toBeVisible();
-    await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+ ›/);
-    await expect(page.getByTestId("closed-toggle").locator(".status-icon")).toBeVisible();
+    await expect(page.getByTestId("queued-heading")).toHaveText("Queued");
+    await expect(page.getByTestId("queued-heading").locator(".status-icon")).toBeVisible();
+    await expect(page.getByTestId("done-heading")).toHaveText("Done");
+    await expect(page.getByTestId("done-heading").locator(".status-icon")).toBeVisible();
     await expect(page.getByTestId("queued-heading")).toHaveCSS("font-weight", "600");
-    await expect(
-      page.getByTestId("task-row").filter({ hasText: queuedTask!.shortTitle! }),
-    ).toHaveCount(0);
-    await page.getByTestId("queued-toggle").click();
     const queuedRow = page
       .getByTestId("queued-tasks-list")
       .getByTestId("task-row")
       .filter({ hasText: queuedTask!.shortTitle! });
     await expect(queuedRow).toBeVisible();
     await expect(queuedRow).toHaveAttribute("href", `/tasks/${queuedTask!.refNumber}`);
-    await page.getByTestId("closed-toggle").click();
     await expect(
       page
         .getByTestId("done-tasks-list")
@@ -391,7 +386,7 @@ test.describe("Tasks list v8", () => {
     await expect(projectLabel).toBeVisible({ timeout: 45_000 });
     const row = page.getByTestId("task-row").filter({ has: page.getByTestId("task-project-name").filter({ hasText: name }) }).first();
     await expect(row).toBeVisible();
-    const title = await row.locator("span.truncate").first().textContent();
+    const title = await row.locator(".t-body").first().textContent();
     expect((title ?? "").split(" ").filter(Boolean).length).toBeLessThanOrEqual(6);
 
     await page.getByTestId("tasks-filter").click();

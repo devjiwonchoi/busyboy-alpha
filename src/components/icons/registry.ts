@@ -534,6 +534,20 @@ export const iconRegistry = {
       },
     ],
   },
+  filter: {
+    style: "fill",
+    shapes: [
+      {
+        kind: "path",
+        d: "M4 6h16M7 12h10M10 18h4",
+        fill: "none",
+        stroke: "current",
+        strokeWidth: 1.8,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      },
+    ],
+  },
   "list-checks": {
     style: "fill",
     shapes: [

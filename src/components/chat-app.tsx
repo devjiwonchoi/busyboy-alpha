@@ -36,7 +36,6 @@ import { PinnedNeedsYouStrip } from "@/components/pinned-needs-you-strip";
 import { SkipUndoToast } from "@/components/skip-undo-toast";
 import { ReplyChip } from "@/components/reply-quote-block";
 import { StatusLine } from "@/components/status-line";
-import { PendingDecisionBanner } from "@/components/pending-decision-banner";
 import { ReplyStatusRow } from "@/components/reply-status-row";
 import { TasksList, type NeedsYouItem, type ProjectListItem } from "@/components/tasks-list";
 import { TasksPageList } from "@/components/tasks-page-list";
@@ -2052,28 +2051,6 @@ export function ChatApp({
                 ?.focus();
             }}
             onRetry={() => void refreshProject()}
-          />
-        ) : null}
-
-        {view !== "chat" ? (
-          <PendingDecisionBanner
-            count={pendingCount}
-            onView={jumpToPendingDecision}
-            onSkip={() => {
-              const first = pendingItems[0];
-              if (!first) return;
-              const card = pendingCards.find((row) => row.id === first.messageId);
-              const needs = taskNeedsYou.find(
-                (row) =>
-                  row.id === first.messageId ||
-                  row.taskId === first.messageId ||
-                  row.actionHref.includes(first.messageId),
-              );
-              void skipActionCard({
-                messageId: card?.id ?? first.messageId,
-                taskId: card?.taskId ?? needs?.taskId ?? null,
-              });
-            }}
           />
         ) : null}
 

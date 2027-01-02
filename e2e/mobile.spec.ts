@@ -973,7 +973,7 @@ test.describe("mobile chat 390x844", () => {
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
       if ((await parentRow.count()) === 0) {
-        await page.getByTestId("queued-toggle").click();
+        await expect(parentRow).toBeVisible();
       }
       await expect(parentRow).toBeVisible();
       await expect(parentRow).toHaveAttribute(
@@ -1072,14 +1072,8 @@ test.describe("mobile chat 390x844", () => {
         await page.getByTestId("closed-toggle").click();
       }
       await expect(childRow).toBeVisible();
-      if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-        if ((await page.getByTestId("queued-toggle").count()) > 0) {
-          await page.getByTestId("queued-toggle").click();
-        }
         if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-          await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+ ›/);
-          await page.getByTestId("closed-toggle").click();
-        }
+        await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
       }
       await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
       await shot(page, "mobile_parent_fanout.png", { fullPage: false, scale: "css" });
@@ -1178,7 +1172,7 @@ test.describe("mobile chat 390x844", () => {
       .getByTestId("task-row")
       .filter({ hasText: goal.split(" ").slice(0, 5).join(" ") });
     if ((await usageRow.count()) === 0) {
-      await page.getByTestId("closed-toggle").click();
+      await expect(usageRow).toBeVisible();
     }
     await usageRow.click();
     await expect(page).toHaveURL(/\/tasks\/\d+$/);
@@ -1273,7 +1267,7 @@ test.describe("mobile chat 390x844", () => {
 
     const row = page.getByTestId("task-row").filter({ hasText: `dark${stamp}` });
     if ((await row.count()) === 0) {
-      await page.getByTestId("queued-toggle").click();
+      await expect(row).toBeVisible();
     }
     await expect(row).toBeVisible();
     await expect(row).toHaveJSProperty("tagName", "A");
@@ -1576,7 +1570,6 @@ test.describe("mobile chat 390x844", () => {
         })
         .toBe("todo");
       await openOverview(page);
-      await page.getByTestId("queued-toggle").click();
       await expect(
         page.getByTestId("task-row").filter({ hasText: goal.split(" ").slice(-2)[0] ?? goal }),
       ).toHaveAttribute("data-section", "queued");
@@ -1843,11 +1836,11 @@ test.describe("mobile chat 390x844", () => {
     await page.goto(`/projects/${projectId}`);
     await expect(page).toHaveURL(/\/projects\//);
     await expect(page.getByTestId("project-screen")).toBeVisible();
-    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
     await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("project-task-row").first().click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("task-tasks-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
@@ -1856,9 +1849,9 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByLabel("Message")).toBeVisible();
     await openMemory(page);
     await expect(page.getByTestId("memory-screen")).toBeVisible();
-    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
     await shot(page, "after-06-memory.png", { fullPage: false, scale: "css" });
-    await page.getByTestId("pending-decision-banner").click();
+    await page.getByTestId("nav-chat").click();
     await expect(page.getByTestId("chat-stream")).toBeVisible();
     await expect(card.getByTestId("connector-confirm-approve")).toBeVisible();
     await card.getByTestId("connector-confirm-approve").click();

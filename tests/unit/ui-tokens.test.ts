@@ -106,23 +106,27 @@ describe("layout primitives", () => {
   });
 });
 
-describe("Phosphor icons", () => {
-  it("embeds only local Bold and Fill SVGs", () => {
+describe("registry icons", () => {
+  it("renders app icons from the shared registry", () => {
     expect(icons).not.toMatch(/@phosphor-icons|phosphor-react/);
-    expect(icons).toContain('data-weight="fill"');
-    expect(icons).toContain('data-weight="bold"');
-    expect(icons).toContain('viewBox="0 0 256 256"');
-    expect(icons).toContain('fill="currentColor"');
-    expect(icons).toContain("export type IconSize = 16 | 20 | 24");
+    expect(icons).not.toContain("data-weight");
+    expect(icons).toContain('from "@/components/icons"');
+    expect(icons).toContain("export type { IconSize }");
     expect(icons).toContain("export function Icon");
+    expect(icons).toContain('registryIcon("chat-filled")');
+    expect(icons).toContain('registryIcon("gear-six")');
+    expect(icons).toContain('registryIcon("check-circle")');
+    expect(icons).toContain('registryIcon("caret-right")');
+    expect(icons).toContain('registryIcon("caret-left")');
+    expect(icons).toContain('registryIcon("filter")');
   });
+});
 
-  it("uses Fill for status and nav icons and Bold for arrows and chevrons", () => {
-    expect(icons).toMatch(/export function ChatIcon[\s\S]*data-weight="fill"/);
-    expect(icons).toMatch(/export function GearIcon[\s\S]*data-weight="fill"/);
-    expect(icons).toMatch(/export function CheckCircleIcon[\s\S]*data-weight="fill"/);
-    expect(icons).toMatch(/export function CaretRightIcon[\s\S]*data-weight="bold"/);
-    expect(icons).toMatch(/export function CaretLeftIcon[\s\S]*data-weight="bold"/);
-    expect(icons).toMatch(/export function ArrowLeftIcon[\s\S]*data-weight="bold"/);
+describe("prototype Inter", () => {
+  it("loads the same Inter variable file the prototype uses", () => {
+    const rootLayout = readFileSync(path.resolve("src/app/layout.tsx"), "utf8");
+    expect(rootLayout).toContain('from "next/font/local"');
+    expect(rootLayout).toContain("./fonts/Inter-Variable.ttf");
+    expect(rootLayout).not.toContain("next/font/google");
   });
 });

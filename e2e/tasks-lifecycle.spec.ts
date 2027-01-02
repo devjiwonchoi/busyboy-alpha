@@ -17,15 +17,6 @@ async function seedRecovery(
   };
 }
 
-async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
-  const box = await locator.boundingBox();
-  expect(box).toBeTruthy();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(600);
-  await page.mouse.up();
-}
-
 test.describe("tasks lifecycle isolated flows", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -87,7 +78,7 @@ test.describe("tasks lifecycle isolated flows", () => {
     await page.goto("/tasks?view=all");
     const row = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
     await expect(row).toBeVisible({ timeout: 20_000 });
-    await longPress(page, row);
+    await row.locator("xpath=..").getByTestId("task-row-more").click();
     await page.getByTestId("task-row-cancel").click();
     await expect
       .poll(async () => {
@@ -100,10 +91,9 @@ test.describe("tasks lifecycle isolated flows", () => {
       .toBe("canceled");
 
     await page.goto("/tasks?view=all");
-    await page.getByTestId("canceled-toggle").click();
     const canceled = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
     await expect(canceled).toBeVisible({ timeout: 20_000 });
-    await longPress(page, canceled);
+    await canceled.locator("xpath=..").getByTestId("task-row-more").click();
     await page.getByTestId("task-row-delete").click();
     await expect(page.getByTestId("task-delete-confirm")).toBeVisible();
     await page.getByTestId("task-delete-confirm-button").click();
@@ -154,9 +144,6 @@ test.describe("tasks lifecycle isolated flows", () => {
       `${body.awaiting} need you`,
     );
     await page.goto("/tasks");
-    await expect(page.getByTestId("pending-decision-banner")).toContainText(
-      `${body.awaiting} decisions need you`,
-    );
     await expect(page.getByTestId("needs-you-section").getByTestId("task-row")).toHaveCount(
       body.needsYou.length,
     );

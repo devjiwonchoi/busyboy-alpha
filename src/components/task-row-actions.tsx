@@ -1,10 +1,9 @@
 "use client";
 
 import { NavLink } from "@/components/nav-link";
-import { useRef, useState, type ReactNode } from "react";
-
-const LONG_PRESS_MS = 550;
-const SWIPE_PX = 56;
+import { Icon } from "@/components/icons";
+import { normalizeStatus } from "@/lib/task-model";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function TaskRowActions({
   href,
@@ -13,6 +12,7 @@ export function TaskRowActions({
   status,
   section,
   needsYouKind,
+  title,
   children,
   onCancel,
   onDelete,
@@ -23,26 +23,49 @@ export function TaskRowActions({
   status?: string;
   section?: string;
   needsYouKind?: string;
+  title: string;
   children: ReactNode;
   onCancel: () => void;
   onDelete: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const startX = useRef(0);
-  const startY = useRef(0);
-  const swiped = useRef(false);
-  const timer = useRef<number | null>(null);
-  const longPressed = useRef(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const normalized = status ? normalizeStatus(status) : "";
+  const canCancel = normalized !== "done" && normalized !== "canceled";
 
-  function clearTimer() {
-    if (timer.current != null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
+  useEffect(() => {
+    if (!menu) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenu(null);
     }
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (target && moreRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-task-menu]")) return;
+      setMenu(null);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menu]);
+
+  function openFromButton() {
+    const rect = moreRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setMenu({ x: rect.right, y: rect.bottom + 4 });
   }
 
   return (
-    <div className="relative overflow-hidden">
+    <div
+      className="task-item"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenu({ x: event.clientX, y: event.clientY });
+      }}
+    >
       <NavLink
         href={href}
         data-testid={testId}
@@ -50,67 +73,64 @@ export function TaskRowActions({
         data-status={status}
         data-section={section}
         data-needs-you-kind={needsYouKind}
-        className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 py-2 hover:bg-pressed active:bg-pressed"
-        onPointerDown={(event) => {
-          startX.current = event.clientX;
-          startY.current = event.clientY;
-          swiped.current = false;
-          longPressed.current = false;
-          clearTimer();
-          timer.current = window.setTimeout(() => {
-            longPressed.current = true;
-            setOpen(true);
-          }, LONG_PRESS_MS);
-        }}
-        onPointerMove={(event) => {
-          const dx = event.clientX - startX.current;
-          const dy = event.clientY - startY.current;
-          if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearTimer();
-          if (dx < -SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
-            swiped.current = true;
-            setOpen(true);
-          }
-        }}
-        onPointerUp={() => {
-          clearTimer();
-        }}
-        onPointerCancel={() => {
-          clearTimer();
-        }}
-        onClick={(event) => {
-          if (open || swiped.current || longPressed.current) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
-        }}
+        className="task-row"
       >
         {children}
       </NavLink>
-      {open ? (
-        <div className="mt-1 mb-2 flex items-center justify-end gap-2">
+      <button
+        ref={moreRef}
+        type="button"
+        className="icon-btn"
+        data-testid="task-row-more"
+        aria-label={`More actions for ${title}`}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(menu)}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (menu) setMenu(null);
+          else openFromButton();
+        }}
+      >
+        <Icon name="dots-three" size={20} />
+      </button>
+      {menu ? (
+        <div
+          className="menu"
+          data-task-menu=""
+          role="menu"
+          aria-label="Task actions"
+          style={{
+            left: Math.max(8, Math.min(menu.x - 160, window.innerWidth - 168)),
+            top: Math.max(8, Math.min(menu.y, window.innerHeight - 120)),
+          }}
+        >
+          {canCancel ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="task-row-cancel"
+              onClick={() => {
+                setMenu(null);
+                onCancel();
+              }}
+            >
+              <Icon name="x" size={20} className="muted" />
+              <span>Cancel</span>
+            </button>
+          ) : null}
           <button
             type="button"
-            data-testid="task-row-cancel"
-            className="min-h-tap cursor-pointer rounded-ui-lg bg-muted px-3 text-ui-body font-ui-strong text-foreground"
-            style={{ minHeight: 44 }}
-            onClick={() => {
-              setOpen(false);
-              onCancel();
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
+            role="menuitem"
+            className="danger"
             data-testid="task-row-delete"
-            className="min-h-tap cursor-pointer rounded-ui-lg bg-destructive px-3 text-ui-body font-ui-strong text-background"
-            style={{ minHeight: 44 }}
             onClick={() => {
-              setOpen(false);
+              setMenu(null);
               onDelete();
             }}
           >
-            Delete
+            <Icon name="x-circle" size={20} />
+            <span>Delete</span>
           </button>
         </div>
       ) : null}

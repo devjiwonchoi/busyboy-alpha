@@ -40,7 +40,7 @@
   --color-sidebar: var(--ui-muted);
   --color-sidebar-foreground: var(--ui-foreground);
 
-  --font-sans: var(--ui-font-sans);
+  --font-sans: var(--font-inter), var(--ui-font-sans);
   --font-mono: var(--ui-font-mono);
   --font-weight-normal: var(--ui-weight-regular);
   --font-weight-ui-strong: var(--ui-weight-strong);
@@ -113,10 +113,11 @@ body {
   overflow: hidden;
   background: var(--ui-background);
   color: var(--ui-foreground);
-  font-family: var(--ui-font-sans);
+  font-family: var(--font-inter), var(--ui-font-sans);
   font-size: var(--ui-body-size);
   line-height: var(--ui-body-line);
   font-weight: var(--ui-body-weight);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Previous primitive names, mapped onto the final token values. */

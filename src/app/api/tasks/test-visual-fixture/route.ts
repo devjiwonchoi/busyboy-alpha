@@ -382,6 +382,7 @@ export async function POST(request: Request) {
       lastProgressAt: HOLD_PROGRESS(),
       result: "The page didn’t load after three tries.",
       loopError: "The page didn’t load after three tries.",
+      recoveryActive: true,
     });
     await writeStepActivity(db, screenshot.id, 0, [
       {
