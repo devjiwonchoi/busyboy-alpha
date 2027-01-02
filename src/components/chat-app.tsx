@@ -854,6 +854,9 @@ export function ChatApp({
         .find((message) => !isReplyProgressMessage(message));
       if (last && !isUserMessage(last)) {
         pinnedToBottom.current = false;
+        // The open chat already landed above this reply; do not treat it as a
+        // newly arrived long reply if the user later jumps to the end.
+        releasedReplyId.current = last.id;
         const distance =
           stream.scrollHeight - stream.scrollTop - stream.clientHeight;
         setAwayFromEnd(distance > 8 && stream.scrollHeight > stream.clientHeight + 1);
