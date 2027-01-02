@@ -53,10 +53,11 @@ export function structuredGithubNeedsYouAction(input: {
   attempts?: NeedsYouAttempt[];
   githubConnected?: boolean;
 }): NeedsYouAction | null {
-  if (!input.repoFullName?.trim()) return null;
   const lower = input.error.toLowerCase();
   const attempts = input.attempts ?? [];
   const connected = input.githubConnected === true;
+  const connectRequired = /connect github to run this repository task/.test(lower);
+  if (!input.repoFullName?.trim() && !connectRequired) return null;
   if (/could not resolve github\.com/.test(lower)) {
     if (!connected) {
       return {
@@ -77,9 +78,9 @@ export function structuredGithubNeedsYouAction(input: {
   }
   if (/connect github to run this repository task/.test(lower)) {
     return {
-      label: "Connect GitHub",
+      label: connected ? "Reconnect GitHub" : "Connect GitHub",
       kind: "reconnect_github",
-      payload: { href: "/settings" },
+      payload: { href: "/api/github/install" },
       reason: "Connect GitHub to run this repository task.",
       attempts,
     };

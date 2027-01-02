@@ -57,10 +57,9 @@ import { PageHeader } from "@/ui/shell";
 import { MessageAttachments } from "@/components/message-attachments";
 import type { PublicAttachment } from "@/lib/attachments/limits";
 import {
-  deriveNeedsYouAction,
+  detailNeedsYouAction,
   isGithubConnectWait,
   loopStepperIndex,
-  uiActionFromStored,
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
 import Link from "next/link";
@@ -209,15 +208,11 @@ export function TaskDetail({
   const prLink = parseGithubPullUrl(task.prUrl);
   const codingSessions = codingSessionsForTask(task, childTasks);
   const recovering = Boolean(task.recovering);
-  const action =
-    task.needsYouAction &&
-    typeof task.needsYouAction === "object" &&
-    "kind" in task.needsYouAction &&
-    !("type" in task.needsYouAction)
-      ? (uiActionFromStored(task.needsYouAction) ?? deriveNeedsYouAction(task))
-      : (task.needsYouAction ?? deriveNeedsYouAction(task));
+  const action = detailNeedsYouAction(task);
   const storedAction = Boolean(
-    action?.stored || (action as { kind?: string } | null)?.kind,
+    task.needsYouAction &&
+      typeof task.needsYouAction === "object" &&
+      "kind" in task.needsYouAction,
   );
   const waitingOnGithub = isGithubConnectWait(task);
   const failed =
@@ -669,17 +664,7 @@ export function TaskDetail({
       ) : action ? (
         <div className="sticky-action">
           <div className="column">
-            {action.type === "retry" ? (
-              <button
-                type="button"
-                data-testid="task-retry"
-                className="btn btn-primary btn-block"
-                disabled={retrying}
-                onClick={onRetry}
-              >
-                {retrying ? "Retrying…" : action.label}
-              </button>
-            ) : action.type === "review_pr" && prLink ? (
+            {action.type === "review_pr" && prLink ? (
               <a
                 data-testid="task-primary-action"
                 href={prLink.url}
@@ -697,7 +682,15 @@ export function TaskDetail({
               >
                 {action.label}
               </Link>
-            ) : action.type === "reconnect_github" || action.type === "add_env_var" ? (
+            ) : action.type === "reconnect_github" ? (
+              <a
+                data-testid="task-primary-action"
+                href="/api/github/install"
+                className="btn btn-primary btn-block"
+              >
+                {action.label}
+              </a>
+            ) : action.type === "add_env_var" ? (
               <Link
                 data-testid="task-primary-action"
                 href={
@@ -707,16 +700,6 @@ export function TaskDetail({
               >
                 {action.label}
               </Link>
-            ) : storedAction ? (
-              <button
-                type="button"
-                data-testid="task-primary-action"
-                className="btn btn-primary btn-block"
-                disabled={retrying}
-                onClick={onNeedsYouAction}
-              >
-                {retrying ? "Starting…" : action.label}
-              </button>
             ) : action.type === "answer" ? (
               <Link
                 data-testid="task-primary-action"
@@ -728,12 +711,12 @@ export function TaskDetail({
             ) : (
               <button
                 type="button"
-                data-testid="task-retry"
+                data-testid="task-primary-action"
                 className="btn btn-primary btn-block"
                 disabled={retrying}
-                onClick={onRetry}
+                onClick={storedAction ? onNeedsYouAction : onRetry}
               >
-                {action.label}
+                {retrying ? "Starting…" : action.label}
               </button>
             )}
           </div>
