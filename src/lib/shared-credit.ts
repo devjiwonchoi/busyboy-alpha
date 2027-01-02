@@ -18,6 +18,7 @@ import {
   sharedCreditCapMessage,
 } from "./shared-credit-copy";
 import { getUsageContext } from "./usage-context";
+import { getCachedOwnerGatewayApiKey } from "./owner-gateway-funding";
 import type { NeedsYouAction } from "./db/schema";
 
 export {
@@ -27,7 +28,7 @@ export {
   sharedCreditCapMessage,
 };
 
-export type CreditSource = "user" | "shared";
+export type CreditSource = "user" | "owner" | "shared";
 
 export class SharedCreditCapError extends Error {
   readonly capUsd: number;
@@ -72,7 +73,9 @@ export function sharedCreditCapUsd(override?: number | null): number {
 }
 
 export function currentCreditSource(): CreditSource {
-  return getCapturedUserGatewayApiKey() ? "user" : "shared";
+  if (getCapturedUserGatewayApiKey()) return "user";
+  if (getCachedOwnerGatewayApiKey()) return "owner";
+  return "shared";
 }
 
 export function sharedCreditNeedsYouAction(capUsd = DEFAULT_SHARED_CREDIT_CAP_USD): NeedsYouAction {
@@ -112,7 +115,7 @@ export async function sharedCreditSpendUsd(userId: string): Promise<number> {
     })
     .from(usageLogs)
     .where(
-      sql`${usageLogs.userId} = ${userId} and coalesce(${usageLogs.creditSource}, 'shared') = 'shared'`,
+      sql`${usageLogs.userId} = ${userId} and coalesce(${usageLogs.creditSource}, 'shared') in ('shared', 'owner')`,
     );
   const total = Number(rows[0]?.total ?? 0);
   return Number.isFinite(total) && total > 0 ? total : 0;
@@ -152,6 +155,10 @@ export async function assertSharedCreditAvailable(userId: string): Promise<void>
 }
 
 export async function assertSharedCreditForCurrentCall(): Promise<void> {
+  const { prepareOwnerGatewayFunding } = await import("./owner-gateway-funding");
+  const { assertOwnerGatewayBudgetForCurrentCall } = await import("./owner-gateway-budget");
+  await prepareOwnerGatewayFunding();
+  await assertOwnerGatewayBudgetForCurrentCall();
   const userId =
     getUsageContext()?.userId?.trim() || getCapturedUserGatewayUserId()?.trim() || "";
   if (!userId) return;

@@ -91,6 +91,8 @@ async function rateRequestTier(prompt: string): Promise<DifficultyTier> {
   if (raterState.busyboyDifficultyRater) {
     return raterState.busyboyDifficultyRater(prompt);
   }
+  const { prepareOwnerGatewayFunding } = await import("./owner-gateway-funding");
+  await prepareOwnerGatewayFunding();
   const { getGatewayProvider } = await import("./agent/gateway-provider");
   const result = await experimental_decide({
     model: getGatewayProvider().decisionModel("vercel/decision"),

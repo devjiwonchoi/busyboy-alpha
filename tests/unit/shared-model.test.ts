@@ -44,6 +44,7 @@ describe("shared-credit model resolution", () => {
 
   it("maps each auth source to the correct default model", () => {
     expect(defaultModelForAuthSource("user")).toBe(gatewayModel());
+    expect(defaultModelForAuthSource("owner")).toBe(sharedCreditModel());
     expect(defaultModelForAuthSource("env")).toBe(sharedCreditModel());
     expect(defaultModelForAuthSource("oidc")).toBe(sharedCreditModel());
     expect(defaultModelForAuthSource("default")).toBe(sharedCreditModel());

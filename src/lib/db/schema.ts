@@ -550,6 +550,22 @@ export const userSettings = pgTable("user_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const ownerGatewayBudget = pgTable("owner_gateway_budget", {
+  id: text("id").primaryKey(),
+  spentUsd: doublePrecision("spent_usd").notNull().default(0),
+  recordedUsd: doublePrecision("recorded_usd").notNull().default(0),
+  gatewayDeltaUsd: doublePrecision("gateway_delta_usd").notNull().default(0),
+  baselineTotalUsed: doublePrecision("baseline_total_used"),
+  gatewayTotalUsed: doublePrecision("gateway_total_used"),
+  capUsd: doublePrecision("cap_usd").notNull().default(300),
+  alertThresholdUsd: doublePrecision("alert_threshold_usd").notNull().default(100),
+  alertUsdClaimedAt: timestamp("alert_usd_claimed_at", { withTimezone: true }),
+  alertUsdSentAt: timestamp("alert_usd_sent_at", { withTimezone: true }),
+  alertCapClaimedAt: timestamp("alert_cap_claimed_at", { withTimezone: true }),
+  alertCapSentAt: timestamp("alert_cap_sent_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const pushSubscriptions = pgTable(
   "push_subscriptions",
   {

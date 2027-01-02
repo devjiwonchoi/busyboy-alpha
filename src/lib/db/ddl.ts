@@ -800,3 +800,24 @@ WHERE kind = 'confirmation'
   AND COALESCE(payload->>'superseded', 'false') <> 'true'
   AND COALESCE(payload->>'skipped', 'false') <> 'true'
 `;
+
+export const OWNER_GATEWAY_BUDGET_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS owner_gateway_budget (
+  id text PRIMARY KEY,
+  spent_usd double precision NOT NULL DEFAULT 0,
+  recorded_usd double precision NOT NULL DEFAULT 0,
+  gateway_delta_usd double precision NOT NULL DEFAULT 0,
+  baseline_total_used double precision,
+  gateway_total_used double precision,
+  cap_usd double precision NOT NULL DEFAULT 300,
+  alert_threshold_usd double precision NOT NULL DEFAULT 100,
+  alert_usd_claimed_at timestamptz,
+  alert_usd_sent_at timestamptz,
+  alert_cap_claimed_at timestamptz,
+  alert_cap_sent_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+export const OWNER_GATEWAY_BUDGET_SEED_SQL = `
+INSERT INTO owner_gateway_budget (id) VALUES ('owner')
+ON CONFLICT (id) DO NOTHING`;

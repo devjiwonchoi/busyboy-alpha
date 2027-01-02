@@ -1,0 +1,325 @@
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../helpers";
+import { POST as spendAlertTest } from "@/app/api/cron/spend-alert-test/route";
+import {
+  runWithUserGatewayKey,
+  saveUserAiGatewayApiKey,
+} from "@/lib/ai-gateway-key";
+import { resolveGatewayAuth } from "@/lib/agent/gateway-provider";
+import { wrapModelWithSharedCreditCap } from "@/lib/agent/gateway-provider";
+import { defaultModelForCurrentAuth } from "@/lib/agent/default-model";
+import { getDb, resetDbForTests } from "@/lib/db/client";
+import { ownerGatewayBudget, user } from "@/lib/db/schema";
+import {
+  assertOwnerGatewayBudgetForCurrentCall,
+  deliverOwnerGatewaySpendAlerts,
+  OwnerGatewayBudgetError,
+  refreshOwnerGatewaySpend,
+  setGatewayCreditsFetchForTests,
+  signSpendAlert,
+} from "@/lib/owner-gateway-budget";
+import {
+  prepareOwnerGatewayFunding,
+  resetOwnerGatewayFundingForTests,
+} from "@/lib/owner-gateway-funding";
+import { getSharedCreditStatus } from "@/lib/shared-credit";
+import { recordUsage } from "@/lib/usage";
+import { runWithUsageContext } from "@/lib/usage-context";
+import { eq } from "drizzle-orm";
+
+const OWNER_KEY = "vck_owner_budget_key_zzzz";
+const GUEST_KEY = "vck_guest_personal_key_yyyy";
+
+async function insertUser(id: string, email: string) {
+  const db = await getDb();
+  await db
+    .insert(user)
+    .values({
+      id,
+      name: id,
+      email,
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .onConflictDoNothing();
+}
+
+describe("owner gateway budget", () => {
+  beforeEach(async () => {
+    await resetDbForTests();
+    resetOwnerGatewayFundingForTests();
+    delete process.env.AI_GATEWAY_API_KEY;
+    delete process.env.VERCEL_OIDC_TOKEN;
+    delete process.env.BUSYBOY_OWNER_EMAIL;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
+    delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL;
+    delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET;
+    await insertUser("tester", "tester@example.com");
+    await insertUser("guest", "guest@example.com");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    setGatewayCreditsFetchForTests(undefined);
+    delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
+    delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
+    delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL;
+    delete process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET;
+  });
+
+  it("funds a keyless user with the owner key and keeps vercel/auto", async () => {
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await prepareOwnerGatewayFunding();
+
+    const resolved = await runWithUserGatewayKey("guest", async () => {
+      expect(defaultModelForCurrentAuth()).toBe("vercel/auto");
+      return resolveGatewayAuth("oidc-token");
+    });
+    expect(resolved).toEqual({ source: "owner", apiKey: OWNER_KEY });
+  });
+
+  it("keeps a user's own key and leaves OIDC in place when the owner has no key", async () => {
+    await saveUserAiGatewayApiKey("guest", GUEST_KEY);
+    await prepareOwnerGatewayFunding();
+    const own = await runWithUserGatewayKey("guest", async () => resolveGatewayAuth());
+    expect(own).toEqual({ source: "user", apiKey: GUEST_KEY });
+
+    await saveUserAiGatewayApiKey("guest", null);
+    resetOwnerGatewayFundingForTests();
+    await prepareOwnerGatewayFunding();
+    process.env.VERCEL_OIDC_TOKEN = "oidc-token-value";
+    const shared = await runWithUserGatewayKey("guest", async () =>
+      resolveGatewayAuth("oidc-token-value"),
+    );
+    expect(shared.source).toBe("oidc");
+  });
+
+  it("does not fall back to OIDC after the owner budget is exhausted", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "1";
+    process.env.VERCEL_OIDC_TOKEN = "oidc-token-value";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 1,
+      creditSource: "owner",
+    });
+
+    await runWithUsageContext({ userId: "guest", role: "main" }, async () => {
+      await runWithUserGatewayKey("guest", async () => {
+        await expect(assertOwnerGatewayBudgetForCurrentCall()).rejects.toBeInstanceOf(
+          OwnerGatewayBudgetError,
+        );
+        expect(resolveGatewayAuth("oidc-token-value")).toEqual({
+          source: "owner",
+          apiKey: OWNER_KEY,
+        });
+      });
+    });
+  });
+
+  it("stops the next mid-run step once aggregate spend reaches the cap", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "0.05";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    let calls = 0;
+    const model = wrapModelWithSharedCreditCap(
+      {
+        specificationVersion: "v4",
+        provider: "gateway",
+        modelId: "vercel/auto",
+        async doStream() {
+          calls += 1;
+          await recordUsage({
+            userId: "guest",
+            role: "sandbox",
+            model: "openai/gpt-5",
+            inputTokens: 10,
+            outputTokens: 4,
+            costUsd: 0.05,
+            creditSource: "owner",
+            generationId: `gen_mid_${calls}`,
+          });
+          return { stream: null };
+        },
+      },
+      "vercel/auto",
+    );
+
+    await runWithUsageContext({ userId: "guest", role: "sandbox" }, async () => {
+      await runWithUserGatewayKey("guest", async () => {
+        await model.doStream();
+        await expect(model.doStream()).rejects.toBeInstanceOf(OwnerGatewayBudgetError);
+      });
+    });
+    expect(calls).toBe(1);
+  });
+
+  it("still applies the $5 shared cap to keyless non-owner spend on the owner key", async () => {
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 5,
+      creditSource: "owner",
+    });
+    const status = await getSharedCreditStatus("guest");
+    expect(status.applies).toBe(true);
+    expect(status.blocked).toBe(true);
+  });
+
+  it("enforces the higher of recorded spend and the gateway total_used delta", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "2";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    let totalUsed = "10.00";
+    setGatewayCreditsFetchForTests(async () =>
+      Response.json({ balance: "90.00", total_used: totalUsed }),
+    );
+
+    const baseline = await refreshOwnerGatewaySpend();
+    expect(baseline.gatewayDeltaUsd).toBe(0);
+    expect(baseline.baselineTotalUsed).toBe(10);
+
+    totalUsed = "12.50";
+    setGatewayCreditsFetchForTests(async () =>
+      Response.json({ balance: "87.50", total_used: totalUsed }),
+    );
+    const later = await refreshOwnerGatewaySpend();
+    expect(later.recordedUsd).toBe(0);
+    expect(later.gatewayDeltaUsd).toBeCloseTo(2.5, 8);
+    expect(later.spentUsd).toBeCloseTo(2.5, 8);
+
+    await expect(assertOwnerGatewayBudgetForCurrentCall()).rejects.toBeInstanceOf(
+      OwnerGatewayBudgetError,
+    );
+  });
+
+  it("sends each spend alert once and retries a failed webhook later", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD = "1";
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "2";
+    process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL = "https://alerts.example/spend";
+    process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET = "spend-alert-secret";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+
+    const bodies: string[] = [];
+    let failNext = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ""));
+        if (failNext) {
+          failNext = false;
+          return new Response("nope", { status: 500 });
+        }
+        return new Response("ok", { status: 200 });
+      }),
+    );
+    await recordUsage({
+      userId: "tester",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 1,
+      creditSource: "user",
+    });
+
+    await deliverOwnerGatewaySpendAlerts();
+    await deliverOwnerGatewaySpendAlerts();
+    await deliverOwnerGatewaySpendAlerts();
+    expect(bodies).toHaveLength(2);
+    expect(JSON.parse(bodies[1] ?? "{}")).toMatchObject({
+      event: "spend_threshold",
+      spent_usd: 1,
+      threshold_usd: 1,
+      cap_usd: 2,
+      test: false,
+    });
+
+    const db = await getDb();
+    const rows = await db
+      .select()
+      .from(ownerGatewayBudget)
+      .where(eq(ownerGatewayBudget.id, "owner"));
+    expect(rows[0]?.alertUsdSentAt).toBeTruthy();
+    expect(rows[0]?.alertCapSentAt).toBeNull();
+  });
+
+  it("exposes aggregate spend in SQL and sends a signed test alert", async () => {
+    process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_URL = "https://alerts.example/spend";
+    process.env.BUSYBOY_SPEND_ALERT_WEBHOOK_SECRET = "spend-alert-secret";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 8,
+      outputTokens: 2,
+      costUsd: 3.25,
+      creditSource: "owner",
+    });
+    await refreshOwnerGatewaySpend();
+
+    const db = await getDb();
+    const sqlRows = await db
+      .select({
+        spentUsd: ownerGatewayBudget.spentUsd,
+        recordedUsd: ownerGatewayBudget.recordedUsd,
+      })
+      .from(ownerGatewayBudget)
+      .where(eq(ownerGatewayBudget.id, "owner"));
+    expect(sqlRows[0]?.spentUsd).toBeCloseTo(3.25, 8);
+    expect(sqlRows[0]?.recordedUsd).toBeCloseTo(3.25, 8);
+
+    let signed = "";
+    let raw = "";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        raw = String(init?.body ?? "");
+        signed = new Headers(init?.headers).get("X-BusyBoy-Signature") ?? "";
+        return new Response("ok", { status: 200 });
+      }),
+    );
+
+    const unauthorized = await spendAlertTest(
+      new Request("http://localhost/api/cron/spend-alert-test", { method: "POST" }),
+    );
+    expect(unauthorized.status).toBe(401);
+
+    const response = await spendAlertTest(
+      new Request("http://localhost/api/cron/spend-alert-test", {
+        method: "POST",
+        headers: { authorization: "Bearer test-cron-secret" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(JSON.parse(raw)).toMatchObject({
+      event: "spend_test",
+      test: true,
+      spent_usd: 3.25,
+    });
+    const match = /^t=(\d+),v1=([0-9a-f]+)$/.exec(signed);
+    expect(match).toBeTruthy();
+    const expected = createHmac("sha256", "spend-alert-secret")
+      .update(`${match?.[1]}.${raw}`)
+      .digest("hex");
+    expect(match?.[2]).toBe(expected);
+    expect(signSpendAlert(raw, "spend-alert-secret", Number(match?.[1]))).toBe(signed);
+
+    const budget = await db
+      .select()
+      .from(ownerGatewayBudget)
+      .where(eq(ownerGatewayBudget.id, "owner"));
+    expect(budget[0]?.alertUsdSentAt).toBeNull();
+  });
+});

@@ -47,7 +47,7 @@ export type RecordUsageInput = {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
-  creditSource?: "user" | "shared";
+  creditSource?: "user" | "owner" | "shared";
   requestedModel?: string | null;
   generationId?: string | null;
   autoTier?: string | null;
@@ -411,6 +411,8 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
           updatedAt: new Date(),
         })
         .where(and(eq(tasks.userId, userId), eq(tasks.id, billedTaskId)));
+      const { noteOwnerGatewaySpendRecorded } = await import("./owner-gateway-budget");
+      await noteOwnerGatewaySpendRecorded();
       return;
     }
   }
@@ -437,6 +439,8 @@ export async function recordUsage(input: RecordUsageInput): Promise<void> {
     if (generationId && isUniqueViolation(error)) return;
     throw error;
   }
+  const { noteOwnerGatewaySpendRecorded } = await import("./owner-gateway-budget");
+  await noteOwnerGatewaySpendRecorded();
 
   if (!taskId) return;
 
@@ -486,6 +490,8 @@ async function lookupGatewayGeneration(generationId: string): Promise<{
   model: string | null;
 } | null> {
   try {
+    const { prepareOwnerGatewayFunding } = await import("./owner-gateway-funding");
+    await prepareOwnerGatewayFunding();
     const { getGatewayProvider } = await import("./agent/gateway-provider");
     const provider = getGatewayProvider() as {
       getGenerationInfo?: (params: { id: string }) => Promise<{
