@@ -1,8 +1,9 @@
 "use client";
 
-import { formatTokenCount, formatUsd } from "@/lib/usage-format";
-import { Section, Text } from "@/ui/layout";
-import { Page, PageHeader } from "@/ui/shell";
+import { useEffect, useState } from "react";
+import { formatUsd } from "@/lib/usage-format";
+import { PageHeader } from "@/ui/shell";
+import { ScrollArea } from "@/ui/scroll-area";
 
 export type UsageWindowView = {
   costUsd: number;
@@ -36,122 +37,145 @@ export type UsageSummaryView = {
   }>;
 };
 
-function WindowStat({
-  label,
-  window,
-  testId,
-}: {
-  label: string;
-  window: UsageWindowView;
-  testId: string;
-}) {
-  return (
-    <div data-testid={testId} className="flex min-h-tap flex-col gap-ui-1 py-ui-2">
-      <Text variant="meta">{label}</Text>
-      <Text variant="section">{formatUsd(window.costUsd)}</Text>
-      <Text variant="meta">
-        {formatTokenCount(window.totalTokens)} tokens · {window.calls} calls
-      </Text>
-    </div>
-  );
+const TIERS = [
+  { id: "light", label: "Light" },
+  { id: "standard", label: "Standard" },
+  { id: "advanced", label: "Advanced" },
+  { id: "frontier", label: "Frontier" },
+] as const;
+
+function formatUsageTokens(tokens: number): string {
+  const value = Number.isFinite(tokens) ? Math.max(0, Math.round(tokens)) : 0;
+  if (value < 1000) return `${value}`;
+  const thousands = value / 1000;
+  const digits = thousands >= 10 ? 0 : 1;
+  return `${thousands.toFixed(digits).replace(/\.0$/, "")}K`;
 }
 
 export function UsagePanel({
   summary,
   loading,
+  headers,
 }: {
   summary: UsageSummaryView | null;
   loading: boolean;
+  headers?: Record<string, string>;
 }) {
+  const [credit, setCredit] = useState<{ spentUsd: number; capUsd: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!headers) return;
+    let cancelled = false;
+    async function load() {
+      const response = await fetch("/api/settings", { headers }).catch(() => null);
+      if (cancelled || !response?.ok) return;
+      const body = (await response.json().catch(() => null)) as {
+        sharedCredit?: { spentUsd?: number; capUsd?: number };
+      } | null;
+      if (!body?.sharedCredit) return;
+      setCredit({
+        spentUsd: body.sharedCredit.spentUsd ?? 0,
+        capUsd: body.sharedCredit.capUsd ?? 5,
+      });
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [headers]);
+
+  const rows = summary?.byModel ?? [];
+  const totalCalls = rows.reduce((sum, row) => sum + row.calls, 0);
+  const totalTokens = rows.reduce((sum, row) => sum + row.totalTokens, 0);
+  const totalCost = rows.reduce((sum, row) => sum + row.costUsd, 0);
+  const tierCalls = new Map((summary?.autoTiers ?? []).map((row) => [row.tier, row.calls]));
+  const spent = credit?.spentUsd ?? summary?.allTime.costUsd ?? 0;
+  const cap = credit?.capUsd ?? 5;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="subpage flex min-h-0 flex-1 flex-col" data-testid="usage-panel">
       <PageHeader
         title="Usage"
         backHref="/settings"
         backLabel="Settings"
         backTestId="usage-back"
       />
-    <Page
-      testId="usage-panel"
-    >
-
-      {loading && !summary ? (
-        <p className="py-ui-4 text-ui-meta text-muted-foreground">Loading usage…</p>
-      ) : null}
-
-      {summary ? (
-        <div className="flex flex-col gap-ui-4 py-ui-2">
-          <section className="grid grid-cols-2 gap-ui-2">
-            <WindowStat label="Today" window={summary.today} testId="usage-today" />
-            <WindowStat label="7 days" window={summary.last7Days} testId="usage-7d" />
-            <WindowStat label="30 days" window={summary.last30Days} testId="usage-30d" />
-            <WindowStat label="All time" window={summary.allTime} testId="usage-all" />
-          </section>
-
-          <Section title="By model">
-            <Text variant="meta">Last 30 days</Text>
-            {summary.byModel.length === 0 ? (
-              <Text variant="meta">No model usage yet.</Text>
-            ) : (
-              <ul data-testid="usage-by-model" className="flex flex-col">
-                {summary.byModel.map((row) => (
-                  <li
-                    key={row.model}
-                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
-                  >
-                    <span className="min-w-0 truncate text-ui-body">{row.model}</span>
-                    <span className="shrink-0 text-ui-meta text-muted-foreground">
-                      {row.calls} {row.calls === 1 ? "request" : "requests"} ·{" "}
-                      {formatTokenCount(row.totalTokens)} · {formatUsd(row.costUsd)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-
-          {summary.autoTiers && summary.autoTiers.length > 0 ? (
-            <Section title="Auto tiers">
-              <ul data-testid="usage-auto-tiers" className="flex flex-col">
-                {summary.autoTiers.map((row) => (
-                  <li
-                    key={row.tier}
-                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
-                  >
-                    <span className="min-w-0 truncate text-ui-body">
-                      {row.tier.slice(0, 1).toUpperCase() + row.tier.slice(1)}
-                    </span>
-                    <span className="shrink-0 text-ui-meta text-muted-foreground">
-                      {row.calls} {row.calls === 1 ? "request" : "requests"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
+      <ScrollArea>
+        <div className="column page-pad sections">
+          {loading && !summary ? (
+            <p className="t-meta muted">Loading usage…</p>
           ) : null}
-
-          {summary.recentTasks.length > 0 ? (
-            <Section title="Recent tasks">
-              <ul data-testid="usage-recent-tasks" className="flex flex-col">
-                {summary.recentTasks.map((task) => (
-                  <li
-                    key={task.id}
-                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
-                  >
-                    <span className="min-w-0 truncate text-ui-body">
-                      #{task.refNumber} {task.intention}
-                    </span>
-                    <span className="shrink-0 text-ui-meta text-muted-foreground">
-                      {formatUsd(task.costUsd)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
+          {summary ? (
+            <>
+              <div className="stat-grid">
+                <div className="stat" data-testid="usage-today">
+                  <span className="t-meta muted">Today</span>
+                  <span className="t-body strong num">{formatUsd(summary.today.costUsd)}</span>
+                </div>
+                <div className="stat" data-testid="usage-7d">
+                  <span className="t-meta muted">7 days</span>
+                  <span className="t-body strong num">{formatUsd(summary.last7Days.costUsd)}</span>
+                </div>
+                <div className="stat" data-testid="usage-30d">
+                  <span className="t-meta muted">30 days</span>
+                  <span className="t-body strong num">{formatUsd(summary.last30Days.costUsd)}</span>
+                </div>
+                <div className="stat" data-testid="usage-all">
+                  <span className="t-meta muted">All time</span>
+                  <span className="t-body strong num">{formatUsd(summary.allTime.costUsd)}</span>
+                </div>
+              </div>
+              <section className="section">
+                <h2 className="section-title">By model</h2>
+                <table className="table" data-testid="usage-by-model">
+                  <thead>
+                    <tr>
+                      <th scope="col">Model</th>
+                      <th scope="col">Requests</th>
+                      <th scope="col">Tokens</th>
+                      <th scope="col">Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.model}>
+                        <td>{row.model}</td>
+                        <td>{row.calls}</td>
+                        <td>{formatUsageTokens(row.totalTokens)}</td>
+                        <td>{formatUsd(row.costUsd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Total</td>
+                      <td>{totalCalls}</td>
+                      <td>{formatUsageTokens(totalTokens)}</td>
+                      <td>{formatUsd(totalCost)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </section>
+              <section className="section">
+                <h2 className="section-title">Auto by difficulty</h2>
+                <div className="tier-counts" data-testid="usage-auto-tiers">
+                  {TIERS.map((tier) => (
+                    <div className="stat" key={tier.id}>
+                      <span className="t-meta muted">{tier.label}</span>
+                      <span className="t-body strong num">{tierCalls.get(tier.id) ?? 0}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <p className="t-meta muted">
+                Included credit: {formatUsd(spent)} of {formatUsd(cap)} used this month.
+              </p>
+            </>
           ) : null}
         </div>
-      ) : null}
-    </Page>
+      </ScrollArea>
     </div>
   );
 }

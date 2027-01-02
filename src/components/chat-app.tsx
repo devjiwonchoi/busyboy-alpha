@@ -16,6 +16,7 @@ import { MemoryView, type MemoryRow } from "@/components/memory-view";
 import { ProjectDetail, type ProjectDetailModel } from "@/components/project-detail";
 import { CapabilitiesView } from "@/components/capabilities-view";
 import { ChangePasswordView } from "@/components/change-password-view";
+import { GatewayKeyView } from "@/components/gateway-key-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
 import type { TaskContractSource } from "@/lib/task-contract-view";
@@ -212,10 +213,6 @@ export function ChatApp({
   const [memoryLoading, setMemoryLoading] = useState(false);
   const memoryRequest = useRef(0);
   const [memoryError, setMemoryError] = useState<string | null>(null);
-  const [memoryLayer, setMemoryLayer] = useState<"all" | "global" | "agent" | "ephemeral">(
-    "agent",
-  );
-  const [memoryProjectId, setMemoryProjectId] = useState("");
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailSettledFor, setDetailSettledFor] = useState<string | null>(null);
   const [detailNonce, setDetailNonce] = useState(0);
@@ -1451,11 +1448,7 @@ export function ChatApp({
     const requestId = ++memoryRequest.current;
     setMemoryLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (memoryLayer !== "all") params.set("layer", memoryLayer);
-      if (memoryProjectId) params.set("projectId", memoryProjectId);
-      const query = params.toString();
-      const response = await clientFetch(`/api/memories${query ? `?${query}` : ""}`, {
+      const response = await clientFetch("/api/memories", {
         headers,
         timeoutMs: CLIENT_GET_TIMEOUT_MS,
       });
@@ -1467,10 +1460,12 @@ export function ChatApp({
       const data = (await response.json()) as {
         memories: MemoryRow[];
         projects: Array<{ id: string; name: string }>;
+        retros?: RetroView[];
       };
       if (requestId !== memoryRequest.current) return;
       setMemories(data.memories);
       setMemoryProjects(data.projects);
+      setRetros(data.retros ?? []);
       setMemoryError(null);
     } catch {
       if (requestId !== memoryRequest.current) return;
@@ -1482,8 +1477,6 @@ export function ChatApp({
     }
   }, [
     headers,
-    memoryLayer,
-    memoryProjectId,
     setMemories,
     setMemoryError,
     setMemoryLoading,
@@ -1958,7 +1951,7 @@ export function ChatApp({
         ) : null}
 
         {view === "usage" ? (
-          <UsagePanel summary={usage} loading={usageLoading} />
+          <UsagePanel summary={usage} loading={usageLoading} headers={headers} />
         ) : null}
 
         {view === "memories" ? (
@@ -1980,16 +1973,16 @@ export function ChatApp({
 
         {view === "password" ? <ChangePasswordView /> : null}
 
+        {view === "key" ? <GatewayKeyView headers={headers} /> : null}
+
         {view === "memory" ? (
           <MemoryView
             memories={memories}
             projects={memoryProjects}
+            retros={retros}
+            tasks={tasks}
             loading={memoryLoading}
             error={memoryError}
-            layer={memoryLayer}
-            projectId={memoryProjectId}
-            onLayer={setMemoryLayer}
-            onProject={setMemoryProjectId}
             onDelete={(memoryId) => void deleteMemory(memoryId)}
             onRetry={() => void refreshMemories()}
           />

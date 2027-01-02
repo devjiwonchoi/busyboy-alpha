@@ -1,10 +1,9 @@
 "use client";
 
-import { Input } from "@ui-sdk/react/input";
 import { FormError } from "@/components/form-error";
-import { MEMORY_LAYER_LABELS } from "@/lib/project-model";
-import { Page, PageHeader } from "@/ui/shell";
-import { useMemo, useState } from "react";
+import type { RetroView } from "@/components/memories-view";
+import { PageHeader } from "@/ui/shell";
+import { ScrollArea } from "@/ui/scroll-area";
 
 export type MemoryRow = {
   id: string;
@@ -21,174 +20,121 @@ export type MemoryRow = {
   createdAt?: string | Date | null;
 };
 
+function findingMeta(
+  memory: MemoryRow,
+  projects: Array<{ id: string; name: string }>,
+) {
+  if (memory.layer === "global") return "Everyone";
+  const project = projects.find((item) => item.id === memory.projectId);
+  if (project) return `Project · ${project.name}`;
+  return memory.owner ? `Project · ${memory.owner}` : "Project";
+}
+
 export function MemoryView({
   memories,
   projects,
+  retros,
+  tasks,
   loading,
   error,
-  layer,
-  projectId,
-  onLayer,
-  onProject,
   onDelete,
   onRetry,
 }: {
   memories: MemoryRow[];
   projects: Array<{ id: string; name: string }>;
+  retros: RetroView[];
+  tasks: Array<{ id: string; shortTitle?: string | null; intention?: string }>;
   loading: boolean;
   error: string | null;
-  layer: "all" | "global" | "agent" | "ephemeral";
-  projectId: string;
-  onBack?: () => void;
-  onLayer: (layer: "all" | "global" | "agent" | "ephemeral") => void;
-  onProject: (projectId: string) => void;
+  layer?: "all" | "global" | "agent" | "ephemeral";
+  projectId?: string;
+  onLayer?: (layer: "all" | "global" | "agent" | "ephemeral") => void;
+  onProject?: (projectId: string) => void;
   onDelete: (memoryId: string) => void;
   onRetry: () => void;
 }) {
-  const layers: Array<"global" | "agent" | "ephemeral"> = [
-    "global",
-    "agent",
-    "ephemeral",
-  ];
-  const [query, setQuery] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const selectedProject = projects.find((project) => project.id === projectId);
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return memories;
-    return memories.filter((memory) => memory.content.toLowerCase().includes(needle));
-  }, [memories, query]);
+  const findings = memories.filter((memory) => memory.layer !== "ephemeral");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="subpage flex min-h-0 flex-1 flex-col" data-testid="memory-screen">
       <PageHeader
         title="Memory"
         backHref="/settings"
         backLabel="Settings"
         backTestId="memory-back"
       />
-    <Page
-      testId="memory-screen"
-      header={
-        <>
-          <div className="column flex w-full shrink-0 flex-col gap-ui-3 py-ui-2">
-            <Input
-              data-testid="memory-search"
-              aria-label="Search memory"
-              className="min-h-tap"
-              value={query}
-              onValueChange={setQuery}
-              placeholder="Search"
-            />
-            <div className="grid grid-cols-3 bg-muted p-ui-1">
-              {layers.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  data-testid={`memory-layer-${value === "agent" ? "projects" : value}`}
-                  className={`min-h-tap text-ui-body ${
-                    layer === value
-                      ? "bg-background text-foreground"
-                      : "text-muted-foreground"
-                  }`}
-                  onClick={() => onLayer(value)}
-                >
-                  {MEMORY_LAYER_LABELS[value]}
-                </button>
-              ))}
+      <ScrollArea>
+        <div className="column page-pad sections">
+          {loading ? (
+            <p data-testid="memory-loading" className="t-meta muted">
+              Loading memories…
+            </p>
+          ) : null}
+          {error ? (
+            <div className="stack stack-2">
+              <FormError data-testid="memory-error">{error}</FormError>
+              <button type="button" className="btn btn-secondary" onClick={onRetry}>
+                Retry
+              </button>
             </div>
-            <button
-              type="button"
-              data-testid="memory-layer-agent"
-              className="sr-only"
-              onClick={() => onLayer("agent")}
-            >
-              Projects
-            </button>
-            {layer === "agent" || layer === "all" ? (
-              <div className="flex items-center gap-ui-2">
-                <span
-                  aria-hidden
-                  className="inline-flex h-8 w-8 items-center justify-center bg-muted text-ui-meta text-foreground"
-                >
-                  {(selectedProject?.name ?? "P").charAt(0).toUpperCase()}
-                </span>
-                <select
-                  data-testid="memory-project-filter"
-                  className="min-h-tap flex-1 bg-transparent text-ui-body"
-                  value={projectId}
-                  onChange={(event) => onProject(event.target.value)}
-                >
-                  <option value="">All projects</option>
-                  {projects.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-          </div>
-        </>
-      }
-      contentClassName="px-ui-4 pb-ui-3 pt-ui-0 md:px-ui-4 md:pt-ui-0"
-    >
-      {loading ? (
-        <p data-testid="memory-loading" className="py-ui-6 text-ui-meta text-muted-foreground">
-          Loading memories…
-        </p>
-      ) : error ? (
-        <div className="flex flex-col items-start gap-ui-2 py-ui-6">
-          <FormError data-testid="memory-error">{error}</FormError>
-          <button
-            type="button"
-            className="min-h-tap text-ui-body"
-            onClick={onRetry}
-          >
-            Retry
-          </button>
-        </div>
-      ) : visible.length === 0 ? (
-        <p data-testid="memory-empty" className="py-ui-6 text-ui-meta text-muted-foreground">
-          No memories in this layer yet.
-        </p>
-      ) : (
-        <ul data-testid="memory-list" className="flex flex-col">
-          {visible.map((memory) => {
-            const open = openId === memory.id;
-            return (
-              <li key={memory.id} data-testid="memory-row" className="py-ui-3">
-                <button
-                  type="button"
-                  className="min-h-tap w-full text-left text-ui-body"
-                  onClick={() => setOpenId(open ? null : memory.id)}
-                >
-                  {memory.content}
-                </button>
-                {open ? (
-                  <div className="mt-ui-2 flex items-start justify-between gap-ui-3 text-ui-meta text-muted-foreground">
-                    <p data-testid="memory-meta">
-                      {MEMORY_LAYER_LABELS[memory.layer]}
-                      {memory.owner ? ` · Owner: ${memory.owner}` : ""}
-                      {memory.source ? ` · Source: ${memory.source}` : ""}
-                      {memory.sharedWith ? ` · Shared with ${memory.sharedWith}` : ""}
-                    </p>
-                    <button
-                      type="button"
-                      data-testid="memory-delete"
-                      className="min-h-tap shrink-0 text-ui-meta"
-                      onClick={() => onDelete(memory.id)}
-                    >
-                      Delete
-                    </button>
+          ) : null}
+          {!loading && !error ? (
+            <>
+              <section className="section">
+                <h2 className="section-title">Saved findings</h2>
+                {findings.length === 0 ? (
+                  <p data-testid="memory-empty" className="t-meta muted">
+                    No memories in this layer yet.
+                  </p>
+                ) : (
+                  <div className="stack stack-2" data-testid="memory-list">
+                    {findings.map((memory) => (
+                      <article
+                        key={memory.id}
+                        className="memory-card"
+                        data-testid="memory-row"
+                      >
+                        <p className="t-meta muted">{findingMeta(memory, projects)}</p>
+                        <p className="t-body">{memory.content}</p>
+                        <button
+                          type="button"
+                          data-testid="memory-delete"
+                          className="sr-only"
+                          onClick={() => onDelete(memory.id)}
+                        >
+                          Delete
+                        </button>
+                      </article>
+                    ))}
                   </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Page>
+                )}
+              </section>
+              <section className="section">
+                <h2 className="section-title">Retros</h2>
+                <div className="stack stack-2">
+                  {retros.map((retro) => {
+                    const task = tasks.find((item) => item.id === retro.taskId);
+                    const title =
+                      task?.shortTitle?.trim() || task?.intention?.trim() || "Task";
+                    const done = retro.outcome === "merged" ? "Done" : "Closed";
+                    return (
+                      <article key={retro.taskId} className="memory-card">
+                        <p className="t-meta muted">
+                          {done} · {title}
+                        </p>
+                        <p className="t-body">{retro.wentWell}</p>
+                        {retro.rememberNext ? (
+                          <p className="t-body muted">{retro.rememberNext}</p>
+                        ) : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          ) : null}
+        </div>
+      </ScrollArea>
     </div>
   );
 }

@@ -31,8 +31,8 @@ test.describe("settings usage 390x844", () => {
     await expect(page.getByTestId("usage-by-model")).toContainText(
       "anthropic/claude-sonnet-5",
     );
-    await expect(page.getByTestId("usage-by-model")).toContainText("1 request");
+    await expect(page.getByTestId("usage-by-model")).toContainText("1");
     await expect(page.getByTestId("usage-auto-tiers")).toContainText("Advanced");
-    await expect(page.getByTestId("usage-auto-tiers")).toContainText("1 request");
+    await expect(page.getByTestId("usage-auto-tiers")).toContainText("1");
   });
 });
