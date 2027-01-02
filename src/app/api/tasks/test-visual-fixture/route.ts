@@ -596,14 +596,17 @@ export async function POST(request: Request) {
       },
     });
 
+    const memorySeededAt = Date.now();
     await db.insertMemory({
       scope: "project",
       projectId: alpha.id,
       content: "Use pnpm. The lockfile is pnpm-lock.yaml.",
+      createdAt: new Date(memorySeededAt - 2_000),
     });
     await db.insertMemory({
       scope: "global",
       content: "Write pull request descriptions in English.",
+      createdAt: new Date(memorySeededAt - 1_000),
     });
 
     const sql = await getDb();
