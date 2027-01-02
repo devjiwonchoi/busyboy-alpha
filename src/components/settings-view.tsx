@@ -3,7 +3,7 @@
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
 import { NotificationsSettings } from "@/components/notifications-settings";
@@ -185,6 +185,12 @@ export function SettingsView({
   );
   const [loadError, setLoadError] = useState("");
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const settingsFrom = searchParams.get("from");
+  const settingsBack =
+    settingsFrom === "tasks"
+      ? { href: "/tasks", label: "Tasks" }
+      : { href: "/", label: "Chat" };
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState("");
@@ -504,8 +510,8 @@ export function SettingsView({
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="Settings"
-        backHref="/"
-        backLabel="Chat"
+        backHref={settingsBack.href}
+        backLabel={settingsBack.label}
         backTestId="settings-back"
       />
     <Page testId="settings-screen">
@@ -543,22 +549,24 @@ export function SettingsView({
           <button
             type="button"
             data-testid="settings-model-row"
-            className="flex min-h-header w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
+            className="list-row cursor-pointer hover:opacity-80"
             onClick={() => setModelRowOpen((current) => !current)}
           >
-            <span>Model</span>
-            <span className="text-muted-foreground">
+            <Icon name="cpu" size={24} className="text-muted-foreground" />
+            <span className="grow">Model</span>
+            <span className="trail">
               {currentModelLabel} <CaretDownIcon size={16} className="inline" />
             </span>
           </button>
           <button
             type="button"
             data-testid="settings-gateway-row"
-            className="flex min-h-header w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
+            className="list-row cursor-pointer hover:opacity-80"
             onClick={() => setGatewayRowOpen((current) => !current)}
           >
-            <span>AI Gateway key</span>
-            <span className="text-muted-foreground">
+            <Icon name="key" size={24} className="text-muted-foreground" />
+            <span className="grow">AI Gateway key</span>
+            <span className="trail">
               {settings?.aiGatewayKeyConfigured ? "••••••••" : "Not set"}
             </span>
           </button>
@@ -579,33 +587,37 @@ export function SettingsView({
           <Link
             href="/memory"
             data-testid="settings-memory-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="list-row cursor-pointer text-foreground no-underline hover:opacity-80"
           >
-            Memory
+            <Icon name="bookmark-simple" size={24} className="text-muted-foreground" />
+            <span className="grow">Memory</span>
             <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
           <Link
             href="/usage"
             data-testid="settings-usage-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="list-row cursor-pointer text-foreground no-underline hover:opacity-80"
           >
-            Usage
+            <Icon name="chart-bar" size={24} className="text-muted-foreground" />
+            <span className="grow">Usage</span>
             <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
           <Link
             href="/settings/capabilities"
             data-testid="settings-capabilities-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="list-row cursor-pointer text-foreground no-underline hover:opacity-80"
           >
-            Capabilities
+            <Icon name="list-checks" size={24} className="text-muted-foreground" />
+            <span className="grow">Capabilities</span>
             <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
           <Link
             href="/settings/password"
             data-testid="settings-password-link"
-            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="list-row cursor-pointer text-foreground no-underline hover:opacity-80"
           >
-            Password
+            <Icon name="lock-key" size={24} className="text-muted-foreground" />
+            <span className="grow">Password</span>
             <CaretRightIcon size={16} className="text-muted-foreground" />
           </Link>
         </nav>

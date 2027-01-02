@@ -1766,7 +1766,7 @@ export function ChatApp({
           }
           hidden={view !== "chat"}
         >
-          {view === "chat" ? <PageHeader barLabel="BusyBoy" action={<SettingsAction />} /> : null}
+          {view === "chat" ? <PageHeader barLabel="BusyBoy" action={<SettingsAction from="chat" />} /> : null}
           <div className="relative flex min-h-0 flex-1 flex-col">
           <ScrollArea
             ref={streamRef}

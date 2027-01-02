@@ -249,7 +249,12 @@ export function TaskDetail({
             <h1 data-testid="task-detail-title" className="sr-only">
               {title}
             </h1>
-            {failed && failureText ? (
+            {action?.reason ? (
+              <div className="flex items-center gap-2 pb-2">
+                <Icon name="attention" size={20} className="shrink-0 text-needs" />
+                <p className="text-ui-body leading-ui-body text-foreground">{action.reason}</p>
+              </div>
+            ) : failed && failureText ? (
               <p className="text-ui-body leading-ui-body text-foreground">
                 {failureText}
               </p>
@@ -427,20 +432,7 @@ export function TaskDetail({
                     const typeLabel = researchSourceType(source.url);
                     const row = (
                       <>
-                        <svg
-                          aria-hidden
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="shrink-0 text-muted-foreground"
-                        >
-                          <path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5m2.5 4.2a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" />
-                        </svg>
+                        <Icon name="link" size={20} className="shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 text-ui-body leading-ui-body">
                           {source.title}
                         </span>
@@ -590,11 +582,12 @@ export function TaskDetail({
               ))}
             </div>
           ) : null}
+          <div className="sticky-clearance" aria-hidden="true" />
         </div>
       </ScrollArea>
 
       {recovering ? null : showAlign ? (
-        <div className="sticky bottom-0 bg-background py-2">
+        <div className="sticky-action">
           <div className="column grid w-full grid-cols-2 gap-2">
             <button
               type="button"
@@ -615,7 +608,7 @@ export function TaskDetail({
           </div>
         </div>
       ) : action ? (
-        <div className="sticky bottom-0 bg-background py-2">
+        <div className="sticky-action">
           <div className="column w-full">
             {action.type === "retry" ? (
               <button

@@ -18,10 +18,10 @@ export function CheckStatusIcon({
       <Icon name="circle-notch" size={size} className="status-spin text-running" />
     );
   }
-  if (status === "human" || status === "pending") {
+  if (status === "human") {
     return <Icon name="human" size={size} className="text-needs" />;
   }
-  return <Icon name="pending-fallback" size={size} className="text-muted-foreground" />;
+  return <Icon name="circle" size={size} className="text-muted-foreground" />;
 }
 
 export function SessionStatusIcon({

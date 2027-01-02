@@ -9,15 +9,12 @@ const bold = new Set([
   "arrow-down",
   "arrow-up",
   "caret-down",
-  "caret-left",
   "caret-right",
   "check",
   "chevron",
-  "exclaim",
-  "plus",
-  "plus-mark",
-  "share",
-  "x",
+  "circle-notch",
+  "expand",
+  "pending-fallback",
 ]);
 
 function walk(dir: string, files: string[] = []) {
@@ -38,7 +35,7 @@ describe("icon registry", () => {
     const chat = iconRegistry["chat-filled"].shapes[0];
     const gear = iconRegistry["gear-six"].shapes[1];
     const caret = iconRegistry["caret-left"].shapes[0];
-    expect(chat.kind === "path" && chat.d).toContain("M5 6.5A2.5 2.5 0 0 1 7.5 4h9");
+    expect(chat.kind === "path" && chat.d).toContain("M5 3.5h14A3.5 3.5 0 0 1 22.5 7v9");
     expect(gear.kind === "path" && gear.d).toContain("M19.4 15a1.7 1.7 0 0 0 .3 1.8");
     expect(caret.kind === "path" && caret.d).toBe("m15 18-6-6 6-6");
   });

@@ -23,11 +23,8 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
     );
   }
   return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-warning text-ui-meta font-ui-strong text-background"
-    >
-      <Icon name="exclaim" size={16} />
+    <span aria-hidden="true" className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center text-needs">
+      <Icon name="attention" size={20} />
     </span>
   );
 }

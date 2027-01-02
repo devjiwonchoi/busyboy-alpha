@@ -29,7 +29,7 @@ export function StatusIcon({
   }
   return (
     <Icon
-      name="pending-fallback"
+      name="circle"
       size={size}
       className="status-icon status-pending text-muted-foreground"
     />

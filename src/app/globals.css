@@ -217,14 +217,15 @@ body {
 
 .composer-pill {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   min-height: var(--ui-control-h);
   gap: var(--ui-space-1);
   border: 0;
   border-radius: var(--ui-radius-lg);
   background: var(--ui-muted);
-  padding: var(--ui-space-1);
+  padding: var(--ui-space-2);
   box-shadow: none;
+  overflow: hidden;
 }
 
 .composer-pill:focus-within {

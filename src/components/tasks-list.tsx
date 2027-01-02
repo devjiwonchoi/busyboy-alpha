@@ -145,7 +145,7 @@ export function TasksList({
       data-testid="tasks-screen"
       className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
     >
-      <PageHeader title="Tasks" action={<SettingsAction />} />
+      <PageHeader title="Tasks" action={<SettingsAction from="tasks" />} />
       <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-2 pb-2">
         <label className="sr-only" htmlFor="projects-search">
           Search projects

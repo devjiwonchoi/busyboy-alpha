@@ -38,7 +38,6 @@ export {
   ImageIcon,
   ListChecksIcon,
   PaperclipIcon,
-  PauseCircleIcon,
   PencilSimpleIcon,
   PlayCircleIcon,
   PlusIcon,

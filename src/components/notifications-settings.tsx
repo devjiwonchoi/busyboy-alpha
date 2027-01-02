@@ -209,8 +209,8 @@ export function NotificationsSettings({
   return (
     <section data-testid="settings-notifications" className="mb-ui-8">
       <div className="flex min-h-tap items-center gap-ui-3">
-        <BellIcon size={24} className="text-primary" />
-        <span className="flex-1 text-ui-section">Notifications</span>
+        <BellIcon size={24} className="text-muted-foreground" />
+        <span className="flex-1 text-ui-body">Notifications</span>
         <Switch
           data-testid="settings-notifications-toggle"
           checked={on}

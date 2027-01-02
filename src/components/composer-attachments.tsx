@@ -34,10 +34,10 @@ export function ComposerSendButton({
       type="submit"
       aria-label="Send"
       disabled={disabled}
-      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-primary p-0 text-primary-foreground hover:opacity-90 disabled:opacity-40"
+      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-background p-0 text-foreground hover:opacity-90 disabled:opacity-40"
       style={{ minHeight: 44, minWidth: 44 }}
     >
-      <Icon name="arrow-up" size={20} />
+      <Icon name="arrow-up" size={24} />
     </Button>
   );
 }
@@ -162,7 +162,7 @@ export function ComposerAttachments({
               className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-transparent p-0 text-ui-section font-ui-strong text-muted-foreground"
               style={{ minHeight: 44, minWidth: 44 }}
             >
-              <Icon name="plus-mark" size={20} />
+              <Icon name="plus" size={24} />
             </FileInputTrigger>
             {children}
           </div>

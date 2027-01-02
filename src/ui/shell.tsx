@@ -33,10 +33,10 @@ export function AppShell({
   );
 }
 
-export function SettingsAction() {
+export function SettingsAction({ from }: { from: "chat" | "tasks" }) {
   return (
     <Link
-      href="/settings"
+      href={`/settings?from=${from}`}
       data-testid="settings-link"
       aria-label="Settings"
       title="Settings"
@@ -170,9 +170,12 @@ export function Subpage({
         </Column>
       </ScrollArea>
       {action ? (
-        <div className="sticky-action">
-          <Column>{action}</Column>
-        </div>
+        <>
+          <div className="sticky-clearance" aria-hidden="true" />
+          <div className="sticky-action">
+            <Column>{action}</Column>
+          </div>
+        </>
       ) : null}
     </div>
   );

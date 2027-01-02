@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icons";
 import { ReplyQuoteBlock } from "@/components/reply-quote-block";
 import type { ReplyQuote } from "@/lib/reply-quote";
 import {
@@ -69,8 +70,8 @@ export function ChatBubble({
 
   return (
     <div
-      className={`group relative flex w-full ${
-        align === "end" ? "justify-end" : "justify-start"
+      className={`group relative flex w-full items-center gap-1 ${
+        align === "end" ? "flex-row-reverse justify-start" : "justify-start"
       }`}
     >
       <div
@@ -89,27 +90,25 @@ export function ChatBubble({
       >
         {quote ? <ReplyQuoteBlock quote={quote} /> : null}
         {children}
-        <button
-          type="button"
-          data-testid="message-reply"
-          aria-label="Reply"
-          title="Reply"
-          className={`absolute -top-3 ${
-            align === "end" ? "left-0" : "right-0"
-          } flex h-8 min-h-8 items-center rounded-ui-lg border border-border bg-background px-2 text-ui-meta font-ui-strong text-foreground shadow-sm ${
-            actionsOpen
-              ? "opacity-100"
-              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-          }`}
-          onClick={(event) => {
-            event.stopPropagation();
-            setActionsOpen(false);
-            onReply();
-          }}
-        >
-          Reply
-        </button>
       </div>
+      <button
+        type="button"
+        data-testid="message-reply"
+        aria-label="Reply"
+        title="Reply"
+        className={`flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg bg-background text-foreground ${
+          actionsOpen
+            ? "opacity-100"
+            : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+        }`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setActionsOpen(false);
+          onReply();
+        }}
+      >
+        <Icon name="arrow-bend-up-left" size={20} />
+      </button>
     </div>
   );
 }

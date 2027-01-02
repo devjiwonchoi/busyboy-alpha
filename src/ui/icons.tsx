@@ -152,10 +152,6 @@ export function ClockIcon(props: IconProps) {
   return <AppIcon name="circle" {...props} />;
 }
 
-export function PauseCircleIcon(props: IconProps) {
-  return <AppIcon name="warning-circle" {...props} />;
-}
-
 export function PlayCircleIcon(props: IconProps) {
   return <AppIcon name="circle-notch" {...props} />;
 }

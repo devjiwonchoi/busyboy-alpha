@@ -20,7 +20,6 @@ import {
 } from "@/lib/tasks-list-data";
 import { parseTasksView, type TasksView } from "@/lib/tasks-view";
 import { useMemo, useState } from "react";
-import { Icon } from "@/components/icons";
 import { SectionHeader } from "@/ui/layout";
 import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader, SettingsAction } from "@/ui/shell";
@@ -75,7 +74,11 @@ function StatusDot({
 }) {
   return (
     <span data-testid={`task-dot-${section}`} className="flex h-icon-md w-icon-md items-center justify-center">
-      <StatusIcon kind={sectionIcon(section, needsYouKind)} />
+      {section === "needs_you" && needsYouKind !== "retry" ? (
+        <Icon name="attention" size={20} className="text-needs" />
+      ) : (
+        <StatusIcon kind={sectionIcon(section, needsYouKind)} />
+      )}
     </span>
   );
 }
@@ -301,7 +304,7 @@ export function TasksPageList({
     >
       <PageHeader
         title="Tasks"
-        action={<SettingsAction />}
+        action={<SettingsAction from="tasks" />}
         titleAction={
           <button
             type="button"
@@ -371,7 +374,7 @@ export function TasksPageList({
           <div data-testid={tasksView === "all" ? "tasks-list" : "projects-list"}>
             <section data-testid="needs-you-section" className="mb-4">
               <SectionHeader
-                icon={<StatusIcon kind="pending" size={16} />}
+                icon={<Icon name="attention" size={16} className="text-needs" />}
               >
                 Needs you
               </SectionHeader>
