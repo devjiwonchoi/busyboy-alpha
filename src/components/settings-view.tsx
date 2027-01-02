@@ -466,7 +466,7 @@ export function SettingsView({
             </p>
 
             <section className="section">
-              <h2 className="section-title">Appearance</h2>
+              <h2 className="section-title" data-section-header="">Appearance</h2>
               <div className="segmented" role="group" aria-label="Appearance">
                 {(["system", "light", "dark"] as const).map((choice) => (
                   <button
@@ -485,7 +485,7 @@ export function SettingsView({
             </section>
 
             <section className="section">
-              <h2 className="section-title">Model per difficulty</h2>
+              <h2 className="section-title" data-section-header="">Model per difficulty</h2>
               <p className="t-meta muted">
                 vercel/auto picks a model for each request. Choose a model to use for a difficulty instead.
               </p>
@@ -577,7 +577,7 @@ export function SettingsView({
             </nav>
 
             <section data-testid="settings-connections" className="section">
-              <h2 className="section-title">Connections</h2>
+              <h2 className="section-title" data-section-header="">Connections</h2>
               {connectorError ? (
                 <FormError data-testid="settings-connections-error">{connectorError}</FormError>
               ) : null}
@@ -629,7 +629,7 @@ export function SettingsView({
             </section>
 
             <section data-testid="settings-github" className="section">
-              <h2 className="section-title">GitHub</h2>
+              <h2 className="section-title" data-section-header="">GitHub</h2>
               {githubError ? (
                 <FormError data-testid="settings-github-error">{githubError}</FormError>
               ) : null}

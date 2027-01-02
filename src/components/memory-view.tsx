@@ -81,7 +81,7 @@ export function MemoryView({
           {!loading && !error ? (
             <>
               <section className="section">
-                <h2 className="section-title">Saved findings</h2>
+                <h2 className="section-title" data-section-header="">Saved findings</h2>
                 {findings.length === 0 ? (
                   <p data-testid="memory-empty" className="t-meta muted">
                     No memories in this layer yet.
@@ -110,7 +110,7 @@ export function MemoryView({
                 )}
               </section>
               <section className="section">
-                <h2 className="section-title">Retros</h2>
+                <h2 className="section-title" data-section-header="">Retros</h2>
                 <div className="stack stack-2">
                   {retros.map((retro) => {
                     const task = tasks.find((item) => item.id === retro.taskId);

@@ -128,7 +128,7 @@ export function UsagePanel({
                 </div>
               </div>
               <section className="section">
-                <h2 className="section-title">By model</h2>
+                <h2 className="section-title" data-section-header="">By model</h2>
                 <table className="table" data-testid="usage-by-model">
                   <thead>
                     <tr>
@@ -159,7 +159,7 @@ export function UsagePanel({
                 </table>
               </section>
               <section className="section">
-                <h2 className="section-title">Auto by difficulty</h2>
+                <h2 className="section-title" data-section-header="">Auto by difficulty</h2>
                 <div className="tier-counts" data-testid="usage-auto-tiers">
                   {TIERS.map((tier) => (
                     <div className="stat" key={tier.id}>
