@@ -11,10 +11,11 @@ import { rateLimit } from "@/lib/rate-limit";
 import { scheduleBackground } from "@/lib/schedule";
 import { messagesThroughSeq } from "@/lib/sse-poll";
 import { resolveStalePendingReplies } from "@/lib/stale-replies";
-import { reconcileUserTasks } from "@/lib/task-watchdog";
 import { quoteFromMessage } from "@/lib/reply-quote";
 import { postMessageSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
+
+export const CHAT_HISTORY_PAGE_SIZE = 100;
 
 async function publicMessages(
   userId: string,
@@ -42,8 +43,7 @@ async function publicMessages(
   });
 }
 
-function parseAfterSeq(request: Request): number {
-  const raw = new URL(request.url).searchParams.get("afterSeq");
+function parsePositiveInt(raw: string | null): number {
   const value = raw ? Number.parseInt(raw, 10) : 0;
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
@@ -51,7 +51,19 @@ function parseAfterSeq(request: Request): number {
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
     const db = createScopedDb(user.id);
-    const afterSeq = parseAfterSeq(request);
+    const url = new URL(request.url);
+    const afterSeq = parsePositiveInt(url.searchParams.get("afterSeq"));
+    const beforeSeq = parsePositiveInt(url.searchParams.get("beforeSeq"));
+    const cursorOnly = url.searchParams.get("cursor") === "1";
+
+    if (cursorOnly) {
+      const latestSeq = await db.maxUserStreamSeq();
+      return Response.json(
+        { messages: [], latestSeq },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
     if (afterSeq > 0) {
       // Snapshot the cursor first so a reply inserted during this read cannot
       // advance latestSeq past a message the client never received.
@@ -67,15 +79,45 @@ export async function GET(request: Request) {
       );
     }
 
-    await reconcileUserTasks(user.id);
-    const { reconcileActionCards } = await import("@/lib/task-lifecycle");
-    await reconcileActionCards(user.id);
-    await resolveStalePendingReplies(user.id);
     const latestSeq = await db.maxUserStreamSeq();
-    const rows = messagesThroughSeq(await db.listMainMessages(), latestSeq);
+    let rows = messagesThroughSeq(
+      await db.listLatestMainMessages({
+        limit: CHAT_HISTORY_PAGE_SIZE,
+        throughSeq: latestSeq,
+        beforeSeq: beforeSeq || undefined,
+      }),
+      latestSeq,
+    );
+    if (beforeSeq <= 0) {
+      await resolveStalePendingReplies(user.id, Date.now(), rows);
+      const refreshedSeq = await db.maxUserStreamSeq();
+      rows = messagesThroughSeq(
+        await db.listLatestMainMessages({
+          limit: CHAT_HISTORY_PAGE_SIZE,
+          throughSeq: refreshedSeq,
+        }),
+        refreshedSeq,
+      );
+      const messages = await publicMessages(user.id, rows);
+      return Response.json(
+        {
+          messages,
+          latestSeq: refreshedSeq,
+          hasMore: rows.length >= CHAT_HISTORY_PAGE_SIZE,
+          oldestSeq: rows[0]?.seq ?? 0,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
     const messages = await publicMessages(user.id, rows);
     return Response.json(
-      { messages, latestSeq },
+      {
+        messages,
+        latestSeq,
+        hasMore: rows.length >= CHAT_HISTORY_PAGE_SIZE,
+        oldestSeq: rows[0]?.seq ?? 0,
+      },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   });

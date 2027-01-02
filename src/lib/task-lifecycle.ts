@@ -332,6 +332,19 @@ export async function reconcileActionCards(userId: string) {
     }
   }
 
+  const planIds = [
+    ...new Set(
+      messages.flatMap((message) => {
+        if (message.kind !== "confirmation") return [];
+        const planId = asRecord(message.payload).projectPlanId;
+        return typeof planId === "string" && planId ? [planId] : [];
+      }),
+    ),
+  ];
+  const planById = new Map(
+    (await db.listProjectPlansByIds(planIds)).map((plan) => [plan.id, plan]),
+  );
+
   const latestOpenByKey = new Map<string, string>();
   for (const message of messages) {
     if (message.kind !== "confirmation") continue;
@@ -339,7 +352,7 @@ export async function reconcileActionCards(userId: string) {
     const task = message.taskId ? taskById.get(message.taskId) : null;
     const planId =
       typeof payload.projectPlanId === "string" ? payload.projectPlanId : null;
-    const plan = planId ? await db.getProjectPlan(planId) : null;
+    const plan = planId ? planById.get(planId) ?? null : null;
     const open = isOpenConfirmationDecision({
       kind: message.kind,
       payload,

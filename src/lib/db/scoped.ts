@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { storedStatusToProgress } from "../task-check-rows";
 import { withCardOptions } from "@/lib/card-options";
@@ -408,6 +408,15 @@ export function createScopedDb(userId: string) {
         .where(and(eq(projectPlans.userId, uid), eq(projectPlans.id, planId)))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async listProjectPlansByIds(planIds: string[]) {
+      if (planIds.length === 0) return [];
+      const db = await getDb();
+      return db
+        .select()
+        .from(projectPlans)
+        .where(and(eq(projectPlans.userId, uid), inArray(projectPlans.id, planIds)));
     },
 
     async listProjectPlans(projectId: string) {
@@ -1089,6 +1098,31 @@ export function createScopedDb(userId: string) {
           ),
         )
         .orderBy(asc(messages.seq));
+    },
+
+    async listLatestMainMessages(input: {
+      limit: number;
+      throughSeq?: number;
+      beforeSeq?: number;
+    }) {
+      const db = await getDb();
+      const filters = [
+        eq(messages.userId, uid),
+        or(eq(messages.thread, "main"), isNull(messages.thread)),
+      ];
+      if (typeof input.throughSeq === "number" && input.throughSeq > 0) {
+        filters.push(lte(messages.seq, input.throughSeq));
+      }
+      if (typeof input.beforeSeq === "number" && input.beforeSeq > 0) {
+        filters.push(lt(messages.seq, input.beforeSeq));
+      }
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(...filters))
+        .orderBy(desc(messages.seq))
+        .limit(Math.max(1, input.limit));
+      return rows.reverse();
     },
 
     async maxUserStreamSeq() {

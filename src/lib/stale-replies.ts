@@ -26,9 +26,13 @@ function messageTime(value: Date | string | null | undefined): number {
   return Number.isFinite(time) ? time : 0;
 }
 
-export async function resolveStalePendingReplies(userId: string, now = Date.now()) {
+export async function resolveStalePendingReplies(
+  userId: string,
+  now = Date.now(),
+  existingRows?: Awaited<ReturnType<ReturnType<typeof createScopedDb>["listMainMessages"]>>,
+) {
   const db = createScopedDb(userId);
-  const rows = await db.listMainMessages();
+  const rows = existingRows ?? (await db.listMainMessages());
   const timeout = staleReplyMs();
 
   for (const userMessage of rows) {

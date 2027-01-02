@@ -436,6 +436,23 @@ export function ChatApp({
     refreshTasksRef.current = refreshTasks;
   }, [refreshTasks]);
 
+  const adoptLatestSeq = useCallback(async () => {
+    try {
+      const cursorRes = await clientFetch("/api/messages?cursor=1", {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      });
+      if (!cursorRes.ok) return;
+      const data = (await cursorRes.json()) as { latestSeq?: number };
+      lastSeq.current = Math.max(
+        lastSeq.current,
+        sseStartSeq({ latestSeq: data.latestSeq, messages: [] }),
+      );
+    } catch {
+      // Live delivery can still start from seq 0 and replay.
+    }
+  }, [headers]);
+
   const refreshMessages = useCallback(async (opts?: { afterSeq?: number; background?: boolean }) => {
     const background = opts?.background === true;
     try {
@@ -450,6 +467,7 @@ export function ChatApp({
         if (!background) {
           setMessagesError("Could not load chat. Try again.");
           setMessagesReady(true);
+          void adoptLatestSeq();
         }
         return;
       }
@@ -472,15 +490,18 @@ export function ChatApp({
         lastSeq.current,
         sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),
       );
-      setMessagesError(null);
+      if (afterSeq <= 0) {
+        setMessagesError(null);
+      }
       setMessagesReady(true);
     } catch (error) {
       if (!background) {
         setMessagesError(friendlyClientError(error, "Could not load chat."));
         setMessagesReady(true);
+        void adoptLatestSeq();
       }
     }
-  }, [headers, setDecidedMessages, setMessages]);
+  }, [adoptLatestSeq, headers, setDecidedMessages, setMessages]);
 
   useEffect(() => {
     if (testAuth) {
@@ -515,6 +536,7 @@ export function ChatApp({
         if (!messageRes.ok) {
           setMessagesError("Could not load chat. Try again.");
           setMessagesReady(true);
+          void adoptLatestSeq();
           return;
         }
         const data = (await messageRes.json()) as {
@@ -537,6 +559,7 @@ export function ChatApp({
         if (!cancelled) {
           setMessagesError(friendlyClientError(error, "Could not load chat."));
           setMessagesReady(true);
+          void adoptLatestSeq();
         }
       }
     }
@@ -545,10 +568,18 @@ export function ChatApp({
     return () => {
       cancelled = true;
     };
-  }, [headers, refreshTasks]);
+  }, [adoptLatestSeq, headers, refreshTasks]);
 
   useEffect(() => {
-    if (!messagesReady || messagesError) return;
+    if (!messagesError) return;
+    const retry = window.setInterval(() => {
+      void refreshMessages({ background: true });
+    }, 2_000);
+    return () => window.clearInterval(retry);
+  }, [messagesError, refreshMessages]);
+
+  useEffect(() => {
+    if (!messagesReady) return;
     let source: EventSource | null = null;
     let stopped = false;
     let retry: number | undefined;
@@ -582,7 +613,6 @@ export function ChatApp({
     const connect = () => {
       if (stopped || document.hidden) return;
       const startSeq = lastSeq.current;
-      if (startSeq <= 0 && messages.length > 0) return;
       const url = `/api/events?lastEventId=${startSeq}`;
       source = new EventSource(url);
       source.addEventListener("message", (event) => {
@@ -668,8 +698,11 @@ export function ChatApp({
     const openTurnPoll = window.setInterval(() => {
       if (stopped || document.hidden) return;
       if (openReplyTurns(messagesRef.current).length === 0) return;
-      void refreshMessages({ afterSeq: lastSeq.current, background: true });
-      void refreshTasks();
+      void (async () => {
+        if (lastSeq.current <= 0) await adoptLatestSeq();
+        await refreshMessages({ afterSeq: lastSeq.current, background: true });
+        await refreshTasks();
+      })();
     }, 1_000);
     return () => {
       stopped = true;
@@ -679,7 +712,7 @@ export function ChatApp({
       window.clearInterval(openTurnPoll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers, messages.length, messagesError, messagesReady, refreshMessages, refreshTasks]);
+  }, [headers, messages.length, messagesReady, refreshMessages, refreshTasks]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;
@@ -927,7 +960,15 @@ export function ChatApp({
           ...current,
           [optimistic.id]: body?.error ?? "Could not send that message.",
         }));
+        return;
       }
+      if (lastSeq.current <= 0) {
+        await adoptLatestSeq();
+      }
+      void refreshMessages({
+        afterSeq: lastSeq.current,
+        background: true,
+      });
     } catch (error) {
       setSendErrors((current) => ({
         ...current,
