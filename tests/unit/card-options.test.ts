@@ -38,13 +38,19 @@ describe("card options", () => {
       }),
     ).toEqual([
       { label: "Connect GitHub", value: "approve", recommended: true },
-      { label: "Edit", value: "edit" },
+      { label: "Change the plan", value: "edit" },
+      { label: "Stop this task", value: "stop" },
     ]);
   });
 
   it("rejects jargon in stored option labels", () => {
     expect(
       resolveCardOptions({
+        needsYouAction: {
+          label:
+            "Reset the task's saved branch reference so the runner can create a new branch",
+        },
+        recoveryExhausted: true,
         options: [
           {
             label:
@@ -57,7 +63,8 @@ describe("card options", () => {
       }),
     ).toEqual([
       { label: "Keep going with a smaller goal", value: "approve", recommended: true },
-      { label: "Edit", value: "edit" },
+      { label: "Change the plan", value: "edit" },
+      { label: "Stop this task", value: "stop" },
     ]);
   });
 
@@ -65,5 +72,6 @@ describe("card options", () => {
     expect(cardOptionAction({ label: "Ship it", value: "ship" })).toBe("answer");
     expect(cardOptionAction({ label: "Approve", value: "approve" })).toBe("approve");
     expect(cardOptionAction({ label: "Edit plan", value: "edit" })).toBe("edit");
+    expect(cardOptionAction({ label: "Stop this task", value: "stop" })).toBe("stop");
   });
 });

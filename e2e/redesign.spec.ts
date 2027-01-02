@@ -258,7 +258,13 @@ test.describe("chat redesign isolated flows", () => {
       "href",
       /\/tasks\//,
     );
-    await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "1. Connect GitHub" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "2. Change the plan" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "3. Stop this task" })).toBeVisible();
+    await expect(card.getByTestId("decision-reply")).toBeVisible();
+    await expect(card.getByTestId("decision-skip")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
     await expect(card.getByTestId("recovery-confirm-approve")).toBeVisible();
     await card.getByTestId("recovery-confirm-approve").click();
     await expect(card.getByTestId("recovery-confirm-decided")).toHaveText("Approved", {

@@ -35,8 +35,13 @@ test.describe("tasks lifecycle isolated flows", () => {
     await page.reload();
     const card = page.getByTestId("recovery-decision-card").last();
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Change the plan" })).toBeVisible();
     await expect(card.getByTestId("recovery-confirm-approve")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Stop this task" })).toBeVisible();
+    await expect(card.getByTestId("decision-reply")).toBeVisible();
+    await expect(card.getByTestId("decision-skip")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
     await card.getByTestId("decision-skip").click();
     await expect(page.getByTestId("skip-undo-toast")).toBeVisible();
     await expect(card.getByTestId("decision-skip")).toHaveCount(0);
@@ -240,6 +245,9 @@ test.describe("tasks lifecycle isolated flows", () => {
     await expect(card).toBeVisible({ timeout: 20_000 });
     await expect(card).toContainText("Should I keep going with a smaller goal?");
     await expect(card).not.toContainText(/runner|checkout|branch reference|recovery options|Tried 14/i);
+    await expect(card.getByRole("button", { name: "1. Keep going with a smaller goal" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "2. Change the plan" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "3. Stop this task" })).toBeVisible();
   });
 
   test("list rows use a short title instead of the raw intention", async ({
