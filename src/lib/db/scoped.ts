@@ -420,6 +420,15 @@ export function createScopedDb(userId: string) {
       return rows[0] ?? null;
     },
 
+    async listProjectPlansForUser() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(projectPlans)
+        .where(eq(projectPlans.userId, uid))
+        .orderBy(asc(projectPlans.createdAt));
+    },
+
     async listProjectPlans(projectId: string) {
       const db = await getDb();
       return db
@@ -1097,6 +1106,44 @@ export function createScopedDb(userId: string) {
           and(
             eq(messages.userId, uid),
             gt(messages.seq, seq),
+            or(eq(messages.thread, "main"), isNull(messages.thread)),
+          ),
+        )
+        .orderBy(asc(messages.seq));
+    },
+
+    async listMainMessagesPage(input: { limit: number; beforeSeq?: number }) {
+      const db = await getDb();
+      const limit = Math.max(1, Math.min(input.limit, 200));
+      const filters = [
+        eq(messages.userId, uid),
+        or(eq(messages.thread, "main"), isNull(messages.thread)),
+      ];
+      if (typeof input.beforeSeq === "number" && input.beforeSeq > 0) {
+        filters.push(lt(messages.seq, input.beforeSeq));
+      }
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(...filters))
+        .orderBy(desc(messages.seq))
+        .limit(limit + 1);
+      const hasMore = rows.length > limit;
+      return {
+        rows: rows.slice(0, limit).reverse(),
+        hasMore,
+      };
+    },
+
+    async listMainConfirmationMessages() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            eq(messages.kind, "confirmation"),
             or(eq(messages.thread, "main"), isNull(messages.thread)),
           ),
         )

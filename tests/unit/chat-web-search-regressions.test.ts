@@ -95,6 +95,8 @@ describe("chat web search regressions", () => {
       }),
     );
     expect(seeded.status).toBe(200);
+    await listMessages(authedRequest("http://localhost/api/messages"));
+    await flushBackgroundWorkForTests();
     const listed = await listMessages(authedRequest("http://localhost/api/messages"));
     const payload = (await listed.json()) as {
       messages: Array<{ kind: string; content: string; payload?: Record<string, unknown> | null }>;
