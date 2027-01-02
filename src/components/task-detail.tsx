@@ -232,8 +232,8 @@ export function TaskDetail({
       <div className="sr-only">
         <StatusPill status={status} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4 pt-2">
-        <div className="column flex w-full flex-col gap-6">
+      <div className="page-body" data-scroll-container="page">
+        <div className="column flex w-full flex-col gap-6 pb-4 pt-2">
           {parent ? (
             <button
               type="button"

@@ -1,8 +1,8 @@
 "use client";
 
 import { formatTokenCount, formatUsd } from "@/lib/usage-format";
-import { Page, Section, Text } from "@/ui/layout";
-import { PageHeader } from "@/ui/shell";
+import { Section, Text } from "@/ui/layout";
+import { Page, PageHeader } from "@/ui/shell";
 
 export type UsageWindowView = {
   costUsd: number;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { CaretLeftIcon, GearIcon } from "@/ui/icons";
 import { cn } from "@/ui/cn";
 
@@ -98,6 +98,34 @@ export function PageHeader({
   );
 }
 
+export function Page({
+  children,
+  testId,
+  className,
+  header,
+  contentClassName,
+  ...rest
+}: {
+  children: ReactNode;
+  testId?: string;
+  className?: string;
+  header?: ReactNode;
+  contentClassName?: string;
+} & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      data-testid={testId}
+      className={cn("flex min-h-0 flex-1 flex-col bg-background text-foreground", className)}
+      {...rest}
+    >
+      {header}
+      <div className="page-body" data-scroll-container="page">
+        <div className={cn("column flex flex-col pb-ui-8 pt-ui-2", contentClassName)}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export function Subpage({
   testId,
   title,
@@ -131,7 +159,7 @@ export function Subpage({
         backLabel={backLabel}
         backTestId={backTestId}
       />
-      <div className="page-body">
+      <div className="page-body" data-scroll-container="page">
         <Column>
           {status ? <div className="subpage-status">{status}</div> : null}
           <div className="sections">{children}</div>

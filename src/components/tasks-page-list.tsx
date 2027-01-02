@@ -326,7 +326,8 @@ export function TasksPageList({
           </nav>
         }
       />
-      <div className="column flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-8">
+      <div className="page-body" data-scroll-container="page">
+        <div className="column flex flex-col pt-4 pb-8">
         {loading ? (
           <p data-testid="tasks-loading" className="py-6 text-ui-body text-muted-foreground">
             Loading tasks…
@@ -501,6 +502,7 @@ export function TasksPageList({
             />
           </div>
         )}
+        </div>
       </div>
       <Dialog
         open={Boolean(pendingDeleteId)}

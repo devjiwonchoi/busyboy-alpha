@@ -5,8 +5,8 @@ import { useState } from "react";
 import { FormError } from "@/components/form-error";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
-import { Button, Page, Text } from "@/ui/layout";
-import { PageHeader } from "@/ui/shell";
+import { Button, Text } from "@/ui/layout";
+import { Page, PageHeader } from "@/ui/shell";
 
 const MIN_PASSWORD_LENGTH = 8;
 

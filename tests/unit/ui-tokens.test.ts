@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const tokens = readFileSync(path.resolve("src/ui/tokens.css"), "utf8");
 const globals = readFileSync(path.resolve("src/app/globals.css"), "utf8");
 const layout = readFileSync(path.resolve("src/ui/layout.tsx"), "utf8");
+const shell = readFileSync(path.resolve("src/ui/shell.tsx"), "utf8");
 const icons = readFileSync(path.resolve("src/ui/icons.tsx"), "utf8");
 
 describe("design tokens", () => {
@@ -58,7 +59,10 @@ describe("design tokens", () => {
 
 describe("layout primitives", () => {
   it("exports Page, Section, Row, Stack, and Text", () => {
-    expect(layout).toContain("export function Page");
+    expect(shell).toContain("export function Page");
+    expect(shell).toContain("page-body");
+    expect(layout).not.toContain("export function Page");
+    expect(layout).not.toContain("overflow-y-auto");
     expect(layout).toContain("export function Section");
     expect(layout).toContain("export function Row");
     expect(layout).toContain("export function Stack");

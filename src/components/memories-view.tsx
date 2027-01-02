@@ -42,7 +42,8 @@ export function MemoriesView({
         backLabel="Settings"
         backTestId="memories-back"
       />
-      <div className="column min-h-0 flex-1 overflow-y-auto py-3 pb-safe">
+      <div className="page-body" data-scroll-container="page">
+        <div className="column py-3 pb-safe">
         {loading ? (
           <p className="py-4 text-ui-body text-muted-foreground">Loading memory…</p>
         ) : null}
@@ -93,6 +94,7 @@ export function MemoriesView({
             </article>
           ))}
         </section>
+        </div>
       </div>
     </div>
   );

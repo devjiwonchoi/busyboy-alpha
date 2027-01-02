@@ -106,9 +106,10 @@
 
 html,
 body {
-  height: 100dvh;
+  height: 100%;
+  max-height: 100dvh;
   margin: 0;
-  overflow-x: hidden;
+  overflow: hidden;
   background: var(--ui-background);
   color: var(--ui-foreground);
   font-family: var(--ui-font-sans);

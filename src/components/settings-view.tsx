@@ -12,8 +12,8 @@ import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
 import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
-import { Button, Page, Stack } from "@/ui/layout";
-import { PageHeader } from "@/ui/shell";
+import { Button, Stack } from "@/ui/layout";
+import { Page, PageHeader } from "@/ui/shell";
 
 type CatalogModel = {
   id: string;

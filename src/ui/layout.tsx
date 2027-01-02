@@ -1,4 +1,4 @@
-import type { ElementType, HTMLAttributes, ReactNode } from "react";
+import type { ElementType, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Button as UiButton, type ButtonProps as UiButtonProps } from "@ui-sdk/react/button";
 import { cn } from "@/ui/cn";
@@ -76,39 +76,6 @@ const buttonVariants = cva(
     },
   },
 );
-
-export function Page({
-  children,
-  testId,
-  className,
-  header,
-  contentClassName,
-  ...rest
-}: {
-  children: ReactNode;
-  testId?: string;
-  className?: string;
-  header?: ReactNode;
-  contentClassName?: string;
-} & HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      data-testid={testId}
-      className={cn("flex min-h-0 flex-1 flex-col bg-background text-foreground", className)}
-      {...rest}
-    >
-      {header}
-      <div
-        className={cn(
-          "column flex min-h-0 flex-1 flex-col overflow-y-auto pb-ui-8 pt-ui-2",
-          contentClassName,
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
 
 export function Section({
   title,

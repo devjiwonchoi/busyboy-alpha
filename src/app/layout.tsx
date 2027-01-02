@@ -42,7 +42,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
-      <body className={`${inter.className} h-dvh overflow-x-hidden`}>
+      <body className={`${inter.className} h-full overflow-hidden`}>
         <ServiceWorkerRegister />
         <SessionPushGuard />
         {children}

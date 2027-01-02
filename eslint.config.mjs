@@ -38,6 +38,7 @@ const eslintConfig = defineConfig([
             "page-title-row",
             "page-title-sentence",
             "page-body",
+            "chat-stream",
             "page-footer",
             "sticky-action",
             "subpage",

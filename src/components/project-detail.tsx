@@ -113,7 +113,8 @@ export function ProjectDetail({
         backLabel="Tasks"
         backTestId="project-tasks-back"
       />
-      <div className="column min-h-0 flex-1 overflow-y-auto pb-8 pt-2">
+      <div className="page-body" data-scroll-container="page">
+        <div className="column pb-8 pt-2">
         {loading ? (
           <div
             data-testid="project-loading"
@@ -388,6 +389,7 @@ export function ProjectDetail({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
