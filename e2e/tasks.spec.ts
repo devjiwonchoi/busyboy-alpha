@@ -55,7 +55,8 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("needs-you-heading").locator('[data-icon="attention"]')).toBeVisible();
     await expect(page.getByTestId("tasks-view-projects")).toHaveCount(0);
     await expect(page.getByTestId("tasks-view-all")).toHaveCount(0);
-    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-label", "Filter tasks");
+    await expect(page.getByTestId("tasks-filter")).toHaveAccessibleName("Filter tasks");
+    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("needs-you-clear")).toHaveText("All clear");
     await expect(page.getByRole("button", { name: /Review|Approve|Answer|Retry/ })).toHaveCount(0);
   });
@@ -404,10 +405,8 @@ test.describe("Tasks list v8", () => {
     await page.getByTestId("tasks-filter-project").filter({ hasText: name }).click();
     await page.getByTestId("tasks-filter-status-queued").click();
     await page.getByTestId("tasks-filter-done").click();
-    await expect(page.getByTestId("tasks-filter")).toHaveAttribute(
-      "aria-label",
-      new RegExp(`Filter tasks · .*${name}`),
-    );
+    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("tasks-filter")).toHaveAccessibleName(`Filter tasks · Queued · ${name}`);
     await expect(page.getByTestId("needs-you-section")).toHaveCount(0);
     await expect(page.getByTestId("in-progress-section")).toHaveCount(0);
     if ((await page.getByTestId("queued-toggle").count()) > 0) {
@@ -419,7 +418,8 @@ test.describe("Tasks list v8", () => {
     await page.getByTestId("tasks-filter").click();
     await page.getByTestId("tasks-filter-clear").click();
     await page.getByTestId("tasks-filter-done").click();
-    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-label", "Filter tasks");
+    await expect(page.getByTestId("tasks-filter")).toHaveAccessibleName("Filter tasks");
+    await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("needs-you-section")).toBeVisible();
   });
 });

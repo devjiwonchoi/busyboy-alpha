@@ -423,7 +423,7 @@ export function TaskDetail({
 
           {isTaskResearchBrief(task.researchBrief) ? (
             <section data-testid="task-research-brief">
-              <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">Research</h2>
+              <SectionHeader>Research</SectionHeader>
               <p className="text-ui-body leading-ui-body">{task.researchBrief.summary}</p>
               {task.researchBrief.sources.length > 0 ? (
                 <ul className="mt-2 flex flex-col">

@@ -360,6 +360,8 @@ export function TasksPageList({
             type="button"
             data-testid="tasks-filter"
             aria-label={filterActive ? `Filter tasks · ${filterSummary}` : "Filter tasks"}
+            title={filterActive ? `Filter · ${filterSummary}` : "Filter tasks"}
+            aria-expanded={filterOpen}
             aria-pressed={filterActive}
             className="page-header-action"
             onClick={() => setFilterOpen(true)}
