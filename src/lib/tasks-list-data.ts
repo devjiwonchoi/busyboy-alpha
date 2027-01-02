@@ -123,6 +123,14 @@ export function deriveNeedsYouKind(
   if (status === "failed") return "retry";
   if (status !== "needs_you") return null;
   if (canRetryTask(task)) return "retry";
+  const actionKind = task.needsYouAction?.kind;
+  if (
+    actionKind &&
+    actionKind !== "reconnect_github" &&
+    actionKind !== "add_gateway_key"
+  ) {
+    return "retry";
+  }
   if (task.editRequested) return "answer";
   return "approve";
 }

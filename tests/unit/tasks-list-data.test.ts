@@ -29,6 +29,20 @@ describe("tasks list data", () => {
         needsYouAction: { kind: "custom", payload: { retry: true } },
       }),
     ).toBe("retry");
+    expect(
+      deriveNeedsYouKind({
+        id: "6",
+        status: "needs_you",
+        needsYouAction: { kind: "approve_scope" },
+      }),
+    ).toBe("retry");
+    expect(
+      deriveNeedsYouKind({
+        id: "7",
+        status: "needs_you",
+        needsYouAction: { kind: "add_gateway_key" },
+      }),
+    ).toBe("approve");
   });
 
   it("never treats a closed or merged PR as Needs you", () => {
