@@ -53,22 +53,21 @@ export function SessionPushGuard() {
     const start = () => {
       if (!cancelled) void sync();
     };
-    const idle =
-      typeof window.requestIdleCallback === "function"
-        ? window.requestIdleCallback(start)
-        : window.setTimeout(start, 1);
+    // Keep session/notifications compile off the first chat send and SSE window.
+    let ready = false;
+    const idle = window.setTimeout(() => {
+      ready = true;
+      start();
+    }, 10_000);
     const onVisible = () => {
+      if (!ready) return;
       if (document.visibilityState === "visible") void sync();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
-      if (typeof window.cancelIdleCallback === "function" && typeof idle === "number") {
-        window.cancelIdleCallback(idle);
-      } else {
-        window.clearTimeout(idle as number);
-      }
+      window.clearTimeout(idle);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };

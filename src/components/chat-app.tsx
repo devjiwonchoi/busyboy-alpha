@@ -657,6 +657,9 @@ export function ChatApp({
   }, [headers, messagesReady, refreshTasks, streamReady, tasksReady, view]);
 
   useEffect(() => {
+    // Wait for the history snapshot so Last-Event-ID is the presented cursor.
+    // Connecting earlier replays skipped cards that mergeLoadedMessages keeps.
+    if (!messagesReady) return;
     let source: EventSource | null = null;
     let stopped = false;
     let retry: number | undefined;
@@ -816,7 +819,7 @@ export function ChatApp({
       window.clearInterval(openTurnPoll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers]);
+  }, [headers, messagesReady]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;

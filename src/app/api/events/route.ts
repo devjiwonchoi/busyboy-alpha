@@ -5,7 +5,6 @@ import {
   SSE_STALE_CHECK_MS,
   ssePollDelayMs,
 } from "@/lib/sse-poll";
-import { resolveStalePendingReplies } from "@/lib/stale-replies";
 import { withAuth } from "@/lib/with-auth";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +71,7 @@ export async function GET(request: Request) {
           try {
             if (Date.now() - lastStaleCheck >= SSE_STALE_CHECK_MS) {
               lastStaleCheck = Date.now();
+              const { resolveStalePendingReplies } = await import("@/lib/stale-replies");
               await resolveStalePendingReplies(user.id);
             }
             const maxSeq = await db.maxUserStreamSeq();
