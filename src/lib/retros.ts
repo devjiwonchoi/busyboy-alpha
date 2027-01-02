@@ -3,6 +3,7 @@ import "server-only";
 import { classifyTaskCostOutcome } from "./cost-measurement";
 import { createScopedDb } from "./db/scoped";
 import { redactSecrets } from "./format-error";
+import { scheduleBackground } from "./schedule";
 
 export const TASK_RETRO_OUTCOMES = [
   "merged",
@@ -219,6 +220,19 @@ export async function writeTaskRetro(input: {
 
   const { agentProviderName } = await import("./env");
   if (agentProviderName() === "mock" || process.env.VITEST === "true") {
+    const { recordMockUsage } = await import("./usage");
+    const { runWithUsageContext } = await import("./usage-context");
+    await runWithUsageContext(
+      { userId: input.userId, role: "retro", taskId: task.id },
+      () =>
+        recordMockUsage({
+          role: "retro",
+          taskId: task.id,
+          inputTokens: 40,
+          outputTokens: 24,
+          costUsd: 0.0000416,
+        }),
+    );
     return mockRetroCopy({
       intention: task.intention,
       result: task.result,
@@ -237,7 +251,7 @@ export async function writeTaskRetro(input: {
   const { runWithUsageContext } = await import("./usage-context");
   const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
   const result = await runWithUsageContext(
-    { userId: input.userId, role: "main", taskId: task.id },
+    { userId: input.userId, role: "retro", taskId: task.id },
     () =>
       runWithUserModels(input.userId, "main", async () => {
         await assertSharedCreditForCurrentCall();
@@ -262,7 +276,7 @@ export async function writeTaskRetro(input: {
       }),
   );
   await recordGenerateTextUsage(result, {
-    role: "main",
+    role: "retro",
     model: getActiveGatewayModelId(),
     taskId: task.id,
   });
@@ -312,6 +326,77 @@ async function recordTaskRetroCreated(input: {
   if (existing) return { retro: asTaskRetro(existing), created: false };
   const inserted = await db.insertRetro(input);
   return { retro: asTaskRetro(inserted.row), created: inserted.created };
+}
+
+export function scheduleTaskRetro(input: {
+  userId: string;
+  taskId: string;
+  outcome?: TaskRetroOutcome;
+}): void {
+  scheduleBackground(async () => {
+    await ensureTaskRetro(input);
+  });
+}
+
+const RETRO_RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const RETRO_RECOVERY_LIMIT = 5;
+
+export async function recoverDroppedTaskRetros(): Promise<void> {
+  const { getDb } = await import("./db/client");
+  const { tasks, taskRetros } = await import("./db/schema");
+  const { and, eq, gte, inArray, isNotNull, isNull, or, sql } = await import(
+    "drizzle-orm"
+  );
+  const { taskRecoveryMaxAttempts } = await import("./task-recovery");
+  const db = await getDb();
+  const since = new Date(Date.now() - RETRO_RECOVERY_WINDOW_MS);
+  const maxAttempts = taskRecoveryMaxAttempts();
+  const rows = await db
+    .select({
+      userId: tasks.userId,
+      taskId: tasks.id,
+      status: tasks.status,
+      recoveryActive: tasks.recoveryActive,
+      recoveryAttempt: tasks.recoveryAttempt,
+    })
+    .from(tasks)
+    .leftJoin(
+      taskRetros,
+      sql`${taskRetros.userId} = ${tasks.userId} AND ${taskRetros.taskId} = ${tasks.id}`,
+    )
+    .where(
+      and(
+        isNull(taskRetros.id),
+        or(gte(tasks.updatedAt, since), gte(tasks.deletedAt, since)),
+        or(
+          inArray(tasks.status, ["done", "canceled"]),
+          isNotNull(tasks.deletedAt),
+          and(
+            eq(tasks.status, "failed"),
+            eq(tasks.recoveryActive, false),
+            gte(tasks.recoveryAttempt, maxAttempts),
+          ),
+          and(
+            eq(tasks.status, "needs_you"),
+            eq(tasks.recoveryActive, false),
+            gte(tasks.recoveryAttempt, maxAttempts),
+          ),
+        ),
+      ),
+    )
+    .orderBy(sql`${tasks.updatedAt} DESC`)
+    .limit(RETRO_RECOVERY_LIMIT);
+  for (const row of rows) {
+    const exhaustedNeedsYou =
+      row.status === "needs_you" &&
+      !row.recoveryActive &&
+      (row.recoveryAttempt ?? 0) >= maxAttempts;
+    await ensureTaskRetro({
+      userId: row.userId,
+      taskId: row.taskId,
+      ...(exhaustedNeedsYou ? { outcome: "failed" as const } : {}),
+    });
+  }
 }
 
 export async function ensureTaskRetro(input: {

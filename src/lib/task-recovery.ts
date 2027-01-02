@@ -412,8 +412,8 @@ export async function exhaustTaskRecovery(input: {
         ? `${task.intention} is blocked. Tap to fix.`
         : action.reason,
   });
-  const { ensureTaskRetro } = await import("./retros");
-  await ensureTaskRetro({
+  const { scheduleTaskRetro } = await import("./retros");
+  scheduleTaskRetro({
     userId: input.userId,
     taskId: task.id,
     outcome: "failed",

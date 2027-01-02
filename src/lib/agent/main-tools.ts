@@ -500,6 +500,8 @@ export function createMainTools(ctx: MainToolContext) {
             ),
             typedRequest: ctx.typedRequest,
           });
+          const { attributeCurrentTurnToTask } = await import("../task-cost-attribution");
+          await attributeCurrentTurnToTask(ctx.userId, task.id);
           await db.updateTask(task.id, {
             researchBrief: researched.brief,
             loopPhase: "align",

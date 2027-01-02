@@ -151,7 +151,7 @@ export async function completeTaskAndFanOut(
   userId: string,
   taskId: string,
   result?: string | null,
-  options?: { allowUnmergedPr?: boolean },
+  options?: { allowUnmergedPr?: boolean; skipRetro?: boolean },
 ) {
   const db = createScopedDb(userId);
   const current = await db.getTask(taskId);
@@ -184,8 +184,10 @@ export async function completeTaskAndFanOut(
   }
   const promoted = await promoteDependentTodos(userId, taskId);
   await startPromotedTasks(userId, promoted);
-  const { ensureTaskRetro } = await import("./retros");
-  await ensureTaskRetro({ userId, taskId });
+  if (!options?.skipRetro) {
+    const { scheduleTaskRetro } = await import("./retros");
+    scheduleTaskRetro({ userId, taskId });
+  }
   const finished = await db.getTask(taskId);
   if (finished?.projectId) {
     const { ingestTaskRetro } = await import("./agent/project-agent");

@@ -143,7 +143,10 @@ export async function handleGithubWebhookEvent(input: {
         ciState: "passing",
         prState: "merged",
       });
-      await completeTaskAndFanOut(match.userId, task.id, chat, { allowUnmergedPr: true });
+      await completeTaskAndFanOut(match.userId, task.id, chat, {
+        allowUnmergedPr: true,
+        skipRetro: true,
+      });
     } else {
       await db.updateTask(task.id, {
         status: "canceled",

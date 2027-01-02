@@ -6,6 +6,7 @@ import { getDb } from "./db/client";
 import { agentRunEvents, agentRuns } from "./db/schema";
 import { redactSecrets } from "./format-error";
 import { newId } from "./ids";
+import { getUsageContext, noteUnattributedRun } from "./usage-context";
 
 const MAX_TEXT = 8_000;
 const MAX_JSON = 16_000;
@@ -73,12 +74,13 @@ export async function startAgentRun(input: {
   const userId = input.userId.trim();
   if (!userId) return null;
   const id = newId();
+  const taskId = input.taskId?.trim() || getUsageContext()?.taskId?.trim() || null;
   try {
     const db = await getDb();
     await db.insert(agentRuns).values({
       id,
       userId,
-      taskId: input.taskId?.trim() || null,
+      taskId,
       role: input.role.trim() || "main",
       attempt: input.attempt ?? 0,
       model: input.model?.trim() || null,
@@ -86,6 +88,7 @@ export async function startAgentRun(input: {
       context: asPayload(input.context ?? null),
       startedAt: new Date(),
     });
+    if (!taskId) noteUnattributedRun(id);
     return id;
   } catch (error) {
     console.error("[busyboy] Work log start failed", error);

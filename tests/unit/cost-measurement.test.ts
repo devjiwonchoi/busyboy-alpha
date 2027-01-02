@@ -200,12 +200,31 @@ describe("cost measurement views", () => {
     expect(byRole.some((row) => row.role === "sandbox")).toBe(true);
   });
 
-  it("recreates the views when the database initializes twice", async () => {
+  it("keeps the views when the database initializes twice", async () => {
     const { bootstrapPglite } = await import("@/lib/db/client");
+    const { COST_MEASUREMENT_VIEW_SQL, SCHEMA_INIT_LOCK_TIMEOUT_SQL } =
+      await import("@/lib/db/ddl");
+    expect(SCHEMA_INIT_LOCK_TIMEOUT_SQL).toMatch(/lock_timeout/);
     const { PGlite } = await import("@electric-sql/pglite");
+    expect(COST_MEASUREMENT_VIEW_SQL.some((sql) => /DROP VIEW/i.test(sql))).toBe(
+      false,
+    );
+    expect(
+      COST_MEASUREMENT_VIEW_SQL.every((sql) =>
+        /CREATE OR REPLACE VIEW/i.test(sql),
+      ),
+    ).toBe(true);
     const pglite = new PGlite();
     await bootstrapPglite(pglite);
+    const first = await pglite.query<{ relname: string; oid: number }>(
+      `SELECT relname, oid
+       FROM pg_class
+       WHERE relkind = 'v'
+         AND relname LIKE 'busyboy_%'
+       ORDER BY relname`,
+    );
     await bootstrapPglite(pglite);
+    await Promise.all([bootstrapPglite(pglite), bootstrapPglite(pglite)]);
     const views = await pglite.query<{ table_name: string }>(
       `SELECT table_name
        FROM information_schema.views
@@ -224,6 +243,14 @@ describe("cost measurement views", () => {
       "busyboy_unattributed_spend",
       "busyboy_usage_calls",
     ]);
+    const second = await pglite.query<{ relname: string; oid: number }>(
+      `SELECT relname, oid
+       FROM pg_class
+       WHERE relkind = 'v'
+         AND relname LIKE 'busyboy_%'
+       ORDER BY relname`,
+    );
+    expect(second.rows).toEqual(first.rows);
     await pglite.close();
   });
 });

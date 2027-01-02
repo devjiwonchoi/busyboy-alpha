@@ -253,6 +253,8 @@ export async function reconcileAllWatchableTasks(now = Date.now()) {
       if (previous?.status === "needs_you" && task.status !== "needs_you") cleared += 1;
     }
   }
+  const { recoverDroppedTaskRetros } = await import("./retros");
+  await recoverDroppedTaskRetros();
   return { users: userIds.length, stalled, cleared };
 }
 

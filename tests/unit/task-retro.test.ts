@@ -10,6 +10,7 @@ import { exhaustTaskRecovery } from "@/lib/task-recovery";
 import { completeTaskAndFanOut } from "@/lib/task-updates";
 import { syncTasksForList } from "@/lib/tasks-list-sync";
 import { recordUsage } from "@/lib/usage";
+import { flushBackgroundWorkForTests } from "@/lib/schedule";
 import { hashTaskFields } from "@/lib/agent/task-approval";
 import {
   ensureTaskRetro,
@@ -122,11 +123,13 @@ describe("task retro", () => {
     });
     await seedCost(task.id);
     await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.outcome).toBe("completed");
     expect(retro?.rememberNext).toMatch(/cheaper/i);
     expect(retro?.rememberNext).toMatch(/0\.42/);
     await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    await flushBackgroundWorkForTests();
     expect(await db.listRetros()).toHaveLength(1);
   });
 
@@ -156,6 +159,7 @@ describe("task retro", () => {
     });
     await seedCost(task.id);
     await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.rememberNext).toMatch(/0\.42/);
     expect(`${retro?.wentWell} ${retro?.rememberNext}`).not.toMatch(/9\.99/);
@@ -181,6 +185,7 @@ describe("task retro", () => {
       loopError: `GITHUB_TOKEN=${githubToken} failed`,
     });
     await completeTaskAndFanOut("tester", task.id, `Used ${bearer} to finish.`);
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.wentWell).not.toContain(["tok", "live", "secret", "value"].join("_"));
     expect(retro?.rememberNext).not.toContain(githubToken);
@@ -226,6 +231,7 @@ describe("task retro", () => {
       },
     });
     expect((await db.getTask(task.id))?.status).toBe("done");
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("merged");
     await handleGithubWebhookEvent({
       event: "pull_request",
@@ -240,6 +246,7 @@ describe("task retro", () => {
         },
       },
     });
+    await flushBackgroundWorkForTests();
     expect(await db.listRetros()).toHaveLength(1);
   });
 
@@ -271,6 +278,7 @@ describe("task retro", () => {
       },
     });
     expect((await db.getTask(task.id))?.status).toBe("canceled");
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("closed");
   });
 
@@ -283,8 +291,10 @@ describe("task retro", () => {
       status: "in_progress",
     });
     await cancelTask("tester", task.id);
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("canceled");
     await cancelTask("tester", task.id);
+    await flushBackgroundWorkForTests();
     expect(await db.listRetros()).toHaveLength(1);
   });
 
@@ -309,6 +319,7 @@ describe("task retro", () => {
     });
     await syncTasksForList("tester");
     expect((await db.getTask(task.id))?.status).toBe("canceled");
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("closed");
   });
 
@@ -334,6 +345,7 @@ describe("task retro", () => {
     });
     await syncTasksForList("tester");
     expect((await db.getTask(task.id))?.status).toBe("done");
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("merged");
   });
 
@@ -347,6 +359,7 @@ describe("task retro", () => {
     });
     await deleteTask("tester", task.id);
     expect((await db.getTask(task.id))?.deletedAt).toBeTruthy();
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("canceled");
   });
 
@@ -387,6 +400,7 @@ describe("task retro", () => {
       taskId: task.id,
       error: "The same unmet end state repeated.",
     });
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.outcome).toBe("failed");
     expect(retro?.rememberNext).toMatch(/unmet|cheaper/i);
@@ -395,6 +409,7 @@ describe("task retro", () => {
       taskId: task.id,
       error: "The same unmet end state repeated.",
     });
+    await flushBackgroundWorkForTests();
     expect(await db.listRetros()).toHaveLength(1);
   });
 
@@ -407,8 +422,10 @@ describe("task retro", () => {
       status: "in_progress",
     });
     await updateTaskFields("tester", task.id, { status: "done" });
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
     await updateTaskFields("tester", task.id, { status: "done" });
+    await flushBackgroundWorkForTests();
     expect(await db.listRetros()).toHaveLength(1);
   });
 
@@ -421,6 +438,7 @@ describe("task retro", () => {
       status: "in_progress",
     });
     await updateTaskFields("tester", task.id, { status: "canceled" });
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("canceled");
     expect(await db.listRetros()).toHaveLength(1);
   });
@@ -452,6 +470,7 @@ describe("task retro", () => {
         },
       },
     });
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("closed");
     expect(await db.listRetros()).toHaveLength(1);
   });
@@ -465,9 +484,11 @@ describe("task retro", () => {
       status: "in_progress",
     });
     await completeTaskAndFanOut("tester", task.id, "The packing list is written.");
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
     await deleteTask("tester", task.id);
     expect((await db.getTask(task.id))?.deletedAt).toBeTruthy();
+    await flushBackgroundWorkForTests();
     expect(await db.listRetros()).toHaveLength(1);
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
   });
@@ -513,6 +534,7 @@ describe("task retro", () => {
       status: "needs_you",
     });
     await skipActionCard("tester", { taskId: task.id });
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.outcome).toBe("canceled");
     const memories = [
@@ -554,6 +576,7 @@ describe("task retro", () => {
       tainted: true,
     });
     await completeTaskAndFanOut("tester", task.id, "The note is summarized.");
+    await flushBackgroundWorkForTests();
     expect((await db.getRetroByTaskId(task.id))?.outcome).toBe("completed");
     const memories = await db.listMemories("global");
     expect(memories.some((row) => row.content.includes("The note is summarized."))).toBe(
@@ -604,6 +627,7 @@ describe("task retro", () => {
       },
     });
     await cancelTask("tester", task.id);
+    await flushBackgroundWorkForTests();
     const retro = await db.getRetroByTaskId(task.id);
     expect(retro?.outcome).toBe("canceled");
     expect((await db.getTask(task.id))?.researchBrief?.practices[0]).toBe(

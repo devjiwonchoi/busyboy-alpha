@@ -779,7 +779,7 @@ export const connectorActions = pgTable(
   ],
 );
 
-export type UsageRole = "main" | "worker" | "sandbox";
+export type UsageRole = "main" | "worker" | "sandbox" | "retro";
 
 export type { TaskPriority, TaskStatus } from "../task-model";
 

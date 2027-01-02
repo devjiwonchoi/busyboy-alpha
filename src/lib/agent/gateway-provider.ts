@@ -111,7 +111,7 @@ export function wrapGatewayStreamResult(
   attribution?: {
     userId: string;
     taskId: string | null;
-    role: "main" | "worker" | "sandbox";
+    role: "main" | "worker" | "sandbox" | "retro";
   } | null,
   reservationId?: string | null,
 ): unknown {

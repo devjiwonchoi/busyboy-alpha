@@ -1112,17 +1112,11 @@ export const AGENT_WORK_LOG_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS agent_run_events_run_seq_idx ON agent_run_events(run_id, seq)`,
 ] as const;
 
+export const SCHEMA_INIT_LOCK_TIMEOUT_SQL = `SET LOCAL lock_timeout = '30s'`;
+export const SCHEMA_INIT_LOCK_SQL = `SELECT pg_advisory_xact_lock(872314001)`;
+
 export const COST_MEASUREMENT_VIEW_SQL = [
-  `DROP VIEW IF EXISTS busyboy_cost_summary`,
-  `DROP VIEW IF EXISTS busyboy_cost_by_model`,
-  `DROP VIEW IF EXISTS busyboy_cost_by_role`,
-  `DROP VIEW IF EXISTS busyboy_session_cost`,
-  `DROP VIEW IF EXISTS busyboy_unattributed_spend`,
-  `DROP VIEW IF EXISTS busyboy_usage_calls`,
-  `DROP VIEW IF EXISTS busyboy_task_cost`,
-  `DROP VIEW IF EXISTS busyboy_agent_run_events`,
-  `DROP VIEW IF EXISTS busyboy_agent_runs`,
-  `CREATE VIEW busyboy_usage_calls AS
+  `CREATE OR REPLACE VIEW busyboy_usage_calls AS
 SELECT
   u.id,
   u.user_id,
@@ -1141,7 +1135,7 @@ SELECT
   u.credit_source,
   u.created_at
 FROM usage_logs u`,
-  `CREATE VIEW busyboy_task_cost AS
+  `CREATE OR REPLACE VIEW busyboy_task_cost AS
 SELECT
   t.user_id,
   t.id AS task_id,
@@ -1225,7 +1219,7 @@ LEFT JOIN (
 ) u
   ON u.user_id = t.user_id
  AND u.task_id = t.id`,
-  `CREATE VIEW busyboy_unattributed_spend AS
+  `CREATE OR REPLACE VIEW busyboy_unattributed_spend AS
 SELECT
   user_id,
   role,
@@ -1238,7 +1232,7 @@ SELECT
 FROM usage_logs
 WHERE task_id IS NULL
 GROUP BY user_id, role, model`,
-  `CREATE VIEW busyboy_session_cost AS
+  `CREATE OR REPLACE VIEW busyboy_session_cost AS
 WITH step_windows AS (
   SELECT
     user_id,
@@ -1332,7 +1326,7 @@ SELECT
   0::bigint AS calls,
   r.model AS models
 FROM agent_runs r`,
-  `CREATE VIEW busyboy_cost_by_model AS
+  `CREATE OR REPLACE VIEW busyboy_cost_by_model AS
 SELECT
   user_id,
   model,
@@ -1343,7 +1337,7 @@ SELECT
   sum(cost_usd)::double precision AS cost_usd
 FROM usage_logs
 GROUP BY user_id, model`,
-  `CREATE VIEW busyboy_cost_by_role AS
+  `CREATE OR REPLACE VIEW busyboy_cost_by_role AS
 SELECT
   user_id,
   role,
@@ -1354,7 +1348,7 @@ SELECT
   sum(cost_usd)::double precision AS cost_usd
 FROM usage_logs
 GROUP BY user_id, role`,
-  `CREATE VIEW busyboy_cost_summary AS
+  `CREATE OR REPLACE VIEW busyboy_cost_summary AS
 SELECT
   t.user_id,
   count(*)::bigint AS tasks,
@@ -1382,7 +1376,7 @@ SELECT
   END AS completion_rate
 FROM busyboy_task_cost t
 GROUP BY t.user_id`,
-  `CREATE VIEW busyboy_agent_runs AS
+  `CREATE OR REPLACE VIEW busyboy_agent_runs AS
 SELECT
   id,
   user_id,
@@ -1398,7 +1392,7 @@ SELECT
   finished_at,
   EXTRACT(EPOCH FROM (coalesce(finished_at, now()) - started_at))::double precision AS duration_seconds
 FROM agent_runs`,
-  `CREATE VIEW busyboy_agent_run_events AS
+  `CREATE OR REPLACE VIEW busyboy_agent_run_events AS
 SELECT
   id,
   run_id,
