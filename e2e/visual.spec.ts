@@ -70,8 +70,11 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "memory") {
     await expect(page.getByTestId("memory-screen")).toBeVisible();
     await expect(page.getByTestId("memory-loading")).toHaveCount(0);
-    await expect(page.getByText("Use pnpm. The lockfile is pnpm-lock.yaml.")).toBeVisible();
+    await expect(page.getByTestId("memory-row").first()).toContainText(
+      "Use pnpm. The lockfile is pnpm-lock.yaml.",
+    );
     await expect(page.getByText("Write pull request descriptions in English.")).toBeVisible();
+    await expect(page.getByText("Fix sign-in redirect")).toBeVisible();
     return;
   }
   if (screen.ready === "password") {

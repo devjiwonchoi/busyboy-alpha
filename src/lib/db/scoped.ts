@@ -1457,6 +1457,7 @@ export function createScopedDb(userId: string) {
       writer?: MemoryWriter;
       content: string;
       expiresAt?: Date | null;
+      createdAt?: Date;
     }) {
       const db = await getDb();
       const row = {
@@ -1470,7 +1471,7 @@ export function createScopedDb(userId: string) {
         writer: input.writer ?? (input.scope === "global" ? "main" : input.scope === "temp" ? "worker" : "project"),
         content: input.content,
         expiresAt: input.expiresAt ?? null,
-        createdAt: new Date(),
+        createdAt: input.createdAt ?? new Date(),
       };
       await db.insert(memories).values(row);
       return row;
@@ -1568,7 +1569,7 @@ export function createScopedDb(userId: string) {
         .select()
         .from(memories)
         .where(and(...filters))
-        .orderBy(asc(memories.createdAt));
+        .orderBy(asc(memories.createdAt), asc(memories.id));
     },
 
     async countProjectMemories() {

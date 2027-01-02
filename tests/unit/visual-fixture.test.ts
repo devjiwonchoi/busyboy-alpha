@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import "../helpers";
+import { GET as getMemories } from "@/app/api/memories/route";
 import { GET as getMessages } from "@/app/api/messages/route";
 import { GET as getTasks } from "@/app/api/tasks/route";
 import { POST as seedVisualFixture } from "@/app/api/tasks/test-visual-fixture/route";
@@ -94,5 +95,21 @@ describe("visual fixture seed", () => {
       { label: "Edit plan", value: "edit" },
       { label: "Show research", value: "research" },
     ]);
+
+    const memoriesResponse = await getMemories(
+      authedRequest("http://busyboy.test/api/memories", {
+        userId: "visual-fixture-user",
+      }),
+    );
+    const memoriesBody = (await memoriesResponse.json()) as {
+      memories: Array<{ content: string; owner: string; layer: string }>;
+    };
+    expect(memoriesBody.memories.map((row) => row.content)).toEqual([
+      "Use pnpm. The lockfile is pnpm-lock.yaml.",
+      "Write pull request descriptions in English.",
+    ]);
+    expect(memoriesBody.memories[0]?.owner).toBe("busyboy-alpha");
+    expect(memoriesBody.memories[1]?.layer).toBe("global");
   });
 });
+
