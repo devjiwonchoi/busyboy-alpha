@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FormError } from "@/components/form-error";
 import type { RetroView } from "@/components/memories-view";
+import { findingMeta } from "@/lib/memory-label";
 import { PageHeader } from "@/ui/shell";
 import { ScrollArea } from "@/ui/scroll-area";
 
@@ -20,16 +21,6 @@ export type MemoryRow = {
   sharedWith?: string;
   createdAt?: string | Date | null;
 };
-
-function findingMeta(
-  memory: MemoryRow,
-  projects: Array<{ id: string; name: string }>,
-) {
-  if (memory.layer === "global") return "Everyone";
-  const project = projects.find((item) => item.id === memory.projectId);
-  if (project) return `Project · ${project.name}`;
-  return memory.owner ? `Project · ${memory.owner}` : "Project";
-}
 
 export function MemoryView({
   memories,
