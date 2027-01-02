@@ -188,6 +188,9 @@ export function ChatApp({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messagesReady, setMessagesReady] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [oldestSeq, setOldestSeq] = useState(0);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [needsYouItems, setNeedsYouItems] = useState<NeedsYouItem[]>([]);
@@ -474,6 +477,8 @@ export function ChatApp({
       const data = (await messageRes.json()) as {
         messages: ChatMessage[];
         latestSeq?: number;
+        hasMore?: boolean;
+        oldestSeq?: number;
       };
       setMessages((current) => mergeLoadedMessages(data.messages, current));
       setDecidedMessages((current) => {
@@ -492,6 +497,8 @@ export function ChatApp({
       );
       if (afterSeq <= 0) {
         setMessagesError(null);
+        setHistoryHasMore(data.hasMore === true);
+        setOldestSeq(data.oldestSeq ?? data.messages[0]?.seq ?? 0);
       }
       setMessagesReady(true);
     } catch (error) {
@@ -542,6 +549,8 @@ export function ChatApp({
         const data = (await messageRes.json()) as {
           messages: ChatMessage[];
           latestSeq?: number;
+          hasMore?: boolean;
+          oldestSeq?: number;
         };
         if (cancelled) return;
         setMessages((current) => mergeLoadedMessages(data.messages, current));
@@ -553,6 +562,8 @@ export function ChatApp({
           lastSeq.current,
           sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),
         );
+        setHistoryHasMore(data.hasMore === true);
+        setOldestSeq(data.oldestSeq ?? data.messages[0]?.seq ?? 0);
         setMessagesError(null);
         setMessagesReady(true);
       } catch (error) {
@@ -569,6 +580,39 @@ export function ChatApp({
       cancelled = true;
     };
   }, [adoptLatestSeq, headers, refreshTasks]);
+
+  const loadEarlierMessages = useCallback(async () => {
+    if (loadingEarlier || !historyHasMore || oldestSeq <= 0) return;
+    setLoadingEarlier(true);
+    const stream = streamRef.current;
+    const previousHeight = stream?.scrollHeight ?? 0;
+    const previousTop = stream?.scrollTop ?? 0;
+    try {
+      const response = await clientFetch(`/api/messages?beforeSeq=${oldestSeq}`, {
+        headers,
+        timeoutMs: CLIENT_GET_TIMEOUT_MS,
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as {
+        messages: ChatMessage[];
+        hasMore?: boolean;
+        oldestSeq?: number;
+      };
+      setMessages((current) => mergeLoadedMessages(data.messages, current));
+      setDecidedMessages((current) => ({
+        ...current,
+        ...decidedFromMessages(data.messages),
+      }));
+      setHistoryHasMore(data.hasMore === true);
+      setOldestSeq(data.oldestSeq ?? data.messages[0]?.seq ?? oldestSeq);
+      requestAnimationFrame(() => {
+        if (!stream) return;
+        stream.scrollTop = stream.scrollHeight - previousHeight + previousTop;
+      });
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }, [headers, historyHasMore, loadingEarlier, oldestSeq, setDecidedMessages, setMessages]);
 
   useEffect(() => {
     if (!messagesError) return;
@@ -712,7 +756,7 @@ export function ChatApp({
       window.clearInterval(openTurnPoll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers, messages.length, messagesReady, refreshMessages, refreshTasks]);
+  }, [adoptLatestSeq, headers, messages.length, messagesReady, refreshMessages, refreshTasks]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;
@@ -1880,6 +1924,19 @@ export function ChatApp({
                 >
                   Send a message to start.
                 </p>
+              ) : null}
+              {messagesReady && historyHasMore ? (
+                <button
+                  type="button"
+                  data-testid="chat-history-earlier"
+                  className="min-h-tap self-center rounded-ui-lg border border-border px-3 text-ui-body font-ui-strong"
+                  disabled={loadingEarlier}
+                  onClick={() => {
+                    void loadEarlierMessages();
+                  }}
+                >
+                  {loadingEarlier ? "Loading earlier messages" : "Load earlier messages"}
+                </button>
               ) : null}
               {messages.map((message) => {
                 if (isReplyProgressMessage(message)) return null;

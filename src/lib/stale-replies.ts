@@ -34,6 +34,7 @@ export async function resolveStalePendingReplies(
   const db = createScopedDb(userId);
   const rows = existingRows ?? (await db.listMainMessages());
   const timeout = staleReplyMs();
+  let inserted = false;
 
   for (const userMessage of rows) {
     if (!isUserChatMessage(userMessage)) continue;
@@ -62,7 +63,9 @@ export async function resolveStalePendingReplies(
         recovery: "resend",
       }),
     });
+    inserted = true;
   }
 
+  if (existingRows && !inserted) return existingRows;
   return db.listMainMessages();
 }
