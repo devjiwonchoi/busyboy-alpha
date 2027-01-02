@@ -84,9 +84,9 @@ describe("gatewayModel", () => {
     process.env.BUSYBOY_MODEL = originalModel;
   });
 
-  it("defaults to openai/gpt-6.2-sol", () => {
+  it("defaults to vercel/auto", () => {
     delete process.env.BUSYBOY_MODEL;
-    expect(gatewayModel()).toBe("openai/gpt-6.2-sol");
+    expect(gatewayModel()).toBe("vercel/auto");
   });
 
   it("honors BUSYBOY_MODEL when set", () => {
@@ -106,9 +106,9 @@ describe("sharedCreditModel", () => {
     process.env.BUSYBOY_SHARED_MODEL = originalModel;
   });
 
-  it("defaults to openai/gpt-5", () => {
+  it("defaults to vercel/auto", () => {
     delete process.env.BUSYBOY_SHARED_MODEL;
-    expect(sharedCreditModel()).toBe("openai/gpt-5");
+    expect(sharedCreditModel()).toBe("vercel/auto");
   });
 
   it("honors BUSYBOY_SHARED_MODEL when set", () => {

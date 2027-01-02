@@ -556,6 +556,14 @@ export const USER_SETTINGS_SHARED_CREDIT_CAP_SQL =
 export const USAGE_LOGS_CREDIT_SOURCE_SQL =
   `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS credit_source text NOT NULL DEFAULT 'shared'`;
 
+export const USAGE_AND_DIFFICULTY_MIGRATION_SQL = [
+  `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS requested_model text`,
+  `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS generation_id text`,
+  `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS auto_tier text`,
+  `ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS routing jsonb`,
+  `ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS difficulty_models jsonb`,
+] as const;
+
 export const ATTACHMENTS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS attachments (
   id text PRIMARY KEY,

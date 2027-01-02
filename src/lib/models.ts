@@ -42,6 +42,7 @@ const cacheState = globalThis as unknown as {
 };
 
 export const FALLBACK_CHAT_MODELS: CatalogModel[] = [
+  { id: "vercel/auto", name: "Auto", ownedBy: "vercel" },
   { id: "openai/gpt-6.2-sol", name: "GPT-6.2 Sol", ownedBy: "openai" },
   { id: "openai/gpt-5", name: "GPT-5", ownedBy: "openai" },
   { id: "openai/gpt-5.4", name: "GPT-5.4", ownedBy: "openai" },

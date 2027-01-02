@@ -95,6 +95,11 @@ describe("production schema upgrade", () => {
     expect(added.has("user_settings.timezone")).toBe(true);
     expect(added.has("user_settings.shared_credit_cap_usd")).toBe(true);
     expect(added.has("usage_logs.credit_source")).toBe(true);
+    expect(added.has("usage_logs.requested_model")).toBe(true);
+    expect(added.has("usage_logs.generation_id")).toBe(true);
+    expect(added.has("usage_logs.auto_tier")).toBe(true);
+    expect(added.has("usage_logs.routing")).toBe(true);
+    expect(added.has("user_settings.difficulty_models")).toBe(true);
     expect(added.has("notify_events.project_plan_id")).toBe(true);
     expect(SCHEMA_SQL).not.toMatch(/push_subscriptions_endpoint_idx/);
     expect(SCHEMA_SQL).not.toMatch(/reminder_minutes/);

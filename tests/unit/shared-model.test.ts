@@ -51,17 +51,17 @@ describe("shared-credit model resolution", () => {
 
   it("uses the shared default for env, oidc, and default sources", async () => {
     expect(resolveGatewayAuth().source).toBe("default");
-    expect(defaultModelForCurrentAuth()).toBe("openai/gpt-5");
-    expect(resolveGatewayModelId()).toBe("openai/gpt-5");
+    expect(defaultModelForCurrentAuth()).toBe("vercel/auto");
+    expect(resolveGatewayModelId()).toBe("vercel/auto");
 
     process.env.AI_GATEWAY_API_KEY = "env-gateway-key";
     expect(resolveGatewayAuth().source).toBe("env");
-    expect(resolveGatewayModelId()).toBe("openai/gpt-5");
+    expect(resolveGatewayModelId()).toBe("vercel/auto");
 
     delete process.env.AI_GATEWAY_API_KEY;
     await runWithCapturedGatewayAuth("oidc-token", async () => {
       expect(resolveGatewayAuth().source).toBe("oidc");
-      expect(resolveGatewayModelId()).toBe("openai/gpt-5");
+      expect(resolveGatewayModelId()).toBe("vercel/auto");
     });
   });
 
@@ -72,7 +72,7 @@ describe("shared-credit model resolution", () => {
       return resolveGatewayModelId();
     });
     expect(resolved).toBe(gatewayModel());
-    expect(resolved).toBe("openai/gpt-6.2-sol");
+    expect(resolved).toBe("vercel/auto");
   });
 
   it("uses a shared-credit user's explicit Settings pick until it is restricted", async () => {
@@ -96,7 +96,7 @@ describe("shared-credit model resolution", () => {
     expect(
       shouldFallbackRestrictedSharedModel(error, "openai/gpt-6.2-sol", true),
     ).toBe(true);
-    expect(shouldFallbackRestrictedSharedModel(error, "openai/gpt-5", true)).toBe(
+    expect(shouldFallbackRestrictedSharedModel(error, "vercel/auto", true)).toBe(
       false,
     );
     expect(
@@ -106,7 +106,7 @@ describe("shared-credit model resolution", () => {
     const notice = restrictedModelFallbackNotice(error, "openai/gpt-6.2-sol");
     const text = sharedModelFallbackNoticeText(notice);
     expect(text).toContain("included credit");
-    expect(text).toContain("openai/gpt-5");
+    expect(text).toContain("vercel/auto");
     expect(text).toContain("RestrictedModelsError");
     expect(text).toContain("Free tier users do not have access to this model");
     expect(text).not.toMatch(/^\s*\{/);

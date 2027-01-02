@@ -45,12 +45,14 @@ export function agentProviderName(): "mock" | "gateway" {
   return "mock";
 }
 
+export const DEFAULT_TEXT_MODEL = "vercel/auto";
+
 export function gatewayModel(): string {
-  return process.env.BUSYBOY_MODEL ?? "openai/gpt-6.2-sol";
+  return process.env.BUSYBOY_MODEL?.trim() || DEFAULT_TEXT_MODEL;
 }
 
 export function sharedCreditModel(): string {
-  return process.env.BUSYBOY_SHARED_MODEL?.trim() || "openai/gpt-5";
+  return process.env.BUSYBOY_SHARED_MODEL?.trim() || DEFAULT_TEXT_MODEL;
 }
 
 function parseClampedInt(
