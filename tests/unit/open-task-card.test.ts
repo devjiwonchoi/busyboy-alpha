@@ -99,4 +99,38 @@ describe("one open action card per task", () => {
       ),
     ).toHaveLength(1);
   });
+
+  it("keeps one open card when two asks land together", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Write the GitHub App docs",
+      endState: "The README explains the GitHub App.",
+      steps: ["Draft the section"],
+      status: "needs_you",
+    });
+    await Promise.all([
+      db.insertMessage({
+        role: "assistant",
+        kind: "confirmation",
+        content: "Should I narrow this task?",
+        taskId: task.id,
+        payload: { status: "needs_you", recoveryExhausted: true },
+      }),
+      db.insertMessage({
+        role: "assistant",
+        kind: "confirmation",
+        content: "Should I keep going with a smaller goal?",
+        taskId: task.id,
+        payload: { status: "needs_you", recoveryExhausted: true },
+      }),
+    ]);
+    const open = (await db.listMessages()).filter((row) =>
+      isOpenTaskActionCard({
+        kind: row.kind,
+        taskId: row.taskId,
+        payload: row.payload,
+      }),
+    );
+    expect(open).toHaveLength(1);
+  });
 });

@@ -88,12 +88,25 @@ function hydrateTask<
 }
 
 function isUniqueOpenTaskCardError(error: unknown): boolean {
-  const code =
-    error && typeof error === "object" && "code" in error
-      ? String((error as { code?: unknown }).code ?? "")
-      : "";
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const record = current as { code?: unknown; constraint?: unknown; message?: unknown; cause?: unknown };
+    const code = String(record.code ?? "");
+    const constraint = String(record.constraint ?? "");
+    const message = typeof record.message === "string" ? record.message : "";
+    if (
+      code === "23505" ||
+      constraint === "messages_one_open_task_card_idx" ||
+      /messages_one_open_task_card_idx/.test(message)
+    ) {
+      return true;
+    }
+    current = record.cause;
+  }
   const message = error instanceof Error ? error.message : String(error);
-  return code === "23505" || /messages_one_open_task_card_idx/.test(message);
+  return /messages_one_open_task_card_idx|duplicate key value/.test(message);
 }
 
 async function supersedeOpenTaskCards(
@@ -101,31 +114,16 @@ async function supersedeOpenTaskCards(
   userId: string,
   taskId: string,
 ) {
-  const rows = await db
-    .select()
-    .from(messages)
-    .where(
-      and(
-        eq(messages.userId, userId),
-        eq(messages.taskId, taskId),
-        eq(messages.kind, "confirmation"),
-      ),
-    );
-  for (const row of rows) {
-    if (
-      !isOpenTaskActionCard({
-        kind: row.kind,
-        taskId: row.taskId,
-        payload: row.payload,
-      })
-    ) {
-      continue;
-    }
-    await db
-      .update(messages)
-      .set({ payload: { ...(row.payload ?? {}), superseded: true } })
-      .where(and(eq(messages.userId, userId), eq(messages.id, row.id)));
-  }
+  await db.execute(sql`
+    UPDATE messages
+    SET payload = COALESCE(payload, '{}'::jsonb) || '{"superseded": true}'::jsonb
+    WHERE user_id = ${userId}
+      AND task_id = ${taskId}
+      AND kind = 'confirmation'
+      AND (payload->>'decision' IS NULL OR payload->>'decision' = '')
+      AND COALESCE(payload->>'superseded', 'false') <> 'true'
+      AND COALESCE(payload->>'skipped', 'false') <> 'true'
+  `);
 }
 
 export async function nextSeq(): Promise<number> {
