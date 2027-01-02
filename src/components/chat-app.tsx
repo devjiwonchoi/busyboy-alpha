@@ -18,7 +18,11 @@ import { CapabilitiesView } from "@/components/capabilities-view";
 import { ChangePasswordView } from "@/components/change-password-view";
 import { SettingsView } from "@/components/settings-view";
 import { TaskDetail, type TaskDetailModel } from "@/components/task-detail";
-import type { TaskContractSource } from "@/lib/task-contract-view";
+import {
+  taskContractChecks,
+  taskContractSteps,
+  type TaskContractSource,
+} from "@/lib/task-contract-view";
 import { CheckEvidence } from "@/components/check-evidence";
 import { StepSessionScreen } from "@/components/step-session-view";
 import { BottomNav } from "@/components/bottom-nav";
@@ -31,7 +35,7 @@ import {
   resolveCardOptions,
   type CardOption,
 } from "@/lib/card-options";
-import { Icon } from "@/components/icons/icon";
+import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import { SkipUndoToast } from "@/components/skip-undo-toast";
 import { ReplyChip } from "@/components/reply-quote-block";
 import { StatusLine } from "@/components/status-line";
@@ -3094,11 +3098,8 @@ function PlanCardBody({
   contract: TaskContractSource;
   href?: string;
 }) {
-  const endState = (contract.endState ?? "")
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const steps = (contract.steps ?? []).filter((step) => step.trim());
+  const checks = taskContractChecks(contract);
+  const steps = taskContractSteps(contract);
   const heading = (
     <div className="card-head">
       <h2 className="t-section grow">{title}</h2>
@@ -3123,10 +3124,15 @@ function PlanCardBody({
         <div className="card-block">
           <h3 className="card-label">End state</h3>
           <ul data-testid="task-contract-end-state" className="check-list">
-            {endState.map((item) => (
-              <li key={item} className="check-item">
-                <Icon name="circle" size={20} className="muted" />
-                <span className="t-body">{item}</span>
+            {checks.map((check) => (
+              <li
+                key={check.id}
+                className="check-item"
+                data-end-state={check.status === "pass" ? "complete" : "pending"}
+                data-check-status={check.status}
+              >
+                <StatusIcon kind={planCheckIcon(check.status, check.checker)} />
+                <span className="t-body">{check.criterion}</span>
               </li>
             ))}
           </ul>
@@ -3134,10 +3140,14 @@ function PlanCardBody({
         <div className="card-block">
           <h3 className="card-label">Steps</h3>
           <ul data-testid="task-steps" className="check-list">
-            {steps.map((item) => (
-              <li key={item} className="check-item">
-                <Icon name="circle" size={20} className="muted" />
-                <span className="t-body">{item}</span>
+            {steps.map((step) => (
+              <li
+                key={step.id}
+                className="check-item"
+                data-step-state={planStepState(step.status)}
+              >
+                <StatusIcon kind={planStepIcon(step.status)} />
+                <span className="t-body">{step.title}</span>
               </li>
             ))}
           </ul>
@@ -3145,6 +3155,27 @@ function PlanCardBody({
       </div>
     </>
   );
+}
+
+function planStepIcon(status: string): StatusIconKind {
+  if (status === "done") return "done";
+  if (status === "failed") return "failed";
+  if (status === "stalled") return "stalled";
+  if (status === "running") return "running";
+  return "pending";
+}
+
+function planCheckIcon(status: string, checker: string): StatusIconKind {
+  if (status === "pass") return "done";
+  if (status === "fail") return "failed";
+  if (checker === "human") return "human";
+  return "pending";
+}
+
+function planStepState(status: string): string {
+  if (status === "done") return "complete";
+  if (status === "running") return "running";
+  return "pending";
 }
 
 function taskIntention(message: ChatMessage, tasks: TaskRow[]): string {
