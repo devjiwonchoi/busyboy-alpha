@@ -382,6 +382,8 @@ test.describe("Tasks list v8", () => {
     await page.goto("/tasks");
     await expect(page.getByTestId("project-group")).toHaveCount(0);
     await expect(page.getByTestId("tasks-filter")).toBeVisible();
+    await expect(page.getByTestId("tasks-loading")).toHaveCount(0);
+    await expect(page.getByTestId("tasks-list")).toBeVisible();
     const projectLabel = page.getByTestId("task-project-name").filter({ hasText: name }).first();
     if (!(await projectLabel.isVisible())) {
       if ((await page.getByTestId("queued-toggle").count()) > 0) {
