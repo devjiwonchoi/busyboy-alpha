@@ -336,24 +336,19 @@ test.describe("Tasks list v8", () => {
     await page.goto("/tasks?view=all");
     await expect(page.getByTestId("queued-toggle")).toHaveText(/Queued \d+/);
     await expect(
-      page.getByTestId("queued-toggle").locator('[data-icon="caret-right"]'),
+      page.getByTestId("queued-toggle").locator('[data-icon="circle"]'),
     ).toBeVisible();
     await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+/);
     await expect(
-      page.getByTestId("closed-toggle").locator('[data-icon="caret-right"]'),
+      page.getByTestId("closed-toggle").locator('[data-icon="check-circle"]'),
     ).toBeVisible();
     await expect(page.getByTestId("queued-heading")).toHaveCSS("font-weight", "600");
-    await expect(
-      page.getByTestId("task-row").filter({ hasText: queuedTask!.shortTitle! }),
-    ).toHaveCount(0);
-    await page.getByTestId("queued-toggle").click();
     const queuedRow = page
       .getByTestId("queued-tasks-list")
       .getByTestId("task-row")
       .filter({ hasText: queuedTask!.shortTitle! });
     await expect(queuedRow).toBeVisible();
     await expect(queuedRow).toHaveAttribute("href", `/tasks/${queuedTask!.refNumber}`);
-    await page.getByTestId("closed-toggle").click();
     await expect(
       page
         .getByTestId("done-tasks-list")
@@ -387,10 +382,10 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("tasks-list")).toBeVisible();
     const projectLabel = page.getByTestId("task-project-name").filter({ hasText: name }).first();
     if (!(await projectLabel.isVisible())) {
-      if ((await page.getByTestId("queued-toggle").count()) > 0) {
+      if ((await page.getByTestId("queued-tasks-list").count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
         await page.getByTestId("queued-toggle").click();
       }
-      if ((await page.getByTestId("closed-toggle").count()) > 0) {
+      if ((await page.getByTestId("done-tasks-list").count()) === 0 && (await page.getByTestId("closed-toggle").count()) > 0) {
         await page.getByTestId("closed-toggle").click();
       }
     }
@@ -410,7 +405,6 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("needs-you-section")).toHaveCount(0);
     await expect(page.getByTestId("in-progress-section")).toHaveCount(0);
     if ((await page.getByTestId("queued-toggle").count()) > 0) {
-      await page.getByTestId("queued-toggle").click();
       await expect(
         page.getByTestId("queued-tasks-list").getByTestId("task-project-name").filter({ hasText: name }).first(),
       ).toBeVisible();

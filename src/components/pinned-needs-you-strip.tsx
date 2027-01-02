@@ -97,12 +97,10 @@ export function PinnedNeedsYouStrip({
             style={{ minHeight: 44 }}
             onClick={() => onSheetOpenChange(true)}
           >
-            <span className="flex items-center -space-x-1">
-              {items.slice(0, 3).map((item) => (
-                <ToneIcon key={item.messageId} tone={item.tone} />
-              ))}
+            <ToneIcon tone="needs" />
+            <span className="min-w-0 flex-1 truncate">
+              {items.length === 1 ? "1 task needs you" : `${items.length} tasks need you`}
             </span>
-            <span className="min-w-0 flex-1 truncate">{items.length} need you</span>
             <span aria-hidden="true" className="text-muted-foreground">
               <Icon name="caret-right" size={24} />
             </span>

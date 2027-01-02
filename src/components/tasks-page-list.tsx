@@ -183,7 +183,7 @@ function CollapseGroup({
   onCancel: (taskId: string) => void;
   onDelete: (taskId: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   if (count === 0) return null;
   return (
     <div className="mt-4">
@@ -195,6 +195,7 @@ function CollapseGroup({
         onClick={() => setOpen((current) => !current)}
       >
         <span data-testid={headingTestId} className="inline-flex items-center gap-ui-1">
+          <StatusIcon kind={section === "done" ? "done" : "pending"} size={16} />
           {label} {count}
           <Icon name="caret-right" size={16} />
         </span>
@@ -463,7 +464,7 @@ export function TasksPageList({
                     testId="in-progress-heading"
                     icon={<StatusIcon kind="running" size={16} />}
                   >
-                    In progress
+                    Running
                   </SectionHeader>
                   {stalled.length > 0 ? (
                     <ul data-testid="stalled-list" className="mb-3 flex flex-col">
@@ -550,7 +551,7 @@ export function TasksPageList({
                 listTestId="canceled-tasks-list"
                 headingTestId="canceled-heading"
                 tasks={canceled}
-                section="done"
+                section="queued"
                 projectName={(task) => projectName(task.projectId)}
                 onCancel={(taskId) => void cancelTask(taskId)}
                 onDelete={setPendingDeleteId}

@@ -2062,7 +2062,7 @@ export function ChatApp({
           />
         ) : null}
 
-        {view !== "chat" ? (
+        {view !== "chat" && view !== "tasks" && view !== "settings" && view !== "detail" ? (
           <PendingDecisionBanner
             count={pendingCount}
             onView={jumpToPendingDecision}

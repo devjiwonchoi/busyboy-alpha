@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@ui-sdk/react/button";
+import { Icon } from "@/components/icons";
 import {
   DECISION_CARD_CLASS,
   PRIMARY_ACTION_CLASS,
@@ -125,14 +126,15 @@ export function DecisionCard({
               </Button>
             );
           })}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
             {onReply ? (
               <button
                 type="button"
                 data-testid="decision-reply"
-                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-foreground"
+                className="inline-flex min-h-tap min-w-tap items-center gap-1 rounded-ui-lg text-ui-meta text-muted-foreground"
                 onClick={onReply}
               >
+                <Icon name="arrow-bend-up-left" size={16} />
                 Reply
               </button>
             ) : null}
@@ -140,7 +142,7 @@ export function DecisionCard({
               <button
                 type="button"
                 data-testid="decision-skip"
-                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-muted-foreground"
+                className="ml-auto inline-flex min-h-tap min-w-tap items-center justify-end rounded-ui-lg text-ui-meta text-muted-foreground"
                 onClick={onSkip}
               >
                 Skip

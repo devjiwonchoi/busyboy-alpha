@@ -109,7 +109,7 @@ describe("layout primitives", () => {
 describe("app icons", () => {
   it("renders the original in-app icon components", () => {
     expect(icons).toContain("export function ChatIcon");
-    expect(icons).toContain('name="chat-filled"');
+    expect(icons).toContain('name="chat-circle"');
     expect(icons).toContain('name="gear-six"');
     expect(icons).toContain('name="caret-left"');
     expect(icons).toContain("export type { IconSize }");

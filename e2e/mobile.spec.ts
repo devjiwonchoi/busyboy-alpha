@@ -972,7 +972,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("tasks-back")).toHaveCount(0);
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
-      if ((await parentRow.count()) === 0) {
+      if ((await parentRow.count()) === 0 && (await page.getByTestId("queued-tasks-list").count()) === 0) {
         await page.getByTestId("queued-toggle").click();
       }
       await expect(parentRow).toBeVisible();
@@ -1073,15 +1073,17 @@ test.describe("mobile chat 390x844", () => {
       }
       await expect(childRow).toBeVisible();
       if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
-        if ((await page.getByTestId("queued-toggle").count()) > 0) {
+        if ((await page.getByTestId("queued-tasks-list").count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
           await page.getByTestId("queued-toggle").click();
         }
         if ((await page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }).count()) === 0) {
           await expect(page.getByTestId("closed-toggle")).toHaveText(/Done \d+/);
           await expect(
-            page.getByTestId("closed-toggle").locator('[data-icon="caret-right"]'),
+            page.getByTestId("closed-toggle").locator('[data-icon="check-circle"]'),
           ).toBeVisible();
-          await page.getByTestId("closed-toggle").click();
+          if ((await page.getByTestId("done-tasks-list").count()) === 0) {
+            await page.getByTestId("closed-toggle").click();
+          }
         }
       }
       await expect(page.getByTestId("task-row").filter({ hasText: `parent${stamp}` })).toBeVisible();
@@ -1180,7 +1182,7 @@ test.describe("mobile chat 390x844", () => {
     const usageRow = page
       .getByTestId("task-row")
       .filter({ hasText: goal.split(" ").slice(0, 5).join(" ") });
-    if ((await usageRow.count()) === 0) {
+    if ((await usageRow.count()) === 0 && (await page.getByTestId("done-tasks-list").count()) === 0) {
       await page.getByTestId("closed-toggle").click();
     }
     await usageRow.click();
@@ -1275,7 +1277,7 @@ test.describe("mobile chat 390x844", () => {
     await expect(list).toBeVisible();
 
     const row = page.getByTestId("task-row").filter({ hasText: `dark${stamp}` });
-    if ((await row.count()) === 0) {
+    if ((await row.count()) === 0 && (await page.getByTestId("queued-tasks-list").count()) === 0) {
       await page.getByTestId("queued-toggle").click();
     }
     await expect(row).toBeVisible();
@@ -1580,7 +1582,7 @@ test.describe("mobile chat 390x844", () => {
         })
         .toBe("todo");
       await openOverview(page);
-      await page.getByTestId("queued-toggle").click();
+      await expect(page.getByTestId("queued-tasks-list")).toBeVisible();
       await expect(
         page.getByTestId("task-row").filter({ hasText: goal.split(" ").slice(-2)[0] ?? goal }),
       ).toHaveAttribute("data-section", "queued");
@@ -1780,15 +1782,6 @@ test.describe("mobile chat 390x844", () => {
     await openOverview(page);
     await expect
       .poll(async () => {
-        if ((await page.getByTestId("task-project-name").filter({ hasText: project }).count()) > 0) {
-          return true;
-        }
-        if ((await page.getByTestId("queued-toggle").count()) > 0) {
-          await page.getByTestId("queued-toggle").click();
-        }
-        if ((await page.getByTestId("closed-toggle").count()) > 0) {
-          await page.getByTestId("closed-toggle").click();
-        }
         return (await page.getByTestId("task-project-name").filter({ hasText: project }).count()) > 0;
       }, { timeout: 45_000 })
       .toBe(true);
@@ -1851,7 +1844,7 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "after-03-project-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("project-task-row").first().click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(page.getByTestId("pending-decision-banner")).toBeVisible();
+    await expect(page.getByTestId("pending-decision-banner")).toHaveCount(0);
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("task-tasks-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();

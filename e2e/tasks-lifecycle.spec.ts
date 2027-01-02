@@ -94,7 +94,7 @@ test.describe("tasks lifecycle isolated flows", () => {
       .toBe("canceled");
 
     await page.goto("/tasks?view=all");
-    await page.getByTestId("canceled-toggle").click();
+    await expect(page.getByTestId("canceled-tasks-list")).toBeVisible();
     const canceled = page.getByTestId("task-row").filter({ hasText: "Daily task" }).first();
     await expect(canceled).toBeVisible({ timeout: 20_000 });
     await longPress(page, canceled);
@@ -142,12 +142,10 @@ test.describe("tasks lifecycle isolated flows", () => {
     );
     expect(openGithub.length).toBe(body.needsYou.length);
     await expect(page.getByTestId("pinned-needs-you-multi")).toContainText(
-      `${body.awaiting} need you`,
+      `${body.awaiting} tasks need you`,
     );
     await page.goto("/tasks");
-    await expect(page.getByTestId("pending-decision-banner")).toContainText(
-      `${body.awaiting} decisions need you`,
-    );
+    await expect(page.getByTestId("pending-decision-banner")).toHaveCount(0);
     await expect(page.getByTestId("needs-you-section").getByTestId("task-row")).toHaveCount(
       body.needsYou.length,
     );

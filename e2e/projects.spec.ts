@@ -45,12 +45,6 @@ test.describe("projects and memory", () => {
     await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    if ((await page.getByTestId("queued-toggle").count()) > 0) {
-      await page.getByTestId("queued-toggle").click();
-    }
-    if ((await page.getByTestId("closed-toggle").count()) > 0) {
-      await page.getByTestId("closed-toggle").click();
-    }
     await expect(page.getByTestId("task-project-name").filter({ hasText: name }).first()).toBeVisible();
     await expect(page.getByTestId("project-group")).toHaveCount(0);
     const deliver = page.getByTestId("task-row").filter({ hasText: `Deliver ${name}` });
@@ -106,12 +100,6 @@ test.describe("projects and memory", () => {
     }
 
     await openOverview(page);
-    if ((await page.getByTestId("queued-toggle").count()) > 0) {
-      await page.getByTestId("queued-toggle").click();
-    }
-    if ((await page.getByTestId("closed-toggle").count()) > 0) {
-      await page.getByTestId("closed-toggle").click();
-    }
     await expect(page.getByTestId("task-project-name").filter({ hasText: first }).first()).toBeVisible();
     await expect(page.getByTestId("task-project-name").filter({ hasText: second }).first()).toBeVisible();
     await expect(page.getByTestId("project-group")).toHaveCount(0);

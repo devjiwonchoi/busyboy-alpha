@@ -21,7 +21,7 @@ export function Icon(props: IconProps & { name: IconName }) {
 }
 
 export function ChatIcon(props: IconProps) {
-  return <AppIcon name="chat-filled" {...props} />;
+  return <AppIcon name="chat-circle" {...props} />;
 }
 
 export function ListChecksIcon(props: IconProps) {
