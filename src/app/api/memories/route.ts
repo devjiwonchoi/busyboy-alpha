@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const projectId = url.searchParams.get("projectId");
     const [rows, projects, retros] = await Promise.all([
       db.listMemories(),
-      db.listListedProjects(),
+      db.listProjects(),
       listExportedRetros(user.id),
     ]);
     const memories = rows
