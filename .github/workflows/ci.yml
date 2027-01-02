@@ -52,6 +52,14 @@ jobs:
           BETTER_AUTH_URL: http://localhost:3000
           ALLOWED_EMAILS: ci@example.com
           CRON_SECRET: ci-cron-secret
+      - name: Reject prerendered authenticated redirects
+        run: node scripts/check-auth-dynamic-routes.mjs
+        env:
+          BETTER_AUTH_SECRET: ci-better-auth-secret-ci-better-auth-secret
+          BETTER_AUTH_URL: http://localhost:3000
+          ALLOWED_EMAILS: ci@example.com
+          CRON_SECRET: ci-cron-secret
+          BUSYBOY_TEST_AUTH: "0"
 
   unit:
     runs-on: ubuntu-latest

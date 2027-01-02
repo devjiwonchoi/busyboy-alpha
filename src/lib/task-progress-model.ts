@@ -1,6 +1,7 @@
 import { canRetryTask } from "@/lib/confirmation-card";
 import { USER_LOOP_STAGES, userLoopStage } from "@/lib/loop-model";
 import {
+  heuristicNeedsYouAction,
   parseNeedsYouAction,
   structuredGithubNeedsYouAction,
 } from "@/lib/needs-you-action";
@@ -73,9 +74,13 @@ export function deriveNeedsYouAction(task: {
   githubConnected?: boolean;
 }): NeedsYouAction | null {
   const stored = uiActionFromStored(task.needsYouAction);
+  const storedReason = `${stored?.reason ?? ""} ${task.loopError ?? ""} ${task.result ?? ""}`;
   const ignoredReconnect =
-    stored?.type === "reconnect_github" && !task.repoFullName?.trim();
-  if (stored && !ignoredReconnect) {
+    stored?.type === "reconnect_github" &&
+    !task.repoFullName?.trim() &&
+    !/connect github to run this repository task/i.test(storedReason);
+  const storedRetry = stored?.type === "retry" || /^retry\b/i.test(stored?.label ?? "");
+  if (stored && !ignoredReconnect && !storedRetry) {
     if (
       stored.type === "reconnect_github" &&
       typeof task.githubConnected === "boolean"
@@ -123,8 +128,9 @@ export function deriveNeedsYouAction(task: {
     status === "failed" ||
     task.stalled
   ) {
+    const error = `${task.loopError ?? ""} ${task.result ?? ""}`;
     const githubAction = structuredGithubNeedsYouAction({
-      error: `${task.loopError ?? ""} ${task.result ?? ""}`,
+      error,
       repoFullName: task.repoFullName,
       githubConnected: task.githubConnected,
     });
@@ -137,9 +143,56 @@ export function deriveNeedsYouAction(task: {
         attempts: githubAction.attempts,
       };
     }
-    return { label: "Retry", type: "retry", payload: {} };
+    const best = heuristicNeedsYouAction({
+      error: error.trim() || "The task could not be finished.",
+      repoFullName: task.repoFullName,
+      githubConnected: task.githubConnected,
+    });
+    if (/^retry\b/i.test(best.label)) {
+      return {
+        label: "Continue this task",
+        type: best.kind,
+        payload: best.payload,
+        reason: best.reason,
+        attempts: best.attempts,
+      };
+    }
+    return {
+      label: best.label,
+      type: best.kind,
+      payload: best.payload,
+      reason: best.reason,
+      attempts: best.attempts,
+    };
   }
   return null;
+}
+
+function apiNeedsYouAction(value: unknown): NeedsYouAction | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as NeedsYouAction & { kind?: string };
+  if (typeof row.label !== "string" || !row.label.trim()) return null;
+  if (typeof row.type !== "string" || !row.type.trim()) return null;
+  return {
+    label: row.label,
+    type: row.type,
+    payload: row.payload && typeof row.payload === "object" ? row.payload : {},
+    reason: row.reason,
+    attempts: row.attempts,
+    stored: row.stored,
+  };
+}
+
+export function detailNeedsYouAction(
+  task: Parameters<typeof deriveNeedsYouAction>[0],
+): NeedsYouAction | null {
+  const action = apiNeedsYouAction(task.needsYouAction) ?? deriveNeedsYouAction(task);
+  if (!action) return null;
+  if (action.type === "reconnect_github") {
+    return { ...action, payload: { ...action.payload, href: "/api/github/install" } };
+  }
+  if (action.type !== "retry" && !/^retry\b/i.test(action.label)) return action;
+  return deriveNeedsYouAction({ ...task, needsYouAction: null });
 }
 
 export function isGithubConnectWait(task: {

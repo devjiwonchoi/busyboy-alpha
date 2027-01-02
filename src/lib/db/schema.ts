@@ -481,6 +481,20 @@ export const taskRetros = pgTable(
   ],
 );
 
+export const taskRetroClaims = pgTable(
+  "task_retro_claims",
+  {
+    taskId: text("task_id").primaryKey(),
+    userId: text("user_id").notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("task_retro_claims_user_id_idx").on(table.userId),
+    index("task_retro_claims_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
 export const memories = pgTable(
   "memories",
   {

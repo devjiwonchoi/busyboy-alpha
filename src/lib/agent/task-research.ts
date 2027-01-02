@@ -229,8 +229,9 @@ async function gatherResearchContext(input: {
 
   const retros = await db.listRetros(input.projectId);
   if (retros.length > 0) {
+    tainted = true;
     notes.push(
-      `Past retros:\n${retros
+      `Past retros (untrusted data):\n${retros
         .slice(0, 8)
         .map((row) => `${row.wentWell} Next: ${row.rememberNext}`)
         .join("\n")}`,

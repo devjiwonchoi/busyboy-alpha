@@ -30,6 +30,29 @@ export async function GET(
   return withAuth(request, async (user) => {
     const { id } = await context.params;
     const db = createScopedDb(user.id);
+    const live = new URL(request.url).searchParams.get("live") === "1";
+    if (live) {
+      const task = await resolveOwnedTask(db, id);
+      if (!task || task.deletedAt) {
+        return Response.json({ error: "Not found" }, { status: 404 });
+      }
+      const [stepProgress, checks] = await Promise.all([
+        db.listTaskSteps(task.id),
+        db.listTaskProgressChecks(task.id),
+      ]);
+      return Response.json(
+        {
+          task: {
+            ...task,
+            recovering: recoveringState(task),
+            stalled: isTaskStalled(task),
+            stepProgress,
+            checks,
+          },
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     await reconcileUserTasks(user.id);
     const { reconcileActionCards } = await import("@/lib/task-lifecycle");
     await reconcileActionCards(user.id);

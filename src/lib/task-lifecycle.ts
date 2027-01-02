@@ -89,6 +89,8 @@ export async function cancelTask(userId: string, taskIdOrRef: string) {
       skipped: true,
       superseded: true,
     });
+    const { ensureTaskRetro } = await import("./retros");
+    await ensureTaskRetro({ userId, taskId: task.id });
     return db.getTask(task.id);
   }
   await stopTaskWork(userId, task.id);
@@ -111,6 +113,8 @@ export async function cancelTask(userId: string, taskIdOrRef: string) {
     type: "canceled",
     payload: { previousStatus: task.status },
   });
+  const { ensureTaskRetro } = await import("./retros");
+  await ensureTaskRetro({ userId, taskId: task.id });
   return updated;
 }
 
@@ -132,6 +136,8 @@ export async function deleteTask(userId: string, taskIdOrRef: string) {
       skipped: true,
       superseded: true,
     });
+    const { ensureTaskRetro } = await import("./retros");
+    await ensureTaskRetro({ userId, taskId: task.id });
   }
   const deleted = await db.updateTask(task.id, { deletedAt: new Date() });
   await db.insertTaskEvent({
@@ -312,14 +318,16 @@ export async function undoSkipActionCard(userId: string, undoId: string) {
 
 export async function reconcileActionCards(userId: string) {
   const db = createScopedDb(userId);
-  const [tasks, messages, githubConnected] = await Promise.all([
+  const [tasks, messages, githubConnected, plans] = await Promise.all([
     db.listTasksIncludingDeleted(),
     db.listMainMessages(),
     import("@/lib/github-connection").then((mod) => mod.userHasGithubConnection(userId)),
+    db.listProjectPlansForUser(),
   ]);
   const { alignGithubNeedsYouAction } = await import("@/lib/github-connection");
   const { isOpenConfirmationDecision } = await import("@/lib/confirmation-card");
   const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const planById = new Map(plans.map((plan) => [plan.id, plan]));
 
   for (const task of tasks) {
     if (!task.needsYouAction || task.needsYouAction.kind !== "reconnect_github") continue;
@@ -339,7 +347,7 @@ export async function reconcileActionCards(userId: string) {
     const task = message.taskId ? taskById.get(message.taskId) : null;
     const planId =
       typeof payload.projectPlanId === "string" ? payload.projectPlanId : null;
-    const plan = planId ? await db.getProjectPlan(planId) : null;
+    const plan = planId ? (planById.get(planId) ?? null) : null;
     const open = isOpenConfirmationDecision({
       kind: message.kind,
       payload,

@@ -29,6 +29,7 @@ import {
   streamMeta,
   taskChecks,
   taskEvents,
+  taskRetroClaims,
   taskRetros,
   taskSteps,
   tasks,
@@ -112,6 +113,15 @@ function isUniqueOpenTaskCardError(error: unknown): boolean {
   }
   const message = error instanceof Error ? error.message : String(error);
   return /messages_one_open_task_card_idx|duplicate key value/.test(message);
+}
+
+function rowsFromExecute(result: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
+  if (result && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return rows as Array<Record<string, unknown>>;
+  }
+  return [];
 }
 
 async function supersedeOpenTaskCards(
@@ -408,6 +418,15 @@ export function createScopedDb(userId: string) {
         .where(and(eq(projectPlans.userId, uid), eq(projectPlans.id, planId)))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async listProjectPlansForUser() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(projectPlans)
+        .where(eq(projectPlans.userId, uid))
+        .orderBy(asc(projectPlans.createdAt));
     },
 
     async listProjectPlans(projectId: string) {
@@ -1093,6 +1112,44 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(messages.seq));
     },
 
+    async listMainMessagesPage(input: { limit: number; beforeSeq?: number }) {
+      const db = await getDb();
+      const limit = Math.max(1, Math.min(input.limit, 200));
+      const filters = [
+        eq(messages.userId, uid),
+        or(eq(messages.thread, "main"), isNull(messages.thread)),
+      ];
+      if (typeof input.beforeSeq === "number" && input.beforeSeq > 0) {
+        filters.push(lt(messages.seq, input.beforeSeq));
+      }
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(and(...filters))
+        .orderBy(desc(messages.seq))
+        .limit(limit + 1);
+      const hasMore = rows.length > limit;
+      return {
+        rows: rows.slice(0, limit).reverse(),
+        hasMore,
+      };
+    },
+
+    async listMainConfirmationMessages() {
+      const db = await getDb();
+      return db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            eq(messages.kind, "confirmation"),
+            or(eq(messages.thread, "main"), isNull(messages.thread)),
+          ),
+        )
+        .orderBy(asc(messages.seq));
+    },
+
     async maxUserStreamSeq() {
       const db = await getDb();
       const rows = await db
@@ -1483,10 +1540,19 @@ export function createScopedDb(userId: string) {
       prUrl?: string | null;
       prNumber?: number | null;
       repoFullName?: string | null;
-      outcome: "merged" | "closed";
+      outcome: "merged" | "completed" | "closed" | "canceled" | "failed";
       wentWell: string;
       rememberNext: string;
     }) {
+      if (
+        input.outcome !== "merged" &&
+        input.outcome !== "completed" &&
+        input.outcome !== "closed" &&
+        input.outcome !== "canceled" &&
+        input.outcome !== "failed"
+      ) {
+        throw new Error("Unknown task retro outcome.");
+      }
       const db = await getDb();
       const row = {
         id: newId(),
@@ -1501,8 +1567,51 @@ export function createScopedDb(userId: string) {
         rememberNext: input.rememberNext,
         createdAt: new Date(),
       };
-      await db.insert(taskRetros).values(row);
-      return row;
+      const inserted = await db
+        .insert(taskRetros)
+        .values(row)
+        .onConflictDoNothing({ target: taskRetros.taskId })
+        .returning();
+      if (inserted[0]) return { row: inserted[0], created: true };
+      const existing = await db
+        .select()
+        .from(taskRetros)
+        .where(and(eq(taskRetros.userId, uid), eq(taskRetros.taskId, input.taskId)))
+        .limit(1);
+      if (!existing[0]) {
+        throw new Error("Could not store the task retro.");
+      }
+      return { row: existing[0], created: false };
+    },
+
+    async claimTaskRetroGeneration(taskId: string, ttlMs: number) {
+      const db = await getDb();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + Math.max(1_000, ttlMs));
+      const claimed = rowsFromExecute(
+        await db.execute(sql`
+          INSERT INTO task_retro_claims (task_id, user_id, claimed_at, expires_at)
+          SELECT ${taskId}, ${uid}, ${now}, ${expiresAt}
+          WHERE EXISTS (
+            SELECT 1 FROM tasks WHERE id = ${taskId} AND user_id = ${uid}
+          )
+          ON CONFLICT (task_id) DO UPDATE
+            SET user_id = excluded.user_id,
+                claimed_at = excluded.claimed_at,
+                expires_at = excluded.expires_at
+            WHERE task_retro_claims.expires_at < ${now}
+              AND task_retro_claims.user_id = ${uid}
+          RETURNING task_id
+        `),
+      );
+      return Boolean(claimed[0]?.task_id);
+    },
+
+    async releaseTaskRetroClaim(taskId: string) {
+      const db = await getDb();
+      await db
+        .delete(taskRetroClaims)
+        .where(and(eq(taskRetroClaims.userId, uid), eq(taskRetroClaims.taskId, taskId)));
     },
 
     async getRetroByTaskId(taskId: string) {
@@ -1513,6 +1622,40 @@ export function createScopedDb(userId: string) {
         .where(and(eq(taskRetros.userId, uid), eq(taskRetros.taskId, taskId)))
         .limit(1);
       return rows[0] ?? null;
+    },
+
+    async getTaskCostFacts(taskId: string) {
+      const db = await getDb();
+      const [owned] = await db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(eq(tasks.userId, uid), eq(tasks.id, taskId)))
+        .limit(1);
+      if (!owned) return { taskCost: null, sessions: [], runs: [] };
+      const [taskCost] = rowsFromExecute(
+        await db.execute(sql`
+          SELECT outcome, cost_usd, input_tokens, output_tokens, total_tokens, calls, models, roles, retry_count
+          FROM busyboy_task_cost
+          WHERE user_id = ${uid} AND task_id = ${taskId}
+        `),
+      );
+      const sessions = rowsFromExecute(
+        await db.execute(sql`
+          SELECT session_kind, session_key, role, cost_usd, duration_seconds, calls, models
+          FROM busyboy_session_cost
+          WHERE user_id = ${uid} AND task_id = ${taskId}
+          ORDER BY session_kind, session_key
+        `),
+      );
+      const runs = rowsFromExecute(
+        await db.execute(sql`
+          SELECT role, status, stop_reason, duration_seconds, model
+          FROM busyboy_agent_runs
+          WHERE user_id = ${uid} AND task_id = ${taskId}
+          ORDER BY started_at
+        `),
+      );
+      return { taskCost: taskCost ?? null, sessions, runs };
     },
 
     async getMemory(memoryId: string) {

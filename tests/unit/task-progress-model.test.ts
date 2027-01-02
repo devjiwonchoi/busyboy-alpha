@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkerForCriterion,
   deriveNeedsYouAction,
+  detailNeedsYouAction,
   loopStepperIndex,
   splitEndStateChecks,
 } from "@/lib/task-progress-model";
@@ -99,7 +100,7 @@ describe("task progress model", () => {
           "GitHub stars rose after the design tokens shipped. The note mentions GitHub tokens only as a research finding.",
         currentStep: 1,
       })?.type,
-    ).toBe("retry");
+    ).not.toBe("retry");
   });
 
   it("reconnects a repo task from a structured GitHub error", () => {
@@ -121,7 +122,21 @@ describe("task progress model", () => {
         result: "GitHub write access for acme/web-app is not available: missing token",
         currentStep: 1,
       })?.type,
-    ).toBe("retry");
+    ).not.toBe("retry");
+  });
+
+  it("asks to connect GitHub when the task says the repository run needs it", () => {
+    expect(
+      deriveNeedsYouAction({
+        status: "needs_you",
+        result: "Connect GitHub to run this repository task.",
+        currentStep: 1,
+      }),
+    ).toMatchObject({
+      label: "Connect GitHub",
+      type: "reconnect_github",
+      payload: { href: "/api/github/install" },
+    });
   });
 
   it("ignores a stored reconnect on a task with no repository", () => {
@@ -138,6 +153,58 @@ describe("task progress model", () => {
           attempts: [],
         },
       })?.type,
-    ).toBe("retry");
+    ).not.toBe("retry");
+  });
+
+  it("keeps a detail API action that is not Retry", () => {
+    expect(
+      detailNeedsYouAction({
+        status: "needs_you",
+        result: "GitHub isn’t connected yet.",
+        currentStep: 1,
+        repoFullName: "example/busyboy-alpha",
+        needsYouAction: {
+          label: "Connect GitHub",
+          type: "reconnect_github",
+          payload: { href: "/settings" },
+          reason: "GitHub isn’t connected yet.",
+        },
+      }),
+    ).toMatchObject({
+      label: "Connect GitHub",
+      type: "reconnect_github",
+      payload: { href: "/api/github/install" },
+    });
+    expect(
+      detailNeedsYouAction({
+        status: "needs_you",
+        currentStep: 2,
+        needsYouAction: {
+          label: "Verify",
+          type: "custom",
+          payload: {},
+          reason: "One check needs you to verify it.",
+        },
+      })?.label,
+    ).toBe("Verify");
+  });
+
+  it("replaces a stored Retry with Connect GitHub on the detail page", () => {
+    expect(
+      detailNeedsYouAction({
+        status: "needs_you",
+        result: "Connect GitHub to run this repository task.",
+        currentStep: 1,
+        needsYouAction: {
+          label: "Retry",
+          type: "retry",
+          payload: {},
+        },
+      }),
+    ).toMatchObject({
+      label: "Connect GitHub",
+      type: "reconnect_github",
+      payload: { href: "/api/github/install" },
+    });
   });
 });

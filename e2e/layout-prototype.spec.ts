@@ -37,6 +37,8 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   if (screen.ready === "chat") {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByText("Write a local setup guide for new contributors.")).toBeVisible();
+    await expect(page.getByTestId("card-queue")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send a push notification" })).toBeVisible();
     await page.getByTestId("chat-stream").evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });

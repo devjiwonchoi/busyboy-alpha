@@ -22,7 +22,7 @@ export class GithubConnectRequiredError extends Error {
 export const CONNECT_GITHUB_ACTION: NeedsYouAction = {
   label: "Connect GitHub",
   kind: "reconnect_github",
-  payload: { href: "/settings" },
+  payload: { href: "/api/github/install" },
   reason: "Connect GitHub to run this repository task.",
   attempts: [],
 };

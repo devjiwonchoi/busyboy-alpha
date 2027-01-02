@@ -76,6 +76,11 @@ async function createAuth() {
 }
 
 export async function getAuth() {
+  // CI production-build regression sets this to prove a null auth instance
+  // cannot prerender authenticated routes. Unset in every real deploy.
+  if (process.env.AUTH_DYNAMIC_FORCE_NULL === "1") {
+    return null as unknown as Awaited<ReturnType<typeof createAuth>>;
+  }
   authPromise ??= createAuth().catch((error) => {
     authPromise = null;
     throw error;
