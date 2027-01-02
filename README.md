@@ -20,7 +20,9 @@ Set these environment variables on the BusyBoy deployment using values from your
 
 Keep the client secret and private key in the deployment's server-side environment settings; do not commit them.
 
-In your GitHub App settings, set **Callback URL** to `https://<배포-도메인>/api/github/callback`, replacing `<배포-도메인>` with your deployment domain. Enable **Request user authorization (OAuth) during installation** so the callback receives an authorization code.
+1. Append `/api/github/callback` to your BusyBoy deployment URL. For example, `https://busyboy.example.com` becomes `https://busyboy.example.com/api/github/callback`.
+2. In GitHub, go to **Settings → Developer settings → GitHub Apps**, open your app, and enter the full URL in **Callback URL**.
+3. Enable **Request user authorization (OAuth) during installation** so the callback receives an authorization code, then save your changes.
 
 ## Connectors
 
