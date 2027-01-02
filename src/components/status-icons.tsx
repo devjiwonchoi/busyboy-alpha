@@ -1,20 +1,4 @@
-import {
-  CaretRightIcon,
-  ChatIcon,
-  CheckCircleIcon,
-  CircleIcon,
-  CircleNotchIcon,
-  CopyIcon as PhosphorCopyIcon,
-  FileIcon as PhosphorFileIcon,
-  GitCommitIcon,
-  GlobeIcon as PhosphorGlobeIcon,
-  ImageIcon as PhosphorImageIcon,
-  PencilSimpleIcon,
-  TerminalIcon as PhosphorTerminalIcon,
-  UserCircleIcon,
-  XCircleIcon,
-  type IconSize,
-} from "@/ui/icons";
+import { Icon, type IconSize } from "@/components/icons";
 
 export function CheckStatusIcon({
   status,
@@ -24,20 +8,20 @@ export function CheckStatusIcon({
   size?: IconSize;
 }) {
   if (status === "passed") {
-    return <CheckCircleIcon size={size} className="text-success" />;
+    return <Icon name="check-circle" size={size} className="text-success" />;
   }
   if (status === "failed") {
-    return <XCircleIcon size={size} className="text-destructive" />;
+    return <Icon name="x-circle" size={size} className="text-destructive" />;
   }
   if (status === "running") {
     return (
-      <CircleNotchIcon size={size} className="status-spin text-running" />
+      <Icon name="circle-notch" size={size} className="status-spin text-running" />
     );
   }
   if (status === "human" || status === "pending") {
-    return <UserCircleIcon size={size} className="text-needs" />;
+    return <Icon name="human" size={size} className="text-needs" />;
   }
-  return <CircleIcon size={size} className="text-muted-foreground" />;
+  return <Icon name="pending-fallback" size={size} className="text-muted-foreground" />;
 }
 
 export function SessionStatusIcon({
@@ -54,37 +38,37 @@ export function SessionStatusIcon({
 }
 
 export function TerminalIcon({ size = 20 }: { size?: IconSize }) {
-  return <PhosphorTerminalIcon size={size} />;
+  return <Icon name="terminal-window" size={size} />;
 }
 
 export function FileEditIcon({ size = 20 }: { size?: IconSize }) {
-  return <PencilSimpleIcon size={size} />;
+  return <Icon name="file-edit" size={size} />;
 }
 
 export function ImageIcon({ size = 20 }: { size?: IconSize }) {
-  return <PhosphorImageIcon size={size} />;
+  return <Icon name="image" size={size} />;
 }
 
 export function FileIcon({ size = 20 }: { size?: IconSize }) {
-  return <PhosphorFileIcon size={size} />;
+  return <Icon name="file-text" size={size} />;
 }
 
 export function CommitIcon({ size = 20 }: { size?: IconSize }) {
-  return <GitCommitIcon size={size} />;
+  return <Icon name="git-commit" size={size} />;
 }
 
 export function ChevronIcon({ size = 16 }: { size?: IconSize }) {
-  return <CaretRightIcon size={size} />;
+  return <Icon name="chevron" size={size} />;
 }
 
 export function GlobeIcon({ size = 20 }: { size?: IconSize }) {
-  return <PhosphorGlobeIcon size={size} />;
+  return <Icon name="globe" size={size} />;
 }
 
 export function ChatBubbleIcon({ size = 20 }: { size?: IconSize }) {
-  return <ChatIcon size={size} />;
+  return <Icon name="chat-filled" size={size} />;
 }
 
 export function CopyIcon({ size = 16 }: { size?: IconSize }) {
-  return <PhosphorCopyIcon size={size} />;
+  return <Icon name="copy" size={size} />;
 }

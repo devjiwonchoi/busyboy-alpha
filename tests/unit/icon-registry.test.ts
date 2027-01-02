@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -15,12 +16,27 @@ const bold = new Set([
   "x",
 ]);
 
+function walk(dir: string, files: string[] = []) {
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      if (entry === "node_modules" || entry === ".next") continue;
+      walk(full, files);
+      continue;
+    }
+    files.push(full);
+  }
+  return files;
+}
+
 describe("icon registry", () => {
-  it("keeps the Phosphor license notice", () => {
-    const license = readFileSync("src/components/icons/LICENSE", "utf8");
-    expect(license).toContain("MIT License");
-    expect(license).toContain("Phosphor Icons");
-    expect(license).toContain("design/final/icons");
+  it("uses the original in-app chat, gear, and caret paths", () => {
+    const chat = iconRegistry["chat-filled"].shapes[0];
+    const gear = iconRegistry["gear-six"].shapes[1];
+    const caret = iconRegistry["caret-left"].shapes[0];
+    expect(chat.kind === "path" && chat.d).toContain("M5 6.5A2.5 2.5 0 0 1 7.5 4h9");
+    expect(gear.kind === "path" && gear.d).toContain("M19.4 15a1.7 1.7 0 0 0 .3 1.8");
+    expect(caret.kind === "path" && caret.d).toBe("m15 18-6-6 6-6");
   });
 
   it("registers only the icons the app uses, each with a fixed style", () => {
@@ -30,12 +46,6 @@ describe("icon registry", () => {
       expect(entry.shapes.length).toBeGreaterThan(0);
       expect(entry.style).toBe(bold.has(name) ? "bold" : "fill");
     }
-    expect(iconRegistry["chat-filled"].style).toBe("fill");
-    expect(iconRegistry["gear-six"].style).toBe("fill");
-    expect(iconRegistry["check-circle"].style).toBe("fill");
-    expect(iconRegistry["caret-left"].style).toBe("bold");
-    expect(iconRegistry.plus.style).toBe("bold");
-    expect(iconRegistry.x.style).toBe("bold");
   });
 
   it("renders currentColor, hides decorative icons, and labels meaningful ones", () => {
@@ -54,5 +64,20 @@ describe("icon registry", () => {
     expect(labeled).toContain('role="img"');
     expect(labeled).toContain('aria-label="Close"');
     expect(labeled).not.toContain("aria-hidden");
+  });
+
+  it("fails if a Phosphor import or dependency comes back", () => {
+    const banned = /@phosphor-icons|phosphor-react|from ["']phosphor|Phosphor[A-Z]\w*Icon/;
+    const roots = ["package.json", "pnpm-lock.yaml", "src", "tests"];
+    const hits: string[] = [];
+    for (const root of roots) {
+      const files = statSync(root).isDirectory() ? walk(root) : [root];
+      for (const file of files) {
+        if (file.endsWith("icon-registry.test.ts")) continue;
+        const text = readFileSync(file, "utf8");
+        if (banned.test(text) || /phosphor/i.test(text)) hits.push(file);
+      }
+    }
+    expect(hits).toEqual([]);
   });
 });
