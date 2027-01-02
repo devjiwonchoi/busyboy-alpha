@@ -320,8 +320,8 @@ function wrapModelWithDifficultyRouting<T>(
         return async (...args: unknown[]) => {
           const { promptTextFromModelCall, resolveDifficultyRoutedModel } =
             await import("../difficulty-models");
-          const { prepareOwnerGatewayFunding } = await import("../owner-gateway-funding");
-          await prepareOwnerGatewayFunding();
+          const { assertSharedCreditForCurrentCall } = await import("../shared-credit");
+          await assertSharedCreditForCurrentCall();
           const routed = await resolveDifficultyRoutedModel({
             requestedModel: modelId,
             prompt: promptTextFromModelCall(args[0]),

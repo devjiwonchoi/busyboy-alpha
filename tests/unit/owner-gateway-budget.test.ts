@@ -8,6 +8,12 @@ import {
 } from "@/lib/ai-gateway-key";
 import { resolveGatewayAuth } from "@/lib/agent/gateway-provider";
 import { wrapModelWithSharedCreditCap } from "@/lib/agent/gateway-provider";
+import {
+  resolveDifficultyRoutedModel,
+  saveUserDifficultyModels,
+  setDifficultyDecisionInvokerForTests,
+  setDifficultyRaterForTests,
+} from "@/lib/difficulty-models";
 import { defaultModelForCurrentAuth } from "@/lib/agent/default-model";
 import { getDb, resetDbForTests } from "@/lib/db/client";
 import { ownerGatewayBudget, user } from "@/lib/db/schema";
@@ -64,6 +70,8 @@ describe("owner gateway budget", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    setDifficultyDecisionInvokerForTests(undefined);
+    setDifficultyRaterForTests(undefined);
     setGatewayCreditsFetchForTests(undefined);
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
@@ -123,6 +131,45 @@ describe("owner gateway budget", () => {
         });
       });
     });
+  });
+
+  it("does not invoke the difficulty decision provider after the aggregate cap", async () => {
+    process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "1";
+    await saveUserAiGatewayApiKey("tester", OWNER_KEY);
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 1,
+      creditSource: "owner",
+    });
+    setDifficultyRaterForTests(undefined);
+    await saveUserDifficultyModels("guest", {
+      light: null,
+      standard: null,
+      advanced: "anthropic/claude-sonnet-5.6",
+      frontier: null,
+    });
+    let decisionCalls = 0;
+    setDifficultyDecisionInvokerForTests(async () => {
+      decisionCalls += 1;
+      throw new Error("decision provider should not be called");
+    });
+
+    await expect(
+      runWithUsageContext({ userId: "guest", role: "main" }, () =>
+        runWithUserGatewayKey("guest", () =>
+          resolveDifficultyRoutedModel({
+            requestedModel: "vercel/auto",
+            prompt: "Review this architecture.",
+          }),
+        ),
+      ),
+    ).rejects.toBeInstanceOf(OwnerGatewayBudgetError);
+    expect(decisionCalls).toBe(0);
+    setDifficultyDecisionInvokerForTests(undefined);
   });
 
   it("stops the next mid-run step once aggregate spend reaches the cap", async () => {

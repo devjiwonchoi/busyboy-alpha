@@ -490,8 +490,8 @@ async function lookupGatewayGeneration(generationId: string): Promise<{
   model: string | null;
 } | null> {
   try {
-    const { prepareOwnerGatewayFunding } = await import("./owner-gateway-funding");
-    await prepareOwnerGatewayFunding();
+    const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
+    await assertSharedCreditForCurrentCall();
     const { getGatewayProvider } = await import("./agent/gateway-provider");
     const provider = getGatewayProvider() as {
       getGenerationInfo?: (params: { id: string }) => Promise<{

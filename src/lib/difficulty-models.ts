@@ -36,13 +36,42 @@ const TIER_CRITERIA = {
 } as const;
 
 type DifficultyRater = (prompt: string) => Promise<DifficultyTier>;
+type DifficultyDecision = {
+  answers: { tier: { choice: DifficultyTier } };
+  usage: { inputTokens?: number; outputTokens?: number };
+};
+
+type DifficultyDecisionInvoker = (prompt: string) => Promise<DifficultyDecision>;
 
 const raterState = globalThis as unknown as {
   busyboyDifficultyRater?: DifficultyRater;
+  busyboyDifficultyDecision?: DifficultyDecisionInvoker;
 };
 
 export function setDifficultyRaterForTests(rater: DifficultyRater | undefined): void {
   raterState.busyboyDifficultyRater = rater;
+}
+
+async function invokeDifficultyDecision(prompt: string): Promise<DifficultyDecision> {
+  const { getGatewayProvider } = await import("./agent/gateway-provider");
+  return experimental_decide({
+    model: getGatewayProvider().decisionModel("vercel/decision"),
+    state: prompt,
+    questions: {
+      tier: {
+        type: "choice",
+        instructions:
+          "Rate how difficult this request is. Choose exactly one tier.",
+        criteria: TIER_CRITERIA,
+      },
+    },
+  }) as Promise<DifficultyDecision>;
+}
+
+export function setDifficultyDecisionInvokerForTests(
+  invoker: DifficultyDecisionInvoker | undefined,
+): void {
+  raterState.busyboyDifficultyDecision = invoker;
 }
 
 export async function getUserDifficultyModels(
@@ -91,21 +120,11 @@ async function rateRequestTier(prompt: string): Promise<DifficultyTier> {
   if (raterState.busyboyDifficultyRater) {
     return raterState.busyboyDifficultyRater(prompt);
   }
-  const { prepareOwnerGatewayFunding } = await import("./owner-gateway-funding");
-  await prepareOwnerGatewayFunding();
-  const { getGatewayProvider } = await import("./agent/gateway-provider");
-  const result = await experimental_decide({
-    model: getGatewayProvider().decisionModel("vercel/decision"),
-    state: prompt,
-    questions: {
-      tier: {
-        type: "choice",
-        instructions:
-          "Rate how difficult this request is. Choose exactly one tier.",
-        criteria: TIER_CRITERIA,
-      },
-    },
-  });
+  const { assertSharedCreditForCurrentCall } = await import("./shared-credit");
+  await assertSharedCreditForCurrentCall();
+  const result = await (
+    raterState.busyboyDifficultyDecision ?? invokeDifficultyDecision
+  )(prompt);
   const choice = result.answers.tier.choice;
   const context = getUsageContext();
   const userId = context?.userId?.trim();
