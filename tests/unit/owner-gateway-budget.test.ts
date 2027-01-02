@@ -25,7 +25,6 @@ import {
   refreshOwnerGatewaySpend,
   releaseOwnerGatewayReservation,
   reserveOwnerGatewayBudgetForCurrentCall,
-  setGatewayCreditsFetchForTests,
   setOwnerGatewayRefreshPauseForTests,
   signSpendAlert,
 } from "@/lib/owner-gateway-budget";
@@ -78,7 +77,6 @@ describe("owner gateway budget", () => {
     vi.restoreAllMocks();
     setDifficultyDecisionInvokerForTests(undefined);
     setDifficultyRaterForTests(undefined);
-    setGatewayCreditsFetchForTests(undefined);
     setOwnerGatewayRefreshPauseForTests(undefined);
     delete process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD;
     delete process.env.BUSYBOY_OWNER_GATEWAY_ALERT_USD;
@@ -233,30 +231,78 @@ describe("owner gateway budget", () => {
     expect(status.blocked).toBe(true);
   });
 
-  it("enforces the higher of recorded spend and the gateway total_used delta", async () => {
+  it("ignores a team-wide gateway total_used jump when enforcing BusyBoy spend", async () => {
     process.env.BUSYBOY_OWNER_GATEWAY_CAP_USD = "2";
     await saveUserAiGatewayApiKey("tester", OWNER_KEY);
-    let totalUsed = "10.00";
-    setGatewayCreditsFetchForTests(async () =>
-      Response.json({ balance: "90.00", total_used: totalUsed }),
+    await recordUsage({
+      userId: "guest",
+      role: "main",
+      model: "vercel/auto",
+      inputTokens: 10,
+      outputTokens: 4,
+      costUsd: 0.4,
+      creditSource: "owner",
+    });
+
+    const db = await getDb();
+    await db.execute(
+      (await import("drizzle-orm")).sql`
+        UPDATE owner_gateway_budget
+        SET baseline_total_used = 6561218.75,
+            gateway_total_used = 6561218.75,
+            gateway_delta_usd = 0
+        WHERE id = 'owner'
+      `,
     );
 
-    const baseline = await refreshOwnerGatewaySpend();
-    expect(baseline.gatewayDeltaUsd).toBe(0);
-    expect(baseline.baselineTotalUsed).toBe(10);
-
-    totalUsed = "12.50";
-    setGatewayCreditsFetchForTests(async () =>
-      Response.json({ balance: "87.50", total_used: totalUsed }),
+    let creditsReads = 0;
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/credits")) {
+          creditsReads += 1;
+          return Response.json({
+            balance: "1.00",
+            total_used: "6562218.75",
+          });
+        }
+        return Response.json({});
+      },
     );
-    const later = await refreshOwnerGatewaySpend();
-    expect(later.recordedUsd).toBe(0);
-    expect(later.gatewayDeltaUsd).toBeCloseTo(2.5, 8);
-    expect(later.spentUsd).toBeCloseTo(2.5, 8);
 
-    await expect(assertOwnerGatewayBudgetForCurrentCall()).rejects.toBeInstanceOf(
-      OwnerGatewayBudgetError,
+    await db.execute(
+      (await import("drizzle-orm")).sql`
+        UPDATE owner_gateway_budget
+        SET gateway_total_used = 6562218.75,
+            gateway_delta_usd = 1000,
+            spent_usd = 1000,
+            alert_usd_sent_at = now(),
+            alert_cap_sent_at = now()
+        WHERE id = 'owner'
+      `,
     );
+
+    const snapshot = await refreshOwnerGatewaySpend();
+    expect(creditsReads).toBe(0);
+    expect(snapshot.recordedUsd).toBeCloseTo(0.4, 8);
+    expect(snapshot.spentUsd).toBeCloseTo(0.4, 8);
+
+    const [row] = await db
+      .select()
+      .from(ownerGatewayBudget)
+      .where(eq(ownerGatewayBudget.id, "owner"));
+    expect(row?.spentUsd).toBeCloseTo(0.4, 8);
+    expect(row?.recordedUsd).toBeCloseTo(0.4, 8);
+    expect(row?.alertUsdSentAt).toBeNull();
+    expect(row?.alertCapSentAt).toBeNull();
+
+    const reservationId = await runWithUsageContext({ userId: "guest", role: "main" }, () =>
+      runWithUserGatewayKey("guest", () => reserveOwnerGatewayBudgetForCurrentCall(0.2)),
+    );
+    expect(reservationId).toBeTruthy();
+    await releaseOwnerGatewayReservation(reservationId);
+    await expect(assertOwnerGatewayBudgetForCurrentCall()).resolves.toBeUndefined();
   });
 
   it("sends each spend alert once and retries a failed webhook later", async () => {
