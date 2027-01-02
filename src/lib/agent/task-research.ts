@@ -227,14 +227,7 @@ async function gatherResearchContext(input: {
     notes.push(`Memories:\n${memories.map((row) => row.content).join("\n")}`);
   }
 
-  const { retroLessonsMayPromote } = await import("../retros");
-  const storedRetros = await db.listRetros(input.projectId);
-  const retros = [];
-  for (const row of storedRetros) {
-    const retroTask = await db.getTask(row.taskId);
-    if (!retroTask || !(await retroLessonsMayPromote(input.userId, retroTask))) continue;
-    retros.push(row);
-  }
+  const retros = await db.listRetros(input.projectId);
   if (retros.length > 0) {
     tainted = true;
     notes.push(

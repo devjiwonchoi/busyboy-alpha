@@ -182,34 +182,6 @@ export function takeRetroWriteCallsForTests(): number {
 
 export const TASK_RETRO_CLAIM_TTL_MS = 10 * 60 * 1000;
 
-export async function retroLessonsMayPromote(
-  userId: string,
-  task: {
-    id: string;
-    status: string;
-    approvedHash?: string | null;
-    prUrl?: string | null;
-    prState?: string | null;
-    deletedAt?: Date | string | null;
-  },
-): Promise<boolean> {
-  const outcome = retroOutcomeForTask(task);
-  const canceled =
-    task.status === "canceled" ||
-    Boolean(task.deletedAt) ||
-    outcome === "canceled" ||
-    outcome === "closed";
-  if (canceled && !task.approvedHash) return false;
-  const db = createScopedDb(userId);
-  const attachments = await db.listTaskAttachments(task.id);
-  if (attachments.length > 0) return false;
-  const messages = await db.listMessages();
-  if (messages.some((row) => row.taskId === task.id && row.tainted === true)) {
-    return false;
-  }
-  return true;
-}
-
 export async function writeTaskRetro(input: {
   userId: string;
   taskId: string;
@@ -386,25 +358,6 @@ export async function ensureTaskRetro(input: {
     });
     if (!recorded.created) return recorded.retro;
     const retro = recorded.retro;
-    if (await retroLessonsMayPromote(input.userId, task)) {
-      await db.insertMemory({
-        scope: task.projectId ? "project" : "global",
-        projectId: task.projectId,
-        content: redactSecrets(
-          `Retro (${outcome}): ${copy.wentWell} Remember: ${copy.rememberNext}`,
-        ),
-      });
-      if (task.projectId) {
-        const { ingestTaskRetro } = await import("./agent/project-agent");
-        await ingestTaskRetro(input.userId, task.id, {
-          summary: copy.wentWell,
-          learnings: [copy.rememberNext],
-          outcome,
-          prUrl: task.prUrl,
-          merged: outcome === "merged",
-        });
-      }
-    }
     await db.updateTask(task.id, { loopPhase: "retro" });
     return retro;
   } catch (error) {

@@ -140,7 +140,6 @@ test.describe("chat attachments 390x844", () => {
 
   test("links a sent attachment to the created task", async ({ page }) => {
     await page.goto("/");
-    await page.reload();
     await expect(page.getByLabel("Message")).toBeEnabled();
     await expect(page.getByTestId("attach-button")).toBeVisible();
     const filename = `brief-${Date.now()}.png`;

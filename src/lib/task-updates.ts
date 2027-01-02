@@ -186,6 +186,15 @@ export async function completeTaskAndFanOut(
   await startPromotedTasks(userId, promoted);
   const { ensureTaskRetro } = await import("./retros");
   await ensureTaskRetro({ userId, taskId });
+  const finished = await db.getTask(taskId);
+  if (finished?.projectId) {
+    const { ingestTaskRetro } = await import("./agent/project-agent");
+    await ingestTaskRetro(userId, taskId, {
+      summary: finished.result?.trim() || `${finished.intention} finished.`,
+      learnings: finished.result ? [finished.result] : [],
+      outcome: finished.status,
+    });
+  }
   return { task: await db.getTask(taskId), promoted };
 }
 

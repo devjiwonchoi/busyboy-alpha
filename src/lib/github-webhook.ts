@@ -156,6 +156,13 @@ export async function handleGithubWebhookEvent(input: {
       taskId: task.id,
       outcome: merged ? "merged" : "closed",
     });
+    if (retro) {
+      await db.insertMemory({
+        scope: task.projectId ? "project" : "global",
+        projectId: task.projectId,
+        content: `Retro (${merged ? "merged" : "closed"}): ${retro.wentWell} Remember: ${retro.rememberNext}`,
+      });
+    }
 
     await db.insertTaskEvent({
       taskId: task.id,
