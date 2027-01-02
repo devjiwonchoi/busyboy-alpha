@@ -208,6 +208,11 @@ export const mockProvider: AgentProvider = {
       const exhaust = intention.includes(FORCE_STALL_EXHAUST_INTENTION);
       if (exhaust || !recovered) {
         await db.updateTask(taskId, { loopPhase: "execute" });
+        await db.insertTaskEvent({
+          taskId,
+          type: "loop",
+          payload: { loopPhase: "execute", status: "in_progress" },
+        });
         const started = Date.now();
         const initial = await db.getTask(taskId);
         const startAttempt = initial?.recoveryAttempt ?? 0;
