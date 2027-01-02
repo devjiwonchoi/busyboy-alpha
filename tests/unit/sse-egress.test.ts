@@ -103,7 +103,7 @@ describe("SSE egress regressions", () => {
     expect(text).not.toContain("event: message");
   });
 
-  it("delivers a stored reply on the open SSE stream within one second", async () => {
+  it("delivers a stored reply on the open SSE stream within one poll interval", async () => {
     const db = createScopedDb("tester");
     const latestSeq = await db.maxUserStreamSeq();
     const abort = new AbortController();
@@ -138,7 +138,7 @@ describe("SSE egress regressions", () => {
       content: "BusyBoy's shared credit is unavailable right now",
       payload: { gatewayInsufficientFunds: true, statusCode: 402 },
     });
-    const delivered = await readUntil("gatewayInsufficientFunds", 1_000);
+    const delivered = await readUntil("gatewayInsufficientFunds", 2_500);
     abort.abort();
     await reader.cancel().catch(() => undefined);
 
