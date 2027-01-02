@@ -253,6 +253,10 @@ export function ChatApp({
   const [skipUndoId, setSkipUndoId] = useState<string | null>(null);
   const skipUndoTimer = useRef<number | undefined>(undefined);
   const lastSeq = useRef(0);
+  const messagesRef = useRef(messages);
+  const refreshMessagesRef = useRef<
+    (opts?: { afterSeq?: number; beforeSeq?: number; background?: boolean }) => Promise<void>
+  >(async () => undefined);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
   const tasksRefreshQueued = useRef(false);
@@ -492,6 +496,9 @@ export function ChatApp({
     }
   }, [headers, setDecidedMessages, setMessages]);
 
+  messagesRef.current = messages;
+  refreshMessagesRef.current = refreshMessages;
+
   useEffect(() => {
     if (testAuth) {
       document.cookie = `busyboy_test_user=${encodeURIComponent(resolvedTestUserId)}; path=/`;
@@ -560,7 +567,6 @@ export function ChatApp({
   }, [headers, refreshTasks]);
 
   useEffect(() => {
-    if (!messagesReady || messagesError) return;
     let source: EventSource | null = null;
     let stopped = false;
     let retry: number | undefined;
@@ -589,12 +595,13 @@ export function ChatApp({
         );
         return [...withoutPending, data];
       });
+      setMessagesError(null);
+      setMessagesReady(true);
     };
 
     const connect = () => {
       if (stopped || document.hidden) return;
       const startSeq = lastSeq.current;
-      if (startSeq <= 0 && messages.length > 0) return;
       const url = `/api/events?lastEventId=${startSeq}`;
       source = new EventSource(url);
       source.addEventListener("message", (event) => {
@@ -611,7 +618,7 @@ export function ChatApp({
           );
         }
         if (data.kind === "confirmation" || data.taskId || data.payload?.projectPlanId) {
-          void refreshTasks();
+          void refreshTasksRef.current();
         }
       });
       source.addEventListener("task_event", (event) => {
@@ -643,10 +650,14 @@ export function ChatApp({
         } catch {
           // Keep the subsequent refresh as the source of truth.
         }
-        void refreshTasks();
+        void refreshTasksRef.current();
       });
       source.onopen = () => {
-        void refreshMessages({ afterSeq: lastSeq.current, background: true });
+        const afterSeq = lastSeq.current;
+        void refreshMessagesRef.current({
+          afterSeq: afterSeq > 0 ? afterSeq : undefined,
+          background: true,
+        });
       };
       source.onerror = () => {
         source?.close();
@@ -664,8 +675,12 @@ export function ChatApp({
         return;
       }
       connect();
-      void refreshMessages({ afterSeq: lastSeq.current, background: true });
-      void refreshTasks();
+      const afterSeq = lastSeq.current;
+      void refreshMessagesRef.current({
+        afterSeq: afterSeq > 0 ? afterSeq : undefined,
+        background: true,
+      });
+      void refreshTasksRef.current();
     };
 
     connect();
@@ -673,13 +688,22 @@ export function ChatApp({
     const fallback = window.setInterval(() => {
       if (stopped || document.hidden) return;
       if (source && source.readyState !== EventSource.CLOSED) return;
-      void refreshMessages({ afterSeq: lastSeq.current, background: true });
-      void refreshTasks();
+      const afterSeq = lastSeq.current;
+      void refreshMessagesRef.current({
+        afterSeq: afterSeq > 0 ? afterSeq : undefined,
+        background: true,
+      });
+      void refreshTasksRef.current();
     }, CLIENT_FALLBACK_POLL_MS);
     const openTurnPoll = window.setInterval(() => {
       if (stopped || document.hidden) return;
-      if (openReplyTurns(messages).length === 0) return;
-      void refreshMessages({ afterSeq: lastSeq.current, background: true });
+      if (openReplyTurns(messagesRef.current).length === 0) return;
+      const afterSeq = lastSeq.current;
+      void refreshMessagesRef.current({
+        afterSeq: afterSeq > 0 ? afterSeq : undefined,
+        background: true,
+      });
+      void refreshTasksRef.current();
     }, 1_000);
     return () => {
       stopped = true;
@@ -689,7 +713,7 @@ export function ChatApp({
       window.clearInterval(openTurnPoll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers, messages, messagesError, messagesReady, refreshMessages, refreshTasks]);
+  }, [headers]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;
@@ -937,7 +961,13 @@ export function ChatApp({
           ...current,
           [optimistic.id]: body?.error ?? "Could not send that message.",
         }));
+        return;
       }
+      const afterSeq = lastSeq.current;
+      void refreshMessagesRef.current({
+        afterSeq: afterSeq > 0 ? afterSeq : undefined,
+        background: true,
+      });
     } catch (error) {
       setSendErrors((current) => ({
         ...current,
