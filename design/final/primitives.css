@@ -122,14 +122,6 @@ button, a, [role="button"] { cursor: pointer; -webkit-tap-highlight-color: trans
 .only-desktop { display: none !important; }
 
 @media (min-width: 1024px) {
-  .app-shell { flex-direction: row; }
-  .app-nav {
-    order: -1;
-    flex-direction: column; justify-content: flex-start;
-    width: var(--ui-rail-w);
-    padding: var(--ui-space-8) var(--ui-space-0) var(--ui-space-4);
-    gap: var(--ui-space-2);
-  }
   .app-main { min-width: 0; }
   .panes { flex-direction: row; gap: var(--ui-space-8); }
   .pane-list { flex: 0 0 400px; }
@@ -222,7 +214,7 @@ a.list-row:active, button.list-row:active { background: var(--ui-pressed); }
 }
 .icon-btn:active { background: var(--ui-pressed); }
 
-/* Center content within the area beside the navigation rail. */
+/* No sidebar at any width: the icon nav stays at the bottom. */
 .page-header, .page-body, .page-footer, .sticky-action {
   display: flex;
   flex-direction: column;
