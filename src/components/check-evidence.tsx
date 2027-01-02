@@ -25,6 +25,8 @@ import {
   type PublicCheckEvidence,
 } from "@/lib/task-check-view";
 import { formatCheckedTime } from "@/lib/step-session-view";
+import { Page, Text } from "@/ui/layout";
+import { ExportIcon, XIcon } from "@/ui/icons";
 
 type CheckPayload = {
   task: {
@@ -201,20 +203,17 @@ export function CheckEvidence({
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] px-5 py-4 text-[var(--ui-foreground)] md:px-10">
-        <p className="text-sm text-[var(--ui-muted-foreground)]">Loading check…</p>
-      </div>
+      <Page>
+        <Text variant="meta">Loading check…</Text>
+      </Page>
     );
   }
 
   if (error || !data) {
     return (
-      <div
-        data-testid="check-missing"
-        className="flex min-h-0 flex-1 flex-col bg-[var(--ui-background)] px-5 py-4 text-[var(--ui-foreground)] md:px-10"
-      >
+      <Page testId="check-missing">
         <FormError data-testid="check-load-error">{error || "Check not found."}</FormError>
-      </div>
+      </Page>
     );
   }
 
@@ -286,7 +285,7 @@ export function CheckEvidence({
           </p>
         ) : null}
         {check.status === "changes_requested" && check.editRequest ? (
-          <p className="text-[16px] leading-[22px]">{check.editRequest}</p>
+          <Text variant="body">{check.editRequest}</Text>
         ) : null}
 
         <SubpageSection title={howCheckedTitle()}>
@@ -299,13 +298,13 @@ export function CheckEvidence({
               />
             ))
           ) : (
-            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No check notes yet.</p>
+            <Text variant="meta">No check notes yet.</Text>
           )}
         </SubpageSection>
 
         <SubpageSection title="Evidence">
           {screenshots.length === 0 && files.length === 0 && outputs.length === 0 && !check.failure ? (
-            <p className="text-[16px] text-[var(--ui-muted-foreground)]">No evidence yet.</p>
+            <Text variant="meta">No evidence yet.</Text>
           ) : (
             <>
               {screenshots.map((shot) => (
@@ -345,7 +344,7 @@ export function CheckEvidence({
                       }
                     />
                     {open ? (
-                      <pre className="mb-2 ml-8 overflow-x-auto font-[family-name:var(--ui-font-mono)] text-[12.5px] leading-[19px] whitespace-pre-wrap text-[var(--ui-muted-foreground)]">
+                      <pre className="mb-ui-2 ml-ui-8 overflow-x-auto font-[family-name:var(--ui-font-mono)] text-ui-meta whitespace-pre-wrap text-muted-foreground">
                         {item.text}
                       </pre>
                     ) : null}
@@ -401,31 +400,31 @@ export function CheckEvidence({
           aria-modal="true"
           aria-label={viewer.name ?? "Screenshot"}
           data-testid="check-fullscreen"
-          className="fixed inset-0 z-30 flex flex-col bg-[var(--ui-foreground)] text-[var(--ui-background)]"
+          className="fixed inset-0 z-30 flex flex-col bg-foreground text-background"
         >
-          <header className="flex h-12 items-center justify-between px-3">
+          <header className="flex min-h-11 items-center justify-between px-ui-3">
             <button
               type="button"
               data-testid="check-fullscreen-close"
               aria-label="Close"
-              className="flex h-11 w-11 cursor-pointer items-center justify-center border-0 bg-transparent text-[24px] text-[var(--ui-background)]"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center border-0 bg-transparent text-background"
               onClick={() => setViewer(null)}
             >
-              ×
+              <XIcon size={20} />
             </button>
-            <div className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">
+            <Text variant="body" className="min-w-0 flex-1 truncate text-center text-background">
               {viewer.name}
-            </div>
+            </Text>
             <a
               href={viewer.href}
               download={viewer.name ?? "screenshot.png"}
               aria-label="Download"
-              className="flex h-11 w-11 items-center justify-center text-[var(--ui-background)] no-underline"
+              className="flex h-11 w-11 items-center justify-center text-background no-underline"
             >
-              ↓
+              <ExportIcon size={20} />
             </a>
           </header>
-          <div className="flex min-h-0 flex-1 items-center justify-center px-4">
+          <div className="flex min-h-0 flex-1 items-center justify-center px-ui-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={viewer.href}
