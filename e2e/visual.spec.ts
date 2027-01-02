@@ -19,10 +19,14 @@ async function seed(page: Page): Promise<VisualFixture> {
 
 async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], fixture: VisualFixture) {
   await page.goto(screen.path(fixture));
+  await expect(page.getByTestId("nav-tasks-needs-you")).toBeVisible();
   if (screen.ready === "chat") {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByTestId("chat-stream")).toBeVisible();
     await expect(page.getByText("Write a local setup guide for new contributors.")).toBeVisible();
+    await page.getByTestId("chat-stream").evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
     return;
   }
   if (screen.ready === "tasks") {
@@ -74,6 +78,7 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   }
   await expect(page.getByTestId("capabilities-screen")).toBeVisible();
   await expect(page.getByTestId("capabilities-loading")).toHaveCount(0);
+  await expect(page.getByTestId("capabilities-tools")).toBeVisible();
 }
 
 test.describe("prototype visual regression", () => {
@@ -91,6 +96,11 @@ test.describe("prototype visual regression", () => {
           expect(fs.existsSync(goldenPath), `missing golden ${golden}`).toBeTruthy();
           await openScreen(page, screen, fixture);
           await settleScreen(page, theme);
+          if (screen.ready === "chat") {
+            await page.getByTestId("chat-stream").evaluate((node) => {
+              node.scrollTop = node.scrollHeight;
+            });
+          }
           try {
             await expect(page).toHaveScreenshot(golden, {
               maxDiffPixelRatio: 0.01,

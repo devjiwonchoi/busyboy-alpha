@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
+import { Icon } from "@/components/icons/icon";
 import {
   FileInput,
   FileInputDropzone,
@@ -29,28 +29,14 @@ export function ComposerSendButton({
   disabled?: boolean;
 }) {
   return (
-    <Button
+    <button
       type="submit"
       aria-label="Send"
       disabled={disabled}
-      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-primary p-0 text-primary-foreground hover:opacity-90 disabled:opacity-40"
-      style={{ minHeight: 44, minWidth: 44 }}
+      className="send"
     >
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M12 19V5" />
-        <path d="m6 11 6-6 6 6" />
-      </svg>
-    </Button>
+      <Icon name="arrow-up" size={20} />
+    </button>
   );
 }
 
@@ -167,14 +153,13 @@ export function ComposerAttachments({
               </FileInputItem>
             </FileInputList>
           ) : null}
-          <div className="composer-pill" data-testid="composer-pill">
+          <div className="composer" data-testid="composer-pill">
             <FileInputTrigger
               data-testid="attach-button"
-              aria-label="Attach files"
-              className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-transparent p-0 text-ui-section font-ui-strong text-muted-foreground"
-              style={{ minHeight: 44, minWidth: 44 }}
+              aria-label="Add attachment"
+              className="icon-btn"
             >
-              +
+              <Icon name="plus" size={20} />
             </FileInputTrigger>
             {children}
           </div>
