@@ -442,6 +442,7 @@ test.describe("Tasks list v8", () => {
     await expect(todo).toBeVisible();
     await expect(todo).toHaveAttribute("data-section", "todo");
     await expect(todo.getByTestId("task-status-todo")).toBeVisible();
+    await expect(todo.getByTestId("task-status-todo").locator('[data-icon="circle"]')).toBeVisible();
     await expect(
       page.getByTestId("task-row").filter({ hasText: "Send daily task summary" }),
     ).toHaveAttribute("data-section", "todo");
@@ -472,6 +473,9 @@ test.describe("Tasks list v8", () => {
     expect(legacy?.status).toBe("canceled");
     await page.goto(`/tasks/${legacy!.refNumber}`);
     await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(
+      page.getByTestId("task-loop-stepper").locator('[aria-current="step"] [data-icon="x-circle"]'),
+    ).toBeVisible();
     const canceledStep = page.locator('[data-subtask-status="canceled"]').first();
     await expect(canceledStep).toBeVisible();
     await expect(canceledStep.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
@@ -482,6 +486,16 @@ test.describe("Tasks list v8", () => {
     await expect(coding.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
     await expect(coding.locator('[data-icon="x-circle"]')).toBeVisible();
     await expect(coding).toContainText("Canceled");
+
+    const todoTask = payload.tasks.find((task) => task.shortTitle === "Document GitHub App setup");
+    await page.goto(`/tasks/${todoTask!.refNumber}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    const todoCircle = page
+      .getByTestId("task-loop-stepper")
+      .locator('[aria-current="step"] [data-icon="circle"] circle');
+    await expect(todoCircle).toBeVisible();
+    await expect(todoCircle).toHaveCSS("fill", "none");
+    await expect(todoCircle).not.toHaveCSS("stroke", "none");
 
     const listedSessions = await page.request.get("/api/tasks");
     const sessionTasks = (await listedSessions.json()) as {
