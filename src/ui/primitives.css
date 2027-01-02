@@ -377,6 +377,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .t-title { font-size: var(--ui-title-size); line-height: var(--ui-title-line); font-weight: var(--ui-title-weight); }
 .t-section { font-size: var(--ui-section-size); line-height: var(--ui-section-line); font-weight: var(--ui-section-weight); }
 .strong { font-weight: var(--ui-weight-strong); }
+.num { font-variant-numeric: tabular-nums; }
 .stack { display: flex; flex-direction: column; gap: var(--ui-space-2); }
 .stack-1 { gap: var(--ui-space-1); }
 .stack-2 { gap: var(--ui-space-2); }
@@ -456,6 +457,35 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); min-height: var(--ui-tap); }
 .sheet-head .icon-btn { margin-right: calc(-1 * var(--ui-space-3)); }
+.tier-sheet-layer {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  gap: 0;
+}
+.picker-list { display: flex; flex-direction: column; gap: var(--ui-space-1); max-height: min(70dvh, 100%); overflow: auto; }
+.picker-list .list-row[aria-pressed="true"] { background: var(--ui-muted); }
+.tier-row { display: flex; align-items: center; gap: var(--ui-space-3); width: calc(100% + 2 * var(--ui-space-3)); margin-left: calc(-1 * var(--ui-space-3)); min-height: var(--ui-control-h); padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-lg); text-align: left; }
+.tier-row:active { background: var(--ui-pressed); }
+.tier-row .trail { margin-left: auto; display: inline-flex; align-items: center; gap: var(--ui-space-1); color: var(--ui-muted-foreground); min-width: 0; }
+.tier-row .trail .t-body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: right; padding: var(--ui-space-2) var(--ui-space-0) var(--ui-space-2) var(--ui-space-2); font-size: var(--ui-meta-size); line-height: var(--ui-meta-line); white-space: nowrap; vertical-align: middle; }
+.table th { color: var(--ui-muted-foreground); font-weight: var(--ui-weight-regular); }
+.table th:first-child, .table td:first-child { text-align: left; padding-left: var(--ui-space-0); white-space: normal; overflow-wrap: anywhere; font-size: var(--ui-body-size); line-height: var(--ui-body-line); }
+.table td { font-variant-numeric: tabular-nums; }
+.table tbody tr { border-top: 1px solid var(--ui-border); }
+.table tfoot td { border-top: 1px solid var(--ui-border); font-weight: var(--ui-weight-strong); }
+.stat { display: flex; flex-direction: column; gap: var(--ui-space-1); padding: var(--ui-space-3); border-radius: var(--ui-radius-lg); background: var(--ui-muted); }
+.tier-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ui-space-2); }
 .page-pad { padding-top: var(--ui-space-2); padding-bottom: var(--ui-space-8); }
 .task-item { position: relative; display: flex; align-items: center; }
 .task-row {

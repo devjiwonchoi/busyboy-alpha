@@ -1,17 +1,32 @@
 "use client";
 
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormError } from "@/components/form-error";
+import { Icon } from "@/components/icons";
 import { NotificationsSettings } from "@/components/notifications-settings";
 import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
-import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
+import {
+  DIFFICULTY_TIER_HINTS,
+  DIFFICULTY_TIER_LABELS,
+  DIFFICULTY_TIERS,
+  emptyDifficultyModels,
+  type DifficultyModels,
+  type DifficultyTier,
+} from "@/lib/difficulty-models-shared";
+import { CaretDownIcon, CaretRightIcon, CheckCircleIcon } from "@/ui/icons";
 import { Button, SectionHeader, Stack } from "@/ui/layout";
 import { Page, PageHeader } from "@/ui/shell";
 
@@ -26,6 +41,7 @@ type SettingsPayload = {
   workerModel: string | null;
   effectiveMainModel: string;
   effectiveWorkerModel: string;
+  difficultyModels?: DifficultyModels;
   aiGatewayKeyConfigured: boolean;
   aiGatewayKeySuffix: string | null;
   sharedCredit?: {
@@ -166,6 +182,86 @@ function repoCountLabel(installation: GithubInstallationView) {
   return `${readable} readable · ${writable} writable`;
 }
 
+function DifficultyTierPicker({
+  tier,
+  selected,
+  models,
+  onClose,
+  onPick,
+}: {
+  tier: DifficultyTier;
+  selected: string | null;
+  models: CatalogModel[];
+  onClose: () => void;
+  onPick: (modelId: string | null) => void;
+}) {
+  const options = [
+    { id: null as string | null, label: "Auto (vercel/auto decides)" },
+    ...models
+      .filter((model) => model.id !== "vercel/auto")
+      .map((model) => ({ id: model.id, label: model.id })),
+  ];
+
+  return (
+    <Dialog
+      open
+      presentation="sheet"
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogBackdrop className="scrim" />
+      <DialogContent
+        data-testid="difficulty-tier-sheet"
+        className="sheet-layer tier-sheet-layer"
+      >
+        <div className="sheet" data-tier-sheet="">
+          <div className="sheet-head">
+            <DialogTitle className="t-section">
+              {DIFFICULTY_TIER_LABELS[tier]} requests
+            </DialogTitle>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          <div className="picker-list">
+            {options.map((option) => {
+              const pressed = selected === option.id;
+              return (
+                <button
+                  key={option.id ?? "auto"}
+                  type="button"
+                  className="list-row"
+                  data-testid={
+                    option.id
+                      ? `difficulty-${tier}-option`
+                      : `difficulty-${tier}-auto`
+                  }
+                  data-model-id={option.id ?? undefined}
+                  aria-pressed={pressed}
+                  onClick={() => onPick(option.id)}
+                >
+                  <span className="t-body grow">{option.label}</span>
+                  {pressed ? (
+                    <span className="trail">
+                      <CheckCircleIcon size={20} className="c-success" />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function SettingsView({
   headers,
 }: {
@@ -178,6 +274,9 @@ export function SettingsView({
   const [workerQuery, setWorkerQuery] = useState("");
   const [mainModelsOpen, setMainModelsOpen] = useState(false);
   const [workerModelsOpen, setWorkerModelsOpen] = useState(false);
+  const [difficultyTierOpen, setDifficultyTierOpen] = useState<DifficultyTier | null>(
+    null,
+  );
   const [modelRowOpen, setModelRowOpen] = useState(false);
   const [gatewayRowOpen, setGatewayRowOpen] = useState(
     () => typeof window !== "undefined" && window.location.hash === "#ai-gateway-key",
@@ -393,7 +492,11 @@ export function SettingsView({
     currentModelId ??
     "Default";
 
-  async function save(patch: { mainModel?: string | null; workerModel?: string | null }) {
+  async function save(patch: {
+    mainModel?: string | null;
+    workerModel?: string | null;
+    difficultyModels?: DifficultyModels;
+  }) {
     setSaveState("saving");
     setSaveError("");
     const response = await fetch("/api/settings", {
@@ -734,6 +837,64 @@ export function SettingsView({
               : null}
           </div>
         </section>
+
+        <section
+          data-testid="settings-difficulty-models"
+          className="section pt-ui-6"
+        >
+          <SectionHeader>Model per difficulty</SectionHeader>
+          <p className="t-meta muted">
+            vercel/auto picks a model for each request. Choose a model to use for a
+            difficulty instead.
+          </p>
+          <div className="stack stack-1">
+            {DIFFICULTY_TIERS.map((tier) => {
+              const selected =
+                settings?.difficultyModels?.[tier] ?? emptyDifficultyModels()[tier];
+              return (
+                <button
+                  key={tier}
+                  type="button"
+                  className="tier-row"
+                  data-testid={`difficulty-${tier}-row`}
+                  aria-haspopup="dialog"
+                  onClick={() => setDifficultyTierOpen(tier)}
+                >
+                  <span className="row-text">
+                    <span className="t-body">{DIFFICULTY_TIER_LABELS[tier]}</span>
+                    <span className="t-meta muted">{DIFFICULTY_TIER_HINTS[tier]}</span>
+                  </span>
+                  <span className="trail">
+                    <span className="t-body">{selected ?? "Auto"}</span>
+                    <CaretRightIcon size={16} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        {difficultyTierOpen ? (
+          <DifficultyTierPicker
+            tier={difficultyTierOpen}
+            selected={
+              settings?.difficultyModels?.[difficultyTierOpen] ??
+              emptyDifficultyModels()[difficultyTierOpen]
+            }
+            models={models}
+            onClose={() => setDifficultyTierOpen(null)}
+            onPick={(modelId) => {
+              const tier = difficultyTierOpen;
+              setDifficultyTierOpen(null);
+              void save({
+                difficultyModels: {
+                  ...emptyDifficultyModels(),
+                  ...settings?.difficultyModels,
+                  [tier]: modelId,
+                },
+              });
+            }}
+          />
+        ) : null}
 
         <section
           ref={gatewaySectionRef}

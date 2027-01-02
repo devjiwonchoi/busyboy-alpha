@@ -4,6 +4,10 @@ import {
   normalizeAiGatewayApiKey,
 } from "@/lib/ai-gateway-key";
 import {
+  parseDifficultyModels,
+  saveUserDifficultyModels,
+} from "@/lib/difficulty-models";
+import {
   getUserSettingsPayload,
   saveUserModelSettings,
 } from "@/lib/model-settings";
@@ -25,7 +29,17 @@ export async function PATCH(request: Request) {
     if (!parsed.success) {
       return Response.json({ error: "Invalid model settings" }, { status: 400 });
     }
-    for (const modelId of [parsed.data.mainModel, parsed.data.workerModel]) {
+    const difficultyModels = parsed.data.difficultyModels
+      ? parseDifficultyModels(parsed.data.difficultyModels)
+      : null;
+    for (const modelId of [
+      parsed.data.mainModel,
+      parsed.data.workerModel,
+      difficultyModels?.light,
+      difficultyModels?.standard,
+      difficultyModels?.advanced,
+      difficultyModels?.frontier,
+    ]) {
       if (typeof modelId === "string" && !(await isAvailableModelId(modelId))) {
         return Response.json({ error: "Unknown model" }, { status: 400 });
       }
@@ -36,6 +50,10 @@ export async function PATCH(request: Request) {
         mainModel: parsed.data.mainModel,
         workerModel: parsed.data.workerModel,
       });
+    }
+
+    if (difficultyModels) {
+      await saveUserDifficultyModels(user.id, difficultyModels);
     }
 
     if (parsed.data.aiGatewayApiKey !== undefined) {

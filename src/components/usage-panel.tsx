@@ -1,6 +1,7 @@
 "use client";
 
-import { formatTokenCount, formatUsd } from "@/lib/usage-format";
+import { DIFFICULTY_TIER_LABELS, DIFFICULTY_TIERS } from "@/lib/difficulty-models-shared";
+import { formatTokenCount, formatUsageTableTokens, formatUsd } from "@/lib/usage-format";
 import { Section, Text } from "@/ui/layout";
 import { Page, PageHeader } from "@/ui/shell";
 
@@ -63,6 +64,19 @@ export function UsagePanel({
   summary: UsageSummaryView | null;
   loading: boolean;
 }) {
+  const byModel = summary?.byModel ?? [];
+  const byModelTotal = byModel.reduce(
+    (total, row) => ({
+      calls: total.calls + row.calls,
+      totalTokens: total.totalTokens + row.totalTokens,
+      costUsd: total.costUsd + row.costUsd,
+    }),
+    { calls: 0, totalTokens: 0, costUsd: 0 },
+  );
+  const autoTierCalls = new Map(
+    (summary?.autoTiers ?? []).map((row) => [row.tier, row.calls]),
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
@@ -88,47 +102,49 @@ export function UsagePanel({
             <WindowStat label="All time" window={summary.allTime} testId="usage-all" />
           </section>
 
-          <Section title="By model">
-            <Text variant="meta">Last 30 days</Text>
-            {summary.byModel.length === 0 ? (
-              <Text variant="meta">No model usage yet.</Text>
-            ) : (
-              <ul data-testid="usage-by-model" className="flex flex-col">
-                {summary.byModel.map((row) => (
-                  <li
-                    key={row.model}
-                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
-                  >
-                    <span className="min-w-0 truncate text-ui-body">{row.model}</span>
-                    <span className="shrink-0 text-ui-meta text-muted-foreground">
-                      {row.calls} {row.calls === 1 ? "request" : "requests"} ·{" "}
-                      {formatTokenCount(row.totalTokens)} · {formatUsd(row.costUsd)}
-                    </span>
-                  </li>
+          <section className="section">
+            <h2 className="section-title">By model</h2>
+            <table className="table" data-testid="usage-by-model">
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col">Requests</th>
+                  <th scope="col">Tokens</th>
+                  <th scope="col">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byModel.map((row) => (
+                  <tr key={row.model}>
+                    <td>{row.model}</td>
+                    <td>{row.calls}</td>
+                    <td>{formatUsageTableTokens(row.totalTokens)}</td>
+                    <td>{formatUsd(row.costUsd)}</td>
+                  </tr>
                 ))}
-              </ul>
-            )}
-          </Section>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td>{byModelTotal.calls}</td>
+                  <td>{formatUsageTableTokens(byModelTotal.totalTokens)}</td>
+                  <td>{formatUsd(byModelTotal.costUsd)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
 
-          {summary.autoTiers && summary.autoTiers.length > 0 ? (
-            <Section title="Auto tiers">
-              <ul data-testid="usage-auto-tiers" className="flex flex-col">
-                {summary.autoTiers.map((row) => (
-                  <li
-                    key={row.tier}
-                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
-                  >
-                    <span className="min-w-0 truncate text-ui-body">
-                      {row.tier.slice(0, 1).toUpperCase() + row.tier.slice(1)}
-                    </span>
-                    <span className="shrink-0 text-ui-meta text-muted-foreground">
-                      {row.calls} {row.calls === 1 ? "request" : "requests"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          ) : null}
+          <section className="section">
+            <h2 className="section-title">Auto by difficulty</h2>
+            <div className="tier-counts" data-testid="usage-auto-tiers">
+              {DIFFICULTY_TIERS.map((tier) => (
+                <div key={tier} className="stat">
+                  <span className="t-meta muted">{DIFFICULTY_TIER_LABELS[tier]}</span>
+                  <span className="t-body strong num">{autoTierCalls.get(tier) ?? 0}</span>
+                </div>
+              ))}
+            </div>
+          </section>
 
           {summary.recentTasks.length > 0 ? (
             <Section title="Recent tasks">
