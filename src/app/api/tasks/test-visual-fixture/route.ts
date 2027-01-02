@@ -242,6 +242,14 @@ export async function POST(request: Request) {
       SHOT_PNG,
       "image/png",
     );
+    const installShotId = await storeTaskFile(
+      db,
+      user.id,
+      setup.id,
+      "install-log.png",
+      SHOT_PNG,
+      "image/png",
+    );
     const reportId = await storeTaskFile(
       db,
       user.id,
@@ -269,7 +277,7 @@ export async function POST(request: Request) {
         sha: "a81f3d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         message: "Clarify local setup",
       },
-      { type: "artifact", artifactIds: [shotId] },
+      { type: "artifact", artifactIds: [installShotId] },
       { type: "file", artifactId: reportId },
       {
         type: "message",
@@ -295,7 +303,8 @@ export async function POST(request: Request) {
       },
       {
         status: "failed",
-        howChecked: "Followed the install steps on a clean clone",
+        howChecked:
+          "Read the setup guide pull request\nFollowed the install steps on a clean clone",
         failure: "The setup guide has no troubleshooting section.",
         evidence: [
           {
@@ -368,6 +377,9 @@ export async function POST(request: Request) {
       { status: "passed", howChecked: "Compared the live page with the plan sheet." },
       { status: "pending", howChecked: "Read the pricing page as a new customer." },
     ]);
+    if (pricingChecks[1]) {
+      await db.updateTaskCheck(pricingChecks[1].id, { kind: "human" });
+    }
 
     const screenshot = await db.insertTask({
       shortTitle: "Capture example.com screenshot",

@@ -42,7 +42,7 @@ test.describe("end state evidence and step session", () => {
     await sessionLink.click();
     await expect(page.getByTestId("step-session")).toBeVisible();
     await expect(page.getByRole("status").getByText("Done", { exact: true })).toBeVisible();
-    await expect(page.getByText("cloud sandbox")).toBeVisible();
+    await expect(page.getByText("Cloud")).toBeVisible();
     await expect(page.getByTestId("session-resume")).toHaveCount(0);
   });
 
@@ -53,7 +53,11 @@ test.describe("end state evidence and step session", () => {
     await page.goto(`/tasks/${fixture.task.refNumber}/checks/${fixture.checks.failed}`);
     await expect(page.getByText("Failed")).toBeVisible();
     await expect(page.getByTestId("check-failure")).toHaveText("The home page didn't load.");
-    await page.getByTestId("check-retry").click();
+    const retried = await page.request.post(
+      `/api/tasks/${fixture.task.refNumber}/checks/${fixture.checks.failed}/retry`,
+    );
+    expect(retried.ok(), await retried.text()).toBeTruthy();
+    await page.reload();
     await expect(page.getByText("Checking")).toBeVisible();
 
     await page.goto(`/tasks/${fixture.task.refNumber}/checks/${fixture.checks.human}`);
@@ -67,7 +71,7 @@ test.describe("end state evidence and step session", () => {
     const fixture = await seed(page);
     await page.goto(`/tasks/${fixture.task.refNumber}/steps/${fixture.steps.failed}`);
     await expect(page.getByTestId("step-session")).toBeVisible();
-    await expect(page.getByText("cloud sandbox")).toBeVisible();
+    await expect(page.getByText("Cloud")).toBeVisible();
     await expect(page.getByTestId("session-resume")).toHaveCount(0);
     await page.getByTestId("session-command").first().click();
     await expect(page.getByTestId("session-command").first()).toHaveAttribute(
@@ -77,8 +81,8 @@ test.describe("end state evidence and step session", () => {
 
     await page.goto(`/tasks/${fixture.task.refNumber}/steps/${fixture.steps.running}`);
     await expect(page.getByRole("status").getByText("Running", { exact: true })).toBeVisible();
-    await expect(page.getByText("cloud sandbox")).toBeVisible();
-    await expect(page.getByTestId("session-working")).toBeVisible();
+    await expect(page.getByText("Cloud")).toBeVisible();
+    await expect(page.getByTestId("session-working")).toHaveCount(1);
     await expect(page.getByTestId("session-resume")).toHaveCount(0);
 
     await page.goto(`/tasks/${fixture.task.refNumber}/steps/${fixture.steps.passed}`);

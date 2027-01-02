@@ -20,7 +20,7 @@ import {
 } from "@ui-sdk/react/select";
 import { Icon } from "@/components/icons/icon";
 import { StatusPill } from "@/components/status-pill";
-import { RowChevron } from "@/components/status-icon";
+import { DotsThreeIcon } from "@/ui/icons";
 import { TaskContract } from "@/components/task-contract";
 import {
   taskContractShowAlign,
@@ -52,6 +52,7 @@ import {
   deriveNeedsYouAction,
   isGithubConnectWait,
   loopStepperIndex,
+  uiActionFromStored,
   type NeedsYouAction,
 } from "@/lib/task-progress-model";
 import Link from "next/link";
@@ -97,6 +98,7 @@ export type TaskDetailModel = {
     practices: string[];
   } | null;
   prUrl?: string | null;
+  prState?: string | null;
   repoFullName?: string | null;
   ciState?: string | null;
   loopError?: string | null;
@@ -115,6 +117,47 @@ const LOOP_LABELS = USER_LOOP_STAGES.map((stage) => USER_LOOP_STAGE_LABELS[stage
 
 const PICKER_CLASS =
   "inline-flex min-h-tap w-auto min-w-0 cursor-pointer items-center gap-1 rounded-ui-lg border border-border bg-background px-2";
+
+function resultCiLabel(task: TaskDetailModel) {
+  if (task.prState === "merged" || task.result === "Merged") return "Merged";
+  if (task.result === "Checks passed" || task.result === "Checks running") return task.result;
+  if (task.ciState === "success") return "Checks passed";
+  if (task.ciState === "pending") return "Checks running";
+  if (task.ciState === "failure" || task.ciState === "failed") return "Checks failed";
+  return task.ciState || "";
+}
+
+function stageMarker(input: {
+  index: number;
+  stage: number;
+  status: string;
+  failed: boolean;
+  githubWait: boolean;
+}) {
+  if (input.status === "done" || input.index < input.stage) {
+    return { cls: "is-done", name: "check-circle" as const, iconClass: "status-done c-success" };
+  }
+  if (input.index === input.stage) {
+    if (input.failed || input.status === "failed") {
+      return { cls: "is-failed", name: "x-circle" as const, iconClass: "c-destructive" };
+    }
+    if (
+      input.status === "canceled" ||
+      input.status === "todo" ||
+      (input.status === "needs_you" && input.stage === 0)
+    ) {
+      return { cls: "is-current", name: "circle" as const, iconClass: "muted" };
+    }
+    if (input.status === "needs_you" && input.githubWait) {
+      return { cls: "is-current", name: "circle-notch" as const, iconClass: "status-spin c-running spin" };
+    }
+    if (input.status === "needs_you") {
+      return { cls: "is-current", name: "human" as const, iconClass: "c-needs" };
+    }
+    return { cls: "is-current", name: "circle-notch" as const, iconClass: "status-spin c-running spin" };
+  }
+  return { cls: "", name: "stage-upcoming" as const, iconClass: "stage-upcoming" };
+}
 
 function taskHref(task: { id: string; refNumber: number }, suffix = "") {
   return `/tasks/${task.refNumber}${suffix}`;
@@ -158,7 +201,13 @@ export function TaskDetail({
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
   const recovering = Boolean(task.recovering);
-  const action = task.needsYouAction ?? deriveNeedsYouAction(task);
+  const action =
+    task.needsYouAction &&
+    typeof task.needsYouAction === "object" &&
+    "kind" in task.needsYouAction &&
+    !("type" in task.needsYouAction)
+      ? (uiActionFromStored(task.needsYouAction) ?? deriveNeedsYouAction(task))
+      : (task.needsYouAction ?? deriveNeedsYouAction(task));
   const storedAction = Boolean(
     action?.stored || (action as { kind?: string } | null)?.kind,
   );
@@ -170,13 +219,14 @@ export function TaskDetail({
       (status === "needs_you" && canRetryTask(task)) ||
       action?.type === "retry" ||
       action?.type === "reconnect_github");
-  const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
   const lifecycle = loopStepperIndex(task.loopPhase, status);
   const steps = taskContractSteps(task);
   const showAlign = taskContractShowAlign(task);
   const title = task.shortTitle?.trim() || taskTitle(task);
   const failureText = (action?.reason || task.loopError || task.result || "").trim();
   const attemptCount = action?.attempts?.length ?? 0;
+  const reason = (action?.reason || (failed ? failureText : "") || "").trim();
+  const ciLabel = resultCiLabel(task);
 
   return (
     <div
@@ -202,11 +252,7 @@ export function TaskDetail({
                 aria-label="Task actions"
                 className="page-header-action"
               >
-                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                  <circle cx="4" cy="10" r="1.8" fill="currentColor" />
-                  <circle cx="10" cy="10" r="1.8" fill="currentColor" />
-                  <circle cx="16" cy="10" r="1.8" fill="currentColor" />
-                </svg>
+                <DotsThreeIcon size={24} />
               </MenuTrigger>
               <MenuContent className="z-50 rounded-ui-lg bg-background p-1 text-foreground shadow-lg">
                 {onCancel && status !== "canceled" && status !== "done" ? (
@@ -236,12 +282,12 @@ export function TaskDetail({
         <StatusPill status={status} />
       </div>
       <ScrollArea>
-        <div className="column flex w-full flex-col gap-6 pb-4 pt-2">
+        <div className="column page-pad">
           {parent ? (
             <button
               type="button"
               data-testid="parent-link"
-              className="min-h-tap cursor-pointer self-start text-left text-ui-body text-muted-foreground"
+              className="min-h-tap cursor-pointer self-start text-left t-body muted"
               style={{ minHeight: 44 }}
               onClick={() => onOpen(parent.id)}
             >
@@ -249,22 +295,49 @@ export function TaskDetail({
             </button>
           ) : null}
 
-          <header className="flex flex-col gap-4">
+          <header>
             <h1 data-testid="task-detail-title" className="sr-only">
               {title}
             </h1>
-            {failed && failureText ? (
-              <p className="text-ui-body leading-ui-body text-foreground">
-                {failureText}
-              </p>
+            {reason ? (
+              <div className="status-reason">
+                <Icon
+                  name={
+                    status === "failed"
+                      ? "x-circle"
+                      : status === "needs_you"
+                        ? "attention"
+                        : status === "in_progress"
+                          ? "circle-notch"
+                          : status === "done"
+                            ? "check-circle"
+                            : "circle"
+                  }
+                  size={20}
+                  className={
+                    status === "failed"
+                      ? "c-destructive"
+                      : status === "needs_you"
+                        ? "c-needs"
+                        : status === "in_progress"
+                          ? "c-running spin"
+                          : status === "done"
+                            ? "c-success"
+                            : "muted"
+                  }
+                />
+                <p className="t-body grow">{reason}</p>
+              </div>
+            ) : failed && failureText ? (
+              <p className="t-body">{failureText}</p>
             ) : null}
             {failed && attemptCount > 0 ? (
               <details data-testid="task-recovery-attempts">
-                <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between text-ui-body text-muted-foreground">
+                <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between t-body muted">
                   Tried {attemptCount} {attemptCount === 1 ? "thing" : "things"}
-                  <RowChevron />
+                  <Icon name="caret-right" size={16} />
                 </summary>
-                <ul className="flex flex-col gap-1 pb-2 text-ui-body text-muted-foreground">
+                <ul className="flex flex-col gap-1 pb-2 t-body muted">
                   {action?.attempts?.map((attempt) => (
                     <li key={`${attempt.at}-${attempt.what}`}>
                       {attempt.what}
@@ -278,76 +351,25 @@ export function TaskDetail({
             <ol
               data-testid="task-loop-stepper"
               aria-label="Progress"
-              className="grid w-full min-w-0 grid-cols-5 pb-4"
+              className="stage-bar"
             >
               {LOOP_LABELS.map((label, index) => {
-                const complete = status === "done" || index < lifecycle;
-                const current = status !== "done" && index === lifecycle;
-                const marker = complete
-                  ? {
-                      name: "check-circle" as const,
-                      className: "status-done text-success",
-                    }
-                  : !current
-                    ? {
-                        name: "circle" as const,
-                        className: "text-muted-foreground",
-                      }
-                    : failed
-                      ? {
-                          name: "x-circle" as const,
-                          className: "text-destructive",
-                        }
-                      : stalled
-                        ? {
-                            name: "warning-circle" as const,
-                            className: "text-warning",
-                          }
-                        : waitingOnGithub || status === "canceled"
-                          ? {
-                              name: "circle" as const,
-                              className: "text-muted-foreground",
-                            }
-                          : {
-                              name: "circle-notch" as const,
-                              className: "status-spin text-running",
-                            };
+                const marker = stageMarker({
+                  index,
+                  stage: lifecycle,
+                  status,
+                  failed: status === "failed",
+                  githubWait: waitingOnGithub,
+                });
+                const current = marker.cls === "is-current" || marker.cls === "is-failed";
                 return (
                   <li
                     key={label}
                     aria-current={current ? "step" : undefined}
-                    className={`relative flex min-w-0 flex-col items-center gap-2 text-ui-meta leading-ui-meta ${
-                      current
-                        ? "font-ui-strong text-foreground"
-                        : "text-muted-foreground"
-                    }`}
+                    className={`bar-step ${marker.cls}`}
                   >
-                    <span className="relative z-10 flex h-icon-lg w-icon-lg items-center justify-center">
-                      <Icon name={marker.name} size={24} className={marker.className} />
-                    </span>
-                    <span className="text-center">{label}</span>
-                    {index > 0 ? (
-                      <span
-                        aria-hidden
-                        className="absolute top-0 left-0 right-1/2 mr-4 flex h-icon-lg items-center"
-                      >
-                        <span
-                          className={`h-1 w-full ${
-                            complete || current ? "bg-success" : "bg-muted"
-                          }`}
-                        />
-                      </span>
-                    ) : null}
-                    {index < LOOP_LABELS.length - 1 ? (
-                      <span
-                        aria-hidden
-                        className="absolute top-0 left-1/2 right-0 ml-4 flex h-icon-lg items-center"
-                      >
-                        <span
-                          className={`h-1 w-full ${complete ? "bg-success" : "bg-muted"}`}
-                        />
-                      </span>
-                    ) : null}
+                    <Icon name={marker.name} size={24} className={marker.iconClass} />
+                    <span>{label}</span>
                   </li>
                 );
               })}
@@ -365,6 +387,7 @@ export function TaskDetail({
             </div>
           </header>
 
+          <div className="sections">
           <TaskContract
             task={task}
             interactive
@@ -373,20 +396,20 @@ export function TaskDetail({
           />
 
           {prLink ? (
-            <section>
+            <section className="section">
               <SectionHeader>Result</SectionHeader>
               <a
                 data-testid="task-loop-pr"
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="tap-row -mx-2 flex min-h-tap items-center gap-2 rounded-ui-lg px-2 text-ui-body no-underline hover:bg-pressed"
+                className="check-row"
               >
-                <span className="font-ui-strong text-running">PR #{prLink.number}</span>
-                {task.ciState ? (
-                  <span className="text-muted-foreground">{task.ciState}</span>
-                ) : null}
-                <RowChevron />
+                <span className="link-accent">PR #{prLink.number}</span>
+                {ciLabel ? <span className="t-body muted grow">{ciLabel}</span> : null}
+                <span className="trail">
+                  <Icon name="arrow-square-out" size={16} />
+                </span>
               </a>
             </section>
           ) : (
@@ -408,11 +431,19 @@ export function TaskDetail({
             </div>
           ) : null}
 
-          {task.loopError ? (
+          {task.loopError && task.loopError !== reason ? (
             <p
               data-testid="task-loop-error"
               role={waitingOnGithub ? "status" : "alert"}
-              className={waitingOnGithub ? "text-foreground" : "text-destructive"}
+              className={waitingOnGithub ? "t-body" : "t-body c-destructive"}
+            >
+              {task.loopError}
+            </p>
+          ) : task.loopError ? (
+            <p
+              data-testid="task-loop-error"
+              role={waitingOnGithub ? "status" : "alert"}
+              className="sr-only"
             >
               {task.loopError}
             </p>
@@ -421,60 +452,47 @@ export function TaskDetail({
           )}
 
           {isTaskResearchBrief(task.researchBrief) ? (
-            <section data-testid="task-research-brief">
+            <section className="section" data-testid="task-research-brief">
               <SectionHeader>Research</SectionHeader>
-              <p className="text-ui-body leading-ui-body">{task.researchBrief.summary}</p>
+              <p className="t-body">{task.researchBrief.summary}</p>
               {task.researchBrief.sources.length > 0 ? (
-                <ul className="mt-2 flex flex-col">
+                <div className="stack stack-1">
                   {task.researchBrief.sources.map((source) => {
                     const href = /^https?:\/\//i.test(source.url) ? source.url : null;
                     const typeLabel = researchSourceType(source.url);
                     const row = (
                       <>
-                        <svg
-                          aria-hidden
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="shrink-0 text-muted-foreground"
-                        >
-                          <path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5m2.5 4.2a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" />
-                        </svg>
-                        <span className="min-w-0 flex-1 text-ui-body leading-ui-body">
-                          {source.title}
-                        </span>
-                        <span className="shrink-0 text-ui-meta leading-ui-meta text-muted-foreground">
-                          {typeLabel}
-                        </span>
-                        {href ? <RowChevron /> : null}
+                        <Icon name="globe" size={20} className="muted" />
+                        <span className="t-body grow">{source.title}</span>
+                        <span className="t-meta muted">{typeLabel}</span>
+                        {href ? (
+                          <span className="trail">
+                            <Icon name="caret-right" size={16} />
+                          </span>
+                        ) : null}
                       </>
                     );
-                    return (
-                      <li key={source.url}>
-                        {href ? (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="tap-row -mx-2 flex min-h-tap items-center gap-3 rounded-ui-lg px-2 no-underline hover:bg-pressed"
-                          >
-                            {row}
-                          </a>
-                        ) : (
-                          <div className="flex min-h-tap items-center gap-3">{row}</div>
-                        )}
-                      </li>
+                    return href ? (
+                      <a
+                        key={source.url}
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="check-row"
+                      >
+                        {row}
+                      </a>
+                    ) : (
+                      <div key={source.url} className="check-row is-static">
+                        {row}
+                      </div>
                     );
                   })}
-                </ul>
+                </div>
               ) : null}
             </section>
           ) : null}
+          </div>
 
           <details data-testid="task-more" className="group">
             <summary
@@ -482,7 +500,7 @@ export function TaskDetail({
               className="flex min-h-tap cursor-pointer list-none items-center justify-between text-ui-body text-muted-foreground"
             >
               More
-              <RowChevron />
+              <Icon name="caret-right" size={16} />
             </summary>
             <div className="flex flex-col gap-3 pt-2 text-ui-body text-muted-foreground">
               <button
@@ -591,12 +609,12 @@ export function TaskDetail({
       </ScrollArea>
 
       {recovering ? null : showAlign ? (
-        <div className="sticky bottom-0 bg-background py-2">
-          <div className="column grid w-full grid-cols-2 gap-2">
+        <div className="sticky-action">
+          <div className="column btn-pair">
             <button
               type="button"
               data-testid="task-edit"
-              className="flex h-control items-center justify-center rounded-ui-lg bg-muted text-ui-body font-ui-strong"
+              className="btn btn-secondary"
               onClick={onEdit}
             >
               Edit
@@ -604,7 +622,7 @@ export function TaskDetail({
             <button
               type="button"
               data-testid="task-approve"
-              className="flex h-control items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+              className="btn btn-primary"
               onClick={onApprove}
             >
               Approve
@@ -612,13 +630,13 @@ export function TaskDetail({
           </div>
         </div>
       ) : action ? (
-        <div className="sticky bottom-0 bg-background py-2">
-          <div className="column w-full">
+        <div className="sticky-action">
+          <div className="column">
             {action.type === "retry" ? (
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+                className="btn btn-primary btn-block"
                 disabled={retrying}
                 onClick={onRetry}
               >
@@ -630,7 +648,7 @@ export function TaskDetail({
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="btn btn-primary btn-block"
               >
                 {action.label}
               </a>
@@ -638,7 +656,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href={taskHref(task, `/checks/${action.payload.checkId}`)}
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="btn btn-primary btn-block"
               >
                 {action.label}
               </Link>
@@ -648,7 +666,7 @@ export function TaskDetail({
                 href={
                   typeof action.payload.href === "string" ? action.payload.href : "/settings"
                 }
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="btn btn-primary btn-block"
               >
                 {action.label}
               </Link>
@@ -656,7 +674,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-primary-action"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+                className="btn btn-primary btn-block"
                 disabled={retrying}
                 onClick={onNeedsYouAction}
               >
@@ -666,7 +684,7 @@ export function TaskDetail({
               <Link
                 data-testid="task-primary-action"
                 href="/?reply=1"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background no-underline"
+                className="btn btn-primary btn-block"
               >
                 {action.label}
               </Link>
@@ -674,7 +692,7 @@ export function TaskDetail({
               <button
                 type="button"
                 data-testid="task-retry"
-                className="flex h-control w-full items-center justify-center rounded-ui-lg bg-running text-ui-body font-ui-strong text-background"
+                className="btn btn-primary btn-block"
                 disabled={retrying}
                 onClick={onRetry}
               >

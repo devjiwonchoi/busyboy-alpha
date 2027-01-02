@@ -717,6 +717,18 @@ export const iconRegistry = {
       },
     ],
   },
+  "stage-upcoming": {
+    style: "fill",
+    shapes: [
+      {
+        kind: "circle",
+        cx: 12,
+        cy: 12,
+        r: 12,
+        fill: "current",
+      },
+    ],
+  },
   "x-circle": {
     style: "fill",
     shapes: [

@@ -32,16 +32,25 @@ async function openScreen(page: Page, screen: (typeof VISUAL_SCREENS)[number], f
   }
   if (screen.ready === "detail") {
     await expect(page.getByTestId("task-detail")).toBeVisible();
+    await page.waitForFunction(() =>
+      [...document.images].every((image) => image.complete),
+    );
     return;
   }
   if (screen.ready === "evidence") {
     await expect(page.getByTestId("check-evidence")).toBeVisible();
     await expect(page.getByText("Loading check…")).toHaveCount(0);
+    await page.waitForFunction(() =>
+      [...document.images].every((image) => image.complete),
+    );
     return;
   }
   if (screen.ready === "session") {
     await expect(page.getByTestId("step-session")).toBeVisible();
     await expect(page.getByText("Loading session…")).toHaveCount(0);
+    await page.waitForFunction(() =>
+      [...document.images].every((image) => image.complete),
+    );
     return;
   }
   if (screen.ready === "settings") {

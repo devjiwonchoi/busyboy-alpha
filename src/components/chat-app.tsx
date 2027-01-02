@@ -3012,7 +3012,9 @@ function TaskDecisionCard({
             ›
           </span>
         </span>
-        <TaskContract task={contract} />
+        <div className="sections">
+          <TaskContract task={contract} />
+        </div>
       </Link>
     </DecisionCard>
   );

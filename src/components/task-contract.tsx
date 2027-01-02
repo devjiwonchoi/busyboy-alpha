@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { Icon } from "@/components/icons/icon";
+import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import { SectionHeader } from "@/ui/layout";
 import {
   taskContractChecks,
@@ -19,9 +20,10 @@ function stepIcon(status: string): StatusIconKind {
   return "pending";
 }
 
-function checkIcon(status: string): StatusIconKind {
+function checkIcon(status: string, checker: string): StatusIconKind {
   if (status === "pass") return "done";
   if (status === "fail") return "failed";
+  if (checker === "human") return "human";
   return "pending";
 }
 
@@ -51,17 +53,17 @@ export function TaskContract({
   const steps = taskContractSteps(task);
 
   return (
-    <div data-testid="task-contract" className="flex flex-col gap-6">
-      <section>
+    <div data-testid="task-contract" className="contents">
+      <section className="section">
         <SectionHeader>Intention</SectionHeader>
-        <p data-testid="task-contract-intention" className="text-ui-body leading-ui-body">
+        <p data-testid="task-contract-intention" className="t-body">
           {task.intention}
         </p>
       </section>
 
-      <section>
+      <section className="section">
         <SectionHeader>End state</SectionHeader>
-        <ul data-testid="task-contract-end-state" className="flex flex-col">
+        <ul data-testid="task-contract-end-state" className="stack stack-1">
           {checks.map((check) => (
             <CheckRow
               key={check.id}
@@ -69,7 +71,7 @@ export function TaskContract({
               interactive={
                 interactive &&
                 !showAlign &&
-                (check.status !== "pending" || check.checker === "human")
+                (check.status === "pass" || check.status === "fail")
               }
               href={taskHref?.(`/checks/${check.id}`)}
             />
@@ -77,9 +79,9 @@ export function TaskContract({
         </ul>
       </section>
 
-      <section>
+      <section className="section">
         <SectionHeader>Steps</SectionHeader>
-        <ol data-testid="task-steps" className="flex flex-col">
+        <ol data-testid="task-steps" className="stack stack-1">
           {steps.map((step) => (
             <StepRow
               key={step.id}
@@ -105,28 +107,20 @@ function CheckRow({
 }) {
   const inner = (
     <>
-      <StatusIcon kind={checkIcon(check.status)} />
-      <span className="min-w-0 flex-1 text-ui-body leading-ui-body md:text-ui-body">
-        {check.criterion}
-      </span>
+      <StatusIcon kind={checkIcon(check.status, check.checker)} />
+      <span className="t-body grow">{check.criterion}</span>
     </>
   );
   return (
-    <li
-      data-end-state={endState(check.status)}
-      data-check-status={check.status}
-      className="min-h-tap"
-    >
+    <li data-end-state={endState(check.status)} data-check-status={check.status}>
       {!interactive || !href ? (
-        <div className="flex min-h-tap items-center gap-3">{inner}</div>
+        <div className="check-row is-static">{inner}</div>
       ) : (
-        <Link
-          href={href}
-          data-testid="task-check-row"
-          className="tap-row -mx-2 flex min-h-tap items-center gap-3 rounded-ui-lg px-2 no-underline hover:bg-pressed active:bg-pressed"
-        >
+        <Link href={href} data-testid="task-check-row" className="check-row">
           {inner}
-          <RowChevron />
+          <span className="trail">
+            <Icon name="caret-right" size={16} />
+          </span>
         </Link>
       )}
     </li>
@@ -147,38 +141,30 @@ function StepRow({
   const inner = (
     <>
       <StatusIcon kind={stepIcon(step.status)} />
-      <span className="min-w-0 flex-1">
+      <span className="grow">
         <span
-          className={`block text-ui-body leading-ui-body md:text-ui-body ${
-            running || step.status === "failed" || step.status === "stalled"
-              ? "font-ui-strong text-foreground"
-              : step.status === "done"
-                ? "text-muted-foreground"
-                : "text-foreground"
+          className={`t-body${step.status === "done" ? " muted" : ""}${
+            running ? " strong" : ""
           }`}
         >
           {step.title}
         </span>
         {step.recoveryNote ? (
-          <span className="mt-1 block text-ui-meta leading-ui-meta font-normal text-muted-foreground">
-            {step.recoveryNote}
-          </span>
+          <span className="t-meta muted step-note">{step.recoveryNote}</span>
         ) : null}
       </span>
     </>
   );
   return (
-    <li data-step-state={stepState(step.status)} className="min-h-tap">
+    <li data-step-state={stepState(step.status)}>
       {!interactive || pending || !href ? (
-        <div className="flex min-h-tap items-center gap-3">{inner}</div>
+        <div className="check-row is-static">{inner}</div>
       ) : (
-        <Link
-          href={href}
-          data-testid="task-step-row"
-          className="tap-row -mx-2 flex min-h-tap items-center gap-3 rounded-ui-lg px-2 no-underline hover:bg-pressed active:bg-pressed"
-        >
+        <Link href={href} data-testid="task-step-row" className="check-row">
           {inner}
-          <RowChevron />
+          <span className="trail">
+            <Icon name="caret-right" size={16} />
+          </span>
         </Link>
       )}
     </li>
