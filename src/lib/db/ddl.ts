@@ -880,8 +880,35 @@ BEGIN
   WHERE credit_source = 'owner'
      OR (owner_user_id <> '' AND credit_source = 'user' AND user_id = owner_user_id);
   UPDATE owner_gateway_budget
-  SET spent_usd = greatest(spent_usd, recorded),
+  SET spent_usd = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded THEN recorded
+        ELSE greatest(spent_usd, recorded)
+      END,
       recorded_usd = greatest(recorded_usd, recorded),
+      gateway_delta_usd = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded THEN 0
+        ELSE gateway_delta_usd
+      END,
+      alert_usd_claimed_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < alert_threshold_usd
+          THEN NULL
+        ELSE alert_usd_claimed_at
+      END,
+      alert_usd_sent_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < alert_threshold_usd
+          THEN NULL
+        ELSE alert_usd_sent_at
+      END,
+      alert_cap_claimed_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < cap_usd
+          THEN NULL
+        ELSE alert_cap_claimed_at
+      END,
+      alert_cap_sent_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < cap_usd
+          THEN NULL
+        ELSE alert_cap_sent_at
+      END,
       updated_at = now()
   WHERE id = 'owner';
 
@@ -953,8 +980,35 @@ BEGIN
   WHERE credit_source = 'owner'
      OR (owner_user_id <> '' AND credit_source = 'user' AND user_id = owner_user_id);
   UPDATE owner_gateway_budget
-  SET spent_usd = greatest(spent_usd, recorded),
+  SET spent_usd = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded THEN recorded
+        ELSE greatest(spent_usd, recorded)
+      END,
       recorded_usd = greatest(recorded_usd, recorded),
+      gateway_delta_usd = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded THEN 0
+        ELSE gateway_delta_usd
+      END,
+      alert_usd_claimed_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < alert_threshold_usd
+          THEN NULL
+        ELSE alert_usd_claimed_at
+      END,
+      alert_usd_sent_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < alert_threshold_usd
+          THEN NULL
+        ELSE alert_usd_sent_at
+      END,
+      alert_cap_claimed_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < cap_usd
+          THEN NULL
+        ELSE alert_cap_claimed_at
+      END,
+      alert_cap_sent_at = CASE
+        WHEN gateway_delta_usd > 0 AND spent_usd > recorded AND recorded < cap_usd
+          THEN NULL
+        ELSE alert_cap_sent_at
+      END,
       updated_at = now()
   WHERE id = 'owner';
 
@@ -986,6 +1040,31 @@ BEGIN
   WHERE id = 'owner';
 END;
 $$`;
+
+export const OWNER_GATEWAY_SPEND_CORRECTION_SQL = `
+UPDATE owner_gateway_budget
+SET spent_usd = recorded_usd,
+    gateway_delta_usd = 0,
+    alert_usd_claimed_at = CASE
+      WHEN recorded_usd < alert_threshold_usd THEN NULL
+      ELSE alert_usd_claimed_at
+    END,
+    alert_usd_sent_at = CASE
+      WHEN recorded_usd < alert_threshold_usd THEN NULL
+      ELSE alert_usd_sent_at
+    END,
+    alert_cap_claimed_at = CASE
+      WHEN recorded_usd < cap_usd THEN NULL
+      ELSE alert_cap_claimed_at
+    END,
+    alert_cap_sent_at = CASE
+      WHEN recorded_usd < cap_usd THEN NULL
+      ELSE alert_cap_sent_at
+    END,
+    updated_at = now()
+WHERE id = 'owner'
+  AND gateway_delta_usd > 0
+  AND spent_usd > recorded_usd`;
 
 export const COST_MEASUREMENT_VIEW_SQL = [
   `DROP VIEW IF EXISTS busyboy_cost_summary`,

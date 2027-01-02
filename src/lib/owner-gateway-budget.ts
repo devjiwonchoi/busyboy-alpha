@@ -22,9 +22,6 @@ export const DEFAULT_OWNER_GATEWAY_OUTPUT_USD_PER_TOKEN = 0.00005;
 export const OWNER_GATEWAY_RESERVATION_TTL_MS = 15 * 60_000;
 export const OWNER_GATEWAY_BUDGET_ID = "owner";
 
-const CREDITS_URL = "https://ai-gateway.vercel.sh/v1/credits";
-const CREDITS_CACHE_MS = 60_000;
-const CREDITS_TIMEOUT_MS = 2500;
 const ALERT_CLAIM_MS = 2 * 60_000;
 
 export class OwnerGatewayBudgetError extends Error {
@@ -102,25 +99,7 @@ export function ownerGatewayOutputUsdPerToken(): number {
   return price > 0 ? price : DEFAULT_OWNER_GATEWAY_OUTPUT_USD_PER_TOKEN;
 }
 
-type CreditsCache = {
-  fetchedAt: number;
-  totalUsed: number;
-};
-
-const creditsState = globalThis as unknown as {
-  busyboyGatewayCredits?: CreditsCache;
-  busyboyGatewayCreditsFetch?: typeof fetch;
-};
-
-export function setGatewayCreditsFetchForTests(fetchFn: typeof fetch | undefined): void {
-  if (fetchFn) creditsState.busyboyGatewayCreditsFetch = fetchFn;
-  else delete creditsState.busyboyGatewayCreditsFetch;
-  delete creditsState.busyboyGatewayCredits;
-}
-
 export function resetOwnerGatewayBudgetForTests(): void {
-  delete creditsState.busyboyGatewayCredits;
-  delete creditsState.busyboyGatewayCreditsFetch;
   delete refreshState.busyboyOwnerGatewayRefreshPause;
 }
 
@@ -168,39 +147,6 @@ export async function recordedOwnerGatewaySpendUsd(): Promise<number> {
   return asUsd(rows[0]?.total);
 }
 
-async function fetchGatewayTotalUsed(apiKey: string): Promise<number | null> {
-  const cached = creditsState.busyboyGatewayCredits;
-  if (cached && Date.now() - cached.fetchedAt < CREDITS_CACHE_MS) {
-    return cached.totalUsed;
-  }
-  const fetchFn = creditsState.busyboyGatewayCreditsFetch ?? fetch;
-  if (process.env.VITEST === "true" && !creditsState.busyboyGatewayCreditsFetch) {
-    return cached?.totalUsed ?? null;
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), CREDITS_TIMEOUT_MS);
-  try {
-    const response = await fetchFn(CREDITS_URL, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      signal: controller.signal,
-    });
-    if (!response.ok) return cached?.totalUsed ?? null;
-    const body = (await response.json()) as { total_used?: unknown };
-    const totalUsed = Number(body.total_used);
-    if (!Number.isFinite(totalUsed) || totalUsed < 0) return cached?.totalUsed ?? null;
-    creditsState.busyboyGatewayCredits = { fetchedAt: Date.now(), totalUsed };
-    return totalUsed;
-  } catch {
-    return cached?.totalUsed ?? null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export type OwnerGatewaySpendSnapshot = {
   spentUsd: number;
   recordedUsd: number;
@@ -210,6 +156,36 @@ export type OwnerGatewaySpendSnapshot = {
   capUsd: number;
   alertThresholdUsd: number;
 };
+
+async function correctInflatedOwnerGatewaySpend(recordedUsd: number): Promise<void> {
+  const db = await getDb();
+  await db.execute(sql`
+    UPDATE owner_gateway_budget
+    SET spent_usd = ${recordedUsd},
+        recorded_usd = greatest(recorded_usd, ${recordedUsd}),
+        gateway_delta_usd = 0,
+        alert_usd_claimed_at = CASE
+          WHEN ${recordedUsd} < alert_threshold_usd THEN NULL
+          ELSE alert_usd_claimed_at
+        END,
+        alert_usd_sent_at = CASE
+          WHEN ${recordedUsd} < alert_threshold_usd THEN NULL
+          ELSE alert_usd_sent_at
+        END,
+        alert_cap_claimed_at = CASE
+          WHEN ${recordedUsd} < cap_usd THEN NULL
+          ELSE alert_cap_claimed_at
+        END,
+        alert_cap_sent_at = CASE
+          WHEN ${recordedUsd} < cap_usd THEN NULL
+          ELSE alert_cap_sent_at
+        END,
+        updated_at = now()
+    WHERE id = ${OWNER_GATEWAY_BUDGET_ID}
+      AND gateway_delta_usd > 0
+      AND spent_usd > ${recordedUsd}
+  `);
+}
 
 async function readBudgetRow() {
   const db = await getDb();
@@ -252,9 +228,6 @@ async function upsertBudgetRow(snapshot: OwnerGatewaySpendSnapshot): Promise<voi
     ON CONFLICT (id) DO UPDATE SET
       spent_usd = greatest(owner_gateway_budget.spent_usd, excluded.spent_usd),
       recorded_usd = greatest(owner_gateway_budget.recorded_usd, excluded.recorded_usd),
-      gateway_delta_usd = excluded.gateway_delta_usd,
-      baseline_total_used = coalesce(owner_gateway_budget.baseline_total_used, excluded.baseline_total_used),
-      gateway_total_used = excluded.gateway_total_used,
       cap_usd = excluded.cap_usd,
       alert_threshold_usd = excluded.alert_threshold_usd,
       updated_at = now()
@@ -264,29 +237,16 @@ async function upsertBudgetRow(snapshot: OwnerGatewaySpendSnapshot): Promise<voi
 export async function refreshOwnerGatewaySpend(): Promise<OwnerGatewaySpendSnapshot> {
   await prepareOwnerGatewayFunding();
   const recordedUsd = await recordedOwnerGatewaySpendUsd();
+  await correctInflatedOwnerGatewaySpend(recordedUsd);
   const existing = await readBudgetRow();
-  let baselineTotalUsed =
-    existing?.baselineTotalUsed == null ? null : Number(existing.baselineTotalUsed);
-  let gatewayTotalUsed =
-    existing?.gatewayTotalUsed == null ? null : Number(existing.gatewayTotalUsed);
-  const apiKey = getCachedOwnerGatewayApiKey();
-  if (apiKey) {
-    const totalUsed = await fetchGatewayTotalUsed(apiKey);
-    if (totalUsed != null) {
-      gatewayTotalUsed = totalUsed;
-      if (baselineTotalUsed == null) baselineTotalUsed = totalUsed;
-    }
-  }
-  const gatewayDeltaUsd =
-    baselineTotalUsed != null && gatewayTotalUsed != null
-      ? Math.max(0, gatewayTotalUsed - baselineTotalUsed)
-      : 0;
   const snapshot: OwnerGatewaySpendSnapshot = {
-    spentUsd: Math.max(recordedUsd, gatewayDeltaUsd),
+    spentUsd: recordedUsd,
     recordedUsd,
-    gatewayDeltaUsd,
-    baselineTotalUsed,
-    gatewayTotalUsed,
+    gatewayDeltaUsd: 0,
+    baselineTotalUsed:
+      existing?.baselineTotalUsed == null ? null : Number(existing.baselineTotalUsed),
+    gatewayTotalUsed:
+      existing?.gatewayTotalUsed == null ? null : Number(existing.gatewayTotalUsed),
     capUsd: ownerGatewayCapUsd(),
     alertThresholdUsd: ownerGatewayAlertUsd(),
   };
