@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import {
+  SSE_ACTIVE_POLL_MS,
+  SSE_IDLE_AFTER_MS,
+  SSE_IDLE_POLL_MS,
+  ssePollDelayMs,
+  sseStartSeq,
+} from "@/lib/sse-poll";
+
+describe("sse poll helpers", () => {
+  it("polls every 2s while active and every 10s after 30s idle", () => {
+    expect(ssePollDelayMs(0)).toBe(SSE_ACTIVE_POLL_MS);
+    expect(ssePollDelayMs(SSE_IDLE_AFTER_MS - 1)).toBe(SSE_ACTIVE_POLL_MS);
+    expect(ssePollDelayMs(SSE_IDLE_AFTER_MS)).toBe(SSE_IDLE_POLL_MS);
+  });
+
+  it("starts SSE from the latest loaded seq, never from a missing floor of history", () => {
+    expect(sseStartSeq({ latestSeq: 42, messages: [{ seq: 40 }] })).toBe(42);
+    expect(sseStartSeq({ messages: [{ seq: 7 }, { seq: 3 }] })).toBe(7);
+    expect(sseStartSeq({ latestSeq: 0, messages: [] })).toBe(0);
+  });
+});

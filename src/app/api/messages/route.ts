@@ -15,21 +15,47 @@ import { quoteFromMessage } from "@/lib/reply-quote";
 import { postMessageSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
+async function publicMessages(
+  userId: string,
+  rows: Awaited<ReturnType<ReturnType<typeof createScopedDb>["listMainMessages"]>>,
+) {
+  const hydrated = await hydrateMessageAttachments(userId, rows);
+  const { withCardOptions } = await import("@/lib/card-options");
+  return hydrated.map((row) =>
+    row.kind === "confirmation"
+      ? { ...row, payload: withCardOptions(row.payload) }
+      : row,
+  );
+}
+
+function parseAfterSeq(request: Request): number {
+  const raw = new URL(request.url).searchParams.get("afterSeq");
+  const value = raw ? Number.parseInt(raw, 10) : 0;
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export async function GET(request: Request) {
   return withAuth(request, async (user) => {
+    const db = createScopedDb(user.id);
+    const afterSeq = parseAfterSeq(request);
+    if (afterSeq > 0) {
+      const rows = await db.listMainMessagesAfter(afterSeq);
+      const messages = await publicMessages(user.id, rows);
+      const latestSeq = await db.maxUserStreamSeq();
+      return Response.json(
+        { messages, latestSeq },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
     await reconcileUserTasks(user.id);
     const { reconcileActionCards } = await import("@/lib/task-lifecycle");
     await reconcileActionCards(user.id);
     const rows = await resolveStalePendingReplies(user.id);
-    const hydrated = await hydrateMessageAttachments(user.id, rows);
-    const { withCardOptions } = await import("@/lib/card-options");
-    const messages = hydrated.map((row) =>
-      row.kind === "confirmation"
-        ? { ...row, payload: withCardOptions(row.payload) }
-        : row,
-    );
+    const messages = await publicMessages(user.id, rows);
+    const latestSeq = await db.maxUserStreamSeq();
     return Response.json(
-      { messages },
+      { messages, latestSeq },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   });

@@ -1,5 +1,10 @@
 import { isClientDisconnectError } from "@/lib/client-disconnect";
 import { createScopedDb } from "@/lib/db/scoped";
+import {
+  SSE_HEARTBEAT_MS,
+  SSE_STALE_CHECK_MS,
+  ssePollDelayMs,
+} from "@/lib/sse-poll";
 import { resolveStalePendingReplies } from "@/lib/stale-replies";
 import { withAuth } from "@/lib/with-auth";
 
@@ -20,15 +25,16 @@ export async function GET(request: Request) {
     const encoder = new TextEncoder();
     let closed = false;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
-    let poll: ReturnType<typeof setInterval> | undefined;
-    let lastStaleCheck = 0;
+    let poll: ReturnType<typeof setTimeout> | undefined;
+    let lastStaleCheck = Date.now();
+    let lastEventAt = Date.now();
     let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
 
     const stop = () => {
       if (closed) return;
       closed = true;
       if (heartbeat) clearInterval(heartbeat);
-      if (poll) clearInterval(poll);
+      if (poll) clearTimeout(poll);
       heartbeat = undefined;
       poll = undefined;
       try {
@@ -64,9 +70,13 @@ export async function GET(request: Request) {
             return;
           }
           try {
-            if (Date.now() - lastStaleCheck >= 5_000) {
+            if (Date.now() - lastStaleCheck >= SSE_STALE_CHECK_MS) {
               lastStaleCheck = Date.now();
               await resolveStalePendingReplies(user.id);
+            }
+            const maxSeq = await db.maxUserStreamSeq();
+            if (maxSeq <= lastSeq) {
+              return;
             }
             const events = await db.listEventsAfter(lastSeq);
             if (closed || request.signal.aborted) {
@@ -76,6 +86,7 @@ export async function GET(request: Request) {
             for (const item of events) {
               send(item.seq, item.type, item.data);
               lastSeq = item.seq;
+              lastEventAt = Date.now();
             }
           } catch (error) {
             if (isClientDisconnectError(error) || request.signal.aborted) {
@@ -84,6 +95,27 @@ export async function GET(request: Request) {
             }
             throw error;
           }
+        };
+
+        const schedulePoll = () => {
+          if (closed || request.signal.aborted) {
+            stop();
+            return;
+          }
+          poll = setTimeout(() => {
+            void flush()
+              .catch((error) => {
+                if (isClientDisconnectError(error) || request.signal.aborted) {
+                  stop();
+                  return;
+                }
+                console.error("[busyboy] SSE flush failed", error);
+                stop();
+              })
+              .finally(() => {
+                schedulePoll();
+              });
+          }, ssePollDelayMs(Date.now() - lastEventAt));
         };
 
         request.signal.addEventListener("abort", stop, { once: true });
@@ -96,17 +128,8 @@ export async function GET(request: Request) {
         if (closed) return;
         heartbeat = setInterval(() => {
           safeEnqueue(`: ping\n\n`);
-        }, 15000);
-        poll = setInterval(() => {
-          void flush().catch((error) => {
-            if (isClientDisconnectError(error) || request.signal.aborted) {
-              stop();
-              return;
-            }
-            console.error("[busyboy] SSE flush failed", error);
-            stop();
-          });
-        }, 400);
+        }, SSE_HEARTBEAT_MS);
+        schedulePoll();
       },
       cancel() {
         stop();

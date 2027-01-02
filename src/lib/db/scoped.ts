@@ -992,6 +992,46 @@ export function createScopedDb(userId: string) {
         .orderBy(asc(messages.seq));
     },
 
+    async listMainMessagesAfter(seq: number) {
+      const db = await getDb();
+      return db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, uid),
+            gt(messages.seq, seq),
+            or(eq(messages.thread, "main"), isNull(messages.thread)),
+          ),
+        )
+        .orderBy(asc(messages.seq));
+    },
+
+    async maxUserStreamSeq() {
+      const db = await getDb();
+      const rows = await db
+        .select({
+          maxSeq: sql<number>`greatest(
+            coalesce((select max(seq) from messages where user_id = ${uid}), 0),
+            coalesce((select max(seq) from task_events where user_id = ${uid}), 0)
+          )`.mapWith(Number),
+        })
+        .from(streamMeta)
+        .limit(1);
+      return asNumber(rows[0]?.maxSeq, 0);
+    },
+
+    async maxTaskEventSeq(taskId: string) {
+      const db = await getDb();
+      const rows = await db
+        .select({
+          maxSeq: sql<number>`coalesce(max(${taskEvents.seq}), 0)`.mapWith(Number),
+        })
+        .from(taskEvents)
+        .where(and(eq(taskEvents.userId, uid), eq(taskEvents.taskId, taskId)));
+      return asNumber(rows[0]?.maxSeq, 0);
+    },
+
     async getMessage(id: string) {
       const db = await getDb();
       const rows = await db
@@ -1170,7 +1210,26 @@ export function createScopedDb(userId: string) {
         .set({ payload })
         .where(and(eq(messages.userId, uid), eq(messages.id, messageId)))
         .returning();
-      return updated[0] ?? null;
+      const row = updated[0] ?? null;
+      if (row) {
+        await this.insertTaskEvent({
+          taskId: row.taskId ?? row.id,
+          type: "message_updated",
+          payload: {
+            messageId: row.id,
+            message: {
+              id: row.id,
+              seq: row.seq,
+              role: row.role,
+              kind: row.kind,
+              content: row.content,
+              taskId: row.taskId,
+              payload: row.payload,
+            },
+          },
+        });
+      }
+      return row;
     },
 
     async setLatestConfirmationDecisionById(
@@ -1189,12 +1248,7 @@ export function createScopedDb(userId: string) {
         ...(current.payload ?? {}),
         decision,
       };
-      const updated = await db
-        .update(messages)
-        .set({ payload })
-        .where(and(eq(messages.userId, uid), eq(messages.id, current.id)))
-        .returning();
-      return updated[0] ?? null;
+      return this.updateMessagePayload(current.id, payload);
     },
 
     async setProjectPlanDecision(
@@ -1210,12 +1264,7 @@ export function createScopedDb(userId: string) {
       const current = rows.find((row) => row.payload?.projectPlanId === planId);
       if (!current) return null;
       const payload = { ...(current.payload ?? {}), decision };
-      const updated = await db
-        .update(messages)
-        .set({ payload })
-        .where(and(eq(messages.userId, uid), eq(messages.id, current.id)))
-        .returning();
-      return updated[0] ?? null;
+      return this.updateMessagePayload(current.id, payload);
     },
 
     async setLatestConfirmationDecision(
@@ -1241,12 +1290,7 @@ export function createScopedDb(userId: string) {
         ...(current.payload ?? {}),
         decision,
       };
-      const updated = await db
-        .update(messages)
-        .set({ payload })
-        .where(and(eq(messages.userId, uid), eq(messages.id, current.id)))
-        .returning();
-      return updated[0] ?? null;
+      return this.updateMessagePayload(current.id, payload);
     },
 
     async insertTaskEvent(input: {
@@ -1272,7 +1316,16 @@ export function createScopedDb(userId: string) {
       const db = await getDb();
       const [messageRows, eventRows] = await Promise.all([
         db
-          .select()
+          .select({
+            id: messages.id,
+            seq: messages.seq,
+            role: messages.role,
+            kind: messages.kind,
+            content: messages.content,
+            taskId: messages.taskId,
+            payload: messages.payload,
+            createdAt: messages.createdAt,
+          })
           .from(messages)
           .where(
             and(
@@ -1283,7 +1336,12 @@ export function createScopedDb(userId: string) {
           )
           .orderBy(asc(messages.seq)),
         db
-          .select()
+          .select({
+            seq: taskEvents.seq,
+            taskId: taskEvents.taskId,
+            type: taskEvents.type,
+            payload: taskEvents.payload,
+          })
           .from(taskEvents)
           .where(and(eq(taskEvents.userId, uid), gt(taskEvents.seq, seq)))
           .orderBy(asc(taskEvents.seq)),
