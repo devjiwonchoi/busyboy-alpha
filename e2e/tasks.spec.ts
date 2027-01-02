@@ -167,9 +167,9 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
     await row.click();
     await expect(page.getByTestId("task-detail")).toBeVisible();
-    await expect(
-      page.getByTestId("task-primary-action").or(page.getByTestId("task-retry")),
-    ).toBeVisible();
+    await expect(page.getByTestId("task-retry")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(page.getByTestId("task-primary-action")).toBeVisible();
   });
 
   test("detail renders persisted steps and check links", async ({ page }) => {
@@ -524,6 +524,56 @@ test.describe("Tasks list v8", () => {
       alpha.getByTestId("task-row").filter({ hasText: "Document GitHub App setup" }).getByTestId("task-status-todo"),
     ).toBeVisible();
   });
+
+  test("repo workspace tasks group under the short repo name", async ({ page }) => {
+    const seeded = await page.request.post("/api/tasks/test-grouping-fixture");
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    await page.goto("/tasks");
+
+    const project = page.getByTestId("project-section").filter({ hasText: "Launch site" });
+    await expect(project.getByTestId("task-row").filter({ hasText: "Ship the launch checklist" })).toBeVisible();
+
+    const repo = page.getByTestId("project-section").filter({
+      has: page.getByTestId("project-heading").filter({ hasText: /^busyboy-alpha$/ }),
+    });
+    await expect(repo.getByTestId("task-row").filter({ hasText: "Update the alpha readme" })).toBeVisible();
+    await expect(repo.getByTestId("task-row").filter({ hasText: "Open a repository pull request" })).toBeVisible();
+    await expect(page.getByTestId("project-heading").filter({ hasText: "devjiwonchoi/busyboy-alpha" })).toHaveCount(0);
+
+    const oneOff = page.getByTestId("project-section").filter({ hasText: "One-off tasks" });
+    await expect(oneOff.getByTestId("task-row").filter({ hasText: "Send a one-off reminder" })).toBeVisible();
+    await expect(page.getByTestId("project-heading").last()).toHaveText("One-off tasks");
+
+    await page.getByTestId("tasks-filter").click();
+    await page.getByTestId("tasks-filter-project").filter({ hasText: /^busyboy-alpha$/ }).click();
+    await page.getByTestId("tasks-filter-done").click();
+    await expect(page.getByTestId("project-heading")).toHaveText(["busyboy-alpha"]);
+    await expect(page.getByTestId("task-row").filter({ hasText: "Send a one-off reminder" })).toHaveCount(0);
+    await expect(page.getByTestId("task-row").filter({ hasText: "Ship the launch checklist" })).toHaveCount(0);
+  });
+});
+
+test.describe("Task detail actions", () => {
+  test.use({ githubConnected: false });
+
+  test("a GitHub connect failure shows Connect GitHub instead of Retry", async ({ page }) => {
+    const disconnected = await page.request.post("/api/github/test-disconnect");
+    expect(disconnected.ok(), await disconnected.text()).toBe(true);
+    const seeded = await page.request.post("/api/tasks/test-grouping-fixture");
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const body = (await seeded.json()) as { connect: number };
+
+    await page.goto(`/tasks/${body.connect}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    await expect(page.getByTestId("task-loop-error")).toHaveText(
+      "Connect GitHub to run this repository task.",
+    );
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(page.getByTestId("task-retry")).toHaveCount(0);
+    const action = page.getByTestId("task-primary-action");
+    await expect(action).toHaveText("Connect GitHub");
+    await expect(action).toHaveAttribute("href", "/api/github/install");
+  });
 });
 
 test.describe("Tasks list screenshots", () => {
@@ -596,9 +646,8 @@ test.describe("Tasks list screenshots", () => {
 
       await page.goto(`/tasks/${failed!.refNumber}`);
       await expect(page.getByTestId("task-detail")).toBeVisible();
-      const action = page
-        .getByTestId("task-primary-action")
-        .or(page.getByTestId("task-retry"));
+      const action = page.getByTestId("task-primary-action");
+      await expect(page.getByTestId("task-retry")).toHaveCount(0);
       await expect(action).toBeVisible();
       await expect(action).toHaveText("Keep going with a smaller goal");
       await expect(

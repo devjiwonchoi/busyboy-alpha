@@ -17,6 +17,7 @@ import { POST as retryTaskCheck } from "@/app/api/tasks/[id]/checks/[checkId]/re
 import { GET as getTaskStep } from "@/app/api/tasks/[id]/steps/[stepId]/route";
 import { POST as seedDetailFixture } from "@/app/api/tasks/test-detail-fixture/route";
 import { POST as seedVisualFixture } from "@/app/api/tasks/test-visual-fixture/route";
+import { POST as seedGroupingFixture } from "@/app/api/tasks/test-grouping-fixture/route";
 import { GET as getSession } from "@/app/api/session/route";
 import { GET as getUsage } from "@/app/api/usage/route";
 import { GET as getModels } from "@/app/api/models/route";
@@ -221,6 +222,13 @@ describe("unauthenticated API and SSE routes", () => {
         )
       ).status,
     ).toBe(401);
+    expect(
+      (
+        await seedGroupingFixture(
+          new Request("http://localhost/api/tasks/test-grouping-fixture", { method: "POST" }),
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("returns 401 for connector OAuth, disconnect, confirm, and seed", async () => {
@@ -403,6 +411,26 @@ describe("unauthenticated API and SSE routes", () => {
     expect(isTestAuthEnabled()).toBe(false);
     env.NODE_ENV = previousNode;
     process.env.VERCEL_ENV = previousVercel;
+  });
+
+  it("hides the grouping fixture route in production even with test auth headers", async () => {
+    const previousNode = process.env.NODE_ENV;
+    const previousVercel = process.env.VERCEL_ENV;
+    const env = process.env as Record<string, string | undefined>;
+    env.NODE_ENV = "production";
+    process.env.VERCEL_ENV = "production";
+    process.env.BUSYBOY_TEST_AUTH = "1";
+    try {
+      const response = await seedGroupingFixture(
+        authedRequest("http://localhost/api/tasks/test-grouping-fixture", {
+          method: "POST",
+        }),
+      );
+      expect(response.status).toBe(404);
+    } finally {
+      env.NODE_ENV = previousNode;
+      process.env.VERCEL_ENV = previousVercel;
+    }
   });
 
   it("hides the visual fixture route in production even with test auth headers", async () => {

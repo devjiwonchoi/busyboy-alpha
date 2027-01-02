@@ -131,9 +131,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
   width: var(--ui-tap);
   height: var(--ui-tap);
   margin-right: calc(-1 * var(--ui-space-3));
+  border: 0;
   border-radius: var(--ui-radius-lg);
+  background: transparent;
   color: var(--ui-muted-foreground);
   position: relative;
+}
+.page-header-action:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
 }
 .page-header-action[aria-pressed="true"] {
   background: var(--ui-muted);
