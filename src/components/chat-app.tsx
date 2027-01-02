@@ -252,6 +252,7 @@ export function ChatApp({
   const [skipUndoId, setSkipUndoId] = useState<string | null>(null);
   const skipUndoTimer = useRef<number | undefined>(undefined);
   const lastSeq = useRef(0);
+  const messagesRef = useRef(messages);
   const tasksEpoch = useRef(0);
   const tasksRefreshInFlight = useRef<Promise<boolean> | null>(null);
   const tasksRefreshQueued = useRef(false);
@@ -308,6 +309,7 @@ export function ChatApp({
     return next;
   }, [resolvedTestUserId, testAuth]);
 
+  messagesRef.current = messages;
   const openTurns = openReplyTurns(messages);
   const openTurnByUserId = new Map(
     openTurns.map((turn) => [turn.userMessageId, turn]),
@@ -633,6 +635,7 @@ export function ChatApp({
       });
       source.onopen = () => {
         void refreshMessages({ afterSeq: lastSeq.current, background: true });
+        void refreshTasks();
       };
       source.onerror = () => {
         source?.close();
@@ -664,8 +667,9 @@ export function ChatApp({
     }, CLIENT_FALLBACK_POLL_MS);
     const openTurnPoll = window.setInterval(() => {
       if (stopped || document.hidden) return;
-      if (openReplyTurns(messages).length === 0) return;
+      if (openReplyTurns(messagesRef.current).length === 0) return;
       void refreshMessages({ afterSeq: lastSeq.current, background: true });
+      void refreshTasks();
     }, 1_000);
     return () => {
       stopped = true;
@@ -675,7 +679,7 @@ export function ChatApp({
       window.clearInterval(openTurnPoll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [headers, messages, messagesError, messagesReady, refreshMessages, refreshTasks]);
+  }, [headers, messages.length, messagesError, messagesReady, refreshMessages, refreshTasks]);
 
   followChatStreamRef.current = () => {
     if (view !== "chat" || !messagesReady || focusedCard.current) return;
