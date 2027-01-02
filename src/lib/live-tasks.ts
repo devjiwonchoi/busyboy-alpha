@@ -10,6 +10,7 @@ export type LiveTask = {
   steps: string[];
   currentStep: number;
   result?: string | null;
+  loopPhase?: string | null;
   parentTaskId?: string | null;
   tokensUsed?: number;
   costUsd?: number;
@@ -102,7 +103,9 @@ export function applyTaskEvent<T extends LiveTask>(
     (type === "updated" || type === "loop") && typeof payload.status === "string"
       ? payload.status
       : null;
-  if (!mapped && !payloadStatus) return tasks;
+  const payloadLoopPhase =
+    typeof payload.loopPhase === "string" ? payload.loopPhase : null;
+  if (!mapped && !payloadStatus && !payloadLoopPhase) return tasks;
 
   return tasks.map((task) => {
     if (task.id !== taskId) return task;
@@ -123,6 +126,9 @@ export function applyTaskEvent<T extends LiveTask>(
                 ? payload.parentTaskId
                 : null,
           }
+        : {}),
+      ...(typeof payload.loopPhase === "string"
+        ? { loopPhase: payload.loopPhase }
         : {}),
     };
   });

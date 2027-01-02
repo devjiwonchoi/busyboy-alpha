@@ -577,7 +577,6 @@ export function ChatApp({
     const connect = () => {
       if (stopped || document.hidden) return;
       const startSeq = lastSeq.current;
-      if (startSeq <= 0 && messages.length > 0) return;
       const url = `/api/events?lastEventId=${startSeq}`;
       source = new EventSource(url);
       source.addEventListener("message", (event) => {
@@ -620,7 +619,10 @@ export function ChatApp({
                 : null;
             setTaskActivity((current) => ({
               ...current,
-              [payload.taskId!]: { type: payload.type ?? null, loopPhase },
+              [payload.taskId!]: {
+                type: payload.type ?? null,
+                loopPhase: loopPhase ?? current[payload.taskId!]?.loopPhase ?? null,
+              },
             }));
           }
         } catch {

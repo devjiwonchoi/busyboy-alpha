@@ -60,6 +60,15 @@ describe("live task updates", () => {
     expect(stalled[0]?.status).toBe("in_progress");
   });
 
+  it("keeps the loop phase from a live loop event", () => {
+    const updated = applyTaskEvent([{ ...baseTask, status: "in_progress" }], {
+      taskId: "task-1",
+      type: "loop",
+      payload: { loopPhase: "execute", status: "in_progress" },
+    });
+    expect(updated[0]).toMatchObject({ loopPhase: "execute" });
+  });
+
   it("merges a fetched task into the current list", () => {
     const merged = mergeTask([baseTask], { ...baseTask, status: "in_progress" });
     expect(merged).toHaveLength(1);
