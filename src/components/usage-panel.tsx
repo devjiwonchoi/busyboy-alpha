@@ -23,6 +23,10 @@ export type UsageSummaryView = {
     totalTokens: number;
     calls: number;
   }>;
+  autoTiers?: Array<{
+    tier: string;
+    calls: number;
+  }>;
   recentTasks: Array<{
     id: string;
     refNumber: number;
@@ -85,6 +89,7 @@ export function UsagePanel({
           </section>
 
           <Section title="By model">
+            <Text variant="meta">Last 30 days</Text>
             {summary.byModel.length === 0 ? (
               <Text variant="meta">No model usage yet.</Text>
             ) : (
@@ -96,13 +101,34 @@ export function UsagePanel({
                   >
                     <span className="min-w-0 truncate text-ui-body">{row.model}</span>
                     <span className="shrink-0 text-ui-meta text-muted-foreground">
-                      {formatUsd(row.costUsd)} · {formatTokenCount(row.totalTokens)}
+                      {row.calls} {row.calls === 1 ? "request" : "requests"} ·{" "}
+                      {formatTokenCount(row.totalTokens)} · {formatUsd(row.costUsd)}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
           </Section>
+
+          {summary.autoTiers && summary.autoTiers.length > 0 ? (
+            <Section title="Auto tiers">
+              <ul data-testid="usage-auto-tiers" className="flex flex-col">
+                {summary.autoTiers.map((row) => (
+                  <li
+                    key={row.tier}
+                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
+                  >
+                    <span className="min-w-0 truncate text-ui-body">
+                      {row.tier.slice(0, 1).toUpperCase() + row.tier.slice(1)}
+                    </span>
+                    <span className="shrink-0 text-ui-meta text-muted-foreground">
+                      {row.calls} {row.calls === 1 ? "request" : "requests"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
 
           {summary.recentTasks.length > 0 ? (
             <Section title="Recent tasks">
