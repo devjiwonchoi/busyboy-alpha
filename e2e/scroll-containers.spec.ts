@@ -256,7 +256,9 @@ test.describe("single scroll container", () => {
 
     await page.getByLabel("Message").fill("Please reply with a long note __BUSYBOY_LONG_CHAT__");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByTestId("chat-bubble-agent").filter({ hasText: "Long reply paragraph 1." })).toBeVisible({
+    await expect(
+      page.getByTestId("chat-bubble-agent").filter({ hasText: "Long reply paragraph 1." }).last(),
+    ).toBeVisible({
       timeout: 45_000,
     });
     await expect
