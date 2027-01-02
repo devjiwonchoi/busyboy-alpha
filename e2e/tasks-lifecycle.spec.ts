@@ -245,9 +245,15 @@ test.describe("tasks lifecycle isolated flows", () => {
     await expect(card).toBeVisible({ timeout: 20_000 });
     await expect(card).toContainText("Should I keep going with a smaller goal?");
     await expect(card).not.toContainText(/runner|checkout|branch reference|recovery options|Tried 14/i);
-    await expect(card.getByRole("button", { name: "1. Keep going with a smaller goal" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "2. Change the plan" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "3. Stop this task" })).toBeVisible();
+    await expect(card.getByTestId("recovery-confirm-approve")).toHaveText(
+      "1. Keep going with a smaller goal",
+    );
+    await expect(card.getByRole("button", { name: "Change the plan" })).toHaveText(
+      "2. Change the plan",
+    );
+    await expect(card.getByRole("button", { name: "Stop this task" })).toHaveText(
+      "3. Stop this task",
+    );
   });
 
   test("list rows use a short title instead of the raw intention", async ({
