@@ -19,14 +19,14 @@ export type DesignAllowlist = {
 
 export function collectDesignViolations(screen: string): DesignViolation[] {
   const spacing = [0, 4, 8, 12, 16, 24, 32];
-  const fontSizes = [13, 16, 17, 28];
-  const fontWeights = [400, 700];
-  const radii = [0, 8, 16];
+  const fontSizes = [13, 16, 20, 28];
+  const fontWeights = [400, 600];
+  const radii = [0, 4, 16];
   const lineHeight: Record<number, number> = {
-    28: 28 * 1.15,
-    17: 24,
-    16: 22,
-    13: 18,
+    28: 32,
+    20: 24,
+    16: 24,
+    13: 16,
   };
   const violations: DesignViolation[] = [];
 
@@ -201,7 +201,7 @@ export function collectDesignViolations(screen: string): DesignViolation[] {
       }
       const weight = Number.parseInt(style.fontWeight, 10);
       if (!fontWeights.includes(weight)) {
-        push(element, "font-weight", style.fontWeight, "400, 700");
+        push(element, "font-weight", style.fontWeight, "400, 600");
       }
     }
 
@@ -216,7 +216,7 @@ export function collectDesignViolations(screen: string): DesignViolation[] {
       return parsed === null ? raw !== "0px" : !near(parsed, radii, 0.2);
     });
     if (badRadius) {
-      push(element, "border-radius", corners.join(" "), "0px, 8px, 16px");
+      push(element, "border-radius", corners.join(" "), "0px, 4px, 16px");
     }
 
     const inputLike = element.matches("input, textarea, select");
