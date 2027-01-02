@@ -27,7 +27,6 @@ import {
   taskListCollapseKey,
   type TaskListCollapseState,
 } from "@/lib/task-list-collapse";
-import { normalizeStatus } from "@/lib/task-model";
 import type { TasksView } from "@/lib/tasks-view";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
@@ -38,6 +37,7 @@ const STATUS_FILTERS = [
   { id: "needs_you", label: "Needs you" },
   { id: "in_progress", label: "In progress" },
   { id: "ready_for_review", label: "Ready for review" },
+  { id: "todo", label: "Todo" },
   { id: "done", label: "Done" },
 ] as const;
 
@@ -49,6 +49,8 @@ type TasksPageItem = TaskListItem & {
   repoFullName?: string | null;
   prUrl?: string | null;
   prState?: string | null;
+  steps?: string[] | null;
+  stepProgress?: Array<{ status: string }> | null;
   editRequested?: boolean;
   result?: string | null;
   currentStep?: number;
@@ -131,15 +133,13 @@ function TaskRow({
       taskId={task.id}
       status={task.status}
       section={task.listState}
+      listStatus={task.listState}
       needsYouKind={task.needsYouKind ?? undefined}
       title={task.shortTitle}
       onCancel={() => onCancel(task.id)}
       onDelete={() => onDelete(task.id)}
     >
-      <TaskListStatusIcon
-        state={task.listState}
-        canceled={normalizeStatus(task.status) === "canceled"}
-      />
+      <TaskListStatusIcon state={task.listState} />
       <span className="grow row-text">
         <span className="t-body">{task.shortTitle}</span>
       </span>

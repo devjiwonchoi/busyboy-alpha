@@ -525,6 +525,9 @@ export async function POST(request: Request) {
     await db.updateTask(banner.id, {
       currentStep: 1,
       loopPhase: "execute",
+      prUrl: "https://github.com/example/marketing-site/pull/41",
+      prNumber: 41,
+      prState: "canceled",
       result: "You canceled this task.",
     });
 
@@ -593,6 +596,9 @@ export async function POST(request: Request) {
     await db.updateTask(legacyExport.id, {
       currentStep: 0,
       loopPhase: "align",
+      prUrl: "https://github.com/example/busyboy-alpha/pull/155",
+      prNumber: 155,
+      prState: "canceled",
       result: "You canceled this task.",
     });
 

@@ -14,6 +14,7 @@ import {
 
 function stepIcon(status: string): StatusIconKind {
   if (status === "done") return "done";
+  if (status === "canceled") return "canceled";
   if (status === "failed") return "failed";
   if (status === "stalled") return "stalled";
   if (status === "running") return "running";
@@ -29,6 +30,7 @@ function checkIcon(status: string, checker: string): StatusIconKind {
 
 function stepState(status: string): string {
   if (status === "done") return "complete";
+  if (status === "canceled") return "canceled";
   if (status === "running") return "running";
   return "pending";
 }
@@ -138,12 +140,13 @@ function StepRow({
 }) {
   const pending = step.status === "pending";
   const running = step.status === "running";
+  const finished = step.status === "done" || step.status === "canceled";
   const inner = (
     <>
       <StatusIcon kind={stepIcon(step.status)} />
       <span className="grow">
         <span
-          className={`t-body${step.status === "done" ? " muted" : ""}${
+          className={`t-body${finished ? " muted" : ""}${
             running ? " strong" : ""
           }`}
         >
@@ -156,7 +159,7 @@ function StepRow({
     </>
   );
   return (
-    <li data-step-state={stepState(step.status)}>
+    <li data-step-state={stepState(step.status)} data-subtask-status={step.status === "canceled" ? "canceled" : step.status}>
       {!interactive || pending || !href ? (
         <div className="check-row is-static">{inner}</div>
       ) : (

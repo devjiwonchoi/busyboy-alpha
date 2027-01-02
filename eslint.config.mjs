@@ -69,6 +69,7 @@ const eslintConfig = defineConfig([
             "status-pending",
             "status-stalled",
             "status-failed",
+            "status-canceled",
             "group-label",
             "icon",
             "icon-sm",

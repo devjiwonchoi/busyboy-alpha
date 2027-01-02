@@ -987,7 +987,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(parentRow).toBeVisible();
       await expect(parentRow).toHaveAttribute(
         "data-section",
-        /in_progress|needs_you|ready_for_review|done/,
+        /in_progress|needs_you|ready_for_review|todo|done|canceled/,
       );
       await expect(parentRow).not.toContainText("Urgent");
       await expect(parentRow).not.toContainText(`#${parent!.refNumber}`);
@@ -1278,7 +1278,7 @@ test.describe("mobile chat 390x844", () => {
     }
     await expect(row).toBeVisible();
     await expect(row).toHaveJSProperty("tagName", "A");
-    await expect(row).toHaveAttribute("data-section", "in_progress");
+    await expect(row).toHaveAttribute("data-section", "todo");
     await shot(page, "tasks_list_dark.png", { fullPage: false, scale: "css" });
 
     await row.click();
@@ -1579,7 +1579,7 @@ test.describe("mobile chat 390x844", () => {
       await openOverview(page);
       await expect(
         page.getByTestId("task-row").filter({ hasText: goal.split(" ").slice(-2)[0] ?? goal }),
-      ).toHaveAttribute("data-section", "in_progress");
+      ).toHaveAttribute("data-section", "todo");
       await page.goto("/");
 
       await page.waitForTimeout(9_000);

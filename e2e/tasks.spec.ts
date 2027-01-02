@@ -287,8 +287,9 @@ test.describe("Tasks list v8", () => {
       hasText: task!.shortTitle ?? "Write a PR",
     });
     await expect(closedRow).toBeVisible();
-    await expect(closedRow).toHaveAttribute("data-section", "done");
-    await expect(closedRow.getByTestId("task-status-done")).toBeVisible();
+    await expect(closedRow).toHaveAttribute("data-section", "canceled");
+    await expect(closedRow.getByTestId("task-status-canceled")).toBeVisible();
+    await expect(closedRow.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
   });
 
   test("Queued and Done expand inline and short titles render", async ({ page }) => {
@@ -332,8 +333,8 @@ test.describe("Tasks list v8", () => {
     await page.goto("/tasks?view=all");
     const queuedRow = page.getByTestId("task-row").filter({ hasText: queuedTask!.shortTitle! });
     await expect(queuedRow).toBeVisible();
-    await expect(queuedRow).toHaveAttribute("data-section", "in_progress");
-    await expect(queuedRow.getByTestId("task-status-in_progress")).toBeVisible();
+    await expect(queuedRow).toHaveAttribute("data-section", "todo");
+    await expect(queuedRow.getByTestId("task-status-todo")).toBeVisible();
     await expect(queuedRow).toHaveAttribute("href", `/tasks/${queuedTask!.refNumber}`);
     await expect(page.getByTestId("done-toggle").first()).toHaveAttribute("aria-expanded", "false");
     await expect(
@@ -366,7 +367,6 @@ test.describe("Tasks list v8", () => {
     const row = page.getByTestId("task-row").filter({ hasText: task!.shortTitle ?? `collapse${stamp}` });
     await expect(row).toBeVisible();
     await expect(row.locator("[data-list-state]")).toBeVisible();
-    await expect(page.getByTestId("task-status-todo")).toHaveCount(0);
     await expect(page.getByTestId("task-status-merged")).toHaveCount(0);
     await expect(page.getByTestId("task-status-closed")).toHaveCount(0);
     await expect(page.getByTestId("task-status-complete")).toHaveCount(0);
@@ -431,6 +431,55 @@ test.describe("Tasks list v8", () => {
     await expect(page.getByTestId("tasks-filter")).toHaveAccessibleName("Filter tasks");
     await expect(page.getByTestId("tasks-filter")).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("project-heading").filter({ hasText: name }).first()).toBeVisible();
+  });
+
+  test("fixture rows show Todo and canceled states from the prototype", async ({ page }) => {
+    const seeded = await page.request.post("/api/tasks/test-visual-fixture");
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+
+    await page.goto("/tasks");
+    const todo = page.getByTestId("task-row").filter({ hasText: "Document GitHub App setup" });
+    await expect(todo).toBeVisible();
+    await expect(todo).toHaveAttribute("data-section", "todo");
+    await expect(todo.getByTestId("task-status-todo")).toBeVisible();
+    await expect(
+      page.getByTestId("task-row").filter({ hasText: "Send daily task summary" }),
+    ).toHaveAttribute("data-section", "todo");
+
+    await page.getByTestId("tasks-filter").click();
+    await page.getByTestId("tasks-filter-status-todo").click();
+    await page.getByTestId("tasks-filter-done").click();
+    await expect(page.getByTestId("tasks-filter")).toHaveAccessibleName("Filter tasks · Todo");
+    await expect(todo).toBeVisible();
+    await expect(page.getByTestId("task-row").filter({ hasText: "Write local development guide" })).toHaveCount(0);
+
+    await page.getByTestId("tasks-filter").click();
+    await page.getByTestId("tasks-filter-clear").click();
+    await page.getByTestId("tasks-filter-done").click();
+
+    await expandDoneGroups(page);
+    const canceled = page.getByTestId("task-row").filter({ hasText: "Add legacy data export" });
+    await expect(canceled).toBeVisible();
+    await expect(canceled).toHaveAttribute("data-section", "canceled");
+    await expect(canceled.getByTestId("task-status-canceled")).toBeVisible();
+    await expect(canceled.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
+
+    const listed = await page.request.get("/api/tasks");
+    const payload = (await listed.json()) as {
+      tasks: Array<{ shortTitle?: string | null; refNumber: number; status: string }>;
+    };
+    const legacy = payload.tasks.find((task) => task.shortTitle === "Add legacy data export");
+    expect(legacy?.status).toBe("canceled");
+    await page.goto(`/tasks/${legacy!.refNumber}`);
+    await expect(page.getByTestId("task-detail")).toBeVisible();
+    const canceledStep = page.locator('[data-subtask-status="canceled"]').first();
+    await expect(canceledStep).toBeVisible();
+    await expect(canceledStep.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
+    await expect(canceledStep.locator('[data-icon="x-circle"]')).toBeVisible();
+    const coding = page.getByTestId("task-loop-pr");
+    await expect(coding).toHaveAttribute("data-pr-state", "canceled");
+    await expect(coding.locator(".t-body")).toHaveCSS("text-decoration-line", "line-through");
+    await expect(coding.locator('[data-icon="x-circle"]')).toBeVisible();
   });
 });
 

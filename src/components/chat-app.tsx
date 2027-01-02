@@ -465,9 +465,6 @@ export function ChatApp({
         }
         return next;
       });
-      if (data.messages.some((row) => row.kind === "confirmation" || Boolean(row.taskId))) {
-        void refreshTasksRef.current();
-      }
       lastSeq.current = Math.max(
         lastSeq.current,
         sseStartSeq({ latestSeq: data.latestSeq, messages: data.messages }),

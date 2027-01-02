@@ -59,4 +59,30 @@ describe("task contract view", () => {
     });
     expect(steps.map((step) => step.status)).toEqual(["done", "running"]);
   });
+
+  it("marks unfinished subtasks canceled when the task is canceled", () => {
+    const steps = taskContractSteps({
+      id: "task-1",
+      intention: "Write a plan",
+      endState: "It should work.",
+      status: "canceled",
+      steps: ["Align the end state", "Carry out the work"],
+      currentStep: 1,
+      stepProgress: [
+        {
+          id: "step-0",
+          sortOrder: 0,
+          title: "Align the end state",
+          status: "done",
+        },
+        {
+          id: "step-1",
+          sortOrder: 1,
+          title: "Carry out the work",
+          status: "running",
+        },
+      ],
+    });
+    expect(steps.map((step) => step.status)).toEqual(["done", "canceled"]);
+  });
 });

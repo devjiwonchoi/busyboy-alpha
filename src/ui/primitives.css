@@ -528,6 +528,9 @@ a.task-row:active { background: var(--ui-pressed); }
   font-weight: var(--ui-weight-strong);
 }
 .project-toggle > .icon { width: var(--ui-icon-md); }
+.task-item[data-status="canceled"] .row-text .t-body,
+[data-subtask-status="canceled"] .t-body,
+[data-pr-state="canceled"] .row-text .t-body { color: var(--ui-muted-foreground); text-decoration: line-through; }
 .task-status { display: inline-flex; flex: none; }
 .c-complete { color: var(--ui-foreground); }
 .task-count {

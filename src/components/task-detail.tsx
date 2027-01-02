@@ -200,6 +200,9 @@ export function TaskDetail({
   const status = normalizeStatus(task.status);
   const priority = normalizePriority(task.priority);
   const prLink = parseGithubPullUrl(task.prUrl);
+  const codingCanceled =
+    status === "canceled" && task.prState !== "merged" && task.prState !== "closed";
+  const codingPrState = codingCanceled ? "canceled" : task.prState ?? undefined;
   const recovering = Boolean(task.recovering);
   const action =
     task.needsYouAction &&
@@ -400,13 +403,22 @@ export function TaskDetail({
               <SectionHeader>Result</SectionHeader>
               <a
                 data-testid="task-loop-pr"
+                data-coding-session={task.id}
+                data-pr-state={codingPrState}
                 href={prLink.url}
                 target="_blank"
                 rel="noreferrer"
                 className="check-row"
               >
-                <span className="link-accent">PR #{prLink.number}</span>
-                {ciLabel ? <span className="t-body muted grow">{ciLabel}</span> : null}
+                {codingCanceled ? (
+                  <Icon name="x-circle" size={20} className="status-icon muted" />
+                ) : null}
+                <span className="grow row-text">
+                  <span className={codingCanceled ? "t-body" : "link-accent"}>
+                    PR #{prLink.number}
+                  </span>
+                </span>
+                {ciLabel ? <span className="t-body muted">{ciLabel}</span> : null}
                 <span className="trail">
                   <Icon name="arrow-square-out" size={16} />
                 </span>
@@ -597,10 +609,14 @@ export function TaskDetail({
                   key={child.id}
                   type="button"
                   data-testid="child-link"
+                  data-subtask-status={normalizeStatus(child.status) === "canceled" ? "canceled" : normalizeStatus(child.status)}
                   className="min-h-tap cursor-pointer text-left"
                   onClick={() => onOpen(child.id)}
                 >
-                  ↳ {taskTitle(child)}
+                  {normalizeStatus(child.status) === "canceled" ? (
+                    <Icon name="x-circle" size={20} className="status-icon muted" />
+                  ) : null}
+                  <span className="t-body">↳ {taskTitle(child)}</span>
                 </button>
               ))}
             </div>

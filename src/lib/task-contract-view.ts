@@ -84,27 +84,39 @@ export function taskContractFailed(task: TaskContractSource): boolean {
   );
 }
 
+function cancelUnfinishedSteps(task: TaskContractSource, steps: TaskContractStep[]): TaskContractStep[] {
+  if (normalizeStatus(task.status) !== "canceled") return steps;
+  return steps.map((step) =>
+    step.status === "done" || step.status === "canceled" ? step : { ...step, status: "canceled" },
+  );
+}
+
 export function taskContractSteps(task: TaskContractSource): TaskContractStep[] {
-  if (task.stepProgress && task.stepProgress.length > 0) return task.stepProgress;
+  if (task.stepProgress && task.stepProgress.length > 0) {
+    return cancelUnfinishedSteps(task, task.stepProgress);
+  }
   const status = normalizeStatus(task.status);
   const failed = taskContractFailed(task);
   const stalled = Boolean(task.stalled) && !failed && status === "in_progress";
-  return task.steps.map((title, index) => ({
-    id: `${task.id}-step-${index}`,
-    sortOrder: index,
-    title,
-    status:
-      status === "done" || index < task.currentStep
-        ? "done"
-        : failed && index === task.currentStep
-          ? "failed"
-          : index === task.currentStep && status === "in_progress"
-            ? stalled
-              ? "stalled"
-              : "running"
-            : "pending",
-    recoveryNote: null,
-  }));
+  return cancelUnfinishedSteps(
+    task,
+    task.steps.map((title, index) => ({
+      id: `${task.id}-step-${index}`,
+      sortOrder: index,
+      title,
+      status:
+        status === "done" || index < task.currentStep
+          ? "done"
+          : failed && index === task.currentStep
+            ? "failed"
+            : index === task.currentStep && status === "in_progress"
+              ? stalled
+                ? "stalled"
+                : "running"
+              : "pending",
+      recoveryNote: null,
+    })),
+  );
 }
 
 export function taskContractChecks(task: TaskContractSource): TaskContractCheck[] {

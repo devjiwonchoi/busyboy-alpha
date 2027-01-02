@@ -218,7 +218,7 @@ test.describe("core project flow", () => {
     await expect(readmeTask).toBeVisible();
     await expect(readmeTask).toHaveAttribute(
       "data-section",
-      /in_progress|needs_you|ready_for_review|done/,
+      /in_progress|needs_you|ready_for_review|todo|done|canceled/,
     );
   });
 
