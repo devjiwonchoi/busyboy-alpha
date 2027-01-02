@@ -542,7 +542,7 @@ export function SettingsView({
           <button
             type="button"
             data-testid="settings-model-row"
-            className="flex min-h-14 w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
+            className="flex min-h-header w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
             onClick={() => setModelRowOpen((current) => !current)}
           >
             <span>Model</span>
@@ -553,7 +553,7 @@ export function SettingsView({
           <button
             type="button"
             data-testid="settings-gateway-row"
-            className="flex min-h-14 w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
+            className="flex min-h-header w-full cursor-pointer items-center justify-between text-left text-ui-section hover:opacity-80"
             onClick={() => setGatewayRowOpen((current) => !current)}
           >
             <span>AI Gateway key</span>
@@ -578,7 +578,7 @@ export function SettingsView({
           <Link
             href="/memory"
             data-testid="settings-memory-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Memory
             <CaretRightIcon size={16} className="text-muted-foreground" />
@@ -586,7 +586,7 @@ export function SettingsView({
           <Link
             href="/usage"
             data-testid="settings-usage-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Usage
             <CaretRightIcon size={16} className="text-muted-foreground" />
@@ -594,7 +594,7 @@ export function SettingsView({
           <Link
             href="/settings/capabilities"
             data-testid="settings-capabilities-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Capabilities
             <CaretRightIcon size={16} className="text-muted-foreground" />
@@ -602,7 +602,7 @@ export function SettingsView({
           <Link
             href="/settings/password"
             data-testid="settings-password-link"
-            className="flex min-h-14 cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
+            className="flex min-h-header cursor-pointer items-center justify-between text-ui-section text-foreground no-underline hover:opacity-80"
           >
             Password
             <CaretRightIcon size={16} className="text-muted-foreground" />
@@ -626,14 +626,14 @@ export function SettingsView({
               placeholder="Search models"
               value={mainQuery}
               onValueChange={setMainQuery}
-              className="min-h-11"
+              className="min-h-tap"
             />
           </Field>
           <div className="mt-ui-2 flex flex-col">
             <button
               type="button"
               data-testid="main-model-default"
-              className="min-h-11 px-ui-2 text-left text-ui-body"
+              className="min-h-tap px-ui-2 text-left text-ui-body"
               onClick={() => void save({ mainModel: null })}
             >
               Use default
@@ -642,7 +642,7 @@ export function SettingsView({
             <button
               type="button"
               data-testid="main-model-toggle"
-              className="min-h-11 px-ui-2 text-left text-ui-body"
+              className="min-h-tap px-ui-2 text-left text-ui-body"
               onClick={() => setMainModelsOpen((current) => !current)}
             >
               {mainModelsOpen || mainQuery.trim()
@@ -656,7 +656,7 @@ export function SettingsView({
                 type="button"
                 data-testid="main-model-option"
                 data-model-id={model.id}
-                className="min-h-11 px-ui-2 text-left"
+                className="min-h-tap px-ui-2 text-left"
                 onClick={() => void save({ mainModel: model.id })}
               >
                 <span className="block truncate text-ui-body">
@@ -689,14 +689,14 @@ export function SettingsView({
               placeholder="Search models"
               value={workerQuery}
               onValueChange={setWorkerQuery}
-              className="min-h-11"
+              className="min-h-tap"
             />
           </Field>
           <div className="mt-ui-2 flex flex-col">
             <button
               type="button"
               data-testid="worker-model-same"
-              className="min-h-11 px-ui-2 text-left text-ui-body"
+              className="min-h-tap px-ui-2 text-left text-ui-body"
               onClick={() => void save({ workerModel: null })}
             >
               Same as main model
@@ -705,7 +705,7 @@ export function SettingsView({
             <button
               type="button"
               data-testid="worker-model-toggle"
-              className="min-h-11 px-ui-2 text-left text-ui-body"
+              className="min-h-tap px-ui-2 text-left text-ui-body"
               onClick={() => setWorkerModelsOpen((current) => !current)}
             >
               {workerModelsOpen || workerQuery.trim()
@@ -719,7 +719,7 @@ export function SettingsView({
                 type="button"
                 data-testid="worker-model-option"
                 data-model-id={model.id}
-                className="min-h-11 px-ui-2 text-left"
+                className="min-h-tap px-ui-2 text-left"
                 onClick={() => void save({ workerModel: model.id })}
               >
                 <span className="block truncate text-ui-body">
@@ -756,7 +756,7 @@ export function SettingsView({
               <a
                 href={AI_GATEWAY_KEY_CREATE_URL}
                 data-testid="settings-gateway-key-create"
-                className="inline-flex min-h-11 items-center underline"
+                className="inline-flex min-h-tap items-center underline"
                 target="_blank"
                 rel="noreferrer"
               >
@@ -803,7 +803,7 @@ export function SettingsView({
           <button
             type="button"
             data-testid="settings-sign-out"
-            className="min-h-11 cursor-pointer px-ui-0 text-left text-ui-section text-foreground hover:opacity-80"
+            className="min-h-tap cursor-pointer px-ui-0 text-left text-ui-section text-foreground hover:opacity-80"
             onClick={() => {
               void (async () => {
                 await releaseBrowserPushSubscription(headers);
@@ -834,7 +834,7 @@ export function SettingsView({
               <div
                 key={connector.id}
                 data-testid={`settings-connector-${connector.id}`}
-                className="flex min-h-11 items-center justify-between gap-ui-2 py-ui-1"
+                className="flex min-h-tap items-center justify-between gap-ui-2 py-ui-1"
               >
                 <div className="min-w-0">
                   <p className="truncate text-ui-body">{connector.name}</p>
@@ -862,7 +862,7 @@ export function SettingsView({
                   <button
                     type="button"
                     data-testid={`settings-connector-${connector.id}-disconnect`}
-                    className="min-h-11 shrink-0 px-ui-2 text-ui-body"
+                    className="min-h-tap shrink-0 px-ui-2 text-ui-body"
                     disabled={connectorBusyId === connector.id}
                     onClick={() => void disconnectConnector(connector.id)}
                   >
@@ -872,7 +872,7 @@ export function SettingsView({
                   <a
                     href={`/api/connectors/${connector.id}/connect`}
                     data-testid={`settings-connector-${connector.id}-connect`}
-                    className="inline-flex min-h-11 shrink-0 items-center px-ui-2 text-ui-body"
+                    className="inline-flex min-h-tap shrink-0 items-center px-ui-2 text-ui-body"
                   >
                     {connector.status === "needs_reconnect" ? "Reconnect" : "Connect"}
                   </a>
@@ -916,7 +916,7 @@ export function SettingsView({
               <a
                 href="/api/github/install"
                 data-testid="settings-github-connect"
-                className="inline-flex min-h-11 items-center text-ui-body"
+                className="inline-flex min-h-tap items-center text-ui-body"
               >
                 Connect GitHub
               </a>
@@ -929,7 +929,7 @@ export function SettingsView({
                   key={installation.installationId}
                   data-testid="settings-github-installation"
                   data-installation-id={installation.installationId}
-                  className="flex min-h-11 items-center justify-between gap-ui-2 py-ui-1"
+                  className="flex min-h-tap items-center justify-between gap-ui-2 py-ui-1"
                 >
                   <div className="min-w-0">
                     <p
@@ -948,7 +948,7 @@ export function SettingsView({
                   <button
                     type="button"
                     data-testid="settings-github-disconnect"
-                    className="min-h-11 shrink-0 px-ui-2 text-ui-body"
+                    className="min-h-tap shrink-0 px-ui-2 text-ui-body"
                     disabled={githubBusyId === installation.installationId}
                     onClick={() => void disconnectGithub(installation.installationId)}
                   >
@@ -961,7 +961,7 @@ export function SettingsView({
               <a
                 href="/api/github/install"
                 data-testid="settings-github-manage"
-                className="inline-flex min-h-11 items-center text-ui-body"
+                className="inline-flex min-h-tap items-center text-ui-body"
               >
                 Connect another account / Manage
               </a>

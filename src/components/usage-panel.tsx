@@ -42,7 +42,7 @@ function WindowStat({
   testId: string;
 }) {
   return (
-    <div data-testid={testId} className="flex min-h-11 flex-col gap-ui-1 py-ui-2">
+    <div data-testid={testId} className="flex min-h-tap flex-col gap-ui-1 py-ui-2">
       <Text variant="meta">{label}</Text>
       <Text variant="section">{formatUsd(window.costUsd)}</Text>
       <Text variant="meta">
@@ -92,7 +92,7 @@ export function UsagePanel({
                 {summary.byModel.map((row) => (
                   <li
                     key={row.model}
-                    className="flex min-h-11 items-center justify-between gap-ui-3 py-ui-2"
+                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
                   >
                     <span className="min-w-0 truncate text-ui-body">{row.model}</span>
                     <span className="shrink-0 text-ui-meta text-muted-foreground">
@@ -110,7 +110,7 @@ export function UsagePanel({
                 {summary.recentTasks.map((task) => (
                   <li
                     key={task.id}
-                    className="flex min-h-11 items-center justify-between gap-ui-3 py-ui-2"
+                    className="flex min-h-tap items-center justify-between gap-ui-3 py-ui-2"
                   >
                     <span className="min-w-0 truncate text-ui-body">
                       #{task.refNumber} {task.intention}

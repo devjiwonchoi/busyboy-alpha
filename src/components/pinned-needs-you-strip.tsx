@@ -15,7 +15,7 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
     return (
       <span
         aria-hidden="true"
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--ui-destructive)] text-[11px] font-semibold text-[var(--ui-background)]"
+        className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-[var(--ui-destructive)] text-[11px] font-ui-strong text-[var(--ui-background)]"
       >
         ×
       </span>
@@ -24,7 +24,7 @@ function ToneIcon({ tone }: { tone: PendingDecisionItem["tone"] }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--ui-warning)] text-[11px] font-semibold text-[var(--ui-background)]"
+      className="inline-flex h-icon-md w-icon-md shrink-0 items-center justify-center rounded-ui-lg bg-[var(--ui-warning)] text-[11px] font-ui-strong text-[var(--ui-background)]"
     >
       !
     </span>
@@ -38,7 +38,7 @@ function SkipButton({ onSkip }: { onSkip: () => void }) {
       data-testid="needs-you-skip"
       aria-label="Skip"
       title="Skip"
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ui-muted-foreground)]"
+      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg text-muted-foreground"
       style={{ minHeight: 44, minWidth: 44 }}
       onClick={(event) => {
         event.stopPropagation();
@@ -69,14 +69,14 @@ export function PinnedNeedsYouStrip({
   return (
     <div
       data-testid="pinned-needs-you-strip"
-      className="mx-auto w-full max-w-[760px] shrink-0 px-4 md:px-10"
+      className="mx-auto w-full max-w-[760px] shrink-0 px-4 md:px-8"
     >
       {single ? (
-        <div className="flex min-h-11 w-full items-center gap-1 rounded-2xl bg-[var(--ui-muted)] pr-1">
+        <div className="flex min-h-tap w-full items-center gap-1 rounded-ui-lg bg-[var(--ui-muted)] pr-1">
           <button
             type="button"
             data-testid="pinned-needs-you-single"
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 text-left text-[15px] font-medium text-[var(--ui-foreground)]"
+            className="flex min-h-tap min-w-0 flex-1 items-center gap-2 rounded-ui-lg px-3 text-left text-[15px] font-ui-strong text-[var(--ui-foreground)]"
             style={{ minHeight: 44 }}
             onClick={() => onJump(single.messageId)}
           >
@@ -95,7 +95,7 @@ export function PinnedNeedsYouStrip({
             data-testid="pinned-needs-you-multi"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
-            className="flex min-h-11 w-full items-center gap-2 rounded-2xl bg-[var(--ui-muted)] px-3 text-left text-[15px] font-medium text-[var(--ui-foreground)]"
+            className="flex min-h-tap w-full items-center gap-2 rounded-ui-lg bg-[var(--ui-muted)] px-3 text-left text-[15px] font-ui-strong text-[var(--ui-foreground)]"
             style={{ minHeight: 44 }}
             onClick={() => onSheetOpenChange(true)}
           >
@@ -112,14 +112,14 @@ export function PinnedNeedsYouStrip({
           <DialogBackdrop className="fixed inset-0 bg-[color-mix(in_oklab,var(--ui-foreground)_35%,transparent)]" />
           <DialogContent
             data-testid="pinned-needs-you-sheet"
-            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-t-3xl bg-[var(--ui-background)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-foreground)] shadow-lg"
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-t-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-foreground)] shadow-lg"
           >
-            <div className="mx-auto h-1 w-10 rounded-full bg-[var(--ui-border)]" />
+            <div className="mx-auto h-1 w-8 rounded-ui-lg bg-[var(--ui-border)]" />
             <div className="flex items-center justify-between gap-3">
-              <DialogTitle className="text-lg font-semibold">Needs you</DialogTitle>
+              <DialogTitle className="text-ui-section font-ui-strong">Needs you</DialogTitle>
               <DialogClose
                 aria-label="Close"
-                className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ui-muted-foreground)]"
+                className="flex h-tap w-tap items-center justify-center rounded-ui-lg text-[var(--ui-muted-foreground)]"
                 style={{ minHeight: 44, minWidth: 44 }}
               >
                 ×
@@ -129,12 +129,12 @@ export function PinnedNeedsYouStrip({
               {items.map((item) => (
                 <div
                   key={item.messageId}
-                  className="flex min-h-14 w-full items-center gap-1 py-2"
+                  className="flex min-h-header w-full items-center gap-1 py-2"
                 >
                   <button
                     type="button"
                     data-testid="pinned-needs-you-row"
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-h-tap min-w-0 flex-1 items-center gap-3 text-left"
                     onClick={() => {
                       onSheetOpenChange(false);
                       onJump(item.messageId);
@@ -142,8 +142,8 @@ export function PinnedNeedsYouStrip({
                   >
                     <ToneIcon tone={item.tone} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{item.label}</span>
-                      <span className="block truncate text-sm text-[var(--ui-muted-foreground)]">
+                      <span className="block truncate font-ui-strong">{item.label}</span>
+                      <span className="block truncate text-ui-body text-[var(--ui-muted-foreground)]">
                         {item.taskTitle}
                       </span>
                     </span>

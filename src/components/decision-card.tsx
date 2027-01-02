@@ -88,7 +88,7 @@ export function DecisionCard({
       {irreversible ? (
         <p
           data-testid="decision-irreversible-note"
-          className="text-sm text-[var(--ui-warning)]"
+          className="text-ui-body text-[var(--ui-warning)]"
         >
           {irreversibleNote ?? "This can't be undone"}
         </p>
@@ -97,7 +97,7 @@ export function DecisionCard({
         <p
           data-testid="decision-card-error"
           role="alert"
-          className="text-sm text-[var(--ui-destructive)]"
+          className="text-ui-body text-[var(--ui-destructive)]"
         >
           {error}
         </p>
@@ -124,7 +124,7 @@ export function DecisionCard({
               <button
                 type="button"
                 data-testid="decision-reply"
-                className="inline-flex min-h-11 min-w-11 items-center rounded-xl px-3 text-sm font-medium text-[var(--ui-foreground)]"
+                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-foreground"
                 onClick={onReply}
               >
                 Reply
@@ -134,7 +134,7 @@ export function DecisionCard({
               <button
                 type="button"
                 data-testid="decision-skip"
-                className="inline-flex min-h-11 min-w-11 items-center rounded-xl px-3 text-sm font-medium text-[var(--ui-muted-foreground)]"
+                className="inline-flex min-h-tap min-w-tap items-center rounded-ui-lg px-3 text-ui-body font-ui-strong text-muted-foreground"
                 onClick={onSkip}
               >
                 Skip
@@ -145,7 +145,7 @@ export function DecisionCard({
       ) : decision ? (
         <p
           data-testid={decidedTestId}
-          className="text-sm font-medium text-[var(--ui-muted-foreground)]"
+          className="text-ui-body font-ui-strong text-[var(--ui-muted-foreground)]"
         >
           {decidedLabel(decision)}
         </p>

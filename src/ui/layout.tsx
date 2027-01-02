@@ -126,7 +126,7 @@ export function Row({
   return (
     <div
       data-testid={testId}
-      className={cx("flex min-h-11 min-w-0", alignClass, GAP_CLASS[gap], className)}
+      className={cx("flex min-h-tap min-w-0", alignClass, GAP_CLASS[gap], className)}
     >
       {children}
     </div>
@@ -182,7 +182,7 @@ export function Button({
     <UiButton
       type={type}
       className={cx(
-        "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-ui-lg px-ui-4 text-ui-body font-ui-strong disabled:opacity-60",
+        "inline-flex min-h-tap w-full cursor-pointer items-center justify-center rounded-ui-lg px-ui-4 text-ui-body font-ui-strong disabled:opacity-60",
         BUTTON_CLASS[variant],
         className,
       )}

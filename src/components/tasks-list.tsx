@@ -69,7 +69,7 @@ function MilestoneBar({
       {Array.from({ length: segments }, (_, index) => (
         <span
           key={index}
-          className={`h-1 flex-1 rounded-full ${
+          className={`h-1 flex-1 rounded-ui-lg ${
             index < completed ? "bg-[var(--ui-primary)]" : "bg-[var(--ui-border)]"
           }`}
         />
@@ -82,7 +82,7 @@ function AgentAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ui-muted)] text-sm font-medium text-[var(--ui-foreground)]"
+      className="inline-flex h-icon-lg w-icon-lg shrink-0 items-center justify-center rounded-ui-lg bg-[var(--ui-muted)] text-ui-body font-ui-strong text-[var(--ui-foreground)]"
     >
       {name.trim().charAt(0).toUpperCase() || "A"}
     </span>
@@ -151,7 +151,7 @@ export function TasksList({
         <input
           id="projects-search"
           data-testid="projects-search"
-          className="min-h-11 w-full rounded-full border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 text-sm"
+          className="min-h-tap w-full rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-3 text-ui-body"
           style={{ minHeight: 44 }}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -163,7 +163,7 @@ export function TasksList({
         {loading ? (
           <p
             data-testid="tasks-loading"
-            className="px-1 py-6 text-sm text-[var(--ui-muted-foreground)]"
+            className="px-1 py-6 text-ui-body text-[var(--ui-muted-foreground)]"
           >
             Loading projects…
           </p>
@@ -174,7 +174,7 @@ export function TasksList({
               <button
                 type="button"
                 data-testid="tasks-retry"
-                className="min-h-11 text-sm text-[var(--ui-foreground)]"
+                className="min-h-tap text-ui-body text-[var(--ui-foreground)]"
                 style={{ minHeight: 44 }}
                 onClick={onRetry}
               >
@@ -185,7 +185,7 @@ export function TasksList({
         ) : rows.length === 0 &&
           visibleProjects.length === 0 &&
           needsYouCards.length === 0 ? (
-          <p className="px-1 py-6 text-sm text-[var(--ui-muted-foreground)]">
+          <p className="px-1 py-6 text-ui-body text-[var(--ui-muted-foreground)]">
             {closedCount > 0 && !showClosed
               ? "No open projects or tasks."
               : "No projects yet."}
@@ -197,11 +197,11 @@ export function TasksList({
                 key={`${item.kind}-${item.id}`}
                 type="button"
                 data-testid="needs-you-row"
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3 text-left"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3 text-left"
                 style={{ minHeight: 52 }}
                 onClick={() => onOpenNeedsYou?.(item)}
               >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ui-destructive)]" aria-hidden />
+                <span className="h-2 w-2 shrink-0 rounded-ui-lg bg-[var(--ui-destructive)]" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-[15px]">{item.title}</span>
                 <span aria-hidden className="text-[var(--ui-muted-foreground)]">
                   ›
@@ -223,11 +223,11 @@ export function TasksList({
                         type="button"
                         data-testid="project-row"
                         data-project-id={project.id}
-                        className="flex w-full flex-col gap-2 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 py-3 text-left"
+                        className="flex w-full flex-col gap-2 rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] px-4 py-3 text-left"
                         onClick={() => onOpenProject?.(project.id)}
                       >
                         <span className="flex items-center justify-between gap-3">
-                          <span className="min-w-0 truncate text-[15px] font-medium">
+                          <span className="min-w-0 truncate text-[15px] font-ui-strong">
                             {project.name}
                           </span>
                           <AgentAvatar name={project.agentName ?? "A"} />
@@ -245,7 +245,7 @@ export function TasksList({
                               <li
                                 key={milestone.id}
                                 data-testid="project-row-milestone"
-                                className="flex items-center justify-between gap-3 text-sm text-[var(--ui-muted-foreground)]"
+                                className="flex items-center justify-between gap-3 text-ui-body text-[var(--ui-muted-foreground)]"
                               >
                                 <span className="min-w-0 truncate">{milestone.title}</span>
                                 <StatusPill status={milestone.status} />
@@ -255,7 +255,7 @@ export function TasksList({
                         ) : null}
                         <span
                           data-testid="project-row-summary"
-                          className={`truncate text-sm ${
+                          className={`truncate text-ui-body ${
                             needsAttention ? "text-[var(--ui-destructive)]" : "text-[var(--ui-muted-foreground)]"
                           }`}
                         >
@@ -271,7 +271,7 @@ export function TasksList({
             {rows.length > 0 ? (
               <ul
                 data-testid="tasks-list"
-                className="overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-background)] divide-y divide-[var(--ui-border)]"
+                className="overflow-hidden rounded-ui-lg border border-[var(--ui-border)] bg-[var(--ui-background)] divide-y divide-[var(--ui-border)]"
               >
                 {rows.map((task) => (
                   <li key={task.id}>
@@ -285,14 +285,14 @@ export function TasksList({
                     >
                       <span
                         aria-hidden
-                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--ui-border)]"
+                        className="h-icon-sm w-icon-sm shrink-0 rounded-ui-lg border border-[var(--ui-border)]"
                       />
                       <span className="min-w-0 flex-1 truncate text-[15px]">{taskTitle(task)}</span>
                       <StatusPill status={task.status} />
                       <span
                         aria-hidden
                         data-testid="task-row-chevron"
-                        className="shrink-0 text-base leading-none text-[var(--ui-muted-foreground)]"
+                        className="shrink-0 text-ui-body leading-none text-[var(--ui-muted-foreground)]"
                       >
                         ›
                       </span>
@@ -309,7 +309,7 @@ export function TasksList({
         <button
           type="button"
           data-testid="closed-toggle"
-          className="min-h-11 shrink-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left text-sm text-[var(--ui-muted-foreground)]"
+          className="min-h-tap shrink-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left text-ui-body text-[var(--ui-muted-foreground)]"
           style={{ minHeight: 44 }}
           onClick={onToggleClosed}
         >

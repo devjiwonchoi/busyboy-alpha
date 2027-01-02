@@ -76,7 +76,7 @@ export function MemoryView({
             <Input
               data-testid="memory-search"
               aria-label="Search memory"
-              className="min-h-11"
+              className="min-h-tap"
               value={query}
               onValueChange={setQuery}
               placeholder="Search"
@@ -87,7 +87,7 @@ export function MemoryView({
                   key={value}
                   type="button"
                   data-testid={`memory-layer-${value === "agent" ? "projects" : value}`}
-                  className={`min-h-11 text-ui-body ${
+                  className={`min-h-tap text-ui-body ${
                     layer === value
                       ? "bg-background text-foreground"
                       : "text-muted-foreground"
@@ -116,7 +116,7 @@ export function MemoryView({
                 </span>
                 <select
                   data-testid="memory-project-filter"
-                  className="min-h-11 flex-1 bg-transparent text-ui-body"
+                  className="min-h-tap flex-1 bg-transparent text-ui-body"
                   value={projectId}
                   onChange={(event) => onProject(event.target.value)}
                 >
@@ -143,7 +143,7 @@ export function MemoryView({
           <FormError data-testid="memory-error">{error}</FormError>
           <button
             type="button"
-            className="min-h-11 text-ui-body"
+            className="min-h-tap text-ui-body"
             onClick={onRetry}
           >
             Retry
@@ -161,7 +161,7 @@ export function MemoryView({
               <li key={memory.id} data-testid="memory-row" className="py-ui-3">
                 <button
                   type="button"
-                  className="min-h-11 w-full text-left text-ui-body"
+                  className="min-h-tap w-full text-left text-ui-body"
                   onClick={() => setOpenId(open ? null : memory.id)}
                 >
                   {memory.content}
@@ -177,7 +177,7 @@ export function MemoryView({
                     <button
                       type="button"
                       data-testid="memory-delete"
-                      className="min-h-11 shrink-0 text-ui-meta"
+                      className="min-h-tap shrink-0 text-ui-meta"
                       onClick={() => onDelete(memory.id)}
                     >
                       Delete

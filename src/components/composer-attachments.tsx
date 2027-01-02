@@ -33,7 +33,7 @@ export function ComposerSendButton({
       type="submit"
       aria-label="Send"
       disabled={disabled}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-[var(--ui-primary)] p-0 text-[var(--ui-primary-foreground)] hover:opacity-90 disabled:opacity-40"
+      className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-[var(--ui-primary)] p-0 text-[var(--ui-primary-foreground)] hover:opacity-90 disabled:opacity-40"
       style={{ minHeight: 44, minWidth: 44 }}
     >
       <svg
@@ -127,7 +127,7 @@ export function ComposerAttachments({
               data-testid="composer-attachments"
               className="flex flex-wrap gap-2"
             >
-              <FileInputItem className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] px-2 py-1">
+              <FileInputItem className="flex min-h-tap items-center gap-2 rounded-ui-lg border border-[var(--ui-border)] px-2 py-1">
                 {({ file }) => {
                   const item = items.find((row) => row.file === file);
                   return (
@@ -141,16 +141,16 @@ export function ComposerAttachments({
                         <img
                           src={item.previewUrl}
                           alt=""
-                          className="h-auto max-h-16 w-auto max-w-24 rounded object-contain"
+                          className="h-auto max-h-header w-auto max-w-header rounded-ui object-contain"
                         />
                       ) : (
-                        <span className="max-w-32 truncate text-sm">{file.name}</span>
+                        <span className="max-w-ui-page truncate text-ui-body">{file.name}</span>
                       )}
                       {item?.status === "uploading" ? (
                         <Progress
                           value={item.progress}
                           aria-label={`Uploading ${file.name}`}
-                          className="w-16"
+                          className="w-header"
                         >
                           <ProgressTrack>
                             <ProgressIndicator />
@@ -158,7 +158,7 @@ export function ComposerAttachments({
                         </Progress>
                       ) : null}
                       <FileInputItemRemove
-                        className="min-h-11 min-w-11"
+                        className="min-h-tap min-w-tap"
                         style={{ minHeight: 44, minWidth: 44 }}
                       />
                     </span>
@@ -171,7 +171,7 @@ export function ComposerAttachments({
             <FileInputTrigger
               data-testid="attach-button"
               aria-label="Attach files"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[22px] font-medium text-[var(--ui-muted-foreground)]"
+              className="flex h-tap w-tap shrink-0 items-center justify-center rounded-ui-lg border-0 bg-transparent p-0 text-[22px] font-ui-strong text-[var(--ui-muted-foreground)]"
               style={{ minHeight: 44, minWidth: 44 }}
             >
               +

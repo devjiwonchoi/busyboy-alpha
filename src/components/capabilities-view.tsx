@@ -202,7 +202,7 @@ export function CapabilitiesView({
                 data-testid={`capability-connection-${connection.id}`}
                 className="py-ui-2 first:pt-ui-0"
               >
-                <div className="flex min-h-11 items-center justify-between gap-ui-2">
+                <div className="flex min-h-tap items-center justify-between gap-ui-2">
                   <Text variant="body">{connection.name}</Text>
                   <p
                     data-testid={`capability-connection-${connection.id}-status`}

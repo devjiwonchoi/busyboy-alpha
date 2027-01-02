@@ -20,7 +20,7 @@ function StatusIcon({
     return (
       <span
         aria-hidden="true"
-        className="mt-0.5 inline-flex h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[var(--ui-border)] border-t-[var(--ui-primary)]"
+        className="mt-1 inline-flex h-icon-sm w-icon-sm shrink-0 animate-spin rounded-ui-lg border-2 border-[var(--ui-border)] border-t-[var(--ui-primary)]"
       />
     );
   }
@@ -37,7 +37,7 @@ function StatusIcon({
   return (
     <span
       aria-hidden="true"
-      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${color}`}
+      className={`mt-2 h-2 w-2 shrink-0 rounded-ui-lg ${color}`}
     />
   );
 }
@@ -71,7 +71,7 @@ export function StatusLine({
       data-testid={error ? "chat-bubble-error" : recovering ? "recovering-status" : "status-line"}
       data-event-type={eventType ?? undefined}
       role={error ? "alert" : "status"}
-      className={`flex w-full min-w-0 items-start gap-2 px-1 text-sm leading-relaxed ${
+      className={`flex w-full min-w-0 items-start gap-2 px-1 text-ui-body leading-ui-body ${
         error
           ? "text-[var(--ui-destructive)]"
           : "text-[var(--ui-muted-foreground)]"
@@ -81,7 +81,7 @@ export function StatusLine({
       <p className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
         {error ? (
           <>
-            <span className="font-medium">Error</span>
+            <span className="font-ui-strong">Error</span>
             <span aria-hidden="true"> · </span>
             {text}
           </>
@@ -95,7 +95,7 @@ export function StatusLine({
               <Link
                 href={safeHref}
                 data-testid="status-line-link"
-                className="font-medium text-[var(--ui-primary)]"
+                className="font-ui-strong text-[var(--ui-primary)]"
               >
                 {linkLabel}
               </Link>
@@ -103,7 +103,7 @@ export function StatusLine({
               <a
                 href={safeHref}
                 data-testid="status-line-link"
-                className="font-medium text-[var(--ui-primary)]"
+                className="font-ui-strong text-[var(--ui-primary)]"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -118,7 +118,7 @@ export function StatusLine({
             <button
               type="button"
               data-testid="status-line-retry"
-              className="font-medium text-[var(--ui-primary)]"
+              className="font-ui-strong text-[var(--ui-primary)]"
               disabled={retrying}
               onClick={onRetry}
             >

@@ -36,7 +36,14 @@ describe("design tokens", () => {
   });
 
   it("maps tokens into the Tailwind theme", () => {
+    expect(globals).toContain("--spacing: initial");
+    expect(globals).toContain("--spacing-*: initial");
+    expect(globals).toContain("--text-*: initial");
+    expect(globals).toContain("--font-weight-*: initial");
+    expect(globals).toContain("--radius-*: initial");
+    expect(globals).toContain("--color-*: initial");
     expect(globals).toContain("--spacing-ui-4: var(--ui-space-4)");
+    expect(globals).toContain("--spacing-tap: var(--ui-tap)");
     expect(globals).toContain("--text-ui-title: var(--ui-title-size)");
     expect(globals).toContain("--radius-ui-lg: var(--ui-radius-lg)");
     expect(tokens).not.toContain("--ui-space-5");
@@ -69,7 +76,7 @@ describe("layout primitives", () => {
 
   it("uses token gap and type classes instead of arbitrary values", () => {
     expect(layout).toContain("px-ui-4");
-    expect(layout).toContain("min-h-11");
+    expect(layout).toContain("min-h-tap");
     expect(layout).toContain("gap-ui-3");
     expect(layout).toContain("text-ui-title");
     expect(layout).toContain("text-ui-section");

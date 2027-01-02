@@ -11,14 +11,14 @@ export function SkipUndoToast({
   return (
     <div
       data-testid="skip-undo-toast"
-      className="pointer-events-none fixed inset-x-0 bottom-[4.75rem] z-50 flex justify-center px-4"
+      className="skip-undo-toast pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4"
     >
-      <div className="pointer-events-auto flex min-h-11 items-center gap-3 rounded-full bg-[var(--ui-foreground)] px-4 text-[15px] text-[var(--ui-background)]">
+      <div className="pointer-events-auto flex min-h-tap items-center gap-3 rounded-ui-lg bg-foreground px-4 text-ui-body text-background">
         <span>Skipped</span>
         <button
           type="button"
           data-testid="skip-undo"
-          className="min-h-11 cursor-pointer font-semibold"
+          className="min-h-tap cursor-pointer font-ui-strong"
           style={{ minHeight: 44 }}
           onClick={onUndo}
         >

@@ -31,7 +31,7 @@ export function StatusPill({
     <span
       data-testid={testId ?? undefined}
       data-status={normalized}
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-sm font-medium ${PILL_CLASS[normalized]}`}
+      className={`inline-flex shrink-0 items-center rounded-ui-lg px-2 py-1 text-ui-body font-ui-strong ${PILL_CLASS[normalized]}`}
     >
       {STATUS_LABELS[normalized]}
     </span>

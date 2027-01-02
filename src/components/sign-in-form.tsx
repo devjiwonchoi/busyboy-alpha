@@ -40,7 +40,7 @@ export function SignInForm() {
           <FieldLabel>Email</FieldLabel>
           <Input
             type="email"
-            className="min-h-11"
+            className="min-h-tap"
             value={email}
             onValueChange={setEmail}
             autoComplete="email"
