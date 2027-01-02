@@ -19,41 +19,19 @@ async function listTasks(page: Page): Promise<ListedTask[]> {
   return payload.tasks ?? [];
 }
 
-async function clickVisibleApprove(page: Page, task: ListedTask) {
+async function clickApproveIfNeeded(page: Page, task: ListedTask) {
+  if (task.status !== "needs_you") return;
   const card = page.locator(
     `[data-testid="confirmation-card"][data-task-id="${task.id}"]`,
   );
   const approve = card.getByTestId("confirm-approve");
   if (await approve.isVisible().catch(() => false)) {
     await approve.click();
-    return true;
+    return;
   }
   const fallback = page.getByTestId("confirm-approve").last();
-  if (await fallback.isVisible().catch(() => false)) {
-    await fallback.click();
-    return true;
-  }
-  return false;
-}
-
-async function clickApproveIfNeeded(
-  page: Page,
-  task: ListedTask,
-  reloadIfCardStuck: { done: boolean },
-) {
-  if (task.status !== "needs_you") return true;
-  if (await clickVisibleApprove(page, task)) return true;
-  const card = page.locator(
-    `[data-testid="confirmation-card"][data-task-id="${task.id}"]`,
-  );
-  if (!reloadIfCardStuck.done && (await card.isVisible().catch(() => false))) {
-    reloadIfCardStuck.done = true;
-    await page.reload();
-    await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 20_000 });
-    await card.getByTestId("confirm-approve").click();
-    return true;
-  }
-  return false;
+  await expect(fallback).toBeVisible({ timeout: 20_000 });
+  await fallback.click();
 }
 
 function taskStarted(task: ListedTask) {
@@ -71,7 +49,6 @@ function taskStarted(task: ListedTask) {
 
 export async function beginTaskApproval(page: Page, needle: string, timeout = 45_000) {
   let approveClicked = false;
-  const reloadIfCardStuck = { done: false };
   await expect
     .poll(async () => {
       const task = (await listTasks(page)).find((row) =>
@@ -84,7 +61,8 @@ export async function beginTaskApproval(page: Page, needle: string, timeout = 45
         !task.result &&
         !task.loopError
       ) {
-        approveClicked = await clickApproveIfNeeded(page, task, reloadIfCardStuck);
+        approveClicked = true;
+        await clickApproveIfNeeded(page, task);
       }
       return task.status;
     }, { timeout })
@@ -97,7 +75,6 @@ export async function waitForTaskAndApprove(
   timeout = 45_000,
 ) {
   let approveClicked = false;
-  const reloadIfCardStuck = { done: false };
   await expect
     .poll(async () => {
       const task = (await listTasks(page)).find((row) =>
@@ -105,7 +82,8 @@ export async function waitForTaskAndApprove(
       );
       if (!task) return "";
       if (task.status === "needs_you" && !approveClicked && !task.result && !task.loopError) {
-        approveClicked = await clickApproveIfNeeded(page, task, reloadIfCardStuck);
+        approveClicked = true;
+        await clickApproveIfNeeded(page, task);
         return "";
       }
       return taskStarted(task) ? task.status : "";
