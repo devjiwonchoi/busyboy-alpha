@@ -4,8 +4,10 @@ import { resetDbForTests } from "@/lib/db/client";
 import { createScopedDb } from "@/lib/db/scoped";
 import {
   aggregateUsageLogs,
+  extractGatewayCallMeta,
   extractGatewayCostUsd,
   formatUsd,
+  recordGenerateTextUsage,
   recordUsage,
   resetGatewayPricingCacheForTests,
   summarizeUserUsage,
@@ -31,6 +33,51 @@ describe("formatTokenCount", () => {
     expect(formatTokenCount(3200)).toBe("3.2k");
     expect(formatTaskUsage(0, 0)).toBe("$0.00");
     expect(formatTaskUsage(0.0042, 3200)).toBe("$0.0042 · 3.2k tokens");
+  });
+});
+
+describe("extractGatewayCallMeta", () => {
+  it("reads the served model, generation id, cost, and auto tier", () => {
+    expect(
+      extractGatewayCallMeta(
+        {
+          providerMetadata: {
+            gateway: {
+              cost: 0.002,
+              generationId: "gen_123",
+              routing: {
+                originalModelId: "vercel/auto",
+                canonicalSlug: "openai/gpt-6.2-sol",
+                finalProvider: "openai",
+              },
+              router: {
+                slug: "auto",
+                decision: {
+                  outcome: "rated",
+                  probabilities: { light: 0.1, standard: 0.2, advanced: 0.6, frontier: 0.1 },
+                },
+              },
+            },
+          },
+        },
+        "vercel/auto",
+      ),
+    ).toMatchObject({
+      servedModel: "openai/gpt-6.2-sol",
+      requestedModel: "vercel/auto",
+      generationId: "gen_123",
+      autoTier: "advanced",
+      costUsd: 0.002,
+    });
+  });
+
+  it("falls back to the requested model when routing metadata is absent", () => {
+    expect(extractGatewayCallMeta({}, "openai/gpt-4.1-mini")).toMatchObject({
+      servedModel: "openai/gpt-4.1-mini",
+      requestedModel: "openai/gpt-4.1-mini",
+      generationId: null,
+      autoTier: null,
+    });
   });
 });
 
@@ -204,6 +251,48 @@ describe("recordUsage", () => {
     expect(summary.allTime.calls).toBe(1);
     expect(summary.recentTasks[0]?.id).toBe(task.id);
     expect(summary.byModel[0]?.model).toBe("mock/busyboy");
+  });
+
+  it("records the served model, generation id, cost, and auto tier from gateway metadata", async () => {
+    await runWithUsageContext({ userId: "tester", role: "main" }, () =>
+      recordGenerateTextUsage(
+        {
+          usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 },
+          providerMetadata: {
+            gateway: {
+              cost: "0.0031",
+              generationId: "gen_auto_1",
+              routing: {
+                originalModelId: "vercel/auto",
+                canonicalSlug: "anthropic/claude-sonnet-5",
+                finalProvider: "anthropic",
+              },
+              router: {
+                slug: "auto",
+                decision: {
+                  outcome: "rated",
+                  model: "vercel/decision",
+                  tier: "advanced",
+                },
+              },
+            },
+          },
+        },
+        { role: "main", model: "vercel/auto" },
+      ),
+    );
+
+    const summary = await summarizeUserUsage("tester");
+    expect(summary.allTime.calls).toBe(1);
+    expect(summary.allTime.costUsd).toBeCloseTo(0.0031, 10);
+    expect(summary.byModel[0]?.model).toBe("anthropic/claude-sonnet-5");
+
+    const db = createScopedDb("tester");
+    const rows = await db.listUsageLogs();
+    expect(rows[0]?.model).toBe("anthropic/claude-sonnet-5");
+    expect(rows[0]?.requestedModel).toBe("vercel/auto");
+    expect(rows[0]?.generationId).toBe("gen_auto_1");
+    expect(rows[0]?.autoTier).toBe("advanced");
   });
 
   it("does not increment another user's task", async () => {

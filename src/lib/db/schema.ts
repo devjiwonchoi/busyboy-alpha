@@ -519,6 +519,10 @@ export const usageLogs = pgTable(
     totalTokens: integer("total_tokens").notNull().default(0),
     costUsd: doublePrecision("cost_usd").notNull().default(0),
     creditSource: text("credit_source").notNull().default("shared"),
+    requestedModel: text("requested_model"),
+    generationId: text("generation_id"),
+    autoTier: text("auto_tier"),
+    routing: jsonb("routing"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -538,6 +542,7 @@ export const userSettings = pgTable("user_settings", {
   reminderMinutes: integer("reminder_minutes").notNull().default(30),
   timezone: text("timezone"),
   sharedCreditCapUsd: doublePrecision("shared_credit_cap_usd"),
+  difficultyModels: jsonb("difficulty_models"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
