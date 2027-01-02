@@ -1,8 +1,10 @@
 import "server-only";
 
+import { sql } from "drizzle-orm";
 import { classifyTaskCostOutcome } from "./cost-measurement";
 import { getDb } from "./db/client";
 import { createScopedDb } from "./db/scoped";
+import { redactSecrets } from "./format-error";
 
 export const TASK_RETRO_OUTCOMES = [
   "merged",
@@ -36,10 +38,6 @@ export type RetroExport = {
   wentWell: string;
   rememberNext: string;
   createdAt: string;
-};
-
-type QueryClient = {
-  query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
 };
 
 export function isTaskRetroOutcome(value: string): value is TaskRetroOutcome {
@@ -79,42 +77,51 @@ export function exportRetro(row: TaskRetro): RetroExport {
   };
 }
 
-async function queryRows(sqlText: string, params: unknown[] = []) {
+function rowsFromExecute(result: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
+  if (result && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return rows as Array<Record<string, unknown>>;
+  }
+  return [];
+}
+
+async function queryRows(query: ReturnType<typeof sql>) {
   const db = await getDb();
-  const client = (db as unknown as { $client: QueryClient }).$client;
-  const result = await client.query(sqlText, params);
-  return result.rows;
+  return rowsFromExecute(await db.execute(query));
+}
+
+function factText(value: unknown, fallback = "-"): string {
+  if (value == null || value === "") return fallback;
+  return redactSecrets(String(value));
 }
 
 async function loadRetroCostFacts(userId: string, taskId: string): Promise<string> {
   try {
-    const [taskCost] = await queryRows(
-      `SELECT outcome, cost_usd, input_tokens, output_tokens, total_tokens, calls, models, roles, retry_count
-       FROM busyboy_task_cost
-       WHERE user_id = $1 AND task_id = $2`,
-      [userId, taskId],
-    );
-    const sessions = await queryRows(
-      `SELECT session_kind, session_key, role, cost_usd, duration_seconds, calls, models
-       FROM busyboy_session_cost
-       WHERE user_id = $1 AND task_id = $2
-       ORDER BY session_kind, session_key`,
-      [userId, taskId],
-    );
-    const runs = await queryRows(
-      `SELECT role, status, stop_reason, error, duration_seconds, model
-       FROM busyboy_agent_runs
-       WHERE user_id = $1 AND task_id = $2
-       ORDER BY started_at`,
-      [userId, taskId],
-    );
+    const [taskCost] = await queryRows(sql`
+      SELECT outcome, cost_usd, input_tokens, output_tokens, total_tokens, calls, models, roles, retry_count
+      FROM busyboy_task_cost
+      WHERE user_id = ${userId} AND task_id = ${taskId}
+    `);
+    const sessions = await queryRows(sql`
+      SELECT session_kind, session_key, role, cost_usd, duration_seconds, calls, models
+      FROM busyboy_session_cost
+      WHERE user_id = ${userId} AND task_id = ${taskId}
+      ORDER BY session_kind, session_key
+    `);
+    const runs = await queryRows(sql`
+      SELECT role, status, stop_reason, error, duration_seconds, model
+      FROM busyboy_agent_runs
+      WHERE user_id = ${userId} AND task_id = ${taskId}
+      ORDER BY started_at
+    `);
     const spend = taskCost
       ? [
           `Cost: $${Number(taskCost.cost_usd ?? 0).toFixed(4)}`,
           `Tokens: in ${taskCost.input_tokens ?? 0} / out ${taskCost.output_tokens ?? 0} / total ${taskCost.total_tokens ?? 0}`,
           `Calls: ${taskCost.calls ?? 0}`,
-          `Models: ${taskCost.models || "(none)"}`,
-          `Roles: ${taskCost.roles || "(none)"}`,
+          `Models: ${factText(taskCost.models, "(none)")}`,
+          `Roles: ${factText(taskCost.roles, "(none)")}`,
           `Retries: ${taskCost.retry_count ?? 0}`,
         ].join("\n")
       : "Cost: (unavailable)";
@@ -123,7 +130,7 @@ async function loadRetroCostFacts(userId: string, taskId: string): Promise<strin
         ? sessions
             .map(
               (row) =>
-                `${row.session_kind}:${row.session_key} role=${row.role ?? "-"} cost=$${Number(row.cost_usd ?? 0).toFixed(4)} calls=${row.calls ?? 0} models=${row.models || "-"}`,
+                `${factText(row.session_kind)}:${factText(row.session_key)} role=${factText(row.role)} cost=$${Number(row.cost_usd ?? 0).toFixed(4)} calls=${row.calls ?? 0} models=${factText(row.models)}`,
             )
             .join("\n")
         : "(none)";
@@ -132,11 +139,11 @@ async function loadRetroCostFacts(userId: string, taskId: string): Promise<strin
         ? runs
             .map(
               (row) =>
-                `${row.role} ${row.status} stop=${row.stop_reason ?? "-"} error=${row.error ?? "-"} model=${row.model ?? "-"}`,
+                `${factText(row.role)} ${factText(row.status)} stop=${factText(row.stop_reason)} error=${factText(row.error)} model=${factText(row.model)}`,
             )
             .join("\n")
         : "(none)";
-    return [spend, `Sessions:\n${sessionLines}`, `Work logs:\n${runLines}`].join("\n");
+    return redactSecrets([spend, `Sessions:\n${sessionLines}`, `Work logs:\n${runLines}`].join("\n"));
   } catch (error) {
     console.error("[busyboy] Retro cost lookup failed", error);
     return "Cost: (unavailable)";
@@ -157,22 +164,25 @@ function mockRetroCopy(input: {
     input.result?.trim() ||
     (succeeded ? "" : `${input.intention} did not finish.`);
   return {
-    wentWell:
+    wentWell: redactSecrets(
       input.result?.trim() ||
-      (input.outcome === "merged"
-        ? `${input.intention} merged.`
-        : input.outcome === "completed"
-          ? `${input.intention} finished.`
-          : `${input.intention} ended as ${input.outcome}.`),
-    rememberNext: [
-      succeeded
-        ? input.researchPractice || "Reuse the research brief and CI notes on the next similar task."
-        : failure || "Start a new task if this work is still needed.",
-      "Do similar work cheaper by cutting retries and unused model calls.",
-      input.costFacts.split("\n")[0] ?? "",
-    ]
-      .filter(Boolean)
-      .join(" "),
+        (input.outcome === "merged"
+          ? `${input.intention} merged.`
+          : input.outcome === "completed"
+            ? `${input.intention} finished.`
+            : `${input.intention} ended as ${input.outcome}.`),
+    ),
+    rememberNext: redactSecrets(
+      [
+        succeeded
+          ? input.researchPractice || "Reuse the research brief and CI notes on the next similar task."
+          : failure || "Start a new task if this work is still needed.",
+        "Do similar work cheaper by cutting retries and unused model calls.",
+        input.costFacts.split("\n")[0] ?? "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
   };
 }
 
@@ -204,6 +214,7 @@ export async function writeTaskRetro(input: {
       : "Failure: (none)",
     costFacts,
   ].join("\n");
+  const safeHistory = redactSecrets(history);
 
   const { agentProviderName } = await import("./env");
   if (agentProviderName() === "mock" || process.env.VITEST === "true") {
@@ -243,7 +254,7 @@ export async function writeTaskRetro(input: {
             "wentWell: what went well, including useful spend.",
             "rememberNext: what to remember next time, including the cheaper path.",
             "Use only facts from the history. Do not invent causes.",
-            history,
+            safeHistory,
           ].join("\n"),
         });
       }),

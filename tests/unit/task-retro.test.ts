@@ -123,6 +123,25 @@ describe("task retro", () => {
     expect(await db.listRetros()).toHaveLength(1);
   });
 
+  it("redacts secrets from the stored retro copy", async () => {
+    const db = createScopedDb("tester");
+    const task = await db.insertTask({
+      intention: "Rotate a leaked key",
+      endState: "The key is rotated",
+      steps: ["rotate"],
+      status: "in_progress",
+    });
+    await db.updateTask(task.id, {
+      result: "Used Bearer tok_live_secret_value to finish.",
+      loopError: "GITHUB_TOKEN=ghp_exampletoken123 failed",
+    });
+    await completeTaskAndFanOut("tester", task.id, "Used Bearer tok_live_secret_value to finish.");
+    const retro = await db.getRetroByTaskId(task.id);
+    expect(retro?.wentWell).not.toContain("tok_live_secret_value");
+    expect(retro?.rememberNext).not.toContain("ghp_exampletoken123");
+    expect(`${retro?.wentWell} ${retro?.rememberNext}`).toMatch(/\[redacted\]/);
+  });
+
   it("writes one retro when a merge webhook marks the task Done", async () => {
     const db = createScopedDb("tester");
     const task = await db.insertTask({
