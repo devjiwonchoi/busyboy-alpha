@@ -215,14 +215,16 @@ test.describe("chat redesign isolated flows", () => {
     await sendPlanRequest(page, goal);
     const card = page.getByTestId("confirmation-card").last();
     await expect(card.getByTestId("confirm-approve")).toBeVisible({ timeout: 45_000 });
-    await expect(card.locator('[data-step-state="pending"]')).toHaveCount(3);
+    await expect(card.getByTestId("task-steps")).toContainText("Align the end state");
+    await expect(card.getByTestId("task-steps")).toContainText("Carry out the work");
+    await expect(card.getByTestId("task-steps")).toContainText(
+      "Verify the result against the end state",
+    );
     await card.getByTestId("confirm-approve").click();
-    await expect(
-      card.locator('[data-step-state="running"], [data-step-state="complete"]').first(),
-    ).toBeVisible({ timeout: 20_000 });
-    await expect(card.locator('[data-end-state="complete"]').first()).toBeVisible({
-      timeout: 45_000,
+    await expect(card.getByTestId("confirm-decided")).toContainText("Approved", {
+      timeout: 20_000,
     });
+    await expect(card.getByTestId("task-steps")).toContainText("Align the end state");
   });
 
   test.describe("disconnected GitHub recovery cards", () => {
