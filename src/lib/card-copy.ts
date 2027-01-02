@@ -47,6 +47,10 @@ export function sanitizeNeedsYouCopy<T extends {
   };
 }
 
+export function sanitizeCardOptionLabel(label: string): string {
+  return plainCardText(label, "Keep going with a smaller goal");
+}
+
 export function sanitizeConfirmationPayload(
   payload: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> | null {
@@ -72,6 +76,14 @@ export function sanitizeConfirmationPayload(
     };
     next.title = copy.title;
     next.reason = copy.reason;
+  }
+  if (Array.isArray(next.options)) {
+    next.options = next.options.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+      const row = item as Record<string, unknown>;
+      if (typeof row.label !== "string") return item;
+      return { ...row, label: sanitizeCardOptionLabel(row.label) };
+    });
   }
   return next;
 }

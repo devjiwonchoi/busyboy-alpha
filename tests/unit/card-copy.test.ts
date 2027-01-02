@@ -53,4 +53,35 @@ describe("plain needs-you card copy", () => {
       reason: "GitHub is not connected.",
     });
   });
+
+  it("replaces jargon in stored option labels", () => {
+    expect(
+      sanitizeConfirmationPayload({
+        title: "Reset the task's saved branch reference so the runner can create a new branch",
+        reason:
+          "The runner treats the saved task branch as existing, but Git cannot resolve it in the checkout.",
+        needsYouAction: {
+          label:
+            "Reset the task's saved branch reference so the runner can create a new branch",
+          reason:
+            "The runner treats the saved task branch as existing, but Git cannot resolve it in the checkout.",
+        },
+        options: [
+          {
+            label:
+              "Reset the task's saved branch reference so the runner can create a new branch",
+            value: "approve",
+            recommended: true,
+          },
+          { label: "Edit", value: "edit" },
+        ],
+      }),
+    ).toMatchObject({
+      title: "Should I keep going with a smaller goal?",
+      options: [
+        { label: "Keep going with a smaller goal", value: "approve" },
+        { label: "Edit", value: "edit" },
+      ],
+    });
+  });
 });

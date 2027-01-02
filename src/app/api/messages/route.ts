@@ -23,15 +23,22 @@ async function publicMessages(
   const { withCardOptions } = await import("@/lib/card-options");
   const { plainCardText, PLAIN_NEEDS_YOU_REASON, sanitizeConfirmationPayload } =
     await import("@/lib/card-copy");
-  return hydrated.map((row) =>
-    row.kind === "confirmation"
-      ? {
-          ...row,
-          content: plainCardText(row.content, PLAIN_NEEDS_YOU_REASON),
-          payload: withCardOptions(sanitizeConfirmationPayload(row.payload)),
-        }
-      : row,
-  );
+  return hydrated.map((row) => {
+    if (row.kind !== "confirmation") return row;
+    const needsYouCard = Boolean(
+      row.payload?.needsYouAction || row.payload?.recoveryExhausted,
+    );
+    const payload = needsYouCard
+      ? withCardOptions(sanitizeConfirmationPayload(row.payload))
+      : withCardOptions(row.payload);
+    return {
+      ...row,
+      content: needsYouCard
+        ? plainCardText(row.content, PLAIN_NEEDS_YOU_REASON)
+        : row.content,
+      payload,
+    };
+  });
 }
 
 function parseAfterSeq(request: Request): number {

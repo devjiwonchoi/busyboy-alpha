@@ -1,3 +1,5 @@
+import { sanitizeCardOptionLabel } from "@/lib/card-copy";
+
 export type CardOption = {
   label: string;
   value?: string;
@@ -17,9 +19,9 @@ export function parseCardOptions(value: unknown): CardOption[] {
   const options: CardOption[] = [];
   for (const item of value) {
     const row = asRecord(item);
-    const label = typeof row.label === "string" ? row.label.trim() : "";
-    if (!label) continue;
-    const option: CardOption = { label };
+    const rawLabel = typeof row.label === "string" ? row.label.trim() : "";
+    if (!rawLabel) continue;
+    const option: CardOption = { label: sanitizeCardOptionLabel(rawLabel) };
     if (typeof row.value === "string" && row.value.trim()) {
       option.value = row.value.trim();
     }
@@ -37,7 +39,7 @@ export function defaultCardOptions(
   const action = asRecord(data.needsYouAction);
   const actionLabel =
     typeof action.label === "string" && action.label.trim()
-      ? action.label.trim()
+      ? sanitizeCardOptionLabel(action.label.trim())
       : "";
   if (actionLabel) {
     return [

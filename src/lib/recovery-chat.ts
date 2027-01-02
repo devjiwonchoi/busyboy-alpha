@@ -68,9 +68,11 @@ export function recoveryStripLabel(
   fallback: string,
 ): string {
   const action = parseNeedsYouAction(payload?.needsYouAction);
-  if (action) return action.label.replace(/\?$/, "");
-  if (typeof payload?.label === "string" && payload.label.trim()) {
-    return payload.label.trim().replace(/\?$/, "");
+  if (action) {
+    return plainCardText(action.label, PLAIN_NEEDS_YOU_TITLE).replace(/\?$/, "");
   }
-  return fallback.replace(/\?$/, "");
+  if (typeof payload?.label === "string" && payload.label.trim()) {
+    return plainCardText(payload.label, PLAIN_NEEDS_YOU_TITLE).replace(/\?$/, "");
+  }
+  return plainCardText(fallback, PLAIN_NEEDS_YOU_TITLE).replace(/\?$/, "");
 }
