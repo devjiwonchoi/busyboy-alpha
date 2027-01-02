@@ -6,6 +6,8 @@ const tokens = readFileSync(path.resolve("src/ui/tokens.css"), "utf8");
 const globals = readFileSync(path.resolve("src/app/globals.css"), "utf8");
 const layout = readFileSync(path.resolve("src/ui/layout.tsx"), "utf8");
 const shell = readFileSync(path.resolve("src/ui/shell.tsx"), "utf8");
+const scrollArea = readFileSync(path.resolve("src/ui/scroll-area.tsx"), "utf8");
+const primitives = readFileSync(path.resolve("src/ui/primitives.css"), "utf8");
 const icons = readFileSync(path.resolve("src/ui/icons.tsx"), "utf8");
 
 describe("design tokens", () => {
@@ -30,10 +32,16 @@ describe("design tokens", () => {
       "--ui-bp-tablet: 768px",
       "--ui-bp-desktop: 1024px",
       "--ui-column: 720px",
-      "--ui-column-wide: 1120px",
     ]) {
       expect(tokens).toContain(token);
     }
+    expect(tokens).not.toContain("--ui-rail-w");
+    expect(tokens).not.toContain("--ui-column-wide");
+    expect(primitives).not.toContain("ui-rail-w");
+    expect(primitives).not.toContain("ui-column-wide");
+    expect(primitives).not.toContain("column-wide");
+    expect(primitives).toContain(".section-title");
+    expect(primitives).not.toMatch(/\.app-nav \{[^}]*flex-direction:\s*column/);
   });
 
   it("maps tokens into the Tailwind theme", () => {
@@ -60,10 +68,14 @@ describe("design tokens", () => {
 describe("layout primitives", () => {
   it("exports Page, Section, Row, Stack, and Text", () => {
     expect(shell).toContain("export function Page");
-    expect(shell).toContain("page-body");
+    expect(shell).toContain("ScrollArea");
+    expect(shell).not.toContain("page-body");
+    expect(scrollArea).toContain("scroll-area-viewport");
     expect(layout).not.toContain("export function Page");
     expect(layout).not.toContain("overflow-y-auto");
     expect(layout).toContain("export function Section");
+    expect(layout).toContain("export function SectionHeader");
+    expect(layout).toContain("section-title");
     expect(layout).toContain("export function Row");
     expect(layout).toContain("export function Stack");
     expect(layout).toContain("export function Text");

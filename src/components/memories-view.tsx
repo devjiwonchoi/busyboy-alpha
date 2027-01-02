@@ -1,5 +1,7 @@
 "use client";
 
+import { ScrollArea } from "@/ui/scroll-area";
+import { SectionHeader } from "@/ui/layout";
 import { PageHeader } from "@/ui/shell";
 
 export type MemoryView = {
@@ -42,7 +44,7 @@ export function MemoriesView({
         backLabel="Settings"
         backTestId="memories-back"
       />
-      <div className="page-body" data-scroll-container="page">
+      <ScrollArea>
         <div className="column py-3 pb-safe">
         {loading ? (
           <p className="py-4 text-ui-body text-muted-foreground">Loading memory…</p>
@@ -53,7 +55,7 @@ export function MemoriesView({
           </p>
         ) : null}
         <section className="flex flex-col gap-2">
-          <h2 className="text-ui-body text-muted-foreground">Saved findings</h2>
+          <SectionHeader>Saved findings</SectionHeader>
           {memories.length === 0 && !loading ? (
             <p data-testid="memories-empty" className="text-ui-body text-muted-foreground">
               No memories yet.
@@ -74,7 +76,7 @@ export function MemoriesView({
           ))}
         </section>
         <section className="mt-4 flex flex-col gap-2">
-          <h2 className="text-ui-body text-muted-foreground">Retros</h2>
+          <SectionHeader>Retros</SectionHeader>
           {retros.length === 0 && !loading ? (
             <p data-testid="retros-empty" className="text-ui-body text-muted-foreground">
               No retros yet.
@@ -95,7 +97,7 @@ export function MemoriesView({
           ))}
         </section>
         </div>
-      </div>
+      </ScrollArea>
     </div>
   );
 }

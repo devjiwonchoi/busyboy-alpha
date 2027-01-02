@@ -12,7 +12,7 @@ import { authClient } from "@/lib/auth-client";
 import { releaseBrowserPushSubscription } from "@/lib/notifications/client";
 import { formatIncludedCreditUsage } from "@/lib/shared-credit-copy";
 import { CaretDownIcon, CaretRightIcon } from "@/ui/icons";
-import { Button, Stack } from "@/ui/layout";
+import { Button, SectionHeader, Stack } from "@/ui/layout";
 import { Page, PageHeader } from "@/ui/shell";
 
 type CatalogModel = {
@@ -822,7 +822,7 @@ export function SettingsView({
           data-testid="settings-connections"
           className="flex flex-col gap-ui-2 pt-ui-8"
         >
-          <h2 className="text-ui-section">Connections</h2>
+          <SectionHeader>Connections</SectionHeader>
           {loading && !connectors && !connectorError ? (
             <p className="mt-ui-2 text-ui-meta text-muted-foreground">Loading…</p>
           ) : null}
@@ -886,7 +886,7 @@ export function SettingsView({
           data-testid="settings-github"
           className="flex flex-col gap-ui-2 pt-ui-8"
         >
-          <h2 className="text-ui-section">GitHub</h2>
+          <SectionHeader>GitHub</SectionHeader>
           {loading && !github && !githubError ? (
             <p className="mt-ui-2 text-ui-meta text-muted-foreground">Loading…</p>
           ) : null}

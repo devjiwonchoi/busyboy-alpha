@@ -3,6 +3,8 @@ import "server-only";
 import {
   FORCE_GATEWAY_402_MESSAGE,
   FORCE_ROUTER_ERROR_MESSAGE,
+  LONG_CHAT_MESSAGE,
+  LONG_CHAT_REPLY,
   MARKDOWN_CHAT_MESSAGE,
   MARKDOWN_CHAT_REPLY,
   gatewayInsufficientFundsError,
@@ -46,6 +48,7 @@ function bestTaskMatch<T extends { intention: string; status: string }>(
 
 function chatReply(message: string, attachments: MainToolContext["attachments"]) {
   if (message.includes(MARKDOWN_CHAT_MESSAGE)) return MARKDOWN_CHAT_REPLY;
+  if (message.includes(LONG_CHAT_MESSAGE)) return LONG_CHAT_REPLY;
   if (attachments.length > 0) {
     return `I can see ${attachments.map((item) => item.filename).join(", ")}.`;
   }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { SectionHeader } from "@/ui/layout";
 import {
   taskContractChecks,
   taskContractSteps,
@@ -52,14 +53,14 @@ export function TaskContract({
   return (
     <div data-testid="task-contract" className="flex flex-col gap-6">
       <section>
-        <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">Intention</h2>
+        <SectionHeader>Intention</SectionHeader>
         <p data-testid="task-contract-intention" className="text-ui-body leading-ui-body">
           {task.intention}
         </p>
       </section>
 
       <section>
-        <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">End state</h2>
+        <SectionHeader>End state</SectionHeader>
         <ul data-testid="task-contract-end-state" className="flex flex-col">
           {checks.map((check) => (
             <CheckRow
@@ -77,7 +78,7 @@ export function TaskContract({
       </section>
 
       <section>
-        <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">Steps</h2>
+        <SectionHeader>Steps</SectionHeader>
         <ol data-testid="task-steps" className="flex flex-col">
           {steps.map((step) => (
             <StepRow

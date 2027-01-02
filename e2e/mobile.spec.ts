@@ -933,6 +933,7 @@ test.describe("mobile chat 390x844", () => {
         }, { timeout: 45_000 })
         .toBe("in_progress");
       await openOverview(page);
+      await page.getByTestId("tasks-filter").click();
       await page.getByTestId("tasks-view-all").click();
       await expect(
         page.getByTestId("task-row").filter({ hasText: `parent${stamp}` }),
@@ -971,6 +972,7 @@ test.describe("mobile chat 390x844", () => {
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
       await expect(page.getByTestId("tasks-back")).toHaveCount(0);
+      await page.getByTestId("tasks-filter").click();
       await page.getByTestId("tasks-view-all").click();
 
       const parentRow = page.getByTestId("task-row").filter({ hasText: `parent${stamp}` });
@@ -1018,6 +1020,7 @@ test.describe("mobile chat 390x844", () => {
       );
 
       await openOverview(page);
+      await page.getByTestId("tasks-filter").click();
       await page.getByTestId("tasks-view-all").click();
       if ((await parentRow.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
         await page.getByTestId("queued-toggle").click();
@@ -1067,6 +1070,7 @@ test.describe("mobile chat 390x844", () => {
 
       await page.getByTestId("task-tasks-back").click();
       await expect(page.getByTestId("tasks-screen")).toBeVisible();
+      await page.getByTestId("tasks-filter").click();
       await page.getByTestId("tasks-view-all").click();
       const childRow = page.getByTestId("task-row").filter({ hasText: `child${stamp}` });
       if ((await childRow.count()) === 0 && (await page.getByTestId("queued-toggle").count()) > 0) {
@@ -1177,6 +1181,7 @@ test.describe("mobile chat 390x844", () => {
 
     await openOverview(page);
     await expect(page).toHaveURL(/\/tasks/);
+    await page.getByTestId("tasks-filter").click();
     await page.getByTestId("tasks-view-all").click();
     await expect(page.getByTestId("tasks-view-all")).toHaveAttribute(
       "aria-current",
@@ -1277,6 +1282,7 @@ test.describe("mobile chat 390x844", () => {
 
     await openOverview(page);
     await expect(page.getByTestId("tasks-screen")).toBeVisible();
+    await page.getByTestId("tasks-filter").click();
     await page.getByTestId("tasks-view-all").click();
     const list = page.getByTestId("tasks-list");
     await expect(list).toBeVisible();
@@ -1519,6 +1525,7 @@ test.describe("mobile chat 390x844", () => {
         }, { timeout: 20_000 })
         .toBe("in_progress");
       await openOverview(page);
+      await page.getByTestId("tasks-filter").click();
       await page.getByTestId("tasks-view-all").click();
       await expect(
         page.getByTestId("task-row").filter({ hasText: String(stamp) }),
@@ -1587,6 +1594,7 @@ test.describe("mobile chat 390x844", () => {
         })
         .toBe("todo");
       await openOverview(page);
+      await page.getByTestId("tasks-filter").click();
       await page.getByTestId("tasks-view-all").click();
       await page.getByTestId("queued-toggle").click();
       await expect(
@@ -1886,6 +1894,11 @@ test.describe("mobile chat 390x844", () => {
     await openChat(page);
     await expect(page.getByTestId("app-drawer")).toHaveCount(0);
     await expect(page.getByTestId("bottom-nav")).toBeVisible();
+    const nav = await page.getByTestId("bottom-nav").boundingBox();
+    expect(nav).toBeTruthy();
+    expect(nav!.width).toBeGreaterThan(nav!.height);
+    expect(nav!.y + nav!.height).toBeGreaterThan(796);
+    expect(nav!.x).toBeLessThan(8);
     await expect(page.getByTestId("settings-link")).toBeVisible();
     await page.getByTestId("nav-tasks").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();

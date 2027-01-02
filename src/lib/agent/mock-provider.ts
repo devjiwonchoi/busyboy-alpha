@@ -13,6 +13,9 @@ function chatReply(message: string): string {
   if (message.includes(MARKDOWN_CHAT_MESSAGE)) {
     return MARKDOWN_CHAT_REPLY;
   }
+  if (message.includes(LONG_CHAT_MESSAGE)) {
+    return LONG_CHAT_REPLY;
+  }
   if (containsHangul(message)) {
     return "안녕하세요. 궁금한 점이 있으면 물어봐 주세요. 할 일이 있으면 목표를 알려 주세요.";
   }
@@ -109,6 +112,11 @@ export const FORCE_PR_RESULT_INTENTION = "__BUSYBOY_PR_RESULT__";
 export const FORCE_SCREENSHOT_RESULT_INTENTION = "__BUSYBOY_SCREENSHOT_RESULT__";
 export const FORCE_BROWSER_RESULT_INTENTION = "__BUSYBOY_BROWSER_RESULT__";
 export const MARKDOWN_CHAT_MESSAGE = "__BUSYBOY_MARKDOWN_CHAT__";
+export const LONG_CHAT_MESSAGE = "__BUSYBOY_LONG_CHAT__";
+export const LONG_CHAT_REPLY = Array.from(
+  { length: 36 },
+  (_, index) => `Long reply paragraph ${index + 1}. ${"Read this line carefully. ".repeat(8)}`,
+).join("\n\n");
 export const MARKDOWN_CHAT_REPLY = [
   "Here is **bold** text and inline `code`.",
   "",

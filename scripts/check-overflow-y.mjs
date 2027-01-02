@@ -34,7 +34,7 @@ for (const file of walk(SRC_ROOT)) {
 }
 
 if (hits.length > 0) {
-  console.error("overflow-y-* classes are only allowed in src/ui. Use the shared page-body or chat-stream scroller.");
+  console.error("overflow-y-* classes are only allowed in src/ui. Use the shared ScrollArea.");
   for (const hit of hits) console.error(hit);
   process.exit(1);
 }

@@ -19,6 +19,9 @@ import {
 } from "@/lib/tasks-list-data";
 import { parseTasksView, type TasksView } from "@/lib/tasks-view";
 import { useMemo, useState } from "react";
+import { Icon } from "@/components/icons";
+import { SectionHeader } from "@/ui/layout";
+import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader, SettingsAction } from "@/ui/shell";
 
 type TasksPageItem = TaskListItem & {
@@ -140,7 +143,7 @@ function CollapseGroup({
       <button
         type="button"
         data-testid={testId}
-        className="flex min-h-tap w-full cursor-pointer items-center text-left text-ui-body text-muted-foreground"
+        className="section-title w-full cursor-pointer text-left"
         style={{ minHeight: 44 }}
         onClick={() => setOpen((current) => !current)}
       >
@@ -202,6 +205,7 @@ export function TasksPageList({
 }) {
   const tasksView = parseTasksView(typeof view === "string" ? view : null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   async function cancelTask(taskId: string) {
     await fetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
@@ -295,38 +299,50 @@ export function TasksPageList({
         title="Tasks"
         action={<SettingsAction />}
         titleAction={
-          <nav
-            aria-label="Task views"
-            className="ml-auto flex items-center rounded-ui-lg bg-muted p-1 text-ui-body"
+          <button
+            type="button"
+            data-testid="tasks-filter"
+            aria-label="Filter tasks"
+            aria-expanded={filterOpen}
+            className="page-header-action"
+            onClick={() => setFilterOpen((current) => !current)}
           >
-            <NavLink
-              href="/tasks?view=projects"
-              data-testid="tasks-view-projects"
-              aria-current={tasksView === "projects" ? "page" : undefined}
-              className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
-                tasksView === "projects"
-                  ? "bg-background font-ui-strong text-foreground"
-                  : "text-muted-foreground"
-              }`}
-            >
-              Projects
-            </NavLink>
-            <NavLink
-              href="/tasks?view=all"
-              data-testid="tasks-view-all"
-              aria-current={tasksView === "all" ? "page" : undefined}
-              className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
-                tasksView === "all"
-                  ? "bg-background font-ui-strong text-foreground"
-                  : "text-muted-foreground"
-              }`}
-            >
-              All
-            </NavLink>
-          </nav>
+            <Icon name="list-filter" size={20} />
+          </button>
         }
       />
-      <div className="page-body" data-scroll-container="page">
+      {filterOpen ? (
+        <nav
+          aria-label="Task views"
+          className="column flex items-center gap-2 pb-2 text-ui-body"
+        >
+          <NavLink
+            href="/tasks?view=projects"
+            data-testid="tasks-view-projects"
+            aria-current={tasksView === "projects" ? "page" : undefined}
+            className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
+              tasksView === "projects"
+                ? "bg-muted font-ui-strong text-foreground"
+                : "text-muted-foreground"
+            }`}
+          >
+            Projects
+          </NavLink>
+          <NavLink
+            href="/tasks?view=all"
+            data-testid="tasks-view-all"
+            aria-current={tasksView === "all" ? "page" : undefined}
+            className={`flex min-h-tap items-center justify-center rounded-ui-lg px-3 ${
+              tasksView === "all"
+                ? "bg-muted font-ui-strong text-foreground"
+                : "text-muted-foreground"
+            }`}
+          >
+            All
+          </NavLink>
+        </nav>
+      ) : null}
+      <ScrollArea>
         <div className="column flex flex-col pt-4 pb-8">
         {loading ? (
           <p data-testid="tasks-loading" className="py-6 text-ui-body text-muted-foreground">
@@ -350,7 +366,11 @@ export function TasksPageList({
         ) : (
           <div data-testid={tasksView === "all" ? "tasks-list" : "projects-list"}>
             <section data-testid="needs-you-section" className="mb-4">
-              <h2 className="mb-1 text-ui-body text-muted-foreground">Needs you</h2>
+              <SectionHeader
+                icon={<StatusIcon kind="pending" size={16} />}
+              >
+                Needs you
+              </SectionHeader>
               {needsYouRows.length === 0 ? (
                 <p
                   data-testid="needs-you-clear"
@@ -463,7 +483,7 @@ export function TasksPageList({
                 ))}
                 {projectGroups.other.length > 0 ? (
                   <section data-testid="standalone-tasks">
-                    <h2 className="mb-1 text-ui-body text-muted-foreground">Other</h2>
+                    <SectionHeader>Other</SectionHeader>
                     <ul data-testid="tasks-list" className="flex flex-col">
                       {projectGroups.other.map((task) => (
                         <TaskRow
@@ -503,7 +523,7 @@ export function TasksPageList({
           </div>
         )}
         </div>
-      </div>
+      </ScrollArea>
       <Dialog
         open={Boolean(pendingDeleteId)}
         onOpenChange={(open) => {

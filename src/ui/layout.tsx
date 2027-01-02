@@ -77,13 +77,34 @@ const buttonVariants = cva(
   },
 );
 
+export function SectionHeader({
+  children,
+  icon,
+  testId,
+  className,
+}: {
+  children: ReactNode;
+  icon?: ReactNode;
+  testId?: string;
+  className?: string;
+}) {
+  return (
+    <h2 data-testid={testId} data-section-header="" className={cn("section-title", className)}>
+      {icon ? <span className="section-title-icon">{icon}</span> : null}
+      {children}
+    </h2>
+  );
+}
+
 export function Section({
   title,
+  icon,
   children,
   testId,
   className,
 }: {
   title?: ReactNode;
+  icon?: ReactNode;
   children: ReactNode;
   testId?: string;
   className?: string;
@@ -93,7 +114,7 @@ export function Section({
       data-testid={testId}
       className={cn("flex flex-col gap-ui-2 pt-ui-8 first:pt-0", className)}
     >
-      {title ? <Text variant="section">{title}</Text> : null}
+      {title ? <SectionHeader icon={icon}>{title}</SectionHeader> : null}
       <div className="flex flex-col gap-ui-2">{children}</div>
     </section>
   );

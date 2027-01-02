@@ -10,6 +10,7 @@ import {
   visibleListTasks,
 } from "@/lib/task-model";
 import { useMemo, useState } from "react";
+import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader, SettingsAction } from "@/ui/shell";
 
 export type TaskListItem = {
@@ -159,7 +160,7 @@ export function TasksList({
         />
       </div>
 
-      <div className="page-body px-4 py-3" data-scroll-container="page">
+      <ScrollArea viewportClassName="px-4 py-3">
         {loading ? (
           <p
             data-testid="tasks-loading"
@@ -303,7 +304,7 @@ export function TasksList({
             ) : null}
           </div>
         )}
-      </div>
+      </ScrollArea>
 
       {closedCount > 0 ? (
         <button

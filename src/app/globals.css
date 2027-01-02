@@ -94,7 +94,6 @@
 
   --container-ui-page: var(--ui-column);
   --container-ui-column: var(--ui-column);
-  --container-ui-wide: var(--ui-column-wide);
   --container-ui-bubble: 90%;
   --container-ui-bubble-user: 78%;
 }
@@ -106,7 +105,9 @@
 
 html,
 body {
-  height: 100%;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
   max-height: 100dvh;
   margin: 0;
   overflow: hidden;
@@ -186,10 +187,21 @@ body {
   max-width: 100%;
 }
 
-.markdown-message [data-streamdown="code-block"],
-.markdown-message [data-streamdown="table-wrapper"],
-.markdown-message pre {
+.markdown-message {
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
+
+.markdown-message [data-streamdown="table-wrapper"] {
   overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.markdown-message [data-streamdown="code-block"],
+.markdown-message pre {
+  max-height: 16rem;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .reply-status-text {

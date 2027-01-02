@@ -9,6 +9,7 @@ import { parseGithubPullUrl } from "@/lib/task-result";
 import { taskTitle } from "@/lib/task-model";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ScrollArea } from "@/ui/scroll-area";
 import { PageHeader } from "@/ui/shell";
 
 type ProjectTask = {
@@ -113,7 +114,7 @@ export function ProjectDetail({
         backLabel="Tasks"
         backTestId="project-tasks-back"
       />
-      <div className="page-body" data-scroll-container="page">
+      <ScrollArea>
         <div className="column pb-8 pt-2">
         {loading ? (
           <div
@@ -390,7 +391,7 @@ export function ProjectDetail({
           </div>
         )}
         </div>
-      </div>
+      </ScrollArea>
     </div>
   );
 }

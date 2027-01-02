@@ -2,6 +2,7 @@ export {
   Button,
   Row,
   Section,
+  SectionHeader,
   Stack,
   Text,
   type ButtonVariant,
@@ -9,6 +10,7 @@ export {
   type TextVariant,
 } from "./layout";
 export { AppShell, Column, Page, PageHeader, SettingsAction, Subpage } from "./shell";
+export { ScrollArea } from "./scroll-area";
 export {
   ArrowLeftIcon,
   ArrowUpIcon,
