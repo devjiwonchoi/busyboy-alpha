@@ -1800,8 +1800,14 @@ test.describe("mobile chat 390x844", () => {
     await expect(page.getByTestId("task-detail")).toBeVisible();
     await expect(page.getByTestId("task-tasks-back")).toBeVisible();
     await expect(page.getByTestId("task-loop-stepper").locator("li")).toHaveCount(5);
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Align");
-    await expect(page.getByTestId("task-loop-stepper")).toContainText("Ship");
+    await expect(page.getByTestId("task-loop-stepper").locator("li")).toHaveText([
+      "Align",
+      "Execute",
+      "Review",
+      "Ship",
+      "Retro",
+    ]);
+    await expect(page.getByTestId("task-loop-phase")).toHaveCount(0);
     await shot(page, "after-04-task-detail.png", { fullPage: false, scale: "css" });
     await page.getByTestId("task-tasks-back").click();
     await expect(page.getByTestId("tasks-screen")).toBeVisible();

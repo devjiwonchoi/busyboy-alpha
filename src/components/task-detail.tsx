@@ -18,8 +18,9 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@ui-sdk/react/select";
+import { Icon } from "@/components/icons/icon";
 import { StatusPill } from "@/components/status-pill";
-import { RowChevron, StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { RowChevron } from "@/components/status-icon";
 import { TaskContract } from "@/components/task-contract";
 import {
   taskContractShowAlign,
@@ -39,7 +40,7 @@ import {
 import { formatTaskUsage } from "@/lib/usage-format";
 import { canRetryTask } from "@/lib/confirmation-card";
 import { USER_LOOP_STAGE_LABELS, USER_LOOP_STAGES } from "@/lib/loop-model";
-import { isTaskResearchBrief } from "@/lib/research-brief";
+import { isTaskResearchBrief, researchSourceType } from "@/lib/research-brief";
 import { parseGithubPullUrl } from "@/lib/task-result";
 import { MarkdownMessage } from "@/components/markdown-message";
 import { PageHeader } from "@/ui/shell";
@@ -275,61 +276,80 @@ export function TaskDetail({
             <ol
               data-testid="task-loop-stepper"
               aria-label="Progress"
-              className="grid w-full min-w-0 grid-cols-5"
+              className="grid w-full min-w-0 grid-cols-5 pb-4"
             >
               {LOOP_LABELS.map((label, index) => {
                 const complete = status === "done" || index < lifecycle;
                 const current = status !== "done" && index === lifecycle;
-                const kind: StatusIconKind = complete
-                  ? "done"
+                const marker = complete
+                  ? {
+                      name: "check-circle" as const,
+                      className: "status-done text-success",
+                    }
                   : !current
-                    ? "pending"
-                    : status === "canceled"
-                      ? "pending"
-                      : failed
-                        ? "failed"
-                        : stalled
-                          ? "stalled"
-                          : waitingOnGithub
-                            ? "pending"
-                            : "running";
+                    ? {
+                        name: "circle" as const,
+                        className: "text-muted-foreground",
+                      }
+                    : failed
+                      ? {
+                          name: "x-circle" as const,
+                          className: "text-destructive",
+                        }
+                      : stalled
+                        ? {
+                            name: "warning-circle" as const,
+                            className: "text-warning",
+                          }
+                        : waitingOnGithub || status === "canceled"
+                          ? {
+                              name: "circle" as const,
+                              className: "text-muted-foreground",
+                            }
+                          : {
+                              name: "circle-notch" as const,
+                              className: "status-spin text-running",
+                            };
                 return (
                   <li
                     key={label}
                     aria-current={current ? "step" : undefined}
-                    title={label}
-                    className={`relative flex min-w-0 flex-col items-center ${
+                    className={`relative flex min-w-0 flex-col items-center gap-2 text-ui-meta leading-ui-meta ${
                       current
-                        ? failed
-                          ? "text-destructive"
-                          : stalled
-                            ? "text-warning"
-                            : "text-foreground"
+                        ? "font-ui-strong text-foreground"
                         : "text-muted-foreground"
                     }`}
                   >
-                    <StatusIcon kind={kind} size={18} />
-                    <span className="sr-only">{label}</span>
+                    <span className="relative z-10 flex h-icon-lg w-icon-lg items-center justify-center">
+                      <Icon name={marker.name} size={24} className={marker.className} />
+                    </span>
+                    <span className="text-center">{label}</span>
+                    {index > 0 ? (
+                      <span
+                        aria-hidden
+                        className="absolute top-0 left-0 right-1/2 mr-4 flex h-icon-lg items-center"
+                      >
+                        <span
+                          className={`h-1 w-full ${
+                            complete || current ? "bg-success" : "bg-muted"
+                          }`}
+                        />
+                      </span>
+                    ) : null}
                     {index < LOOP_LABELS.length - 1 ? (
                       <span
                         aria-hidden
-                        className={`absolute left-1/2 top-2 h-px w-full ${
-                          complete
-                            ? "bg-success/45"
-                            : "bg-border"
-                        }`}
-                      />
+                        className="absolute top-0 left-1/2 right-0 ml-4 flex h-icon-lg items-center"
+                      >
+                        <span
+                          className={`h-1 w-full ${complete ? "bg-success" : "bg-muted"}`}
+                        />
+                      </span>
                     ) : null}
                   </li>
                 );
               })}
             </ol>
-            <p
-              data-testid="task-loop-phase"
-              className="pt-2 text-center text-ui-body font-ui-strong text-foreground"
-            >
-              {LOOP_LABELS[lifecycle]}
-            </p>
             {task.headBranch ? (
               <p data-testid="task-loop-branch" className="sr-only">
                 Branch: {task.headBranch}
@@ -349,52 +369,6 @@ export function TaskDetail({
             showAlign={showAlign}
             taskHref={(suffix) => taskHref(task, suffix)}
           />
-
-          {isTaskResearchBrief(task.researchBrief) ? (
-            <section data-testid="task-research-brief">
-              <h2 className="mb-2 text-ui-section font-ui-strong">Research evidence</h2>
-              <p className="text-ui-body">{task.researchBrief.summary}</p>
-              {task.researchBrief.sources.length > 0 ? (
-                <ul className="mt-2 flex flex-col gap-1">
-                  {task.researchBrief.sources.map((source) => {
-                    const href = /^https?:\/\//i.test(source.url) ? source.url : null;
-                    return (
-                      <li key={source.url}>
-                        {href ? (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-ui-meta text-foreground underline"
-                          >
-                            {source.title}
-                          </a>
-                        ) : (
-                          <span className="text-ui-meta text-foreground">
-                            {source.title}
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {task.researchBrief.findings.length > 0 ? (
-                <ul className="mt-2 list-disc pl-6 text-ui-meta">
-                  {task.researchBrief.findings.map((finding) => (
-                    <li key={finding}>{finding}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {task.researchBrief.practices.length > 0 ? (
-                <ul className="mt-2 list-disc pl-6 text-ui-meta">
-                  {task.researchBrief.practices.map((practice) => (
-                    <li key={practice}>{practice}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
 
           {prLink ? (
             <section>
@@ -443,6 +417,62 @@ export function TaskDetail({
           ) : (
             <div data-testid="task-loop-error" className="sr-only" />
           )}
+
+          {isTaskResearchBrief(task.researchBrief) ? (
+            <section data-testid="task-research-brief">
+              <h2 className="mb-2 text-ui-body leading-ui-body font-ui-strong">Research</h2>
+              <p className="text-ui-body leading-ui-body">{task.researchBrief.summary}</p>
+              {task.researchBrief.sources.length > 0 ? (
+                <ul className="mt-2 flex flex-col">
+                  {task.researchBrief.sources.map((source) => {
+                    const href = /^https?:\/\//i.test(source.url) ? source.url : null;
+                    const typeLabel = researchSourceType(source.url);
+                    const row = (
+                      <>
+                        <svg
+                          aria-hidden
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="shrink-0 text-muted-foreground"
+                        >
+                          <path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5m2.5 4.2a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" />
+                        </svg>
+                        <span className="min-w-0 flex-1 text-ui-body leading-ui-body">
+                          {source.title}
+                        </span>
+                        <span className="shrink-0 text-ui-meta leading-ui-meta text-muted-foreground">
+                          {typeLabel}
+                        </span>
+                        {href ? <RowChevron /> : null}
+                      </>
+                    );
+                    return (
+                      <li key={source.url}>
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="tap-row -mx-2 flex min-h-tap items-center gap-3 rounded-ui-lg px-2 no-underline hover:bg-pressed"
+                          >
+                            {row}
+                          </a>
+                        ) : (
+                          <div className="flex min-h-tap items-center gap-3">{row}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
 
           <details data-testid="task-more" className="group">
             <summary
