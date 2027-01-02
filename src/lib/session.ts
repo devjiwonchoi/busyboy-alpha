@@ -31,7 +31,7 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
     if (testUser) return testUser;
   }
 
-  const hdrs = request ? request.headers : await headers();
+  const hdrs = request ? sessionHeadersFromRequest(request) : await headers();
 
   if (!request && isTestAuthEnabled()) {
     const headerId = hdrs.get("x-test-user-id")?.trim();
@@ -44,7 +44,7 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
     return { id, email, name: id };
   }
 
-  try {
+  const readSession = async () => {
     const { getAuth } = await import("./auth");
     const auth = await getAuth();
     if (!auth) return null;
@@ -57,10 +57,28 @@ export async function getSessionUser(request?: Request): Promise<SessionUser | n
       email: email ?? "",
       name: session.user.name ?? email ?? session.user.id,
     };
+  };
+
+  try {
+    return await readSession();
   } catch (error) {
     unstable_rethrow(error);
-    return null;
+    if (!hdrs.get("cookie")) return null;
+    try {
+      return await readSession();
+    } catch (retryError) {
+      unstable_rethrow(retryError);
+      return null;
+    }
   }
+}
+
+/** Copy Cookie onto a Headers object Better Auth can read on real sessions. */
+export function sessionHeadersFromRequest(request: Request): Headers {
+  const hdrs = new Headers(request.headers);
+  const cookie = request.headers.get("cookie");
+  if (cookie && !hdrs.get("cookie")) hdrs.set("cookie", cookie);
+  return hdrs;
 }
 
 export { TEST_COOKIE };

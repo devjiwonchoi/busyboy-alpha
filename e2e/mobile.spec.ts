@@ -669,6 +669,49 @@ test.describe("mobile chat 390x844", () => {
     await shot(page, "mobile_sse_reconnect.png");
   });
 
+  test("open SSE that delivers nothing still shows the reply", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      class SilentEventSource {
+        static CONNECTING = 0;
+        static OPEN = 1;
+        static CLOSED = 2;
+        url: string;
+        readyState = 0;
+        withCredentials = false;
+        onopen: ((event: Event) => void) | null = null;
+        onerror: ((event: Event) => void) | null = null;
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        constructor(url: string) {
+          this.url = String(url);
+          queueMicrotask(() => {
+            this.readyState = SilentEventSource.OPEN;
+            this.onopen?.(new Event("open"));
+          });
+        }
+        addEventListener() {}
+        removeEventListener() {}
+        close() {
+          this.readyState = SilentEventSource.CLOSED;
+        }
+        dispatchEvent() {
+          return false;
+        }
+      }
+      window.EventSource = SilentEventSource as unknown as typeof EventSource;
+    });
+
+    await page.goto("/");
+    const text = `silent sse reply ${Date.now()}`;
+    await page.getByLabel("Message").fill(text);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+    await expect(page.getByTestId("chat-bubble-agent").last()).toBeVisible({
+      timeout: 20_000,
+    });
+  });
+
   test("reconnects SSE after an empty chat fills in only through polling", async ({
     page,
   }) => {

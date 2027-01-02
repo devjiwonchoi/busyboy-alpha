@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   SSE_ACTIVE_POLL_MS,
+  SSE_CLOSE_BEFORE_MS,
   SSE_IDLE_AFTER_MS,
   SSE_IDLE_POLL_MS,
+  CLIENT_OPEN_TURN_POLL_MS,
+  CLIENT_SSE_STALE_MS,
+  SSE_MAX_DURATION_S,
+  SSE_PADDING_BYTES,
+  clientOpenTurnNeedsCatchUp,
+  clientSseIsStale,
   clientSseNeedsFallback,
   messagesThroughSeq,
+  ssePaddingComment,
   ssePollDelayMs,
   sseStartSeq,
 } from "@/lib/sse-poll";
@@ -27,6 +35,26 @@ describe("sse poll helpers", () => {
     expect(clientSseNeedsFallback(0)).toBe(true);
     expect(clientSseNeedsFallback(2)).toBe(true);
     expect(clientSseNeedsFallback(null)).toBe(true);
+  });
+
+  it("keeps a 5s open-turn catch-up even while SSE is healthy", () => {
+    expect(CLIENT_OPEN_TURN_POLL_MS).toBe(5_000);
+    expect(clientOpenTurnNeedsCatchUp(1, true)).toBe(true);
+    expect(clientOpenTurnNeedsCatchUp(0, true)).toBe(true);
+    expect(clientOpenTurnNeedsCatchUp(1, false)).toBe(false);
+  });
+
+  it("treats an OPEN stream as stale after 40s without an event", () => {
+    expect(CLIENT_SSE_STALE_MS).toBe(40_000);
+    expect(clientSseIsStale(1_000, 40_999)).toBe(false);
+    expect(clientSseIsStale(1_000, 41_000)).toBe(true);
+  });
+
+  it("closes SSE before the 300s function timeout and pads the first flush", () => {
+    expect(SSE_CLOSE_BEFORE_MS).toBeLessThan(SSE_MAX_DURATION_S * 1000);
+    expect(ssePaddingComment().length).toBeGreaterThan(1024);
+    expect(ssePaddingComment()).toContain(": ");
+    expect(SSE_PADDING_BYTES).toBeGreaterThanOrEqual(2048);
   });
 
   it("drops messages newer than the snapshotted stream cursor", () => {

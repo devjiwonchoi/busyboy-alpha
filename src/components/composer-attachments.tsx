@@ -21,7 +21,7 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@/lib/attachments/limits";
 import type { ComposerAttachment } from "@/lib/attachments/client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export function ComposerSendButton({
   disabled,
@@ -58,21 +58,52 @@ export function ComposerAttachments({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const recoveredRef = useRef(false);
+  const capturedFilesRef = useRef<File[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [seenItemCount, setSeenItemCount] = useState(items.length);
+  if (items.length !== seenItemCount) {
+    setSeenItemCount(items.length);
+    if (items.length === 0) setPendingFiles([]);
+  }
+  const visibleFiles =
+    items.length > 0 ? items.map((item) => item.file) : pendingFiles;
 
-  useEffect(() => {
-    const input = rootRef.current?.querySelector('input[type="file"]');
+  const captureNativeFiles = (node: HTMLElement | null) => {
+    if (!node || recoveredRef.current) return;
+    const input = node.parentElement?.querySelector('input[type="file"]');
     if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
-    onAdd(Array.from(input.files));
-    // Recover files chosen before hydration. Run once after mount.
+    capturedFilesRef.current = Array.from(input.files);
+  };
+
+  useLayoutEffect(() => {
+    if (recoveredRef.current) return;
+    const recovered = capturedFilesRef.current;
+    if (recovered.length === 0) return;
+    recoveredRef.current = true;
+    setPendingFiles(recovered);
+    onAdd(recovered);
+    // Recover files chosen before hydration. FileInput clears the native
+    // input when it binds, so the snapshot has to happen in the earlier ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const matchItem = (file: File) =>
+    items.find((row) => row.file === file) ??
+    items.find(
+      (row) =>
+        row.file.name === file.name &&
+        row.file.size === file.size &&
+        row.file.lastModified === file.lastModified,
+    );
+
   return (
     <div ref={rootRef} className="w-full">
+      <span hidden ref={captureNativeFiles} />
       <FileInput
         multiple
         className="w-full max-w-none"
-        value={items.map((item) => item.file)}
+        value={visibleFiles}
         accept={ATTACHMENT_ACCEPT}
         maxFiles={MAX_ATTACHMENTS_PER_MESSAGE}
         maxSize={MAX_ATTACHMENT_BYTES}
@@ -90,10 +121,13 @@ export function ComposerAttachments({
           onReject("That file type isn't supported.");
         }}
         onValueChange={(files, details) => {
-          if (details.added.length > 0) onAdd(details.added);
+          setPendingFiles(files);
+          if (details.added.length > 0) {
+            onAdd(details.added);
+          }
           if (details.removed.length > 0) {
             for (const file of details.removed) {
-              const match = items.find((item) => item.file === file);
+              const match = matchItem(file);
               if (match) onRemove(match.localId);
             }
           }
@@ -107,7 +141,7 @@ export function ComposerAttachments({
           {error ? (
             <FormError data-testid="attachment-error">{error}</FormError>
           ) : null}
-          {items.length > 0 ? (
+          {visibleFiles.length > 0 || items.length > 0 ? (
             <FileInputList
               aria-label="Attachments"
               data-testid="composer-attachments"
@@ -115,7 +149,7 @@ export function ComposerAttachments({
             >
               <FileInputItem className="flex min-h-tap items-center gap-2 rounded-ui-lg border border-border px-2 py-1">
                 {({ file }) => {
-                  const item = items.find((row) => row.file === file);
+                  const item = matchItem(file);
                   return (
                     <span
                       data-testid="composer-attachment"

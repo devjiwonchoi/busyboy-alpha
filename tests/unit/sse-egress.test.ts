@@ -101,6 +101,103 @@ describe("SSE egress regressions", () => {
     expect(text).not.toContain("first historical message");
     expect(text).not.toContain("second historical message");
     expect(text).not.toContain("event: message");
+    expect(text).toContain(": connected");
+    expect(response.headers.get("X-Accel-Buffering")).toBe("no");
+    expect(response.headers.get("Cache-Control")).toContain("no-transform");
+  });
+
+  it("sends the heartbeat as a named event the client can observe", async () => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    const response = await getEvents(
+      authedRequest("http://localhost/api/events?lastEventId=0", {
+        signal: abort.signal,
+      }),
+    );
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const pump = (async () => {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        if (chunk.value) text += decoder.decode(chunk.value, { stream: true });
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    abort.abort();
+    await reader.cancel().catch(() => undefined);
+    await pump.catch(() => undefined);
+
+    expect(text).toContain("event: heartbeat");
+    expect(text).not.toContain(": ping");
+  });
+
+  it("opens the SSE stream with an immediate comment before the first heartbeat", async () => {
+    const db = createScopedDb("tester");
+    const latestSeq = await db.maxUserStreamSeq();
+    const abort = new AbortController();
+    const started = Date.now();
+    const response = await getEvents(
+      authedRequest(`http://localhost/api/events?lastEventId=${latestSeq}`, {
+        signal: abort.signal,
+      }),
+    );
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const deadline = Date.now() + 500;
+    while (Date.now() < deadline && text.length <= 1024) {
+      const remaining = Math.max(1, deadline - Date.now());
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) =>
+          setTimeout(() => resolve({ done: true, value: undefined }), remaining),
+        ),
+      ]);
+      if (chunk.done || !chunk.value) break;
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    abort.abort();
+    await reader.cancel().catch(() => undefined);
+
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(text).toContain(": connected");
+    expect(text.length).toBeGreaterThan(1024);
+  });
+
+  it("closes the SSE stream before the 300s function timeout", async () => {
+    const { SSE_CLOSE_BEFORE_MS } = await import("@/lib/sse-poll");
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    const response = await getEvents(
+      authedRequest("http://localhost/api/events?lastEventId=0", {
+        signal: abort.signal,
+      }),
+    );
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const pump = (async () => {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        if (chunk.value) text += decoder.decode(chunk.value, { stream: true });
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(SSE_CLOSE_BEFORE_MS);
+    await Promise.resolve();
+    abort.abort();
+    await reader.cancel().catch(() => undefined);
+    await pump.catch(() => undefined);
+
+    expect(text).toContain(": reconnect");
   });
 
   it("delivers a stored reply on the open SSE stream within one poll interval", async () => {

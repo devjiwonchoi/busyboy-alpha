@@ -11,6 +11,8 @@ import { syncTaskProgress } from "@/lib/task-progress";
 import { patchTaskSchema } from "@/lib/validation";
 import { withAuth } from "@/lib/with-auth";
 
+export const dynamic = "force-dynamic";
+
 async function resolveOwnedTask(
   db: ReturnType<typeof createScopedDb>,
   id: string,
